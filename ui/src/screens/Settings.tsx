@@ -14,14 +14,18 @@ import "./Settings.css";
 
 export { formatMb } from "./settings/MachineSection";
 
-/** `?section=` of `#/settings`: which part of Advanced a link leads to. */
-const PARTS: readonly AdvancedPart[] = ["agents", "machine", "practice", "text"];
-/** A link's address: the settings, with Advanced open at `part`. */
-export const settingsAt = (part: AdvancedPart) => `/settings?section=${part}`;
+/**
+ * `?section=` of `#/settings`: what a link leads to. A part of Advanced opens it; `blind` is the
+ * Hide topics switch, in Appearance, which takes the focus.
+ */
+export type SettingsPart = AdvancedPart | "blind";
+const PARTS: readonly SettingsPart[] = ["agents", "machine", "practice", "text", "blind"];
+/** A link's address: the settings at `part`, with Advanced open if it is one of its parts. */
+export const settingsAt = (part: SettingsPart) => `/settings?section=${part}`;
 
 /**
- * `#/settings` (M14): Appearance, Your progress, Updates (the desktop app's only), Advanced, folded,
- * and About. Changes apply and are saved at once. After the data is cleared or replaced the page
+ * `#/settings` (M14): Appearance (the theme, the editor size and hidden topics), Your progress,
+ * Updates (the desktop app's only), Advanced, folded, and About. Changes apply and are saved at once. After the data is cleared or replaced the page
  * starts again on what the server has now, but keeps what it said about it.
  */
 export function Settings() {
@@ -48,7 +52,8 @@ function Loaded({
   const desktop = useDesktop();
   const [params] = useSearchParams();
   const asked = params.get("section");
-  const part = PARTS.find((one) => one === asked);
+  const asking = PARTS.find((one) => one === asked);
+  const part = asking === "blind" ? undefined : asking;
   const [open, setOpen] = useState(part !== undefined);
   useEffect(() => {
     if (part) setOpen(true);
@@ -65,7 +70,7 @@ function Loaded({
 
   return (
     <div className="mc-settings">
-      <Appearance />
+      <Appearance focusBlind={asking === "blind"} />
       <Progress
         dataDir={machine?.data_dir ?? null}
         inContainer={machine?.sandbox.level === "container"}

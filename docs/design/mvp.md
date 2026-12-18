@@ -72,25 +72,30 @@ design's JetBrains Mono is not used. The text-size settings keep scaling all of 
   topic's number in it (11px, 700): white on Action when done, Ink otherwise. Its accessible name
   is the state ("Done", "In progress", "Not started").
 
-**Copy rules.** One word for the action everywhere: **Review** (never Re-solve). Home's title is
-**Today**, with its numbers in one line under it, and its main button is **Start review**.
+**Copy rules.** One word for the action everywhere: **Review** (never Re-solve). Today's title is
+**Today**, and so is its sidebar item, with its numbers in one line under it, and its main button is **Start review**.
 
 ## The sidebar (M2, M3, M11)
 
 Replaces the top bar on every screen but the workspace, which keeps its own bar (see Solve). Chrome
 fill, a Chrome line on its right, 232 to 248px wide, padding 10px 8px, items 1px apart.
 
-1. The brand: a 22px Ink tile with white code chevrons, then "MoreCode" (14px, 700).
+1. The brand: the mark alone, 20px, with no tile (B10): an Ink frame with the code chevrons and the
+   Accent dot, as the app icon draws it without its tile; then "MoreCode" (14px, 700). The problem's
+   bar shows the same.
 2. **Search problems**, a button styled as an item, with `Ctrl K` in mono at its right. It opens the
    jump box (M11).
-3. **Home** (`/today`), **Review** (`/review`) with the number due on an Action badge (12px, 600,
+3. **Today** (`/today`), **Review** (`/review`) with the number due on an Action badge (12px, 600,
    white, radius 4, padding 0 6px; no badge at 0), **Problems** (`/problems`), **Learn** (`/learn`),
    each with its Lucide icon.
 4. "Learning path" in the label style, then eight topics: the two done ones before the current
    topic, the current one and those after it (M3). Each is a status dot and "4. Hash maps". The
-   current topic is weight 600, Heading, on Chrome hover. Then "See all 20 topics" (13px, Muted),
+   current topic is weight 600, Heading, with no fill; only the topic whose lesson is open is on
+   Chrome line (B11). Then "See all 20 topics" (13px, Muted),
    to `/learn`.
-5. At the bottom, **Settings**.
+5. At the bottom, **Settings**, which opens the Settings page (B6). The quick panel is the problem's
+   bar's button only, with the theme, the app text and Hide topics (no Code row: the editor's
+   status line and the page set the code size).
 
 Under 900px of window width it folds to a 56px rail of icons with their names as tooltips; the
 path hides. The window never scrolls (the e2e resizes every screen).
@@ -222,8 +227,10 @@ No Copy streak card.
 
 A page, no longer a dialog. Sections, each a label-style heading over rows (52px, a Rule between):
 title and a 13px Muted line at the left, the control at the right.
-- **Appearance**: **Theme**, a segmented Light | Dark (a Not started track, the selected part white
-  with a small shadow); **Editor font size**, a select of 12, 13, 14 and 16 px.
+- **Appearance**: **Theme**, a segmented System | Paper | Paper dark, as the quick panel names them
+  (B7; a Not started track, the selected part white with a small shadow); **Editor font size**, a
+  select of 12, 13, 14 and 16 px; **Hide topics until solved**, a switch ("A problem you have not
+  solved says nothing of its topic.", B11).
 - **Your progress**: **Export progress** ("Save everything to a file: solutions, drafts, stars,
   reviews and settings. Use it to move to another computer.", **Export…**); **Import progress**
   ("Load a file you exported. This replaces your current progress.", **Import…**); **Reset all
@@ -231,6 +238,6 @@ title and a 13px Muted line at the left, the control at the right.
   progress** button in Hard text with its border, and a confirmation where the word RESET is typed).
 - **Updates** (D13): **Look for updates**, a switch, "Asks GitHub for a newer version. Off,
   MoreCode never goes online." The channel goes under it when on.
-- **Advanced**, folded: the agents (MCP) set-up, this machine, hide topics until solved, open where
-  you left off, the other text sizes.
+- **Advanced**, folded: the agents (MCP) set-up, this machine, open where you left off, the other
+  text sizes.
 - **About**: "MoreCode 0.5.0" and "Progress is saved on this computer only. Nothing is sent anywhere."

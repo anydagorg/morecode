@@ -112,7 +112,9 @@ test("a lesson read makes its topic done, and the path moves on past it", async 
 test("every item has its name as its tooltip, for the rail of icons", async () => {
   open("/today");
   await screen.findByRole("heading", { level: 1, name: "Today" });
-  for (const name of ["Home", "Review", "Problems", "Learn"]) {
+  // The first place says Today, as its screen's title does; no item says Home.
+  expect(sidebar().queryByRole("link", { name: /^Home/ })).toBeNull();
+  for (const name of ["Today", "Review", "Problems", "Learn", "Settings"]) {
     expect(
       sidebar()
         .getByRole("link", { name: new RegExp(`^${name}`) })
@@ -122,18 +124,49 @@ test("every item has its name as its tooltip, for the rail of icons", async () =
   expect(sidebar().getByRole("button", { name: "Search problems" }).getAttribute("title")).toBe(
     "Search problems",
   );
-  expect(sidebar().getByRole("button", { name: "Settings" }).getAttribute("title")).toBe(
-    "Settings",
-  );
 });
 
-test("Settings opens the quick panel beside the sidebar, and All settings the page", async () => {
-  open("/review");
+test("the brand is the mark alone, with no tile, and goes to Today", async () => {
+  const { router } = open("/review");
   await screen.findByRole("heading", { level: 1, name: "Review" });
-  await act(async () => fireEvent.click(sidebar().getByRole("button", { name: "Settings" })));
-  const panel = await screen.findByRole("dialog", { name: /settings/i });
-  expect(panel.style.left).not.toBe("");
-  expect(panel.style.bottom).not.toBe("");
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "All settings" })));
+  const brand = sidebar().getByRole("link", { name: "MoreCode" });
+  expect(brand.querySelector(".mc-brand-tile")).toBeNull();
+  // The mark is a child of the link itself, not of a tile around it.
+  expect(brand.querySelector(":scope > svg.mc-mark .mc-mark-dot")).not.toBeNull();
+  await act(async () => fireEvent.click(brand));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/today"));
+});
+
+test("Settings is a link to the page, lit there, and opens no panel", async () => {
+  const { router } = open("/review");
+  await screen.findByRole("heading", { level: 1, name: "Review" });
+  const settings = sidebar().getByRole("link", { name: "Settings" });
+  expect(settings.getAttribute("aria-current")).toBeNull();
+  await act(async () => fireEvent.click(settings));
   expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();
+  expect(router.state.location.pathname).toBe("/settings");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(sidebar().getByRole("link", { name: "Settings" }).getAttribute("aria-current")).toBe(
+    "page",
+  );
+  // Nothing else is lit with it.
+  expect(
+    sidebar()
+      .getByRole("link", { name: /^Review/ })
+      .getAttribute("aria-current"),
+  ).toBeNull();
+});
+
+test("on a lesson only the open topic is lit; the current one keeps its bold", async () => {
+  open("/learn/two-pointers");
+  await screen.findByRole("heading", { level: 1, name: /Two Pointers/ });
+  const path = within(await screen.findByRole("region", { name: "Learning path" }));
+  const lit = path
+    .getAllByRole("link")
+    .filter((one) => one.getAttribute("aria-current") === "true");
+  expect(lit.map((one) => one.textContent)).toEqual(["4. Two Pointers"]);
+  // The path's current topic is another one: it has its mark, and is not the lit one.
+  const current = path.getByText("3. Arrays & Hashing").closest("a");
+  expect(current?.hasAttribute("data-current")).toBe(true);
+  expect(current?.hasAttribute("aria-current")).toBe(false);
 });

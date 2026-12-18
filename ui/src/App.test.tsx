@@ -26,7 +26,7 @@ test("opens on Today, beside the sidebar", () => {
   expect(heading()).toBe("Today");
   expect(router.state.location.pathname).toBe("/today");
   const current = screen.getByRole("link", { current: "page" });
-  expect(current.textContent).toBe("Home");
+  expect(current.textContent).toBe("Today");
 });
 
 test("the sidebar leads to every screen, and Settings is at its foot", () => {
@@ -36,15 +36,18 @@ test("the sidebar leads to every screen, and Settings is at its foot", () => {
     .getAllByRole("link")
     .map((link) => link.textContent)
     .slice(0, 5);
-  expect(places).toEqual(["MoreCode", "Home", "Review", "Problems", "Learn"]);
+  expect(places).toEqual(["MoreCode", "Today", "Review", "Problems", "Learn"]);
   expect(within(nav).getByRole("button", { name: "Search problems" })).toBeTruthy();
-  expect(within(nav).getByRole("button", { name: "Settings" })).toBeTruthy();
+  // Settings is a link to the page, last in the sidebar; the panel is the problem's bar's.
+  expect(within(nav).getAllByRole("link").at(-1)?.textContent).toBe("Settings");
+  expect(within(nav).queryByRole("button", { name: "Settings" })).toBeNull();
   expect(screen.queryByRole("link", { name: "Progress" })).toBeNull();
   for (const [name, path, title] of [
     ["Review", "/review", "Review"],
     ["Learn", "/learn", "Learning path"],
     ["Problems", "/problems", "Problems"],
-    ["Home", "/today", "Today"],
+    ["Today", "/today", "Today"],
+    ["Settings", "/settings", "Settings"],
   ] as const) {
     fireEvent.click(within(nav).getByRole("link", { name }));
     expect(router.state.location.pathname).toBe(path);

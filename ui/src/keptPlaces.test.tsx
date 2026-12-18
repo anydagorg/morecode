@@ -199,10 +199,15 @@ test("the switch in Settings clears what was kept when it goes off, and keeps th
   const opened = app.at();
   await press("Problems");
   await onList();
-  /** Settings is a page now, with its switches under Advanced. */
+  /** Settings is a page, with this switch under Advanced: the sidebar's Settings goes to it. */
   const settings = async () => {
-    await click(screen.getByRole("button", { name: "Settings" }));
-    await click(screen.getByRole("button", { name: "All settings" }));
+    const bar = screen.queryByRole("button", { name: "Settings" });
+    if (bar) {
+      await click(bar);
+      await click(screen.getByRole("button", { name: "All settings" }));
+    } else {
+      await click(screen.getByRole("link", { name: "Settings" }));
+    }
     if (!screen.queryByRole("switch", { name: PLACE })) {
       await click(await screen.findByText("Show advanced settings"));
     }

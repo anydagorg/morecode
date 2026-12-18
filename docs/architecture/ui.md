@@ -40,14 +40,14 @@ screens. A link to a place uses the constant, never the string.
 
 | Address | Screen | Lit in the sidebar |
 |---|---|---|
-| `#/today` | [Today](#today), where the app opens | Home |
+| `#/today` | [Today](#today), where the app opens | Today |
 | `#/review` | [Review](#reviews), the problems due, coming up and mastered | Review |
 | `#/problems?set=…&text=…&difficulty=…&topic=…&status=solved\|unsolved&starred=true` | [Problems](#problems), the list | Problems |
 | `#/problems/<slug>?set=…` or `?from=…` | [a problem](#a-problem) | none: a problem has [its own bar](#the-sidebar) |
 | `#/learn` | [Learn](#learn), the learning path | Learn |
 | `#/learn/<topic>`, `#/learn/<topic>/<part>` | [a lesson](#a-lesson), at its overview or at another part | Learn, and the topic in the path |
 | `#/wiki/<slug>#section` | the lesson or part that shows the page ([`learn/redirects.tsx`](#a-lesson)), or the page alone when no lesson does | Learn |
-| `#/settings`, `#/settings?section=agents\|machine\|practice\|text` | the [Settings page](#settings), with Advanced open at that part | none: the sidebar's Settings button has `aria-current` |
+| `#/settings`, `#/settings?section=agents\|machine\|practice\|text\|blind` | the [Settings page](#settings), with Advanced open at that part (`blind`: the Hide topics switch, in Appearance) | Settings, at the foot |
 | `#/` | [`StartPlace`](#where-you-left-off), which goes to `#/today` | none |
 
 **Old addresses** (`screens/practice/redirects.tsx`) go to their new place with `replace`, so Back does
@@ -66,7 +66,7 @@ An unknown address shows "No such screen" in the shell. `App.test.tsx` holds eac
 ### The shell
 
 `shell/Shell.tsx` draws the [sidebar](#the-sidebar) beside the screen on every address but a problem,
-and on a problem the **workspace bar** (`shell/WorkspaceBar.tsx`) above it: the brand, a **‹ Problems**
+and on a problem the **workspace bar** (`shell/WorkspaceBar.tsx`) above it: the brand (the mark alone, as in the sidebar), a **‹ Problems**
 link that is the sidebar's Problems item (the same `usePracticeTab`, so it goes [one level
 up](#problems)), then the problem's own part (`/`, its name, the difficulty and the topics, the star)
 and its actions (the timer, Reset, Run, Submit), and at the right end Settings and the [update
@@ -75,8 +75,8 @@ a slot for each, and the workspace fills them with `BarPortal` (`createPortal`, 
 `BarSlotsProvider` that wraps the app in `Shell.tsx`), so `Workspace.tsx` and `CodePane.tsx` keep
 the state they draw from. The bar wraps rather than clipping, and is one row at 1280 px with the
 timer running (`desktop/e2e/resize.mjs`). A problem has the design's 14 px text like every other
-screen. Settings is a screen, [a page](#settings); its button opens the [quick panel](#the-quick-panel)
-first, whose **All settings** goes to the page.
+screen. Settings is a screen, [a page](#settings): the sidebar's Settings is a link to it, and the
+bar's button opens the [quick panel](#the-quick-panel) first, whose **All settings** goes to the page.
 
 A screen is a component in `src/screens/` with an entry in `src/routes.tsx`. It renders inside the
 shell, under an error boundary that clears on navigation and a `Suspense` boundary for lazy screens.
@@ -144,12 +144,14 @@ Both work **only with the [desktop bridge](desktop.md#the-bridge)** (`useDesktop
 `<nav>` named "Main", 240 px wide on the chrome's fill (`--mc-color-paper100`) with the chrome's line
 (`--mc-color-mutedBorder`) at its right. From the top:
 
-- **The brand**, the mark on its tile and "MoreCode", a link to Today (`Brand`, which the workspace
-  bar shows too).
+- **The brand**, the mark alone (`Mark`, 20 px, `.mc-mark`: the frame in the ink of its surroundings,
+  the dot in `--mc-color-accent`, no tile, B10) and "MoreCode", a link to Today (`Brand`, which the
+  workspace bar shows too). The mark is the app icon's drawing (`desktop/build/icon.svg`) without
+  the icon's tile; no theme has a `brandTile` key any more.
 - **Search problems**, a button with `Ctrl K` in mono at its right (`aria-keyshortcuts="Control+K"`);
   it opens the [jump box](#the-jump-box), and no longer navigates to the list. In the rail it is the
   search icon alone, its shortcut hidden and its name kept as its tooltip.
-- **The places**: Home (`#/today`), Review with a **due badge**, Problems and Learn, each with its
+- **The places**: Today (`#/today`), Review with a **due badge**, Problems and Learn, each with its
   Lucide icon. The lit one has `aria-current="page"`: Learn on `#/learn`, on every lesson and on a
   wiki page in none,
   Problems through [`usePracticeTab`](#problems), the others on their own address. The badge is
@@ -164,11 +166,13 @@ Both work **only with the [desktop bridge](desktop.md#the-bridge)** (`useDesktop
   progress, else the first not started), marked `data-current`; the eight start two before it and
   move back at the end of the path, so that eight show while there are (`windowStart`, with a
   property test). A topic links to its [lesson](#a-lesson) (`#/learn/<topic slug>`), and the topic
-  whose lesson is open has `aria-current="true"` (Learn is the `page`), on the chrome's line. Then **See all <n> topics**, to
+  whose lesson is open has `aria-current="true"` (Learn is the `page`), on the chrome's line: the only
+  one with a fill. The current one has its bold and the ring of its dot, no fill (B11). Then **See all <n> topics**, to
   `#/learn`. When no pack has a path there is no topic and the section is left out. The mock has
   the route too (`learningPath` in `api/mock.ts`, by the server's rules).
-- **At the foot**, the [update button](#the-update-button), then **Settings**, whose [quick
-  panel](#the-quick-panel) opens beside it.
+- **At the foot**, the [update button](#the-update-button), then **Settings**, a link to the
+  [page](#settings), lit (`aria-current="page"`) on `#/settings`. It opens no panel: the
+  [quick panel](#the-quick-panel) is the problem bar's.
 
 Both reads are asked again on each change of address, as no event announces a solve or a review; the
 path is read again too when a lesson's **Read** says it changed it (`pathChanged()` in
@@ -179,7 +183,7 @@ Every item is a link or a button, so Tab reaches each in this order. Items are 3
 **Under 900 px** (which covers the app's smallest window, 800 px) it is a **rail** 56 px wide: the
 icons alone, each name kept for a screen reader (`.mc-side-text`) and in its tooltip (`title`), the
 learning path left out and the badge over its icon. `shell/Sidebar.test.tsx` holds the badge, the
-path, the tooltips and the quick panel; `desktop/e2e/layout.mjs` holds the rail's width and that the
+path, the tooltips, Settings and the lit topic; `desktop/e2e/layout.mjs` holds the rail's width and that the
 window never scrolls at 800 px.
 
 ## The jump box
@@ -304,7 +308,7 @@ variables.
 
 ## Today
 
-`#/today`, the sidebar's **Home**, where the app opens (M6 and M7 of [the plan](../plan.md); the design is
+`#/today`, the sidebar's **Today**, where the app opens (M6 and M7 of [the plan](../plan.md); the design is
 in `docs/design/mvp.md`): `screens/Today.tsx` with its parts in `screens/today/`. `#/` is
 [`StartPlace`](#where-you-left-off), which goes there. It is a [page](#what-may-scroll) (`.mc-page`) on
 the shell's main column, so its surface is the theme's page colour (`--mc-color-card`, white in Paper),
@@ -1209,13 +1213,16 @@ already in use by then. There is no setting for how many runs go at once or how 
 take: the server picks both ([core.md](core.md#limits)). Changes apply and are saved at once, so
 there is no Save or Cancel. The old dialog is gone: a link to a part of Settings is an address,
 `settingsAt(part)` (`/settings?section=<part>`, built by `shell/SettingsLink.tsx`), which opens
-Advanced and scrolls to that part, whose heading takes the focus.
+Advanced and scrolls to that part, whose heading takes the focus; `section=blind` is the Hide topics
+switch in Appearance instead (Problems' "Topics are hidden" leads to it), which takes the focus.
 
-- **Appearance** (`settings/Appearance.tsx`). The theme as a segmented control, **Light | Dark |
-  System** (System follows the computer; the design's two choices plus the one that M14 keeps), and
-  **Editor font size**, 12, 13, 14 or 16 px. Both apply at once and are saved with `PATCH
-  /api/settings`; if the server refuses, the previous value comes back with the refusal
-  (`useThemePick`, `settings/hooks.ts`, which the quick panel uses too).
+- **Appearance** (`settings/Appearance.tsx`). The theme as a segmented control, **System | Paper |
+  Paper dark** (System follows the computer), in the quick panel's order and words (`themeLabel`,
+  which the panel uses too; B7); **Editor font size**, 12, 13, 14 or 16 px; and **Hide topics until
+  solved** ([what it does](#hidden-topics)), a switch that can be pressed once the setting is read
+  (B11). Each applies at once and is saved with `PATCH /api/settings`; if the server refuses, the
+  previous value comes back with the refusal (`useThemePick` and `useBlindSwitch`,
+  `settings/hooks.ts`, which the quick panel uses too).
 - **Your progress** (`settings/Progress.tsx`, with `settings/backup.ts`). Three rows. **Export…**
   saves everything to a file: in a browser the answer of `GET /api/backup` is downloaded under its
   `Content-Disposition` name (`morecode-backup-<date>.db`); in the desktop app `data.saveBackup()`
@@ -1236,11 +1243,10 @@ Advanced and scrolls to that part, whose heading takes the focus.
   `onState` while it is shown.
 - **Advanced** (`settings/Advanced.tsx`), a fold, closed unless a link names a part. It reads
   `GET /api/settings` and `GET /api/agents` only when it opens, and holds:
-  - **Topics and where you start** (`settings/Practice.tsx`): **Hide topics until a problem is
-    solved** ([what it does](#hidden-topics)) and **Open where you left off** ([what it does](#where-you-left-off)),
+  - **Where you start** (`settings/Practice.tsx`): **Open where you left off** ([what it does](#where-you-left-off)),
     "After a restart, Problems opens where you left it: its filters and scroll, and the problem you
-    had open." Each changes at once and goes back, with the reason, if the server does not save it
-    (`useBlindSwitch` and `useRememberPlaceSwitch`, `settings/hooks.ts`).
+    had open." It changes at once and goes back, with the reason, if the server does not save it
+    (`useRememberPlaceSwitch`, `settings/hooks.ts`).
   - **Text size** (`settings/TextSize.tsx`): the app's text as five buttons, the code as a slider and
     the status line's − and +, a preview, and **Back to the default sizes** ([Text sizes](#text-sizes)).
   - **Agents (MCP)** (`settings/Agents.tsx`): how to add MoreCode's MCP server to an agent, from
@@ -1282,14 +1288,13 @@ Import and Reset replace what the server holds, and the UI keeps some of it itse
 
 ### The quick panel
 
-What a **Settings** button opens (`shell/QuickSettings.tsx`, through `shell/SettingsButton.tsx`): a
-small panel kept inside the window, beside the button at the sidebar's foot (`placement="beside"`:
-to its right, its bottom on the button's) and under it, right-aligned, on a problem's bar, with what is changed most often. Its button says
-whether it is open (`aria-expanded`).
+What the **Settings** button of a problem's bar opens (`shell/QuickSettings.tsx`, through
+`shell/SettingsButton.tsx`): a small panel kept inside the window, under the button, right-aligned,
+with what is changed most often. Its button says whether it is open (`aria-expanded`). The sidebar's
+Settings does not open it: it goes to the [page](#settings).
 
 - **What it holds.** The theme, as a chip for each choice with a round swatch of its colours; the
-  app's text, a step smaller or larger (90% to 150%); the code, with the status line's
-  [− and +](#text-sizes); **Hide topics until solved**, which can be pressed once the setting is
+  app's text, a step smaller or larger (90% to 150%); **Hide topics until solved**, which can be pressed once the setting is
   read; and **All settings**, which closes it and goes to the [page](#settings). Each change applies at once and is saved, as on the page, with
   the same hooks, and a refusal shows in the panel.
 - **Opening and closing.** The focus goes to the theme in use. Escape (caught on the window while

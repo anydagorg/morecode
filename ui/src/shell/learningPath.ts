@@ -68,6 +68,13 @@ async function readPath(api: Api, signal: AbortSignal): Promise<LearningPath> {
   return learningPath(path.topics, path.current);
 }
 
+/**
+ * The lesson at `to` is open at `pathname`, at any of its parts. Only that topic is lit in the
+ * sidebar's path (B11); the path's current one only has its bold.
+ */
+export const atLesson = (pathname: string, to: string) =>
+  pathname === to || pathname.startsWith(`${to}/`);
+
 /** Told when a screen changes the path where it stands, as a lesson's Read does. */
 const changes = new EventTarget();
 

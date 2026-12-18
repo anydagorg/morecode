@@ -1,22 +1,16 @@
 /*
- * Settings, at the foot of the sidebar and at the right of a problem's bar: it opens the quick
- * panel, whose All settings goes to the Settings page (docs/architecture/ui.md, "The quick panel").
+ * Settings, at the right of a problem's bar: it opens the quick panel, whose All settings goes to
+ * the Settings page (docs/architecture/ui.md, "The quick panel"). The sidebar's Settings is a link
+ * to the page itself (`Sidebar.tsx`).
  */
 import { SlidersHorizontal } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { SETTINGS } from "../addresses";
-import { type Placement, QuickSettings } from "./QuickSettings";
+import { QuickSettings } from "./QuickSettings";
 
-export function SettingsButton({
-  className,
-  placement,
-}: {
-  className: string;
-  placement: Placement;
-}) {
+export function SettingsButton({ className }: { className: string }) {
   const navigate = useNavigate();
-  const { pathname } = useLocation();
   const button = useRef<HTMLButtonElement>(null);
   const [quick, setQuick] = useState(false);
   const closeQuick = useCallback(() => setQuick(false), []);
@@ -27,7 +21,6 @@ export function SettingsButton({
         type="button"
         className={className}
         data-settings-button
-        aria-current={pathname === SETTINGS ? "page" : undefined}
         aria-haspopup="dialog"
         aria-expanded={quick}
         aria-controls={quick ? "mc-quick-settings" : undefined}
@@ -40,7 +33,6 @@ export function SettingsButton({
       {quick && button.current && (
         <QuickSettings
           anchor={button.current}
-          placement={placement}
           onClose={closeQuick}
           onAll={() => {
             setQuick(false);

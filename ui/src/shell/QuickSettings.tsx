@@ -1,7 +1,8 @@
 /*
- * The quick panel: what the Settings button opens, at the foot of the sidebar or in a problem's bar.
- * The theme, the two text sizes and hidden topics, which change at once as on the Settings page, and
- * "All settings", which goes to the page (screens/Settings.tsx) for the rest. It is not modal:
+ * The quick panel: what the Settings button opens in a problem's bar (the sidebar's Settings opens
+ * the page). The theme, the app text size and hidden topics, which change at once as on the Settings
+ * page (the code size is the editor's status line's and the page's), and "All settings", which goes
+ * to the page (screens/Settings.tsx) for the rest. It is not modal:
  * Escape (caught on the window), Tab past either end, a press elsewhere and a resize close it.
  * See docs/architecture/ui.md#the-quick-panel.
  */
@@ -10,6 +11,7 @@ import { type KeyboardEvent, useCallback, useEffect, useId, useLayoutEffect, use
 import { createPortal } from "react-dom";
 import { useApi } from "../api/context";
 import { readBlind } from "../blind";
+import { themeLabel } from "../screens/settings/Appearance";
 import { useBlindSwitch, useThemePick } from "../screens/settings/hooks";
 import { ThemeDot } from "../screens/settings/ThemeLook";
 import { APP } from "../theme/sizes";
@@ -17,30 +19,20 @@ import { SYSTEM, themes } from "../theme/themes";
 import { listenKeys } from "./shortcuts";
 import { useTextSize } from "./TextSize";
 import { useLoad } from "./useLoad";
-import { ZoomControl } from "./ZoomControl";
 import "./QuickSettings.css";
 
 const GAP = 4;
 const MARGIN = 8;
 
-/** `paper-dark` → `Paper dark`. */
-const label = (name: string) =>
-  name === SYSTEM ? "System" : name.charAt(0).toUpperCase() + name.slice(1).replaceAll("-", " ");
-
-/** Under the button, its right edge on the button's; or beside it, its foot on the button's. */
-export type Placement = "below" | "beside";
-
 export function QuickSettings({
   anchor,
   onClose,
   onAll,
-  placement = "below",
 }: {
   anchor: HTMLElement;
   onClose: () => void;
-  /** "All settings": the panel closes and the dialog opens. */
+  /** "All settings": the panel closes and the page opens. */
   onAll: () => void;
-  placement?: Placement;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -50,23 +42,18 @@ export function QuickSettings({
     if (anchor.isConnected) anchor.focus();
   }, [anchor, onClose]);
 
-  // Where `placement` says, and inside the window.
+  // Under the button, its right edge on the button's, and inside the window.
   useLayoutEffect(() => {
     const panel = box.current;
     if (!panel) return;
     const at = anchor.getBoundingClientRect();
-    if (placement === "beside") {
-      panel.style.left = `${at.right + GAP}px`;
-      panel.style.bottom = `${Math.max(MARGIN, window.innerHeight - at.bottom)}px`;
-    } else {
-      panel.style.top = `${at.bottom + GAP}px`;
-      panel.style.right = `${Math.max(MARGIN, window.innerWidth - at.right)}px`;
-    }
+    panel.style.top = `${at.bottom + GAP}px`;
+    panel.style.right = `${Math.max(MARGIN, window.innerWidth - at.right)}px`;
     const first =
       panel.querySelector<HTMLElement>("input:checked") ??
       panel.querySelector<HTMLElement>("input");
     (first ?? panel).focus({ preventScroll: true });
-  }, [anchor, placement]);
+  }, [anchor]);
 
   useEffect(() => {
     // The button is left out: its own press closes the panel.
@@ -149,7 +136,7 @@ function Theme() {
               onChange={() => void pick(name)}
             />
             <ThemeDot choice={name} />
-            {label(name)}
+            {themeLabel(name)}
           </label>
         ))}
       </div>
@@ -188,10 +175,6 @@ function Sizes() {
             <Plus aria-hidden="true" />
           </button>
         </span>
-      </div>
-      <div className="mc-quick-row">
-        <span>Code</span>
-        <ZoomControl />
       </div>
       {error && (
         <p className="mc-quick-refusal" role="alert">

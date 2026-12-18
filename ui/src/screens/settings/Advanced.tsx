@@ -1,7 +1,6 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
 import { type Schemas, unwrap } from "../../api/client";
 import { useApi } from "../../api/context";
-import { readBlind } from "../../blind";
 import { readRememberPlace } from "../../shell/keptPlaces";
 import { ErrorState } from "../../shell/states";
 import { useLoad } from "../../shell/useLoad";
@@ -16,17 +15,16 @@ type Machine = Schemas["Machine"];
 /** The parts of Advanced a link can lead to (`#/settings?section=…`), by the heading's id. */
 export type AdvancedPart = "agents" | "machine" | "practice" | "text";
 
-/** What is read when Advanced is opened: the agents' set-up and the two switches. */
+/** What is read when Advanced is opened: the agents' set-up and the switch. */
 function Parts({ machine, part }: { machine: Machine | null; part: AdvancedPart | undefined }) {
   const api = useApi();
   const body = useRef<HTMLDivElement>(null);
   const load = useCallback(async () => {
-    const [blind, rememberPlace, agents] = await Promise.all([
-      readBlind(api),
+    const [rememberPlace, agents] = await Promise.all([
       readRememberPlace(api),
       api.client.GET("/api/agents").then(unwrap),
     ]);
-    return { blind, rememberPlace, agents };
+    return { rememberPlace, agents };
   }, [api]);
   const state = useLoad(load);
   const ready = state.status === "ready" && machine !== null;
@@ -56,10 +54,10 @@ function Parts({ machine, part }: { machine: Machine | null; part: AdvancedPart 
       />
     );
   }
-  const { blind, rememberPlace, agents } = state.data;
+  const { rememberPlace, agents } = state.data;
   return (
     <div ref={body} className="mc-settings-advanced-body">
-      <Practice blind={blind} rememberPlace={rememberPlace} />
+      <Practice rememberPlace={rememberPlace} />
       <TextSize />
       <AgentsSection agents={agents} />
       {machine && <ThisMachine machine={machine} />}
@@ -92,8 +90,7 @@ export function Advanced({
         <summary>
           <span className="mc-settings-row-title">Show advanced settings</span>
           <span className="mc-settings-row-note">
-            Agents (MCP), this machine, hide topics until solved, open where you left off, the other
-            text sizes.
+            Agents (MCP), this machine, open where you left off, the other text sizes.
           </span>
         </summary>
         {open && <Parts machine={machine} part={part} />}
