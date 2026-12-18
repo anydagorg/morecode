@@ -28,12 +28,6 @@ function open(path: string, mock: Mock = createMockApi()) {
 const click = (element: Element) => act(async () => fireEvent.click(element));
 const main = () => within(screen.getByRole("main"));
 const heading = (name: string) => screen.findByRole("heading", { level: 1, name });
-const sidebar = () => within(screen.getByRole("navigation", { name: "Main" }));
-/** The sidebar's dot of a topic, by its name there ("3. Arrays & Hashing"). */
-const sideDot = (name: string) =>
-  within(sidebar().getByRole("link", { name: new RegExp(`${name}$`) }))
-    .getByRole("img")
-    .getAttribute("aria-label");
 /** Learn's row of a topic, by its name. */
 const row = (name: string) => {
   const link = main()
@@ -200,10 +194,9 @@ test("the last topic of the path has no next topic, and one with no lesson has n
   expect(end.queryByRole("link")).toBeNull();
 });
 
-test("Read marks every part of the lesson, and the topic's state follows on Learn and in the sidebar", async () => {
+test("Read marks every part of the lesson, and the topic's state follows on Learn", async () => {
   const { mock, router } = open("/learn/arrays-and-hashing");
   await heading("Arrays & Hashing");
-  await waitFor(() => expect(sideDot("Arrays & Hashing")).toBe("In progress"));
   // Its one problem is solved: once its lesson is read too, it is done (M10).
   await click(readButton());
   await waitFor(() => expect(readButton().getAttribute("aria-pressed")).toBe("true"));
@@ -212,8 +205,6 @@ test("Read marks every part of the lesson, and the topic's state follows on Lear
   expect(readButton().getAttribute("title")).toMatch(
     /^Read on \d{1,2} \w+\. Press to mark it unread\.$/,
   );
-  // The sidebar is told, with no move to another screen.
-  await waitFor(() => expect(sideDot("Arrays & Hashing")).toBe("Done"));
   // With no problem left, the lesson offers none to solve.
   expect(main().queryByRole("link", { name: /^Solve / })).toBeNull();
 
@@ -228,14 +219,16 @@ test("Read marks every part of the lesson, and the topic's state follows on Lear
   await click(readButton());
   await waitFor(() => expect(readButton().getAttribute("aria-pressed")).toBe("false"));
   expect(mock.requests).toContain("DELETE /api/wiki/hash-map-lookup/read");
-  await waitFor(() => expect(sideDot("Arrays & Hashing")).toBe("In progress"));
+  await act(() => router.navigate("/learn"));
+  await heading("Learn");
+  expect(state("Arrays & Hashing")).toBe("In progress");
 });
 
 test("Read marks each part of a lesson of several, and only those not read yet", async () => {
   const mock = createMockApi();
   const api = createApi({ baseUrl: "http://mock", fetch: mock.fetch });
   await api.client.PUT("/api/wiki/{slug}/read", { params: { path: { slug: "fixed-window" } } });
-  open("/learn/sliding-window/fixed-window", mock);
+  const { router } = open("/learn/sliding-window/fixed-window", mock);
   await heading("Sliding Window");
   const before = mock.requests.length;
   await click(readButton());
@@ -246,7 +239,9 @@ test("Read marks each part of a lesson of several, and only those not read yet",
     "PUT /api/wiki/variable-window/read",
   ]);
   // Read, with a problem not solved: in progress, not done.
-  await waitFor(() => expect(sideDot("Sliding Window")).toBe("In progress"));
+  await act(() => router.navigate("/learn"));
+  await heading("Learn");
+  expect(state("Sliding Window")).toBe("In progress");
 });
 
 test("a lesson with no problem is done once it is read", async () => {
@@ -256,7 +251,7 @@ test("a lesson with no problem is done once it is read", async () => {
   // The first topic has none before it.
   expect(document.querySelector('.mc-lesson-end [rel="prev"]')).toBeNull();
   await click(readButton());
-  await waitFor(() => expect(sideDot("Big-O")).toBe("Done"));
+  await waitFor(() => expect(readButton().getAttribute("aria-pressed")).toBe("true"));
   await act(() => router.navigate("/learn"));
   await heading("Learn");
   expect(state("Big-O")).toBe("Done");
@@ -388,7 +383,6 @@ test("says when there is no such topic, no path at all, or no answer", async () 
   broken.on("GET /api/path", failing);
   open("/learn/two-pointers", broken);
   expect((await screen.findByRole("alert")).textContent).toContain("no path");
-  // The sidebar asks for the path too.
   const asked = failing.mock.calls.length;
   await click(screen.getByRole("button", { name: "Try again" }));
   await waitFor(() => expect(failing.mock.calls.length).toBe(asked + 1));
@@ -408,16 +402,6 @@ test("while topics are hidden, the lesson names no problem that is not solved", 
   expect(main().queryByText(LONGEST)).toBeNull();
   expect(main().getByText("1 more is not listed while topics are hidden.")).toBeTruthy();
   expect(main().queryByRole("link", { name: /^Solve / })).toBeNull();
-});
-
-test("the sidebar's topics lead to their lessons, and the open one is marked", async () => {
-  open("/learn/two-pointers");
-  await heading("Two Pointers");
-  const topic = await sidebar().findByRole("link", { name: /4\. Two Pointers$/ });
-  expect(topic.getAttribute("href")).toBe("/learn/two-pointers");
-  // Learn is the page's place in the sidebar; the topic is marked as the one shown.
-  expect(topic.getAttribute("aria-current")).toBe("true");
-  expect(sidebar().getByRole("link", { name: "Learn" }).getAttribute("aria-current")).toBe("page");
 });
 
 test("a problem's Lesson tab shows its topic's lesson, with its parts and Read", async () => {
