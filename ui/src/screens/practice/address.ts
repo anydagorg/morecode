@@ -58,17 +58,5 @@ export function topicPath(topic: string, set?: string): string {
   return `${pathname}${search}`;
 }
 
-/**
- * The history state of a move to the list that asks for its search field: Search problems in the
- * sidebar, until the jump box (M11) takes its place.
- */
-export const FOCUS_SEARCH = { focusSearch: true } as const;
-
-/** Whether a location's state asks the list to focus its search field. */
-export const asksForSearch = (state: unknown): boolean =>
-  typeof state === "object" &&
-  state !== null &&
-  (state as Partial<typeof FOCUS_SEARCH>).focusSearch === true;
-
 /** A problem's pathname; the slug is the first group. */
 export const PROBLEM_PATH = /^\/problems\/([^/]+)\/?$/;

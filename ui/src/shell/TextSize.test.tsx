@@ -83,7 +83,8 @@ test("keeps the keys from the browser's zoom, and leaves the others alone", asyn
   // `fireEvent` answers false for an event whose default was prevented.
   expect(press("+")).toBe(false);
   expect(press("-")).toBe(false);
-  expect(press("k")).toBe(true);
+  // Ctrl K is the jump box's, not the text size's.
+  expect(press("u")).toBe(true);
   expect(press("8", { code: "Digit8" })).toBe(true);
   fireEvent.keyDown(document.body, { key: "+" });
   press("+", { altKey: true });
