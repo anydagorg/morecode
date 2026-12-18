@@ -1332,8 +1332,10 @@ have: `color.action` (`fill`, `hover`, `text`) and `color.callout` (`fill`, `bor
 `--mc-color-action-fill` and `--mc-color-callout-border`; and `color.step` (`current`, `future`)
 for the [review step](#shared-parts)'s bars, which Paper keeps at the design's pale pair and Paper
 dark draws apart (the current bar and the future one were 2.08:1; now 5.6:1, with the done bar 3.3:1
-from the future one and the current bar over 8:1 on every surface). Every theme defines the three
-(a test holds it), and `ui/scripts/themes.test.mjs` holds their contrast: the action's text on its fill and hover,
+from the future one and the current bar over 8:1 on every surface); and `color.difficulty.medium`,
+the Medium pill's fill everywhere it is drawn (Problems, Today, Review, Learn, the jump box and the
+workspace's bar), the design's `#F7ECDC` in Paper where the In progress pill keeps `warningSoft`
+(#402). Every theme defines the four (a test holds it), and `ui/scripts/themes.test.mjs` holds their contrast: the action's text on its fill and hover,
 the fill against the card, the chrome and the callout, and the text colours on each. `theme/vars.ts` flattens one onto `<html>` the way AnyDag does, as
 `--mc-*`: `color.successSoft` is `--mc-color-successSoft`, `ui.space.2` is `--mc-ui-space-2`, and
 the theme's own `var(--dag-…)` references are renamed. Components use only these variables.

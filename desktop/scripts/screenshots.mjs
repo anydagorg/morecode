@@ -66,6 +66,9 @@ const SOLVED = [
   ["Heap / Priority Queue", 1, 0.05, 0.05],
 ];
 
+/** The topics whose lessons are read: with all their problems solved, the first three are Done. */
+const READ = ["Arrays & Hashing", "Two Pointers", "Stack", "Sliding Window", "Binary Search"];
+
 const STARRED = ["longest-substring", "lru-cache", "3sum", "trapping-rain-water", "car-fleet"];
 
 /** The problem of the pictures. Its first try forgets that the window's start never goes back. */
@@ -196,6 +199,9 @@ async function seed() {
       console.log(`  ${slug}: ${verdict}`);
     }
     for (const slug of STARRED) cli(["star", slug]);
+    for (const topic of cli(["path"]).topics.filter(({ name }) => READ.includes(name))) {
+      for (const part of topic.lesson?.parts ?? []) cli(["wiki", "read", part.slug]);
+    }
   } finally {
     await server.stop();
   }

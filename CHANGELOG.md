@@ -2,6 +2,49 @@
 
 Generated from the commit subjects by `scripts/release.py` (see `docs/RELEASING.md`).
 
+## 0.5.0
+
+### Features
+
+- **catalog:** subjects in packs, and one Learn tab in place of Wiki and Roadmap (#360)
+- **catalog:** count Practice's roadmap within the chosen set, in the app, the CLI and MCP (#386)
+- **catalog:** the learning path: the pack's topics in seven groups, in order, from a route, the CLI and MCP (#405)
+- **cli-mcp:** Settings › Agents, mcp setup and the last use by an agent (#354)
+- **core:** back up and restore all your data, from the API, the CLI and MCP (#353)
+- **core:** today's steps for each area: reviews, the problem to continue, the next topic (#374)
+- **core:** a read mark on each wiki lesson, in the app, the CLI and MCP (#375)
+- **core:** activity per day and the streak: solves, reviews and lessons read (#376)
+- **core:** reset all progress, with a backup taken first (#403)
+- **progress:** show the review queue in the app (#347)
+- **progress:** reviews come back on day 1, 3, 7 and 30, then the problem is mastered (#404)
+- **ui:** settings in sections, with a quick panel (#359)
+- **ui:** open where you left off: places kept after a restart, with a switch in Settings (#369)
+- **ui:** Home, the screen the app opens on: 16 weeks with the streak, a card per area (#372) (#377)
+- **ui:** one Practice tab with a List | Roadmap switch (#385)
+- **ui:** pressing Practice goes one level up, and the open problem stays in reach (#387)
+- **ui:** the redesign's look, the sidebar and the new addresses (#407)
+- **ui:** the Review screen (#408)
+- **ui:** Problems as designed, with the Set filter, Starred only and path order (#409)
+- **ui:** Learn and the lesson (#412)
+- **ui:** a jump box on Ctrl K and Search problems (#414)
+- **ui:** the solve workspace's bar and the result panel (#411)
+- **ui:** the settings page: your progress with export and import, updates, advanced (#410)
+- **ui:** Today, the compact Home (#415)
+- **workspace:** a problem says where it came from, with the set row for the roadmap and the other ways in (#368)
+
+### Fixes
+
+- **ci:** pull the package tests' Ubuntu 24.04 from Docker's public mirror (#381)
+- **ui:** Back and Forward in the desktop app, with Alt+Left, Alt+Right and the mouse buttons (#367)
+- **ui:** the Problems tab keeps the open problem and the Roadmap tab its topic (#366)
+- **ui:** keep a problem opened from the whole list after a restart (#379)
+- **ui:** Review follows Hide topics from the quick settings (#418)
+- **ui:** close the quick panel on Escape wherever the focus is (#417)
+
+### Reverts
+
+- **catalog:** keep subjects in packs and the Learn tab out of the next release (#361)
+
 ## 0.4.0
 
 ### Features

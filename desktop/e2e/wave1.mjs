@@ -894,7 +894,7 @@ try {
       await main.getByText(/^Nothing to review today\./).waitFor();
       await sidebar("Home").click();
       await homeShown(page);
-      await main.getByText("Nothing to review main.").waitFor();
+      await main.getByText("Nothing to review today.").waitFor();
     },
   );
 
