@@ -1,0 +1,278 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createMemoryRouter } from "react-router";
+import { afterEach, expect, test } from "vitest";
+import { App } from "../App";
+import { createApi } from "../api/client";
+import { createMockApi, refuse } from "../api/mock";
+import { mockReview } from "../api/mockReviews";
+import { routes } from "../routes";
+
+afterEach(() => localStorage.clear());
+
+const TWO = "Two Sum";
+const LONGEST = "Longest Substring Without Repeating Characters";
+const MERGE = "Merge k Sorted Lists";
+const DAY = 86_400_000;
+
+type Mock = ReturnType<typeof createMockApi>;
+type Reviews = Record<string, Parameters<typeof mockReview>>;
+
+/** A mock where these problems are solved, with their days (0 or less: due) and what else is true. */
+function withReviews(reviews: Reviews) {
+  const mock = createMockApi();
+  mock.data.reviews.clear();
+  for (const [slug, [days, more]] of Object.entries(reviews)) {
+    const problem = mock.data.problems.find((one) => one.slug === slug);
+    if (problem) problem.status = "solved";
+    mock.data.reviews.set(slug, mockReview(days, more));
+  }
+  return mock;
+}
+
+function show(mock: Mock, path = "/review", fetch: Mock["fetch"] = mock.fetch) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(<App api={createApi({ baseUrl: "http://mock", fetch })} router={router} />);
+  const at = () => router.state.location.pathname + router.state.location.search;
+  return { router, at };
+}
+
+const main = () => within(screen.getByRole("main"));
+const ready = () => main().findByRole("tablist", { name: "Reviews" });
+const click = (element: Element) => act(async () => fireEvent.click(element));
+const tab = (name: RegExp) => main().getByRole("tab", { name });
+const panel = () => within(main().getByRole("tabpanel"));
+const rowOf = (title: string) => {
+  const row = panel().getByRole("link", { name: title }).closest("tr");
+  if (!row) throw new Error(`no row for ${title}`);
+  return row;
+};
+const cells = (row: HTMLElement) =>
+  [...row.querySelectorAll("td")].map((cell) => cell.textContent?.trim() ?? "");
+
+/** Two Sum due at Day 3, Longest coming back tomorrow, Merge mastered. */
+function queue(): Mock {
+  const mock = withReviews({
+    "two-sum": [0, { step: 1, solved_at: Date.now() - 3 * DAY }],
+    "longest-substring": [1, { step: 0 }],
+    "merge-k-sorted-lists": [0, { step: 3 }],
+  });
+  mock.data.reviews.set("merge-k-sorted-lists", {
+    ...mockReview(0, { step: null }),
+    state: "finished",
+    day: null,
+    days: null,
+    mastered_on: "2026-11-20",
+  });
+  return mock;
+}
+
+test("Review has its title, Start review with the number due, the explanation and How it works", async () => {
+  show(queue());
+  await ready();
+  const start = main().getByRole("link", { name: "Start review · 1" });
+  expect(start.getAttribute("href")).toBe("/problems/two-sum?from=review");
+  expect(
+    main().getByText(/^Solve each problem again without looking at your old code\./),
+  ).toBeTruthy();
+  expect(main().getByText(/Your old code stays hidden until you submit\.$/)).toBeTruthy();
+  const how = main().getByRole("region", { name: "How it works" });
+  expect(
+    within(how)
+      .getAllByRole("listitem")
+      .map((item) => item.textContent?.replace("→", "").trim()),
+  ).toEqual(["Solved", "Day 1", "Day 3", "Day 7", "Day 30", "Mastered"]);
+});
+
+test("the tabs count what they list and move with the arrow keys, which the panel follows", async () => {
+  show(queue());
+  await ready();
+  expect(
+    main()
+      .getAllByRole("tab")
+      .map((one) => one.textContent),
+  ).toEqual(["Due today 1", "Upcoming 1", "Mastered 1"]);
+  expect(main().getByRole("tablist", { name: "Reviews" })).toBeTruthy();
+  const due = tab(/^Due today/);
+  expect(due.getAttribute("aria-selected")).toBe("true");
+  expect(due.getAttribute("aria-controls")).toBe(main().getByRole("tabpanel").id);
+  expect(main().getByRole("tabpanel").getAttribute("aria-labelledby")).toBe(due.id);
+  due.focus();
+  await act(async () => void fireEvent.keyDown(due, { key: "ArrowRight" }));
+  expect(tab(/^Upcoming/).getAttribute("aria-selected")).toBe("true");
+  expect(document.activeElement).toBe(tab(/^Upcoming/));
+  expect(tab(/^Upcoming/).tabIndex).toBe(0);
+  expect(due.tabIndex).toBe(-1);
+  await act(async () => void fireEvent.keyDown(document.activeElement as Element, { key: "End" }));
+  expect(tab(/^Mastered/).getAttribute("aria-selected")).toBe("true");
+  await act(
+    async () => void fireEvent.keyDown(document.activeElement as Element, { key: "ArrowRight" }),
+  );
+  expect(tab(/^Due today/).getAttribute("aria-selected")).toBe("true");
+  await act(
+    async () => void fireEvent.keyDown(document.activeElement as Element, { key: "ArrowLeft" }),
+  );
+  expect(tab(/^Mastered/).getAttribute("aria-selected")).toBe("true");
+  await act(async () => void fireEvent.keyDown(document.activeElement as Element, { key: "Home" }));
+  expect(tab(/^Due today/).getAttribute("aria-selected")).toBe("true");
+  expect(document.activeElement).toBe(tab(/^Due today/));
+  // Any other key is the page's: Enter does not move the tab.
+  await act(
+    async () => void fireEvent.keyDown(document.activeElement as Element, { key: "Enter" }),
+  );
+  expect(tab(/^Due today/).getAttribute("aria-selected")).toBe("true");
+  await click(tab(/^Upcoming/));
+  expect(main().getByRole("tabpanel").getAttribute("aria-labelledby")).toBe(tab(/^Upcoming/).id);
+});
+
+test("Due today: the problem, its topic and difficulty, the step, when it was solved and what passing gives", async () => {
+  show(queue());
+  await ready();
+  expect(
+    panel()
+      .getAllByRole("columnheader")
+      .map((head) => head.textContent),
+  ).toEqual(["Problem", "Topic", "Difficulty", "Step", "Last solved", "If you pass", "Review"]);
+  const row = rowOf(TWO);
+  expect(cells(row).slice(0, 6)).toEqual([
+    TWO,
+    "Arrays & Hashing",
+    "Easy",
+    "Day 3",
+    "3 days ago",
+    "Back in 7 days",
+  ]);
+  // The step has its accessible name, counted from 1.
+  expect(within(row).getByRole("img", { name: "Day 3 review, step 2 of 4" })).toBeTruthy();
+  const review = within(row).getByRole("link", { name: `Review ${TWO}` });
+  expect(review.getAttribute("href")).toBe("/problems/two-sum?from=review");
+});
+
+test("Upcoming says when each comes back, and Mastered when it was mastered, with no step", async () => {
+  show(queue());
+  await ready();
+  await click(tab(/^Upcoming/));
+  expect(
+    panel()
+      .getAllByRole("columnheader")
+      .map((head) => head.textContent),
+  ).toEqual(["Problem", "Topic", "Difficulty", "Step", "Comes back"]);
+  const row = rowOf(LONGEST);
+  expect(cells(row)[3]).toBe("Day 1");
+  expect(cells(row)[4]).toBe("Tomorrow");
+  expect(within(row).getByRole("img", { name: "Day 1 review, step 1 of 4" })).toBeTruthy();
+  expect(panel().queryByRole("link", { name: /^Review / })).toBeNull();
+
+  await click(tab(/^Mastered/));
+  expect(
+    panel()
+      .getAllByRole("columnheader")
+      .map((head) => head.textContent),
+  ).toEqual(["Problem", "Topic", "Difficulty", "Mastered on"]);
+  const mastered = rowOf(MERGE);
+  expect(cells(mastered)[3]).toBe("20 November");
+  expect(within(mastered).queryByRole("img")).toBeNull();
+});
+
+test("a mastered problem with a date set by hand says Mastered under If you pass and draws no step", async () => {
+  const mock = withReviews({ "two-sum": [0, { step: null, by_hand: true }] });
+  show(mock);
+  await ready();
+  const row = rowOf(TWO);
+  expect(cells(row)[3]).toBe("");
+  expect(cells(row)[5]).toBe("Mastered");
+  expect(within(row).queryByRole("img")).toBeNull();
+});
+
+test("the last step says Mastered under If you pass", async () => {
+  show(withReviews({ "two-sum": [0, { step: 3 }] }));
+  await ready();
+  const row = rowOf(TWO);
+  expect(cells(row)[3]).toBe("Day 30");
+  expect(cells(row)[5]).toBe("Mastered");
+});
+
+test("Coming up lists the next days with reviews, and how many problems each", async () => {
+  const mock = withReviews({
+    "two-sum": [1, {}],
+    "longest-substring": [1, { step: 0 }],
+    "merge-k-sorted-lists": [9, { step: 2 }],
+  });
+  show(mock);
+  await ready();
+  const coming = main().getByRole("region", { name: "Coming up" });
+  const items = within(coming).getAllByRole("listitem");
+  expect(items.map((item) => item.textContent)).toEqual([
+    "Tomorrow2 problems",
+    expect.stringMatching(/1 problem$/),
+  ]);
+});
+
+test("with nothing due there is no Start review, and Due today says so and leads to the problems", async () => {
+  const { at } = show(withReviews({ "two-sum": [4, {}] }));
+  await ready();
+  expect(main().queryByRole("link", { name: /^Start review/ })).toBeNull();
+  expect(
+    main().getByText("Nothing to review today. Solve a new problem and it comes back tomorrow."),
+  ).toBeTruthy();
+  expect(tab(/^Due today/).textContent).toBe("Due today 0");
+  await click(main().getByRole("link", { name: "Find a problem" }));
+  expect(at()).toBe("/problems");
+});
+
+test("Upcoming and Mastered say what an empty tab is", async () => {
+  show(withReviews({ "two-sum": [0, {}] }));
+  await ready();
+  await click(tab(/^Upcoming/));
+  expect(panel().getByText(/^Nothing is waiting for a later day/)).toBeTruthy();
+  await click(tab(/^Mastered/));
+  expect(panel().getByText(/^No problem is mastered yet/)).toBeTruthy();
+  expect(main().queryByRole("region", { name: "Coming up" })).toBeNull();
+});
+
+test("topics hidden until solved show no topic pill", async () => {
+  const mock = withReviews({ "two-sum": [0, {}] });
+  // A due problem keeps its topic hidden, as the setting says.
+  mock.data.settings.blind = true;
+  show(mock);
+  await ready();
+  expect(cells(rowOf(TWO))[1]).toBe("");
+});
+
+test("Start review opens the first due problem with the others to go along, and Review the one of its row", async () => {
+  const mock = withReviews({
+    "two-sum": [-1, {}],
+    "longest-substring": [0, { step: 2 }],
+    "merge-k-sorted-lists": [0, { step: 0 }],
+  });
+  const { at } = show(mock);
+  await ready();
+  await click(main().getByRole("link", { name: "Start review · 3" }));
+  await screen.findByRole("heading", { level: 1, name: TWO });
+  expect(at()).toBe("/problems/two-sum?from=review");
+  await waitFor(() =>
+    expect(document.querySelector(".mc-ws-set-count")?.textContent).toBe("1 of 3"),
+  );
+  await click(screen.getByRole("button", { name: new RegExp(`^Next: ${LONGEST}`) }));
+  await screen.findByRole("heading", { level: 1, name: LONGEST });
+  expect(document.querySelector(".mc-ws-set-count")?.textContent).toBe("2 of 3");
+  await click(within(document.querySelector(".mc-ws-set") as HTMLElement).getByRole("link"));
+  await ready();
+  await click(main().getByRole("link", { name: `Review ${MERGE}` }));
+  await screen.findByRole("heading", { level: 1, name: MERGE });
+  expect(at()).toBe("/problems/merge-k-sorted-lists?from=review");
+});
+
+test("a queue that cannot be read says so, and Try again reads it again", async () => {
+  const mock = queue();
+  let failing = true;
+  const fetch = async (request: Request) =>
+    failing && new URL(request.url).pathname === "/api/reviews"
+      ? refuse(500, "internal_error", "no queue")
+      : mock.fetch(request);
+  show(mock, "/review", fetch);
+  await main().findByRole("heading", { name: "Could not read the review queue" });
+  failing = false;
+  await click(main().getByRole("button", { name: "Try again" }));
+  await ready();
+  expect(rowOf(TWO)).toBeTruthy();
+});
