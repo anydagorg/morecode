@@ -4,16 +4,12 @@
  * learning path"); nothing here works out a date or a state, it only picks and orders for a screen.
  */
 import type { Schemas } from "../../api/client";
-import { daysAgo } from "../../reviews";
 
 export type Review = Schemas["Review"];
 export type Reviews = Schemas["Reviews"];
 export type Path = Schemas["Path"];
 export type PathItem = Schemas["PathItem"];
 export type Day = Schemas["Day"];
-
-/** How many topics Progress by topic lists. */
-export const TOPICS_SHOWN = 6;
 
 /** What was done on a day, in any way: a solve, a review or a lesson. */
 export const done = (day: Day): number => day.solved + day.reviewed + day.read;
@@ -82,7 +78,7 @@ export function streakWords(
   if (streak.today_done) return { lead, rest: "Done for today." };
   return {
     lead,
-    rest: due > 0 ? "Review 1 problem today to keep it." : "Solve a problem today to keep it.",
+    rest: due > 0 ? "One review today keeps it." : "Solve a problem today to keep it.",
   };
 }
 
@@ -92,54 +88,9 @@ export const inReview = (reviews: Reviews): number =>
     (one) => one.state === "due" || one.state === "coming",
   ).length;
 
-/** "Yesterday", "3 days ago", "Today": when a problem was last solved; empty when it never was. */
-export function lastSolved(at: number | null, now = new Date()): string {
-  if (at === null) return "";
-  const days = daysAgo(at, now);
-  if (days <= 0) return "Today";
-  if (days === 1) return "Yesterday";
-  return `${days} days ago`;
-}
-
 /** "about 25 min", at least a minute; empty when the server has no estimate. */
 export function aboutMinutes(seconds: number | null | undefined): string {
   return seconds ? `about ${Math.max(1, Math.round(seconds / 60))} min` : "";
-}
-
-/** The moment each solved problem was last solved, from the review queue: every solve is in it. */
-function solvedAt(reviews: Reviews): Map<string, number> {
-  const found = new Map<string, number>();
-  for (const one of [...reviews.today, ...reviews.coming, ...reviews.mastered]) {
-    if (one.solved_at !== null) found.set(one.problem.slug, one.solved_at);
-  }
-  return found;
-}
-
-/** A topic that was started, with when it last moved. */
-export interface Started {
-  readonly topic: PathItem;
-  /** The latest lesson page read or problem solved, in milliseconds; 0 when there is no moment. */
-  readonly at: number;
-}
-
-/**
- * The topics that were started (in progress or done), the most recent first: by the latest page
- * read or problem solved in them, and, with no moment to tell them apart, in the path's order.
- */
-export function started(path: Path, reviews: Reviews, count = TOPICS_SHOWN): Started[] {
-  const solved = solvedAt(reviews);
-  return path.topics
-    .filter((topic) => topic.state !== "not_started")
-    .map((topic) => ({
-      topic,
-      at: Math.max(
-        0,
-        ...topic.lesson.parts.map((part) => part.read_at ?? 0),
-        ...topic.problems.map((problem) => solved.get(problem.slug) ?? 0),
-      ),
-    }))
-    .sort((a, b) => b.at - a.at || a.topic.number - b.topic.number)
-    .slice(0, count);
 }
 
 /** The topic to pick up: the path's current one. Null when every topic is done, or there is none. */
@@ -162,3 +113,32 @@ export function lessonWords(topic: PathItem): string | null {
 /** A share, 0 to 100. */
 export const share = (part: number, whole: number): number =>
   whole > 0 ? Math.min(100, Math.max(0, (part / whole) * 100)) : 0;
+
+/**
+ * Nothing read or solved yet: every topic is not started. The card then says "Start here" and offers
+ * the first lesson, not a place to pick up.
+ */
+export const firstStart = (path: Path): boolean =>
+  path.topics.length > 0 && path.topics.every((topic) => topic.state === "not_started");
+
+/** "2 min read", empty for a topic with no lesson. */
+export const readTime = (topic: PathItem): string =>
+  topic.lesson.minutes > 0 ? `${topic.lesson.minutes} min read` : "";
+
+/**
+ * What the Pick up card is, from where the learner stands. Each state is its own kind with its own
+ * words and buttons (`PickUp.tsx`), so a new one is one more kind here and one more case there.
+ * `start`: a first start. `next`: the current topic, with its next problem. `done`: every topic done.
+ */
+export type PickUpState =
+  | { readonly kind: "start"; readonly topic: PathItem }
+  | { readonly kind: "next"; readonly topic: PathItem }
+  | { readonly kind: "done" };
+
+/** The card's state, or null when no pack has a path. */
+export function pickUpState(path: Path): PickUpState | null {
+  if (path.topics.length === 0) return null;
+  const topic = currentTopic(path);
+  if (!topic) return { kind: "done" };
+  return firstStart(path) ? { kind: "start", topic } : { kind: "next", topic };
+}

@@ -2,7 +2,7 @@ import fc from "fast-check";
 import { expect, test } from "vitest";
 import { mockReview } from "../../api/mockReviews";
 import type { Review } from "../../reviews";
-import { comingUp, ifPassedLabel, lastSolvedLabel, problemCount } from "./queue";
+import { firstReviewDone, ifPassedLabel, lastSolvedLabel } from "./queue";
 
 const NOW = new Date(2026, 11, 18, 12);
 const DAY = 86_400_000;
@@ -47,57 +47,36 @@ test("last solved is said in whole days", () => {
   expect(lastSolvedLabel({ solved_at: null }, NOW)).toBe("");
 });
 
-test("Coming up has the days from tomorrow, soonest first, with how many problems each", () => {
-  const coming = [
-    review(-2),
-    review(0),
-    review(3),
-    review(1),
-    review(3, { step: 2 }),
-    review(1, { step: 0 }),
-    review(1, { step: 1 }),
-    review(9),
-  ];
-  expect(comingUp(coming, 5).map(({ days, problems }) => [days, problems])).toEqual([
-    [1, 3],
-    [3, 2],
-    [9, 1],
-  ]);
-  expect(comingUp(coming, 2)).toHaveLength(2);
-  expect(comingUp([review(-1), review(0)], 5)).toEqual([]);
-  expect(comingUp([], 5)).toEqual([]);
+test("a first review is done once a problem is past Day 1 or mastered", () => {
+  const reviews = (today: Review[], coming: Review[] = [], mastered: Review[] = []) => ({
+    today,
+    coming,
+    mastered,
+  });
+  expect(firstReviewDone(reviews([]))).toBe(false);
+  // Solved and waiting for its first review: step 0, Day 1.
+  expect(firstReviewDone(reviews([review(0, { step: 0 })], [review(1, { step: 0 })]))).toBe(false);
+  expect(firstReviewDone(reviews([review(0, { step: 1 })]))).toBe(true);
+  expect(firstReviewDone(reviews([], [review(5, { step: 3 })]))).toBe(true);
+  expect(firstReviewDone(reviews([], [], [review(0, { step: null })]))).toBe(true);
 });
 
-test("whatever comes back, Coming up counts each problem once, in order, within its limit", () => {
+test("whatever the queue holds, a first review is done exactly when a step is past Day 1 or one is mastered", () => {
+  const step = fc.constantFrom(0, 1, 2, 3, null);
   fc.assert(
     fc.property(
-      fc.array(fc.integer({ min: -5, max: 40 }), { maxLength: 30 }),
-      fc.integer({ min: 0, max: 8 }),
-      (days, limit) => {
-        const days_ = comingUp(
-          days.map((one) => review(one)),
-          limit,
-        );
-        expect(days_.length).toBeLessThanOrEqual(limit);
-        expect(days_.map((one) => one.days)).toEqual(
-          [...days_.map((one) => one.days)].sort((a, b) => a - b),
-        );
-        expect(new Set(days_.map((one) => one.day)).size).toBe(days_.length);
-        for (const one of days_) {
-          expect(one.days).toBeGreaterThanOrEqual(1);
-          expect(one.problems).toBe(days.filter((back) => back === one.days).length);
-        }
-        if (limit >= 41) return;
-        const first = [...new Set(days.filter((back) => back >= 1))]
-          .sort((a, b) => a - b)
-          .slice(0, limit);
-        expect(days_.map((one) => one.days)).toEqual(first);
+      fc.array(step, { maxLength: 8 }),
+      fc.array(step, { maxLength: 8 }),
+      fc.integer({ min: 0, max: 2 }),
+      (today, coming, mastered) => {
+        const found = firstReviewDone({
+          today: today.map((one) => review(0, { step: one })),
+          coming: coming.map((one) => review(2, { step: one })),
+          mastered: Array.from({ length: mastered }, () => review(0, { step: null })),
+        });
+        const past = [...today, ...coming].some((one) => one !== null && one >= 1);
+        expect(found).toBe(past || mastered > 0);
       },
     ),
   );
-});
-
-test("problems are counted in words", () => {
-  expect(problemCount(1)).toBe("1 problem");
-  expect(problemCount(3)).toBe("3 problems");
 });

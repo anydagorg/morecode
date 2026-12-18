@@ -105,38 +105,51 @@ From the top:
 - The date (13px, Muted: "Thursday 17 December"), the title **Today**, and **Start review** at the
   right (primary, a play icon), which goes through the due problems in order. No button when nothing
   is due.
-- One line (14px, Secondary), with a Rule under it: the flame and "**6-day streak**. Review 1
-  problem today to keep it." (or "Solve a problem today to keep it." when nothing is due, or "Start
-  a streak today." at 0), "**23** of 150 solved", "**13** in review", "**6** mastered" (in Easy text).
-- **Due for review** · 4 · about 25 min, with "View queue" (13px, Muted, to `/review`). A table:
-  Problem, Topic (pill), Difficulty (pill), Step (the indicator), Last solved ("Yesterday", "3 days
-  ago"), and a small **Review** button. Empty: "Nothing to review today. Solve a new problem and it
-  comes back tomorrow." with a **Find a problem** button to `/problems`.
-- **Pick up where you left off**: a Callout row with a 36px white `{ }` tile, the current topic
-  (600), "Topic 4 of 20 · lesson read · 2 of 5 problems solved", a 4px Action bar of that topic's
-  share solved, and **Open lesson** and **Solve <next unsolved problem>** (primary).
-- Two columns: **Progress by topic**, with "All topics" (to `/learn`): two columns of rows, the
-  name, a 4px Progress bar and "8/15"; six topics, the ones started, most recent first. **This
-  week**, with "Best: 11 days": seven 24px squares, radius 5, Monday to today, labelled with the
-  day's letter; a done day is Action, today is white with a 1.5px dashed Action border and "Today" in
+- One line (14px, Secondary), with a Rule under it (B7): the flame and "**6-day streak**. One review
+  today keeps it." (or "Solve a problem today to keep it." when nothing is due, or "Start a streak
+  today." at 0), "**3** due today", "**13** in review", and "**23** of 150 solved · **6** mastered"
+  (in Easy text). "In review" is every problem with a day, so it is read beside "due today", not
+  as the day's work.
+- **Due for review** · 4 · about 25 min, with "View queue" (13px, Muted, to `/review`). A list, one
+  row for each problem with no header (B6): its title, its Topic (pill) and a small **Review**
+  button. The step, the difficulty and when it was last solved are on Review. Empty: "Nothing to
+  review today. Solve a new problem and it comes back tomorrow." with a **Find a problem** button
+  to `/problems`, an ordinary one: Pick up has the action.
+- **Pick up where you left off**: a Callout row with a 36px white tile holding the topic's own
+  drawing (`topics/TopicIcon.tsx`), not a `{ }`, the current topic (600), "Topic 4 of 20 · lesson read
+  · 2 of 5 problems solved", a 4px Action bar of that topic's share solved (none for a topic with no
+  problems), and **Open lesson** and **Solve <next unsolved problem>**.
+- **Start here** (B11), in its place on a first start, when nothing is read or solved: the same
+  card, with "Topic 1 of 20 · Foundations · 2 min read", and **Read <topic>** (primary) alone. A
+  topic with no lesson offers its first problem instead.
+- **This week**, with "Best: 11 days": seven 24px squares, radius 5, Monday to today, labelled with
+  the day's letter; a done day is Action, today is white with a 1.5px dashed Action border and "Today" in
   600.
+
+**One primary button** (B11): Start review while something is due, else the card's one main button
+(Read on a first start, Solve for a half-done topic). Pick up's Solve is an ordinary button while
+Start review is on the page.
+
+Progress by topic is cut (B6): the learning path is on Learn and in the sidebar.
 
 The 16-week heat map and the area cards go.
 
 ## Review (`/review`; M4)
 
 - Title **Review**, and **Start review · 4** (primary) at the right; none when nothing is due.
-- "Solve each problem again without looking at your old code. Pass and it moves to the next step.
-  Miss and it starts again from day 1. Your old code stays hidden until you submit." (14px,
-  Secondary, at most 640px).
-- **How it works**, a Callout row: "Solved → Day 1 → Day 3 → Day 7 → Day 30 → Mastered", each a
-  white pill with a Chrome line border, Mastered in Easy colours.
+- **How it works ›**, a button under the title (13px, 600, Ink). Open: "Solve each problem again
+  without looking at your old code. Pass and it moves to the next step. Miss and it starts again
+  from day 1. Your old code stays hidden until you submit." (14px, Secondary, at most 640px), then
+  a Callout row: "Solved → Day 1 → Day 3 → Day 7 → Day 30 → Mastered", each a white pill with a
+  Chrome line border, Mastered in Easy colours. It is open until a first review is done, and folded
+  after (B6); the reader can open or fold it at any time.
 - Tabs **Due today 4**, **Upcoming 9**, **Mastered 6** (the count in Muted). Due today: Problem,
   Topic, Difficulty, Step, Last solved, **If you pass** ("Back in 3 days", "Back in 7 days", "Back in
   30 days", "Mastered"), and a **Review** button. Upcoming: Problem, Topic, Difficulty, Step, Comes
   back ("Tomorrow", "Saturday", "2 January"). Mastered: Problem, Topic, Difficulty, Mastered on.
   The empty Due today is Today's empty state.
-- **Coming up** (at most 420px): Tomorrow, then the next days with reviews, each with "3 problems".
+
+Coming up is cut (B6): Upcoming has the same days.
 
 The Progress tab goes; its review queue was the old place for this.
 
