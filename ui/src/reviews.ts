@@ -83,7 +83,7 @@ export const STEP_DAYS = [1, 3, 7, 30] as const;
  * 30." or "Pass it and it is mastered." `null` when the steps are not known: a date set by hand does
  * not say what comes after it.
  */
-export function thenLine(review: Review): string | null {
+export function thenLine(review: Pick<Review, "by_hand" | "step">): string | null {
   if (review.by_hand || review.step === null) return null;
   const later = STEP_DAYS.slice(review.step + 1);
   if (later.length === 0) return "Pass it and it is mastered.";

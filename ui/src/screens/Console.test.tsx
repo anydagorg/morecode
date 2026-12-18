@@ -553,7 +553,16 @@ test("shows the examples, and adds, edits and deletes test cases, and says what 
 
 test("a case of yours deleted elsewhere while open is not deleted again when the form is saved", async () => {
   const mock = createMockApi();
-  mock.data.cases.set("longest-substring", [{ id: 7, input: ["abba"], expected: 2 }]);
+  mock.data.cases.set("longest-substring", [
+    {
+      id: 7,
+      input: ["abba"],
+      expected: 2,
+      created_at: 0,
+      origin: "typed",
+      source_submission: null,
+    },
+  ]);
   await open(mock);
   await click(screen.getByRole("tab", { name: "Test cases" }));
   await click(await inConsole().findByRole("tab", { name: "Case 3 (yours)" }));
