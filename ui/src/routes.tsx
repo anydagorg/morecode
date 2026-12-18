@@ -4,7 +4,7 @@ import { Home } from "./screens/Home";
 import { Learn } from "./screens/Learn";
 import { Lesson } from "./screens/Lesson";
 import { RoadmapRedirect, WikiRedirect } from "./screens/learn/redirects";
-import { Practice } from "./screens/Practice";
+import { Problems } from "./screens/Problems";
 import { PracticeRedirect, ProblemRedirect, TodayRedirect } from "./screens/practice/redirects";
 import { Review } from "./screens/Review";
 import { Workspace } from "./screens/Workspace";
@@ -29,7 +29,7 @@ export const routes: RouteObject[] = [
       { index: true, element: <StartPlace /> },
       { path: "today", element: <Home /> },
       { path: "review", element: <Review /> },
-      { path: "problems", element: <Practice /> },
+      { path: "problems", element: <Problems /> },
       { path: "problems/:slug", element: <Workspace /> },
       { path: "learn", element: <Learn /> },
       { path: "learn/:topic/:part?", element: <Lesson /> },
