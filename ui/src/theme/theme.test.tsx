@@ -61,7 +61,7 @@ describe("theme.json to --mc-* variables", () => {
     expect(vars.get("--mc-font-mono")).toBe(paper.fonts.mono);
   });
 
-  test("has the redesign's two keys, the action and the callout (M1)", () => {
+  test("has the redesign's keys, the action, the callout and the review step (M1)", () => {
     for (const theme of themes) {
       const vars = themeVars(theme);
       for (const name of [
@@ -70,6 +70,8 @@ describe("theme.json to --mc-* variables", () => {
         "--mc-color-action-text",
         "--mc-color-callout-fill",
         "--mc-color-callout-border",
+        "--mc-color-step-current",
+        "--mc-color-step-future",
       ]) {
         expect(vars.get(name), `${theme.name} ${name}`).toMatch(/^#[0-9A-F]{6}$/);
       }
