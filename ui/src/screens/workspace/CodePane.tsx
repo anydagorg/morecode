@@ -8,6 +8,7 @@ import { SandboxNotice } from "../../shell/SandboxNotice";
 import { useSolveTimer } from "../../shell/SolveTimer";
 import { listenKeys } from "../../shell/shortcuts";
 import { BarPortal } from "../../shell/WorkspaceBar";
+import { timerOnTyping } from "../../timerOnTyping";
 import { noteStreak } from "./afterSubmit";
 import { nodeClassesFor } from "./autocomplete";
 import { CodeEditor, type EditorHandle } from "./CodeEditor";
@@ -93,12 +94,26 @@ export function CodePane({
   // A run that is under way, or has answered, is shown when the problem is opened again.
   const [view, setView] = useState<ConsoleView | null>(() => (run ? "result" : null));
 
+  // Code the page puts in the editor itself (Format, a restored submission) is not the reader's
+  // change, so it starts no timer.
+  const own = useRef(false);
+  const putInEditor = useCallback((put: () => void) => {
+    own.current = true;
+    try {
+      put();
+    } finally {
+      own.current = false;
+    }
+  }, []);
+
   const onChange = useCallback(
     (next: string) => {
       setFormatError(undefined);
       saver.edit(next);
+      // The first change to the code, typed or pasted, starts a timer that has not been started.
+      if (!own.current && timerOnTyping(api)) timer.typed(problem.slug);
     },
-    [saver],
+    [api, saver, timer, problem.slug],
   );
 
   const format = useCallback(async () => {
@@ -108,12 +123,14 @@ export function CodePane({
     try {
       const formatted = unwrap(await api.client.POST("/api/format", { body: { code: before } }));
       // Typed since: formatting what was there before would take that away.
-      if (editor.current?.code() === before) editor.current.replace(formatted.code);
+      if (editor.current?.code() === before) {
+        putInEditor(() => editor.current?.replace(formatted.code));
+      }
     } catch (failure) {
       setFormatError(`Could not format: ${reason(failure)}`);
     }
     await saver.flush();
-  }, [api, saver]);
+  }, [api, saver, putInEditor]);
 
   const reset = () => {
     setConfirming(false);
@@ -130,13 +147,13 @@ export function CodePane({
     handledRestore.current = restore.at;
     // The draft it replaces is kept by the server first, if it was never run.
     saver.restore(restore.code);
-    editor.current?.replace(restore.code);
+    putInEditor(() => editor.current?.replace(restore.code));
     setRestored({ before, from: restore.createdAt, at: restore.at });
-  }, [restore, saver]);
+  }, [restore, saver, putInEditor]);
 
   const undoRestore = () => {
     if (!restored) return;
-    editor.current?.replace(restored.before);
+    putInEditor(() => editor.current?.replace(restored.before));
     setRestored(null);
     editor.current?.focus();
   };

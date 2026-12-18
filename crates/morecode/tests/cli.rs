@@ -999,6 +999,7 @@ fn settings_and_the_machine() {
             "code_size_px",
             "app_text_percent",
             "remember_place",
+            "timer_on_typing",
         ],
     );
     assert_eq!(home.ok(&["config", "get", "theme"]), "system\n");
@@ -1016,6 +1017,18 @@ fn settings_and_the_machine() {
     }
     home.refused(&["config", "set", "remember_place", "maybe"]);
     assert_eq!(home.ok(&["config", "get", "remember_place"]), "false\n");
+    // The timer starts when you type, unless it is turned off.
+    assert_eq!(home.ok(&["config", "get", "timer_on_typing"]), "true\n");
+    assert_eq!(
+        home.ok(&["config", "set", "timer_on_typing", "off"]),
+        "timer_on_typing = false\n"
+    );
+    assert_eq!(home.ok(&["config", "get", "timer_on_typing"]), "false\n");
+    home.refused(&["config", "set", "timer_on_typing", "maybe"]);
+    assert_eq!(
+        home.ok(&["config", "set", "timer_on_typing", "on"]),
+        "timer_on_typing = true\n"
+    );
     assert_eq!(
         home.json(&["config", "set", "theme", "paper"])["theme"],
         "paper"

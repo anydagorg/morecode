@@ -47,7 +47,7 @@ screens. A link to a place uses the constant, never the string.
 | `#/learn` | [Learn](#learn), the learning path | Learn |
 | `#/learn/<topic>`, `#/learn/<topic>/<part>` | [a lesson](#a-lesson), at its overview or at another part | Learn, and the topic in the path |
 | `#/wiki/<slug>#section` | the lesson or part that shows the page ([`learn/redirects.tsx`](#a-lesson)), or the page alone when no lesson does | Learn |
-| `#/settings`, `#/settings?section=agents\|machine\|practice\|text` | the [Settings page](#settings), with Advanced open at that part | none: the sidebar's Settings button has `aria-current` |
+| `#/settings`, `#/settings?section=agents\|machine\|practice\|text\|timer` | the [Settings page](#settings), with Advanced open at that part | none: the sidebar's Settings button has `aria-current` |
 | `#/` | [`StartPlace`](#where-you-left-off), which goes to `#/today` | none |
 
 **Old addresses** (`screens/practice/redirects.tsx`) go to their new place with `replace`, so Back does
@@ -1024,7 +1024,8 @@ brought back as it was left is not. In a review with older code in the list, one
 `src/solveTimer.ts` is the state machine, apart from React, with the clock injected;
 `shell/SolveTimer.tsx` holds one timer above the routes, so it outlives the problem screen while
 another screen holds it, and `workspace/Timer.tsx` draws the bar's group and the zero strip. Opening
-a problem starts nothing. The timer counts with the difference between two `performance.now()`
+a problem starts nothing: the timer starts by its play button, or on the first change to the code
+([below](#the-timer-starts-on-the-first-change-to-the-code)). The timer counts with the difference between two `performance.now()`
 readings, never by adding up ticks: a throttled hidden window loses no time, and the clock that
 does not run while the machine sleeps counts no sleep. A countdown that reached zero while hidden
 is at zero with the time it had there when it is seen again.
@@ -1048,6 +1049,34 @@ time is sent, so an Accepted Submit says "solved in 14:02" beside the cases and 
 timed solve.", "A new best: it was 18:08." or "Your best is 12:30."; one with no timer time says the
 timer was not running, so no time was saved. Any other verdict leaves the
 timer as it was, still running.
+
+#### The timer starts on the first change to the code
+
+With the setting `timer_on_typing` on, which is the default, the first change the reader makes to the
+code of the open problem starts a timer that has not been started (decision B8 of
+[the UI baseline](../plan.md#the-ui-baseline-agreed-2026-12-18)). `CodePane`'s `onChange` calls
+`timer.typed(slug)`, which is `typed` in `solveTimer.ts`: it starts a timer only while its `phase` is
+`idle` and its `screen` and `slug` are this problem's, so nothing else is touched. One that runs, one
+paused (by hand, or held while another screen was open), a countdown at zero and an Accepted time are
+left as they are: **pausing by hand is respected**, and typing after an Accepted Submit starts no new
+run. A timer emptied by **Reset the timer** is idle again, and the next change starts it. A countdown
+starts from its full length, as it does from the button. It is the same start as the play button's,
+so the time shows in the accent colour while it runs.
+
+What counts is what the reader does in the editor: typing, paste, cut, delete, and Ctrl+Z. What the
+page itself puts in the editor does not: **Reset code** replaces silently (`replace(…, true)`, which
+`onChange` never hears), and Format and a restored submission's code (and its **Undo**) go through
+`putInEditor` in `CodePane.tsx`, which marks the change as not the reader's. Opening a problem, a
+review emptying the editor and loading the draft are not changes either: they never reach `onChange`.
+Another problem is another `ProblemWorkspace` (`key={slug}`) and `visit` resets the timer, so a
+started timer is not carried over.
+
+The switch is **Start the timer when I type** in [Settings](#settings), Advanced, Timer. The setting
+is the server's, like the others (`GET`/`PATCH /api/settings`, `morecode config set timer_on_typing
+off`, the MCP tool `update_settings`, key `timer_on_typing`, on until set). `timerOnTyping.ts` holds
+what the page last heard from the server, per API, as `keptPlaces.ts` does for `remember_place`: the
+Shell reads it at the start and `useDataChange` again after Reset or Import, and the Settings switch
+saves it (`saveTimerOnTyping`). Before the server has answered it is on, the default.
 
 **The timer waits for you.** Leaving a problem for any other screen (Today, Review, Learn, a lesson,
 any added later) pauses it, and back on the same problem the time is still paused and does not resume by
@@ -1241,6 +1270,11 @@ Advanced and scrolls to that part, whose heading takes the focus.
     "After a restart, Problems opens where you left it: its filters and scroll, and the problem you
     had open." Each changes at once and goes back, with the reason, if the server does not save it
     (`useBlindSwitch` and `useRememberPlaceSwitch`, `settings/hooks.ts`).
+  - **Timer** (`settings/Timer.tsx`): **Start the timer when I type**, "The first change to the code
+    starts it. The play button still starts it, and a timer you paused stays paused." It
+    [starts the timer](#the-timer-starts-on-the-first-change-to-the-code) from the first change to the
+    code, is on until set, and goes back with the reason if the server does not save it
+    (`useTimerOnTypingSwitch`, `settings/hooks.ts`).
   - **Text size** (`settings/TextSize.tsx`): the app's text as five buttons, the code as a slider and
     the status line's − and +, a preview, and **Back to the default sizes** ([Text sizes](#text-sizes)).
   - **Agents (MCP)** (`settings/Agents.tsx`): how to add MoreCode's MCP server to an agent, from

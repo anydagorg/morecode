@@ -194,7 +194,8 @@ the timer). What changes:
 - The top bar: Chrome fill, 48px, a Chrome line under it. At the left "‹ Problems" (back to the
   list with its filters), "/", the name (600), its Difficulty and Topic pills, and the star (amber
   when starred). At the right the timer in a mono pill (Not started colours; after an accepted
-  Submit, Easy colours with a tick and the time it took), **Reset**, **Run** (an outlined play icon)
+  Submit, Easy colours with a tick and the time it took; it starts on the first change to the code,
+  and its time is then in the accent colour while it runs), **Reset**, **Run** (an outlined play icon)
   and **Submit** (primary).
 - The left pane's tabs: **Question**, **Hints**, **Lesson** (the topic's lesson), **Submissions**.
 - Under the statement, a Callout link: "Stuck? Reread **Hash maps: When to reach for it**", to the
@@ -232,5 +233,6 @@ title and a 13px Muted line at the left, the control at the right.
 - **Updates** (D13): **Look for updates**, a switch, "Asks GitHub for a newer version. Off,
   MoreCode never goes online." The channel goes under it when on.
 - **Advanced**, folded: the agents (MCP) set-up, this machine, hide topics until solved, open where
-  you left off, the other text sizes.
+  you left off, **Start the timer when I type** (on; "The first change to the code starts it. The play
+  button still starts it, and a timer you paused stays paused."), the other text sizes.
 - **About**: "MoreCode 0.5.0" and "Progress is saved on this computer only. Nothing is sent anywhere."
