@@ -38,9 +38,11 @@ store creates the data directory and `backups/` with mode `0700`; an existing on
                                            (UTC; -2, -3… added if the name is taken)
   backups/morecode-before-restore-YYYY-MM-DD-HHMMSS.db
                                            the copy taken before a restore (the same way)
+  backups/morecode-before-reset-YYYY-MM-DD-HHMMSS.db
+                                           the copy taken before all progress is reset (the same way)
 ```
 
-Neither kind of `before-` copy is ever deleted automatically.
+None of the three kinds of `before-` copy is ever deleted automatically.
 
 ### Tables
 
@@ -202,6 +204,35 @@ anyway. The user's own packs in `packs/` are files, and are not in a backup.
 daily copy and a whole `morecode.db`, every older schema version, a newer one, and what is not a
 backup (empty, random, truncated, damaged, another program's, other columns), with nothing changed
 after a refusal.
+
+### Resetting all progress
+
+`Store::reset_progress()` (module `store::reset`) clears what the person did and keeps what they set
+up: `POST /api/reset`, `morecode reset` and the `reset_progress` tool (#393, decision M15). In
+order, and in one write transaction, like a restore's last step:
+
+1. The data as it is now is copied to `backups/morecode-before-reset-<UTC date>-<HHMMSS>.db`, the
+   way a restore's is (taken again if another connection wrote before the lock). It is a backup
+   like any other: `Store::restore_backup` takes it, so a reset can be undone whole.
+2. Every user table is emptied but those in `reset::KEPT`: `settings` (the theme, text sizes,
+   updates and the last use by an agent), and `sets` and `set_items` (a set is something the
+   person made, not progress). The tables are read from the migrations, as a restore's are, so a
+   table added later is **cleared** with no change here, unless it is named in `KEPT`.
+3. Foreign keys are checked at the end. Any failure rolls it all back and deletes the copy, which
+   is then the data as it still is.
+
+What goes: submissions and their cases, solves and their times, stars (`progress`), drafts, the code
+that was [never run](#code-that-was-never-run), custom cases, review dates and the record of what
+was opened (`review_dates`, `attempt_events`), and the wiki's read marks (`lesson_reads`). The ids
+that only grow are **not** reset, so a number is never given to something else after a reset. The
+index tables are not touched: the same packs are there, so the app is as on a first start with them.
+
+It returns `Reset { before_reset, cleared }`, the copy's path and the rows removed from each table.
+Refusing without the confirmation, and while a run is queued or running, is the caller's: the store
+asks neither (the server's lock is in [api.md](api.md)). `tests/reset.rs` covers every table,
+what stays, restoring the copy (and a property test of it over random work), ids, and a reset of
+nothing; it lists every user table with whether a reset keeps it, so a migration that adds one
+fails it until someone decides.
 
 ### Time
 

@@ -902,6 +902,41 @@
         }
       }
     },
+    "/api/reset": {
+      "post": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Clear all your progress, after a backup",
+        "description": "Takes a copy of your data to `backups/morecode-before-reset-YYYY-MM-DD-HHMMSS.db` (a backup `POST /api/restore` takes, never deleted automatically), then clears every solution, submission, draft, review and date, star, case of your own, timer and read mark, and the code that was never run, in one transaction: the app is as on a first start with the same packs. Settings and your own sets stay. The body must be `{\"confirm\": \"RESET\"}`: without it (`confirmation_required`) or while a run or a submit is queued or running (`runs_active`), nothing is changed.",
+        "operationId": "resetProgress",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What was cleared, and where the copy went",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetAnswer"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/restore": {
       "post": {
         "tags": [
@@ -3943,6 +3978,43 @@
             "minimum": 0
           }
         }
+      },
+      "ResetAnswer": {
+        "type": "object",
+        "description": "What a reset did.",
+        "required": [
+          "before_reset",
+          "cleared"
+        ],
+        "properties": {
+          "before_reset": {
+            "type": "string",
+            "description": "Where the data as it was just before the reset was copied, on the server's machine. It is a\nbackup: `POST /api/restore` takes it."
+          },
+          "cleared": {
+            "type": "object",
+            "description": "How many rows were removed from each table that was cleared, by table.",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ResetRequest": {
+        "type": "object",
+        "description": "What to send to reset all progress.",
+        "properties": {
+          "confirm": {
+            "type": "string",
+            "description": "Must be `RESET`: without it, nothing is changed."
+          }
+        },
+        "additionalProperties": false
       },
       "RestoreAnswer": {
         "type": "object",

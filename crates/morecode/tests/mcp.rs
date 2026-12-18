@@ -1379,3 +1379,35 @@ fn an_agent_backs_up_and_restores_the_users_data() {
     assert_eq!(refused["code"], "not_a_backup");
     mcp.close();
 }
+
+#[test]
+fn an_agent_resets_the_progress_only_with_the_confirmation() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let (mut mcp, _) = Mcp::start(&home);
+    let starred = |mcp: &mut Mcp| {
+        let found = mcp.ok("list_problems", json!({"starred": true}));
+        slugs(&found)
+            .into_iter()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    mcp.ok("star_problem", json!({"slug": "two-sum"}));
+
+    for confirm in ["", "reset", "yes"] {
+        let refused = mcp.refused("reset_progress", json!({"confirm": confirm}));
+        assert_eq!(refused["code"], "confirmation_required", "{confirm:?}");
+    }
+    assert_eq!(starred(&mut mcp), ["two-sum"]);
+
+    let reset = mcp.ok("reset_progress", json!({"confirm": "RESET"}));
+    let copy = reset["before_reset"].as_str().unwrap();
+    assert!(copy.contains("/backups/morecode-before-reset-"), "{reset}");
+    assert!(starred(&mut mcp).is_empty());
+
+    mcp.ok("restore_backup", json!({"path": copy}));
+    assert_eq!(starred(&mut mcp), ["two-sum"]);
+    mcp.close();
+}
