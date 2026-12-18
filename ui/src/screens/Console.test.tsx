@@ -353,7 +353,7 @@ test("a Submit that works but is too slow fails, says why, and leads to a hint",
   );
   expect(compared()[0]).toContain("852× the reference · limit 50×");
   // Not solved, so it has no time.
-  expect(region().textContent).not.toContain("Solved in");
+  expect(region().textContent).not.toMatch(/solved in/i);
   expect(mock.data.submissions[0]).toMatchObject({ verdict: "too_slow", solve_time_seconds: null });
 
   // The slowest case is the one to look at.
@@ -521,6 +521,25 @@ test("shows the examples, and adds, edits and deletes test cases, and says what 
   await waitFor(() => expect(cases()).toEqual([]));
   // What is left to read is the examples.
   expect(inConsole().getByRole("tab", { name: "Case 1", selected: true })).toBeTruthy();
+});
+
+test("a case of yours deleted elsewhere while open is not deleted again when the form is saved", async () => {
+  const mock = createMockApi();
+  mock.data.cases.set("longest-substring", [{ id: 7, input: ["abba"], expected: 2 }]);
+  await open(mock);
+  await click(screen.getByRole("tab", { name: "Test cases" }));
+  await click(await inConsole().findByRole("tab", { name: "Case 3 (yours)" }));
+  expect(screen.getByRole("form", { name: "Edit test case 3" })).toBeTruthy();
+  // Another client deletes it; folding the console away and back reads the list again.
+  mock.data.cases.set("longest-substring", []);
+  await click(button("Close the console"));
+  await click(screen.getByRole("tab", { name: "Test cases" }));
+  await waitFor(() => expect(screen.getByRole("form", { name: "Add a test case" })).toBeTruthy());
+  const deletes = () => mock.requests.filter((r) => r.startsWith("DELETE ")).length;
+  await click(button("Add case"));
+  await waitFor(() => expect(mock.data.cases.get("longest-substring")).toHaveLength(1));
+  expect(deletes()).toBe(0);
+  expect(region().textContent).not.toContain("the old case is still there");
 });
 
 test("says why a problem's own checker refused an answer", async () => {

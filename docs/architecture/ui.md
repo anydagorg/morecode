@@ -608,7 +608,10 @@ MCP's `stats`.
   drawing, the main one (`topics[0]`, the one the roadmap counts the problem under) first, on the
   accent's soft background with the accent's text, and the star (the Problems screen's `useStars`,
   "Star <title>", `aria-pressed`, "Could not star …" as an alert). `topics` may be empty. With
-  [the topics hidden](#hidden-topics) the pills are one "Topic hidden" with a **Show** button.
+  [the topics hidden](#hidden-topics) the pills are one "Topic hidden" with a **Show** button. The
+  name gives way first, with an ellipsis and the whole name in its tooltip, so that the pills stay
+  on one row; they wrap only when what the name (8em), the slash and the star leave is too narrow,
+  and never below their widest pill.
 - **Set row** (`LeftPane.tsx`, `workspace/setNavigation.ts`): shown when the address has `set`: the
   set's name as a link back to its list (to where that list was last left, filters and scroll
   included, when it was this set; `listView.ts`) on the left, and previous, "n of m" and next on the
@@ -827,7 +830,8 @@ the topic's; with none left "No more reviews today."
 After any accepted Submit, `ReviewDate.tsx` reads the problem's review again and draws a row: the
 repeat icon, a status sentence and a **When it comes back** select. The sentence says "Comes back
 for review **tomorrow**, Friday 18 December, because the solution was opened. Then on day 3, 7 and
-30." (`thenLine` in `reviews.ts`; "Pass it and it is mastered." at the last step), "Mastered. It
+30." (`formatWeekdayDay` and `thenLine` in `reviews.ts`: the year after the month when it is not
+this one, with no comma; "Pass it and it is mastered." at the last step), "Mastered. It
 does not come back for review." at the end of the steps, and "It does not come back for review: you
 chose Don't review." The select has Tomorrow, In 3 days and Don't review (`PUT /api/reviews/{slug}`
 with `1d`, `3d`, `never`), the current choice when it is none of these (In 7 days, Mastered), and
@@ -952,7 +956,7 @@ is at zero with the time it had there when it is seen again.
 The bar's group, before Reset, Run and Submit: play or pause ("Start the timer" /
 "Pause the timer"), the time (`role="timer"`, named "Solve timer", `00:00` first and `h:mm:ss`
 from an hour), **Reset the timer** once there is a time on it, and the down arrow ("Timer options",
-`aria-expanded`) that opens the popup. The timer is a pill: quiet at rest, running is the accent's border, soft background and time;
+`aria-expanded`) that opens the popup. The timer is a mono pill in the Not started colours: quiet at rest, running has its time in the accent;
 a countdown at zero the warning's colours; an Accepted submission the success colours, with a
 check for **Start again**. The popup (270 px, under the bar, right aligned) switches
 Stopwatch | Countdown. A stopwatch counts up until it is paused or an Accepted Submit freezes it;

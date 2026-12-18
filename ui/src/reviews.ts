@@ -42,11 +42,6 @@ const DAY_WITH_YEAR = new Intl.DateTimeFormat("en-GB", {
   year: "numeric",
 });
 
-const WEEKDAY_DAY = new Intl.DateTimeFormat("en-GB", {
-  weekday: "long",
-  day: "numeric",
-  month: "long",
-});
 const WEEKDAY_DAY_YEAR = new Intl.DateTimeFormat("en-GB", {
   weekday: "long",
   day: "numeric",
@@ -66,10 +61,18 @@ export function formatDay(day: string, now = new Date()): string {
   return (date.getFullYear() === now.getFullYear() ? DAY : DAY_WITH_YEAR).format(date);
 }
 
-/** "Friday 18 December", with the year when it is not this one. */
+/**
+ * "Friday 18 December", with the year when it is not this one: "Sunday 17 January 2027". Put
+ * together from its parts, because ICU writes a comma after the weekday when the year is there.
+ */
 export function formatWeekdayDay(day: string, now = new Date()): string {
   const date = localDay(day);
-  return (date.getFullYear() === now.getFullYear() ? WEEKDAY_DAY : WEEKDAY_DAY_YEAR).format(date);
+  const part = Object.fromEntries(
+    WEEKDAY_DAY_YEAR.formatToParts(date).map(({ type, value }) => [type, value]),
+  );
+  const words = [part.weekday, part.day, part.month];
+  if (date.getFullYear() !== now.getFullYear()) words.push(part.year);
+  return words.join(" ");
 }
 
 /** The days each step waits, in the order of the API's `step` (0 to 3). */

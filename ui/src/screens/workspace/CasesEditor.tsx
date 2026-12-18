@@ -104,12 +104,14 @@ export function CasesEditor({ problem }: { problem: Problem }) {
       const expected = form.expected.trim()
         ? { expected: parseValue("Expected", typed(returns), form.expected) }
         : {};
+      // The case being changed, if it is still there: one deleted elsewhere is not deleted again.
+      const replaced = open.kind === "mine" ? form.of : null;
       await store.add({ input, ...expected });
       close();
       // The server has no route to change a case: the new one is added first, so a refusal
       // leaves the old one as it was.
-      if (form.of) {
-        await store.remove(form.of.id).catch((failure: unknown) => {
+      if (replaced) {
+        await store.remove(replaced.id).catch((failure: unknown) => {
           setError(`Saved, but the old case is still there: ${reason(failure)}`);
         });
       }

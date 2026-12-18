@@ -44,9 +44,15 @@
   font-weight: 600;
 }
 
+/* An input of the design: the Button border on the card, as the filters' selects are. */
 .mc-review-select {
   min-height: calc(30px * var(--mc-text-scale));
+  padding: 0 6px;
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-radius: var(--mc-ui-radius-control);
+  background: var(--mc-color-card);
   font-size: calc(13px * var(--mc-text-scale));
+  cursor: pointer;
 }
 
 .mc-review-warning {

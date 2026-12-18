@@ -8,7 +8,12 @@
   color: var(--mc-color-externalBorder);
 }
 
+/*
+ * The name gives way first, down to a few words, so that the pills stay on one row beside it; the
+ * pills wrap only when they are wider than what the name, the slash and the star leave.
+ */
 .mc-bar-name {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   color: var(--mc-color-ink);
@@ -19,6 +24,10 @@
 
 .mc-bar-pills {
   display: inline-flex;
+  flex: none;
+  /* Never narrower than its widest pill: below that the name gives way again. */
+  min-width: min-content;
+  max-width: calc(100% - 8em - var(--mc-ui-control-md) - 4 * var(--mc-ui-space-2));
   flex-wrap: wrap;
   align-items: center;
   gap: var(--mc-ui-space-1);
