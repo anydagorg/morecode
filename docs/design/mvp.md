@@ -19,7 +19,7 @@ In `ui/src` they are theme values (`--mc-*`); no colour literal goes outside the
 | Page | `#FFFFFF` | the main column |
 | Chrome | `#F3EEE7` | the sidebar, the workspace's top bar |
 | Chrome line | `#E6DFD3` | the sidebar's edge; the current sidebar item |
-| Chrome hover | `#EAE4DA` | a sidebar item under the pointer; the current topic in the path |
+| Chrome hover | `#EAE4DA` | a sidebar item under the pointer |
 | Rule | `#EDEAE4` | between rows and sections |
 | Button border | `#E3DED6` | buttons and inputs; hover fill `#F7F5F1` |
 | Ink | `#37352F` | body text |
@@ -68,14 +68,14 @@ design's JetBrains Mono is not used. The text-size settings keep scaling all of 
   current one Current step, later ones Future step. Then the step's name in 13px Secondary: Day 1,
   Day 3, Day 7 or Day 30. Its accessible name is "Day 3 review, step 2 of 4".
 - *Status dot:* 16px circle. Done: filled Action with a white tick (stroke 4). In progress: a 2px
-  Action ring. Not started: a 1.5px `#A8A29A` ring. On the learning path it is 22px with the
-  topic's number in it (11px, 700): white on Action when done, Ink otherwise. Its accessible name
-  is the state ("Done", "In progress", "Not started").
+  Action ring. Not started: a 1.5px `#A8A29A` ring. Topics have no number (B13), so the dot is
+  the same on Learn as everywhere else. Its accessible name is the state ("Done", "In progress",
+  "Not started").
 
 **Copy rules.** One word for the action everywhere: **Review** (never Re-solve). Today's title is
 **Today**, and so is its sidebar item, with its numbers in one line under it, and its main button is **Start review**.
 
-## The sidebar (M2, M3, M11)
+## The sidebar (M2, M11, B12)
 
 Replaces the top bar on every screen but the workspace, which keeps its own bar (see Solve). Chrome
 fill, a Chrome line on its right, 232 to 248px wide, padding 10px 8px, items 1px apart.
@@ -90,17 +90,15 @@ fill, a Chrome line on its right, 232 to 248px wide, padding 10px 8px, items 1px
    each with its Lucide icon. Each always opens its own screen (B1): Problems opens the list as it
    was left (set, filters, scroll), from every screen and from a problem's "‹ Problems", and does
    nothing on the list. None goes "one level up" or back to a problem.
-4. "Learning path" in the label style, then eight topics: the two done ones before the current
-   topic, the current one and those after it (M3). Each is a status dot and "4. Hash maps". The
-   current topic is weight 600, Heading, with no fill; only the topic whose lesson is open is on
-   Chrome line (B11). Then "See all 20 topics" (13px, Muted),
-   to `/learn`.
+4. No learning path (B12, which replaces M3): the sidebar names places only, so it needs no order
+   of topics. Learn lists them all, and Today's Pick up and Ctrl K reach any one.
 5. At the bottom, **Settings**, which opens the Settings page (B6). The quick panel is the problem's
    bar's button only, with the theme, the app text and Hide topics (no Code row: the editor's
    status line and the page set the code size).
 
-Under 900px of window width it folds to a 56px rail of icons with their names as tooltips; the
-path hides. The window never scrolls (the e2e resizes every screen).
+Under 900px of window width it folds to a 56px rail of icons with their names as tooltips. It
+fits any window height without scrolling, Settings always in view (B12). The window never scrolls
+(the e2e resizes every screen).
 
 **The jump box (M11, B9).** Ctrl K from anywhere, or Search: a dialog with one input, the
 names matching what is typed (start of a word first), arrows to move, Enter to open, Escape to
@@ -128,15 +126,15 @@ From the top:
   review today. Solve a new problem and it comes back tomorrow." with a **Find a problem** button
   to `/problems`, an ordinary one: Pick up has the action.
 - **Pick up where you left off**: a Callout row with a 36px white tile holding the topic's own
-  drawing (`topics/TopicIcon.tsx`), not a `{ }`, the current topic (600), "Topic 4 of 20 · lesson read
-  · 2 of 5 problems solved", a 4px Action bar of that topic's share solved (none for a topic with no
+  drawing (`topics/TopicIcon.tsx`), not a `{ }`, the current topic (600; B14), "1 of 4 lesson parts
+  read · 2 of 5 problems solved" (no place number, B13), a 4px Action bar of that topic's share solved (none for a topic with no
   problems), and **Open lesson** and **Solve <next unsolved problem>**. With a problem left half
   done (B2) it offers that instead: "Continue Sliding Window Maximum" (600), then "Hard · Sliding
   Window · your draft from Tuesday is kept · 12:31 on its clock" (each part left out when there is
   none), no bar, and **Open lesson** (its topic's) beside **Continue**, which opens the problem
   where it was left.
 - **Start here** (B11), in its place on a first start, when nothing is read or solved: the same
-  card, with "Topic 1 of 20 · Foundations · 2 min read", and **Read <topic>** (primary) alone. A
+  card, with "Foundations · 2 min read", and **Read <topic>** (primary) alone. A
   topic with no lesson offers its first problem instead.
 - **This week**, with "Best: 11 days": seven 24px squares, radius 5, Monday to today, labelled with
   the day's letter; a done day is Action, today is white with a 1.5px dashed Action border and "Today" in
@@ -146,7 +144,7 @@ From the top:
 (Read on a first start, Solve for the topic, Continue for a half-done problem). Pick up's main
 button is an ordinary one while Start review is on the page.
 
-Progress by topic is cut (B6): the learning path is on Learn and in the sidebar.
+Progress by topic is cut (B6): every topic's progress is on Learn.
 
 The 16-week heat map and the area cards go.
 
@@ -178,7 +176,7 @@ The Progress tab goes; its review queue was the old place for this.
   solved), and a **Starred only** toggle button with an amber star (pressed: In progress fill).
   The filters stay in the address, as now.
 - The table: a solved dot, Problem (a link to the workspace), Topic, Difficulty, and a 32px star
-  button that stars and unstars (amber when starred). In learning-path order, in one list that
+  button that stars and unstars (amber when starred). By topic, easiest topics first, in one list that
   scrolls inside its pane; no pages.
 - **The problem left half done** (B2), the last one opened while it is not solved: its row is tinted
   Chrome (`#F3EEE7`), with an **Open** pill after the title (Action fill, white text, 12.5px, 600,
@@ -186,29 +184,32 @@ The Progress tab goes; its review queue was the old place for this.
   Ctrl K do.
 - Empty with Starred only: "No starred problems yet. Star a problem to find it here later." Empty
   otherwise: "No problems match these filters." with a **Clear filters** button.
-- One line under the title says the count, once (B6): "150 problems · 9 solved · in learning-path
-  order", "12 of 150 problems · …" while filtered, "12 starred · …" with Starred only. The list has no
+- One line under the title says the count, once (B6): "150 problems · 9 solved · by topic, easiest
+  first", "12 of 150 problems · …" while filtered, "12 starred · …" with Starred only. The list has no
   count of its own under it.
 
 The List | Roadmap switch, the Roadmap graph and the own-lists menu go.
 
 ## Learn (`/learn`; M9, M10)
 
-- Title **Learn** (B7; the sidebar's list keeps the label "Learning path"), "20 topics, in order. For each one, read the lesson, then solve its
-  problems.", and a 240px Action bar with "3 of 20 topics done".
+- Title **Learn** (B7), "20 topics, easiest first. Start with any one: read its lesson, then solve
+  its problems." (B13), and a 240px Action bar with "3 of 20 topics done".
 - The seven groups, each a label-style heading and a list: Foundations, Core patterns, Data
   structures, Search and graphs, Ranges and choices, Dynamic programming, Extras. A row (40px, to the
-  lesson): the numbered 22px status dot, the name (500; 600 for the current topic, whose row has
-  Row hover fill), "8 min read" (96px, Muted) and a 60px Progress bar with "2 of 5 solved" (170px).
-  The row has no status chip (B6): the dot and the bar say the state, once.
+  lesson): the 16px status dot, with no number (B13), the name (500), "8 min read" (96px, Muted) and a
+  60px Progress bar with "2 of 5 solved" (170px). The current topic (B14) has Row hover fill, its name
+  in 600 and a **Continue** pill after it, the same as the half-done problem's Open pill on Problems
+  (Action fill, white text, 12.5px, 600, radius 4, padding 1px 7px). The row has no status chip
+  (B6): the dot and the bar say the state, once.
 
 ## A lesson (`/learn/:topic`; M8)
 
 At most 760px wide.
-- Breadcrumb "Learning path / Hash maps" (13px, Muted; the first part a link).
+- Breadcrumb "Learn / Hash maps" (13px, Muted; the first part a link).
 - A 44px tile (Chrome fill and line, radius 8) holding the topic's own drawing (the same as the
   sidebar's and the problem's bar), the title (32px, 700), and the facts in **one line** under it
-  (14px, Muted): "5 of 20 · Core patterns · 9 min read · after Two Pointers · 1 of 6 solved", the
+  (14px, Muted): "Core patterns · 9 min read · builds on Two Pointers · 1 of 6 solved" (no place
+  number, B13), the
   topic before it a link and the count in Easy text. What a topic has not (a group, a topic before
   it) is left out of the line.
 - **Parts** (M8): when the topic has pattern pages, a row of tabs: Overview (the topic page), then
