@@ -401,8 +401,9 @@ declare global {
 
 ## The UI
 
-**The button** is the last item of `.mc-topbar`, pushed to the right end. It renders nothing in
-`unsupported`, `disabled`, `idle` and `checking`.
+**The button** is at the foot of the sidebar, above Settings, and the last item of a problem's bar
+([ui.md](ui.md#the-update-button)). It renders nothing in `unsupported`, `disabled`, `idle` and
+`checking`.
 
 - `available`: a small dot on a download icon, with a tooltip and an accessible name, such as
   "MoreCode 0.2.1 is downloading".

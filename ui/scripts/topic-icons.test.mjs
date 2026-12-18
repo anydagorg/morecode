@@ -6,18 +6,18 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import { hasTopicIcon, TOPIC_ICON_NAMES, TopicIcon } from "../src/topics/TopicIcon.tsx";
 
-/** `packs/neetcode-150/roadmaps/neetcode.toml`: the bundled roadmap's topics, in order. */
-const roadmap = fileURLToPath(
+/** `packs/neetcode-150/roadmaps/neetcode.toml`: the bundled learning path's topics, in order. */
+const pathFile = fileURLToPath(
   new URL("../../packs/neetcode-150/roadmaps/neetcode.toml", import.meta.url),
 );
-const bundledTopics = readFileSync(roadmap, "utf8")
+const bundledTopics = readFileSync(pathFile, "utf8")
   .split("[[topics]]")
   .slice(1)
   .map((block) => /^name = "(.*)"$/m.exec(block)?.[1] ?? "");
 
 const drawing = (topic) => renderToStaticMarkup(createElement(TopicIcon, { topic }));
 
-test("every topic of the bundled NeetCode roadmap has a drawing of its own", () => {
+test("every topic of the bundled learning path has a drawing of its own", () => {
   expect(bundledTopics.length).toBeGreaterThan(0);
   for (const topic of bundledTopics) expect(hasTopicIcon(topic), topic).toBe(true);
   const drawings = bundledTopics.map(drawing);

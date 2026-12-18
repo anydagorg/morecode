@@ -771,7 +771,7 @@ proptest! {
                 prop_assert!(found.iter().all(|p| set.contains(&p.slug)), "{:?}", query);
             }
             match query.sort {
-                // These packs have no roadmap, so no problem has a place on a path.
+                // These packs have no path, so no problem has a place on a path.
                 Sort::Pack | Sort::Path => {}
                 Sort::Set => {
                     if let Some(set) = set {

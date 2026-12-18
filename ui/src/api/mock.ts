@@ -2,7 +2,7 @@
  * The API without a server: a `fetch` for `createApi`, used by tests and by `npm run dev:mock`.
  * A screen that needs a route adds it here (or per test with `on`), typed by the schema.
  */
-import { index, inListOrder, parseFilters, search } from "../screens/problems/filters";
+import { index, inListOrder } from "../screens/problems/filters";
 import type { Fetch, Schemas } from "./client";
 import { mockHome } from "./mockHome";
 import { type MockReview, mockMastered, mockReview, mockReviews, TODAY } from "./mockReviews";
@@ -503,71 +503,6 @@ const groupOf = (() => {
   return of;
 })();
 
-const ROADMAP: Omit<Schemas["RoadmapSummary"], "topics"> = {
-  id: "neetcode",
-  pack: "neetcode-150",
-  title: "NeetCode Roadmap",
-  description: "The topics of the NeetCode roadmap, each after the ones it builds on.",
-};
-
-/**
- * The roadmap laid out with the progress on `problems`, as the server does it: within `within`, a
- * set's slugs, when it is asked for.
- */
-function roadmap(
-  all: readonly MockProblem[],
-  within?: { id: string; title: string; slugs: ReadonlySet<string> },
-): Schemas["Roadmap"] {
-  const problems = within ? all.filter(({ slug }) => within.slugs.has(slug)) : all;
-  const after = new Map(NEETCODE.map(([name, ...before]) => [name, before]));
-  /** The longest path to a topic from one with no prerequisites. */
-  const layerOf = (name: string): number =>
-    Math.max(0, ...(after.get(name) ?? []).map((before) => layerOf(before) + 1));
-  const layers = NEETCODE.map(([name]) => layerOf(name));
-  const topics = NEETCODE.map(([name], at): Schemas["RoadmapTopic"] => {
-    const of = problems.filter((problem) => problem.topics[0] === name);
-    const tally = (list: typeof of) => ({
-      total: list.length,
-      solved: list.filter(({ status }) => status === "solved").length,
-    });
-    const { total, solved } = tally(of);
-    const layer = layers[at] ?? 0;
-    return {
-      name,
-      layer,
-      position: layers.slice(0, at).filter((other) => other === layer).length,
-      total,
-      solved,
-      attempted: of.filter(({ status }) => status === "attempted").length,
-      by_difficulty: {
-        easy: tally(of.filter(({ difficulty }) => difficulty === "easy")),
-        medium: tally(of.filter(({ difficulty }) => difficulty === "medium")),
-        hard: tally(of.filter(({ difficulty }) => difficulty === "hard")),
-      },
-      done: total > 0 && solved === total,
-      problems: of.map(({ slug, title, difficulty, status }) => ({
-        slug,
-        title,
-        difficulty,
-        status,
-      })),
-    };
-  });
-  return {
-    ...ROADMAP,
-    topics: topics.sort((a, b) => a.layer - b.layer || a.position - b.position),
-    edges: NEETCODE.flatMap(([to, ...before]) => before.map((from) => ({ from, to }))),
-    set: within
-      ? {
-          id: within.id,
-          title: within.title,
-          unplaced: problems.filter(({ topics }) => !NEETCODE.some(([name]) => name === topics[0]))
-            .length,
-        }
-      : null,
-  };
-}
-
 /** `Heap / Priority Queue` as `heap-priority-queue`, as the server writes a topic's slug. */
 const topicSlug = (name: string): string =>
   name
@@ -578,7 +513,7 @@ const topicSlug = (name: string): string =>
     .join("-") || "topic";
 
 /**
- * `GET /api/path`: the roadmap's topics in its file's order, as the server gives them
+ * `GET /api/path`: the path's topics in its file's order, as the server gives them
  * (`catalog/path.rs`): a topic's lesson is the wiki pages whose first topic it is, its overview
  * first, and its state and the current topic follow the server's rules.
  */
@@ -641,135 +576,11 @@ function learningPath(
     topics.find((topic) => topic.state === "in_progress") ??
     topics.find((topic) => topic.state === "not_started");
   return {
-    roadmap: ROADMAP.id,
     topics,
     total: topics.length,
     done: topics.filter((topic) => topic.state === "done").length,
     current: current?.slug ?? null,
   };
-}
-
-/** `GET /api/stats`: counted from the mock's problems and submissions, as the server counts them. */
-function stats(
-  problems: readonly MockProblem[],
-  submissions: readonly Schemas["SubmissionDetail"][],
-  now = new Date(),
-): Schemas["Stats"] {
-  const DAY = 86_400_000;
-  const dayOf = (ms: number) => {
-    const date = new Date(ms);
-    return Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY);
-  };
-  const isoOf = (days: number) => new Date(days * DAY).toISOString().slice(0, 10);
-  const mondayOf = (days: number) => days - ((((days + 3) % 7) + 7) % 7);
-
-  type History = { days: Set<number>; first: boolean | null; timed: number[] };
-  const histories = new Map<string, History>();
-  for (const one of [...submissions].sort((a, b) => a.id - b.id)) {
-    const history = histories.get(one.slug) ?? {
-      days: new Set<number>(),
-      first: null,
-      timed: [],
-    };
-    const accepted = one.mode === "submit" && one.verdict === "accepted";
-    if (accepted) {
-      history.days.add(dayOf(one.created_at));
-      if (one.solve_time_seconds !== null) history.timed.push(one.solve_time_seconds);
-    }
-    if (one.mode === "submit" && one.verdict !== "internal_error" && history.first === null) {
-      history.first = accepted;
-    }
-    histories.set(one.slug, history);
-  }
-
-  const tally = () => ({ solved: 0, total: 0 });
-  const byDifficulty: Schemas["StatsByDifficulty"] = {
-    easy: tally(),
-    medium: tally(),
-    hard: tally(),
-  };
-  type Topic = { total: number; solved: number; right: number; timed: number[] };
-  const byTopic = new Map<string, Topic>();
-  let solved = 0;
-  for (const problem of problems) {
-    byDifficulty[problem.difficulty].total += 1;
-    const history = histories.get(problem.slug);
-    const done = history !== undefined && history.days.size > 0;
-    if (done) {
-      solved += 1;
-      byDifficulty[problem.difficulty].solved += 1;
-    }
-    const topicName = problem.topics[0];
-    if (topicName !== undefined) {
-      const topic = byTopic.get(topicName) ?? { total: 0, solved: 0, right: 0, timed: [] };
-      topic.total += 1;
-      if (done && history !== undefined) {
-        topic.solved += 1;
-        if (history.first === true) topic.right += 1;
-        topic.timed.push(...history.timed);
-      }
-      byTopic.set(topicName, topic);
-    }
-  }
-
-  const median = (times: readonly number[]): number | null => {
-    if (times.length === 0) return null;
-    const sorted = [...times].sort((a, b) => a - b);
-    const middle = Math.floor(sorted.length / 2);
-    if (sorted.length % 2 === 1) return sorted[middle] ?? null;
-    return ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
-  };
-  const topics: Schemas["StatsTopic"][] = [...byTopic].map(([name, topic]) => ({
-    name,
-    total: topic.total,
-    solved: topic.solved,
-    right_first_time: topic.right,
-    usual_time_seconds: median(topic.timed),
-    ranked: topic.solved >= 3,
-  }));
-  topics.sort((a, b) => {
-    if (a.ranked !== b.ranked) return a.ranked ? -1 : 1;
-    if (a.ranked) {
-      const share = a.right_first_time * b.solved - b.right_first_time * a.solved;
-      if (share !== 0) return share;
-      if (a.usual_time_seconds !== null && b.usual_time_seconds !== null) {
-        if (a.usual_time_seconds !== b.usual_time_seconds) {
-          return b.usual_time_seconds - a.usual_time_seconds;
-        }
-      } else if (a.usual_time_seconds !== null) return -1;
-      else if (b.usual_time_seconds !== null) return 1;
-    }
-    return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
-  });
-
-  const currentMonday = mondayOf(dayOf(now.getTime()));
-  const firstMonday = currentMonday - 7 * 11;
-  const weeks: Schemas["StatsWeek"][] = Array.from({ length: 12 }, (_, at) => ({
-    start: isoOf(firstMonday + 7 * at),
-    new: 0,
-    reviewed: 0,
-  }));
-  const weekOf = (day: number) => {
-    const offset = mondayOf(day) - firstMonday;
-    if (offset < 0 || offset % 7 !== 0) return -1;
-    const index = offset / 7;
-    return index < weeks.length ? index : -1;
-  };
-  for (const history of histories.values()) {
-    const days = [...history.days].sort((a, b) => a - b);
-    const [first, ...rest] = days;
-    if (first === undefined) continue;
-    const week = weekOf(first);
-    const entry = weeks[week];
-    if (entry) entry.new += 1;
-    for (const day of rest) {
-      const index = weekOf(day);
-      const review = weeks[index];
-      if (review) review.reviewed += 1;
-    }
-  }
-
-  return { solved, total: problems.length, by_difficulty: byDifficulty, weeks, topics };
 }
 
 /** A wiki page as the mock keeps it; its problems and backlinks are worked out on request. */
@@ -1293,8 +1104,6 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
     cases: new Map<string, Schemas["TestCase"][]>(),
     /** Newest first. */
     submissions: demo ? demo.submissions : [],
-    /** Which of `count` problems `GET /api/pick` answers, from 0; a test sets its own. */
-    choose: (count: number) => Math.floor(Math.random() * count),
     /** When each solved problem comes back, by slug. */
     reviews: new Map<string, MockReview>(
       demo
@@ -1523,7 +1332,7 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
         if (within instanceof Response) return within;
         if (params.get("sort") === "path") {
           // The learning path's order, given even while topics are hidden: topic by topic as the
-          // roadmap has them, a topic's problems in pack order, the rest last.
+          // path has them, a topic's problems in pack order, the rest last.
           const place = (problem: MockProblem) => {
             const at = NEETCODE.findIndex(([name]) => name === problem.topics[0]);
             return at < 0 ? NEETCODE.length : at;
@@ -1534,46 +1343,17 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
         return json(ordered.map(({ problem }) => problem));
       },
     ],
-    [
-      "GET /api/pick",
-      (request) => {
-        const filters = parseFilters(new URL(request.url).searchParams);
-        const within = problemsOf(filters.set || null);
-        if (within instanceof Response) return within;
-        const unsolved = search(within.map(index), filters).filter((p) => p.status !== "solved");
-        const picked = unsolved[data.choose(unsolved.length)];
-        return picked
-          ? json(picked)
-          : refuse(404, "nothing_to_pick", "every problem that passes these filters is solved");
-      },
-    ],
     ...setRoutes(data, listed),
     ...reviews.routes,
     ...mockHome(data, {
       reviews: () => reviews.queue().today,
-      topics: () => roadmap(data.problems).topics,
-      roadmap: ROADMAP.id,
+      topics: () => learningPath(listed(), data.wiki).topics,
       lesson: (topic) => {
         const first = data.wiki.find((page) => page.topics[0] === topic);
         return first ? pageSummary(first) : null;
       },
     }),
-    ["GET /api/roadmaps", () => json([{ ...ROADMAP, topics: NEETCODE.length }])],
     ["GET /api/path", () => json(learningPath(listed(), data.wiki))],
-    [
-      "GET /api/roadmaps/{id}",
-      (request, { id = "" }) => {
-        if (id !== ROADMAP.id) {
-          return refuse(404, "unknown_roadmap", `there is no roadmap \`${id}\``);
-        }
-        const asked = new URL(request.url).searchParams.get("set");
-        if (!asked) return json(roadmap(data.problems));
-        const set = data.sets.find((one) => one.id === asked);
-        if (!set) return refuse(404, "unknown_set", `there is no set \`${asked}\``);
-        const slugs = new Set(set.sections.flatMap((section) => section.problems));
-        return json(roadmap(data.problems, { id: set.id, title: set.title, slugs }));
-      },
-    ],
     ["GET /api/problems/{slug}", forProblem((problem) => json(detail(problem)))],
     ["GET /api/drafts/{slug}", forProblem((problem) => json(draftOf(problem)))],
     [
@@ -1708,20 +1488,6 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
       },
     ],
     [
-      "GET /api/wiki",
-      (request) => {
-        const text = (new URL(request.url).searchParams.get("text") ?? "").trim().toLowerCase();
-        return json(
-          data.wiki
-            .filter(
-              ({ slug, title, topics: [topic = ""] }) =>
-                slug.includes(text) || `${topic} ${title}`.trim().toLowerCase().includes(text),
-            )
-            .map(pageSummary),
-        );
-      },
-    ],
-    [
       "GET /api/wiki/{slug}",
       (_request, { slug = "" }) => {
         const page = data.wiki.find((one) => one.slug === slug);
@@ -1746,7 +1512,6 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
         } satisfies Schemas["WikiPage"]);
       },
     ],
-    ["GET /api/stats", () => json(stats(data.problems, data.submissions))],
     ["GET /api/settings", () => json(data.settings)],
     ["PATCH /api/settings", (request) => updateSettings(data, request)],
     ["GET /api/machine", () => json(data.machine)],

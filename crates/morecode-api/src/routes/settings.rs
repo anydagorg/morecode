@@ -35,9 +35,9 @@ pub(crate) struct Settings {
     /// Hide a problem's topics until it is solved. A problem's `topics_hidden` says whether its
     /// topics are.
     blind: bool,
-    /// After a restart, each tab opens where it was left: the list's set and filters, the
-    /// roadmap's topic, the open problem. The places are kept by the app, in the browser; with this
-    /// off it keeps none.
+    /// After a restart, each screen opens where it was left: the list's set and filters, the
+    /// lesson, the open problem. The places are kept by the app, in the browser; with this off it
+    /// keeps none.
     remember_place: bool,
 }
 

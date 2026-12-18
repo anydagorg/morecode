@@ -308,7 +308,7 @@ problems with 10,000 submissions.
 - **Weeks**: always the last 12 weeks, this one included, oldest first, each starting on a Monday
   (the local day of the clock's now picks this week). Each has its starting day, `new` and
   `reviewed`, weeks without a solve too.
-- **Topics**: each main topic (`topics[0]`, as on the Roadmap) with at least one loaded problem,
+- **Topics**: each main topic (`topics[0]`, as on the learning path) with at least one loaded problem,
   with its total, solved, right-first-time count among the solved and usual time. Ranked once three
   of its problems are solved: ranked topics come first, **weakest first** (smallest share right
   first time, then the longer usual time, a topic with no time after those with one, then the
@@ -331,11 +331,11 @@ review is not one) and its `steps`, in this order, each **left out when there is
    Run or Submit (`Store::worked_on`; a tie goes to the first slug). It gives the problem, when
    its draft was saved (left out when it has none), `last_worked_at` and `usual_seconds`. Solved, it
    goes, and the one before it comes back.
-3. **Next topic**: the first topic, in the **reading order** of the first roadmap
-   (`Catalog::reading_order`), that has problems left (`solved < total`, so a topic with no problem
-   is passed over), with its counts and its **first lesson**: the first page of the topic in the
-   wiki's order, its overview and then its pages by `order`. Finishing a topic moves on to the next
-   one. With no roadmap there is no step.
+3. **Next topic**: the first topic of the [learning path](catalog.md#the-learning-path)
+   (`Catalog::path`), in its order, that has problems left (`solved` fewer than its problems, so a
+   topic with no problem is passed over), with its counts and its **first lesson**: the first page
+   of the topic in the wiki's order, its overview and then its pages by `order`. Finishing a topic
+   moves on to the next one. With no path there is no step.
 
 The **usual time** of a difficulty is the median of the timed accepted Submits of its problems
 (`progress::usual_times`, pure like `count_stats`, over the stats' rows); a difficulty with none

@@ -144,15 +144,6 @@ pub enum Command {
     /// Read a set.
     #[command(subcommand)]
     Set(SetCommand),
-    /// List the roadmaps, or see one's topics, layer by layer, and your progress on each. A problem
-    /// counts under its main topic.
-    Roadmap {
-        /// The roadmap to see, such as `neetcode`.
-        id: Option<String>,
-        /// Count only the problems of this set, such as `blind-75` (`morecode sets` lists them).
-        #[arg(long, requires = "id", value_name = "SET")]
-        set: Option<String>,
-    },
     /// See the learning path: the topics in order, in their groups, each with its state, whether its
     /// lesson is read and how many of its problems are solved. The current topic is marked.
     Path,

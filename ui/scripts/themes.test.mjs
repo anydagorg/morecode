@@ -117,6 +117,7 @@ test.each(readdirSync(path("../../themes")))("%s draws the action and its dots",
   for (const [ink, fill] of [
     [color.successText, color.successSoft],
     [color.warningText, color.warningSoft],
+    [color.warningText, color.difficulty.medium],
     [color.dangerText, color.dangerSoft],
     [color.accent, color.accentSoft],
   ]) {

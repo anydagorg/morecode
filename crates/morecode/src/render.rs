@@ -567,59 +567,6 @@ fn short_date(iso: &str) -> String {
     format!("{day} {name}")
 }
 
-pub fn roadmaps(found: &Value) -> String {
-    let rows: Vec<_> = items(found)
-        .map(|roadmap| {
-            vec![
-                text(&roadmap["id"]).to_owned(),
-                text(&roadmap["title"]).to_owned(),
-                format!("{} topics", roadmap["topics"]),
-            ]
-        })
-        .collect();
-    if rows.is_empty() {
-        "  there is no roadmap".to_owned()
-    } else {
-        table(&rows)
-    }
-}
-
-/// The topics layer by layer, in the order the server gives them, with a ✓ on each one done.
-pub fn roadmap(roadmap: &Value) -> String {
-    let rows: Vec<_> = items(&roadmap["topics"])
-        .map(|topic| {
-            vec![
-                if topic["done"] == true { "✓" } else { "·" }.to_owned(),
-                text(&topic["name"]).to_owned(),
-                format!("{}/{}", topic["solved"], topic["total"]),
-            ]
-        })
-        .collect();
-    let mut shown = format!("  {}", text(&roadmap["title"]));
-    if let Some(set) = roadmap["set"].as_object() {
-        let _ = write!(shown, ", within {}", set["title"].as_str().unwrap_or(""));
-    }
-    let mut layer = None;
-    for (topic, line) in items(&roadmap["topics"]).zip(table(&rows).lines()) {
-        if layer != topic["layer"].as_u64() {
-            layer = topic["layer"].as_u64();
-            let _ = write!(shown, "\n\n  layer {}", topic["layer"]);
-        }
-        let _ = write!(shown, "\n{line}");
-    }
-    match roadmap["set"]["unplaced"].as_u64() {
-        Some(0) | None => {}
-        Some(1) => shown.push_str("\n\n  1 problem of the set is on no topic of this roadmap"),
-        Some(many) => {
-            let _ = write!(
-                shown,
-                "\n\n  {many} problems of the set are on no topic of this roadmap"
-            );
-        }
-    }
-    shown
-}
-
 /// The learning path: the topics in order, under their group's heading, with a `✓` on a topic
 /// that is done and a `▶` on the current one.
 pub fn path(path: &Value) -> String {
@@ -669,7 +616,7 @@ pub fn path(path: &Value) -> String {
         })
         .collect();
     let mut shown = match path["total"].as_u64() {
-        Some(0) | None => return "  there is no learning path: no pack has a roadmap".to_owned(),
+        Some(0) | None => return "  there is no learning path: no pack has one".to_owned(),
         Some(total) => format!("  Learning path: {} of {total} topics done", path["done"]),
     };
     if let Some(current) = items(&path["topics"]).find(|t| Some(text(&t["slug"])) == current) {
@@ -1777,29 +1724,6 @@ mod tests {
     }
 
     #[test]
-    fn a_roadmap_reads_layer_by_layer() {
-        let topic = |name: &str, layer: u64, solved: u64, total: u64| {
-            json!({"name": name, "layer": layer, "solved": solved, "total": total,
-                   "done": total > 0 && solved == total})
-        };
-        let found = json!({"title": "NeetCode Roadmap", "topics": [
-            topic("Arrays & Hashing", 0, 2, 2),
-            topic("Two Pointers", 1, 1, 4),
-            topic("Stack", 1, 0, 0),
-        ]});
-
-        assert_eq!(
-            roadmap(&found),
-            "  NeetCode Roadmap\n\n  \
-             layer 0\n  \
-             ✓  Arrays & Hashing  2/2\n\n  \
-             layer 1\n  \
-             ·  Two Pointers      1/4\n  \
-             ·  Stack             0/0"
-        );
-    }
-
-    #[test]
     fn the_path_reads_group_by_group_with_the_current_topic_marked() {
         let topic = |number: u64,
                      name: &str,
@@ -1845,25 +1769,9 @@ mod tests {
         );
         assert_eq!(shown.lines().count(), 3);
         assert_eq!(
-            path(&json!({"roadmap": null, "topics": [], "current": null, "done": 0, "total": 0})),
-            "  there is no learning path: no pack has a roadmap"
+            path(&json!({"topics": [], "current": null, "done": 0, "total": 0})),
+            "  there is no learning path: no pack has one"
         );
-    }
-
-    #[test]
-    fn a_roadmap_within_a_set_says_which_and_how_many_have_no_topic() {
-        let found = json!({"title": "NeetCode Roadmap",
-            "set": {"id": "blind-75", "title": "Blind 75", "unplaced": 2},
-            "topics": [{"name": "Stack", "layer": 0, "solved": 0, "total": 0, "done": false}]});
-        assert_eq!(
-            roadmap(&found),
-            "  NeetCode Roadmap, within Blind 75\n\n  \
-             layer 0\n  \
-             ·  Stack  0/0\n\n  \
-             2 problems of the set are on no topic of this roadmap"
-        );
-        let one = json!({"title": "R", "set": {"title": "S", "unplaced": 1}, "topics": []});
-        assert!(roadmap(&one).ends_with("1 problem of the set is on no topic of this roadmap"));
     }
 
     /// The plan's `morecode run longest-substring sol.py`.
@@ -2063,7 +1971,7 @@ mod tests {
                     {"kind": "continue", "problem": problem("coin-change", "medium"),
                      "draft_saved_at": 1_000_000, "last_worked_at": 1_000_000,
                      "usual_seconds": 1860},
-                    {"kind": "next_topic", "roadmap": "neetcode", "topic": "Two Pointers",
+                    {"kind": "next_topic", "topic": "Two Pointers",
                      "solved": 1, "total": 5,
                      "lesson": {"slug": "two-pointers", "title": "Two pointers"}},
                 ],

@@ -36,7 +36,7 @@ function desktop() {
 }
 
 /** The app on Review, with a problem opened from it: two entries, the problem current. */
-async function openedFromRoadmap() {
+async function openedFromReview() {
   const router = createMemoryRouter(routes, {
     initialEntries: ["/review", PROBLEM],
     initialIndex: 1,
@@ -60,7 +60,7 @@ const release = (button: number) =>
 
 test("Alt+Left goes back to the screen before and Alt+Right forward again", async () => {
   desktop();
-  const { router } = await openedFromRoadmap();
+  const { router } = await openedFromReview();
   await press(document.body, { key: "ArrowLeft", altKey: true });
   await waitFor(() => expect(path(router)).toBe("/review"));
   await press(document.body, { key: "ArrowRight", altKey: true });
@@ -69,7 +69,7 @@ test("Alt+Left goes back to the screen before and Alt+Right forward again", asyn
 
 test("Alt+Left and Alt+Right are the editor's own while it has the focus", async () => {
   desktop();
-  const { router, editor } = await openedFromRoadmap();
+  const { router, editor } = await openedFromReview();
   const content = editor.querySelector<HTMLElement>(".cm-content");
   const view = EditorView.findFromDOM(editor);
   if (!content || !view) throw new Error("There is no editor");
@@ -99,7 +99,7 @@ test("Alt+Left and Alt+Right are the editor's own while it has the focus", async
 
 test("a key goes one step in the history and takes the browser's own step away", async () => {
   desktop();
-  const { router } = await openedFromRoadmap();
+  const { router } = await openedFromReview();
   const event = new KeyboardEvent("keydown", {
     key: "ArrowLeft",
     altKey: true,
@@ -117,14 +117,14 @@ test.each([
   ["Cmd+Alt+Left", { metaKey: true }],
 ])("%s does not go back", async (_name, modifiers) => {
   desktop();
-  const { router } = await openedFromRoadmap();
+  const { router } = await openedFromReview();
   await press(document.body, { key: "ArrowLeft", altKey: true, ...modifiers });
   expect(path(router)).toBe(PROBLEM);
 });
 
 test("with a modal dialog open the keys do nothing, as every shortcut", async () => {
   desktop();
-  const { router } = await openedFromRoadmap();
+  const { router } = await openedFromReview();
   const dialog = document.createElement("dialog");
   dialog.setAttribute("open", "");
   document.body.append(dialog);
@@ -134,7 +134,7 @@ test("with a modal dialog open the keys do nothing, as every shortcut", async ()
 });
 
 test("without the desktop bridge the keys are left to the browser", async () => {
-  const { router } = await openedFromRoadmap();
+  const { router } = await openedFromReview();
   const event = new KeyboardEvent("keydown", {
     key: "ArrowLeft",
     altKey: true,
@@ -148,14 +148,14 @@ test("without the desktop bridge the keys are left to the browser", async () => 
 });
 
 test("the mouse's back and forward buttons do nothing without the desktop bridge", async () => {
-  const { router } = await openedFromRoadmap();
+  const { router } = await openedFromReview();
   await release(MOUSE_BACK);
   expect(path(router)).toBe(PROBLEM);
 });
 
 test("in the desktop app the mouse's buttons go back and forward, one step each", async () => {
   desktop();
-  const { router } = await openedFromRoadmap();
+  const { router } = await openedFromReview();
   await release(MOUSE_BACK);
   await waitFor(() => expect(path(router)).toBe("/review"));
   // A press alone, and a click, are not a step.
@@ -177,7 +177,7 @@ test("in the desktop app the mouse's buttons go back and forward, one step each"
 
 test("the mouse's buttons work with the focus in the editor", async () => {
   desktop();
-  const { router, editor } = await openedFromRoadmap();
+  const { router, editor } = await openedFromReview();
   editor.querySelector<HTMLElement>(".cm-content")?.focus();
   await release(MOUSE_BACK);
   await waitFor(() => expect(path(router)).toBe("/review"));

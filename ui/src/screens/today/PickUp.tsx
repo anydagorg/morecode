@@ -10,7 +10,7 @@ import { currentTopic, lessonWords, nextProblem, type Path, share } from "./mode
  */
 export function PickUp({ path }: { path: Path }) {
   const topic = currentTopic(path);
-  if (path.roadmap === null || path.topics.length === 0) return null;
+  if (path.topics.length === 0) return null;
   const heading = (
     <h2 id="mc-today-pick" className="mc-today-section-title">
       Pick up where you left off

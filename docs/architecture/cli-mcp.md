@@ -57,7 +57,6 @@ their answers into text. `--help` on any command lists its arguments.
 | `today` | `GET /api/today` |
 | `activity [--weeks N]` | `GET /api/activity` |
 | `sets`, `set show <id> [--topics]` | `GET /api/sets`, `GET /api/sets/{id}` |
-| `roadmap [id] [--set <set id>]` | `GET /api/roadmaps`, `GET /api/roadmaps/{id}` |
 | `path` | `GET /api/path` |
 | `config get [key]`, `config set <key> <value>` | `/api/settings` |
 | `machine` | `GET /api/machine` |
@@ -80,16 +79,12 @@ their answers into text. `--help` on any command lists its arguments.
   <slug>` marks a page (`marked <slug> read`) and with `--undo` takes the mark away. Since `wiki
   read` is a subcommand, no page can be read with `wiki <slug>` when its slug is `read`. The captions of a [visual](content.md#visuals) take its
   place, numbered by step; `--json` has its data.
-- `roadmap` lists the roadmaps; `roadmap <id>` prints one's topics layer by layer, each with
-  `solved/total` and a `✓` when it is done. A problem counts under its main topic, the first that
-  `show` prints; `problems --topic` finds it under any. `roadmap <id> --set <set id>` counts within
-  that set (the route's `?set=`): the title says "within <set>", a topic the set has none of reads
-  `0/0`, and a last line says how many of the set's problems are on no topic of the roadmap.
 - `path` prints the [learning path](catalog.md#the-learning-path): a line with how many topics are
   done and the current one, then the topics in their groups, each as `✓` (done), `▶` (the current
   topic) or `·`, its number and name, its state, its lesson (`lesson read`, `lesson 1/3 read`,
   `lesson not read` or `no lesson`) with its read time, and `2/5 solved` or `no problems`. With no
-  group in the roadmap the topics are one list. `--json` has the route's answer. `problems --sort
+  group in the path the topics are one list. A problem counts under its main topic, the first that
+  `show` prints; `problems --topic` finds it under any. `--json` has the route's answer. `problems --sort
   path` lists the problems in the path's order.
 - `pick` prints the title, difficulty and slug of a problem that is not solved, at random; with none
   left it says so and exits 1.
@@ -279,7 +274,6 @@ another.
 | `get_stats` | | `GET /api/stats` |
 | `get_today` | | `GET /api/today` |
 | `get_activity` | [`weeks`] | `GET /api/activity` |
-| `list_roadmaps`, `get_roadmap` | `id` to get [`set`] | `GET /api/roadmaps`, `GET /api/roadmaps/{id}` |
 | `get_path` | | `GET /api/path` |
 | `star_problem`, `unstar_problem` | `slug` | `/api/stars/{slug}` |
 | `list_sets`, `get_set` | ; `id` [`show_topics`] | `GET /api/sets`, `GET /api/sets/{id}` |

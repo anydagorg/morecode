@@ -111,7 +111,7 @@ pub(super) struct Wiki {
 }
 
 /// Where a topic's pages come in the index: first those about no topic, then the topics of the
-/// roadmaps, as `topic_order` has them, then the others by name.
+/// learning paths, as `topic_order` has them, then the others by name.
 fn topic_place(topic: Option<&str>, topic_order: &[&str]) -> (u8, usize, String, String) {
     let Some(topic) = topic else {
         return (0, 0, String::new(), String::new());

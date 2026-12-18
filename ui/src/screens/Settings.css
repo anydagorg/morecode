@@ -379,21 +379,6 @@
   flex: 1 1 calc(260px * var(--mc-text-scale));
 }
 
-.mc-settings-facts {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: var(--mc-ui-space-2) var(--mc-ui-space-4);
-  margin: 0;
-}
-
-.mc-settings-facts dt {
-  color: var(--mc-color-slate);
-}
-
-.mc-settings-facts dd {
-  margin: 0;
-}
-
 .mc-settings-muted {
   color: var(--mc-color-slate);
 }

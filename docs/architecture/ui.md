@@ -165,8 +165,8 @@ Both work **only with the [desktop bridge](desktop.md#the-bridge)** (`useDesktop
   move back at the end of the path, so that eight show while there are (`windowStart`, with a
   property test). A topic links to its [lesson](#a-lesson) (`#/learn/<topic slug>`), and the topic
   whose lesson is open has `aria-current="true"` (Learn is the `page`), on the chrome's line. Then **See all <n> topics**, to
-  `#/learn`. With no roadmap the path has no topic and the section is left out. The mock has the
-  route too (`learningPath` in `api/mock.ts`, by the server's rules).
+  `#/learn`. When no pack has a path there is no topic and the section is left out. The mock has
+  the route too (`learningPath` in `api/mock.ts`, by the server's rules).
 - **At the foot**, the [update button](#the-update-button), then **Settings**, whose [quick
   panel](#the-quick-panel) opens beside it.
 
@@ -347,8 +347,8 @@ From the top:
   **Solve <next problem>** (primary), the first problem of the topic in its order that is not
   solved; with every problem solved there is no Solve button. Open lesson is the topic's
   [lesson](#a-lesson), `#/learn/<topic>` (`lessonPath`), and is left out for a topic with no
-  lesson. With every topic done it says so and offers **Browse problems**. With no
-  roadmap the section is left out.
+  lesson. With every topic done it says so and offers **Browse problems**. When no
+  pack has a path the section is left out.
 - **Progress by topic** and **All topics** (to `#/learn`): six topics that were started (in progress
   or done), the most recent first, in two columns of a name, a 4 px bar and "8/15". A topic's moment is
   the latest lesson page read or problem solved in it (`started` in `model.ts`; a solve's moment is
@@ -408,9 +408,7 @@ included: change them together.
   still read, and the select then names them all until another is chosen). `status` is `solved` or
   `unsolved`; the `todo` and `attempted` earlier versions wrote read as `unsolved`, and `review`,
   which moved to the Review screen, as no status. `withoutView` drops the `view` and `roadmap` of an
-  older address; `topicPath(topic, set?)` is the list at a topic, which the sidebar's learning path
-  (`/problems?topic=<name>`), Today and the way back from an old roadmap origin use: `topic` is the
-  Topic filter, in a set too. Filters are written with `replace`, so typing adds no history entry
+  older address. `topic` is the Topic filter, in a set too. Filters are written with `replace`, so typing adds no history entry
   and Back from a problem restores them. `PROBLEM_PATH` tells a problem's address apart.
 - **The address is followed** (`problems/useUrlFilters.ts`, #335). The screen keeps its own copy of
   the filters so that typing never lags behind the router. What it wrote itself (a `REPLACE` that
@@ -434,8 +432,9 @@ included: change them together.
   A problem opened from the list (`?set=…`) goes up to the place as it was left when that is its
   own set, so the filters and the scroll are as they were; one opened from elsewhere is read from
   the server (its topic, and whether the place's set holds it). While that is read the link leads
-  to the place, and a problem whose topics are [hidden](#hidden-topics) goes to the place. An older
-  roadmap origin (`?from=roadmap&…&topic=<name>`) goes up to the list at that topic.
+  to the place, and a problem whose topics are [hidden](#hidden-topics) goes to the place. A problem
+  opened from an older version's Roadmap (`?from=roadmap&…`) has no origin now (#402), so it goes up
+  as one opened from elsewhere: to its topic.
 
   **The tooltip names where it goes**: "Up to Sliding Window" from a problem (the topic of where it
   goes, or the set's name when that has no topic), "Up to Blind 75" with a topic or filters on the
@@ -594,12 +593,13 @@ never sees it and the CLI and MCP have nothing to keep. All of it is in `shell/k
   at once. Otherwise it reads the setting (off: nothing is restored), checks the places against the
   packs and fills the sidebar's memory (`restorePlaces`), and then goes: Problems leads to the open
   problem, or, when the reader had gone up from it (`up`, kept with it), the place with its set,
-  filters, topic and scroll. The check is `GET /api/sets`, `GET /api/roadmaps` and, for the open
-  problem, `GET /api/problems/<slug>`. A browser that is reloaded at `#/today` (or `#/home`) has no
+  filters, topic and scroll. The check is `GET /api/sets` and, for the open problem,
+  `GET /api/problems/<slug>`. A browser that is reloaded at `#/today` (or `#/home`) has no
   `#/` to go through: the shell restores the same way behind Today and the sidebar is asked again
   when it is done.
 - **A place that is gone** is dropped, with no error and no message: a problem that is no longer in
-  the packs, or one whose `?set=` or origin roadmap is gone, is not remembered; a list of a set that
+  the packs, or one whose `?set=` is gone, is not remembered (one opened from an older version's
+  Roadmap is kept: its `?from=roadmap&…` is no origin, and it opens as one from elsewhere); a list of a set that
   was removed leads to the whole list (no filters, at the top). Storage that holds anything else
   than a place, or cannot be read, or a check that fails, is the same as no place at all. The next
   change writes over it.
@@ -625,10 +625,13 @@ The packs' sets, which are read-only (`pack` names the pack). `problems/sets.ts`
 ## Removed screens
 
 The **Roadmap** graph (`#/practice?view=roadmap`, before that `#/roadmap/<id>`) and the **Progress**
-screen (`#/progress`) were removed in #390, as M1 to M17 of [the plan](../plan.md) decide. Their old
-addresses [redirect](#addresses). The routes stay: `GET /api/roadmaps` and `/api/roadmaps/{id}` give
-the sidebar's learning path and the CLI's and MCP's `roadmap`, and `GET /api/stats` the CLI's and
-MCP's `stats`.
+screen (`#/progress`) were removed in #390, as M1 to M17 of [the plan](../plan.md) decide, and the
+old Home, the Wiki screen and the Settings dialog as the redesign's screens took their place. Their
+old addresses [redirect](#addresses). The roadmap's routes, `GET /api/roadmaps` and `/api/roadmaps/{id}`, went with
+`morecode roadmap` and the MCP tools `list_roadmaps` and `get_roadmap` in #402: the learning path
+(`GET /api/path`) is made from the same pack file. `GET /api/stats` stays for the CLI's and MCP's
+`stats`, `GET /api/pick` for `morecode pick` and `pick_problem`, and `GET /api/wiki` for
+`morecode wiki` and `list_wiki_pages`; the mock serves none of the three, as no screen asks for them.
 
 ## A problem
 
@@ -685,7 +688,7 @@ MCP's `stats`.
   hidden](#hidden-topics) it says "The lesson would say what this problem is about." with **Show**.
 - **The bar's problem part** (`BarProblem.tsx`): the name, the difficulty (`mc-bar-easy`,
   `mc-bar-medium` on the warning's soft colours, `mc-bar-hard`), [each topic](#topic-icons) with its
-  drawing, the main one (`topics[0]`, the one the roadmap counts the problem under) first, on the
+  drawing, the main one (`topics[0]`, the one the learning path counts the problem under) first, on the
   accent's soft background with the accent's text, and the star (the Problems screen's `useStars`,
   "Star <title>", `aria-pressed`, "Could not star …" as an alert). `topics` may be empty. With
   [the topics hidden](#hidden-topics) the pills are one "Topic hidden" with a **Show** button. The
@@ -711,29 +714,18 @@ MCP's `stats`.
   Learn and a lesson, keeps the set or the origin.
 - **Origins** (`problems/origin.ts`, read in one place, `readOrigin`, and written by `problemPath`):
   a problem opened from somewhere other than a set says so in its address, as a plain query string:
-  `?from=roadmap&roadmap=<id>&topic=<name>` (the removed Roadmap's topic panel, still read for the
-  addresses it wrote; counted within a set it adds `&in=<set id>`, as `set` would be the older
-  origin, and an address without `in` is All problems),
   `?from=wiki&page=<slug>`
   (a lesson's Practice this topic, at the part shown, and a wiki page's Problems; the row says
   "← Hash map lookup · lesson", and the way back is `#/wiki/<slug>`, so the part of the lesson), `?from=progress` (the removed Progress screen's Recent submissions) and
   `?from=review` (Today's Start review and Review buttons, and the Review screen). With a `set` in the address the set wins; an unknown `from`, or one without what it
-  needs, is no origin. The same set row (`useProblemSetNav` takes the origin as well) then says
+  needs, is no origin, and so is the `?from=roadmap&…` the removed Roadmap's topic panel wrote
+  (#402). The same set row (`useProblemSetNav` takes the origin as well) then says
   where it came from, with a "←" before the name and the kind after it, and the "←" leads back there:
-  - a **roadmap topic**: "← Sliding Window · roadmap", the position and the arrows (Alt+P, Alt+N)
-    over the topic's problems in the order the panel shows, and after Accepted "Sliding Window · 2
-    of 5 solved" with the topic's next unsolved problem. Opened from a topic counted within a set,
-    the row says "← Sliding Window · Blind 75 roadmap" and the position, the arrows and the progress
-    are of the topic's problems in the set (read with `?set=`), so Next stops at the last of them.
-    Back, "Back to the problems, at Sliding Window", is the list at that topic
-    (`#/problems?topic=<name>`), with `set=<id>` first when there is one. A
-    problem the topic no longer lists keeps the way back and has no arrows; a roadmap or topic that
-    does not exist gives no row;
   - a **review** ("← Review", back to the [Review screen](#reviews)): the position and the arrows
     (Alt+P, Alt+N) go along the problems due today, in the order that screen has them, read with
     `GET /api/reviews`; a problem that is not among them, or a queue that cannot be read, keeps the
     way back and has no arrows; Accepted says nothing more of the order (a review has its own);
-  - the **wiki** ("← <page title> · wiki", back to the page) and **Progress** ("← Today", back to
+  - a **lesson** ("← <page title> · lesson", back to its part) and **Progress** ("← Today", back to
     Today) have no order of their own: the row is the way back only, there are no arrows or Alt+N
     and Alt+P, and Accepted says nothing more.
   The arrows and the Accepted button keep the origin in the address. What the sidebar lights does
@@ -1074,14 +1066,14 @@ tests); the server decides every state, and nothing here counts one.
 - **The head**: **Learning path**, "20 topics, in order. For each one, read the lesson, then solve its
   problems.", and a 240 px bar in the action colour with "3 of 20 topics done" (`done` of `total`).
 - **The groups**: the path's topics in its order, cut into runs of the same `group` (`groupsOf`), each
-  a heading in the label style over a list; a roadmap without groups is one list with no heading.
+  a heading in the label style over a list; a path without groups is one list with no heading.
 - **A row** (40 px, a link to the topic's [lesson](#a-lesson)): the 22 px numbered
   [status dot](#shared-parts), hidden from a screen reader as the chip says the state; "4. " for a
   screen reader and the name (500, 600 for the path's `current`, whose row is on the row-hover fill and
   is `aria-current="step"`); "8 min read" (nothing for a topic with no page); a 60 px bar in the
   progress colour with "2 of 5 solved", or "No problems"; and the 86 px chip: Done (the success
   colours), In progress (the warning ones) or Not started.
-- No path (no roadmap in any pack) is an empty state; a failed read, an error with Try again. The
+- No path (none in any pack) is an empty state; a failed read, an error with Try again. The
   [paused timer](#the-timer) shows above it all.
 
 ## A lesson
@@ -1181,7 +1173,7 @@ problem](#a-problem) and a page in no lesson, all in `screens/wiki/`.
 
 ## Topic icons
 
-`topics/TopicIcon.tsx` holds one drawing for each topic of the bundled NeetCode roadmap, keyed by
+`topics/TopicIcon.tsx` holds one drawing for each topic of the bundled learning path, keyed by
 the topic's name, which is the name the pack writes: a drawing is never found by a slug, an
 abbreviation or a hue. Any other topic, such as a user's pack may have, gets the open frame, so a
 name is never left without its drawing. The drawings are the approved sheet's, copied as they are:
@@ -1196,8 +1188,8 @@ or adding a topic:
   and the part it strokes with it `mc-topic-icon-line`; `topics/TopicIcon.css` is the only place
   those two say which of the theme's variables they use.
 - Every drawing must be its own; two topics that share one fail the test.
-  `scripts/topic-icons.test.mjs` reads the bundled roadmap's `packs/neetcode-150/roadmaps/neetcode.toml`
-  and fails until each of its topics has a drawing, so adding a topic to the roadmap names the
+  `scripts/topic-icons.test.mjs` reads the bundled path's `packs/neetcode-150/roadmaps/neetcode.toml`
+  and fails until each of its topics has a drawing, so adding a topic to the path names the
   drawing that is still missing. It never copies a list of names.
 - The 18 names are in `TOPIC_ICON_NAMES`, and `hasTopicIcon(name)` is what a screen may ask.
 
@@ -1386,7 +1378,7 @@ A test that holds a time budget follows the judge's rule (`crates/morecode-judge
 in `src/test/budget.ts`: the strict bound when at least one CPU was idle on average while it was
 measured (`/proc/stat`), and always under `MORECODE_REQUIRE_TIME_BUDGETS`, which CI sets; a looser one,
 still far below what a regression takes, only when none was. It passes if one of three tries is in
-budget. `Practice.timing.test.tsx` has a keystroke at 16 ms when a CPU is free and 40 ms when none is
+budget. `Problems.timing.test.tsx` has a keystroke at 16 ms when a CPU is free and 40 ms when none is
 (an i5-8300H with two busy processes per CPU took 20 ms, and a keystroke that draws every row takes
 hundreds). The timing group has the same 30 s limit as the others, since a busy machine can take
 longer than Vitest's default 5 s to run one.

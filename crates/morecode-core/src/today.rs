@@ -1,5 +1,5 @@
 //! What to do today, for each area: the reviews that are due, the problem left unfinished, and the
-//! next topic of the roadmap with the lesson to read first. The steps come in this order, each left
+//! next topic of the learning path with the lesson to read first. The steps come in this order, each left
 //! out when there is none. See `docs/architecture/core.md`.
 //!
 //! Until subjects ship there is one area, Algorithms, made of every installed problem; the answer
@@ -67,10 +67,9 @@ pub struct ContinueStep {
     pub usual_seconds: Option<u64>,
 }
 
-/// The first topic of the first roadmap that has problems left.
+/// The first topic of the learning path that has problems left.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NextTopicStep {
-    pub roadmap: String,
     pub topic: String,
     pub solved: usize,
     pub total: usize,
@@ -158,22 +157,14 @@ fn to_continue(
     }))
 }
 
-/// The first topic, in the order to read the first roadmap's, whose problems are not all solved,
-/// with its first lesson. A topic with no problem is skipped.
+/// The first topic of the learning path, in its order, whose problems are not all solved, with its
+/// first lesson. A topic with no problem is skipped.
 fn next_topic(store: &Store, catalog: &Catalog) -> Result<Option<NextTopicStep>, ReviewError> {
-    let Some(first) = catalog.roadmaps().into_iter().next() else {
-        return Ok(None);
-    };
-    let (Some(order), Some(view)) = (
-        catalog.reading_order(&first.id),
-        catalog.roadmap(store, &first.id)?,
-    ) else {
-        return Ok(None);
-    };
-    let Some(topic) = order
-        .iter()
-        .filter_map(|name| view.topics.iter().find(|topic| &topic.name == name))
-        .find(|topic| topic.solved < topic.total)
+    let path = catalog.path(store)?;
+    let Some(topic) = path
+        .topics
+        .into_iter()
+        .find(|topic| topic.solved < topic.problems.len())
     else {
         return Ok(None);
     };
@@ -182,10 +173,9 @@ fn next_topic(store: &Store, catalog: &Catalog) -> Result<Option<NextTopicStep>,
         .into_iter()
         .find(|page| page.topic() == Some(topic.name.as_str()));
     Ok(Some(NextTopicStep {
-        roadmap: first.id,
-        topic: topic.name.clone(),
+        total: topic.problems.len(),
         solved: topic.solved,
-        total: topic.total,
+        topic: topic.name,
         lesson,
     }))
 }

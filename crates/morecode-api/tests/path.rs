@@ -1,4 +1,4 @@
-//! `GET /api/path`: the learning path over the checkout's NeetCode roadmap and its lessons, with
+//! `GET /api/path`: the learning path over the checkout's NeetCode path and its lessons, with
 //! the starter pack's problems.
 
 mod common;
@@ -23,7 +23,7 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
-/// A server that also has the NeetCode roadmap and its lessons, in a user pack with no problems of
+/// A server that also has the NeetCode path and its lessons, in a user pack with no problems of
 /// its own: the problems on its topics are the starter pack's.
 fn with_the_neetcode_path() -> Option<Server> {
     let server = server()?;
@@ -56,7 +56,6 @@ async fn the_path_lists_the_topics_in_their_groups_with_lessons_and_states() {
     };
     let path = server.read("/api/path").await;
 
-    assert_eq!(path["roadmap"], "neetcode");
     assert_eq!(path["total"], 20);
     assert_eq!(path["done"], 0);
     assert_eq!(path["current"], "big-o");
@@ -156,14 +155,14 @@ async fn reading_and_solving_move_a_topic_to_done_and_the_current_topic_on() {
 }
 
 #[tokio::test]
-async fn without_a_roadmap_the_path_is_empty() {
+async fn without_a_path_file_the_path_is_empty() {
     let Some(server) = server() else {
         return;
     };
     let path = server.read("/api/path").await;
     assert_eq!(
         path,
-        json!({"roadmap": null, "topics": [], "current": null, "done": 0, "total": 0})
+        json!({"topics": [], "current": null, "done": 0, "total": 0})
     );
 }
 

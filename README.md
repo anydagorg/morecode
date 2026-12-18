@@ -31,7 +31,7 @@ step by step. It is free and open source, and there is no account to make.
 ## Who it is for
 
 - **You are preparing for interviews in Python** and want a plan to follow, not only a pile of
-  problems. The roadmap says what to learn first, and Blind 75 and NeetCode 150 are ready as lists.
+  problems. The learning path says what to learn first, and Blind 75 and NeetCode 150 are ready as lists.
 - **You want to practise anywhere.** On a train or with the Wi-Fi off, everything still works: the
   problems, the judge, the hints, the solutions and the wiki are on your disk. The app goes online
   only to look for a newer version of itself, and you can turn that off.
@@ -127,14 +127,14 @@ start wherever you like.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/roadmap-dark.png">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/learn-dark.png">
     <img src="docs/assets/roadmap.png" alt="The roadmap: 18 topics joined by the order to learn them in, each with a progress bar. Arrays and Hashing, Two Pointers and Stack are done, and a panel lists the problems and the reading of Sliding Window">
   </picture>
 </p>
 
 ### Understand the technique, not only the answer
 
-The wiki has short pages for every topic on the roadmap, one for each technique: when to reach for
+The wiki has short pages for every topic on the learning path, one for each technique: when to reach for
 it, a template to start from, and problems that use it. Its animations go one step at a time, with the line of code
 that each step runs.
 

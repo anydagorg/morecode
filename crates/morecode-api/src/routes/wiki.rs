@@ -102,7 +102,7 @@ pub(crate) struct WikiSearch {
     get, path = "/api/wiki", operation_id = "listWikiPages", tag = "wiki",
     summary = "List and search the wiki pages",
     params(WikiSearch),
-    responses((status = 200, description = "The pages about no topic, then topic by topic in the roadmaps' order, each topic's overview first", body = Vec<WikiPageSummary>), Failures),
+    responses((status = 200, description = "The pages about no topic, then topic by topic in the learning path's order, each topic's overview first", body = Vec<WikiPageSummary>), Failures),
 )]
 pub(crate) async fn list(
     State(state): State<AppState>,

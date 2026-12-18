@@ -159,9 +159,7 @@ function history() {
     ["starter", "neetcode-150"]
       .map((name) => join(repo, "packs", name, "problems", slug, "reference.py"))
       .find(existsSync);
-  const topics = new Map(
-    cli(["roadmap", "neetcode"]).topics.map((topic) => [topic.name, topic.problems]),
-  );
+  const topics = new Map(cli(["path"]).topics.map((topic) => [topic.name, topic.problems]));
   const skip = new Set([PROBLEM, ...FAILED.map(([slug]) => slug)]);
   const entries = FAILED.map(([slug, days, code]) => ({ slug, days, code }));
   for (const [topic, count, from, to] of SOLVED) {
@@ -298,6 +296,13 @@ async function pictures(context, origin) {
     await page.mouse.wheel(0, 36 * 16);
     await page.mouse.move(640, 8);
     await shoot(page, "problems");
+    await page.close();
+  }
+
+  if (wanted("learn")) {
+    const page = await open("/learn");
+    await page.locator(".mc-learn-list a").first().waitFor();
+    await shoot(page, "learn");
     await page.close();
   }
 

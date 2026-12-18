@@ -239,8 +239,8 @@ test("the switch says what it does, in the words of Problems", async () => {
 });
 
 /**
- * What the sidebar leads to when `value` was kept, in a mock whose packs hold `two-sum` and the
- * roadmap `neetcode`: the open problem, and the list's place.
+ * What the sidebar leads to when `value` was kept, in a mock whose packs hold `two-sum`: the open
+ * problem, and the list's place.
  */
 async function leadsTo(value: unknown, mock = createMockApi()) {
   keep(value);
@@ -259,9 +259,10 @@ test.each([
     "/problems/two-sum?set=blind-75",
   ],
   [
-    "a problem from a roadmap that is there",
-    { opened: { ...THERE, search: "?from=roadmap&roadmap=neetcode&topic=Stack" } },
-    "/problems/two-sum?from=roadmap&roadmap=neetcode&topic=Stack",
+    // The Roadmap is gone; the address an older version kept opens the problem all the same.
+    "a problem from an older version's Roadmap topic",
+    { opened: { ...THERE, search: "?from=roadmap&roadmap=old&topic=Stack" } },
+    "/problems/two-sum?from=roadmap&roadmap=old&topic=Stack",
   ],
   [
     "a problem that is gone",
@@ -274,11 +275,6 @@ test.each([
     "/problems/two-sum?set=",
   ],
   ["a problem in a set that was removed", { opened: { ...THERE, search: "?set=my-9" } }, undefined],
-  [
-    "a problem from a roadmap that is gone",
-    { opened: { ...THERE, search: "?from=roadmap&roadmap=old&topic=Stack" } },
-    undefined,
-  ],
 ])("%s", async (_, over, problem) => {
   const found = await leadsTo(place(over));
   expect(found.problem).toBe(problem);

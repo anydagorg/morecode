@@ -319,61 +319,6 @@ fn the_tools_are_those_of_the_parity_file_with_schemas_and_descriptions() {
     assert_eq!(home.server(), None);
 }
 
-#[test]
-fn an_agent_reads_the_roadmap() {
-    if !has_runtime() {
-        return;
-    }
-    let home = Home::new();
-    // The checkout's NeetCode roadmap, in a user pack with no problems of its own.
-    let pack = home.path().join("packs/learn");
-    std::fs::create_dir_all(pack.join("problems")).unwrap();
-    std::fs::create_dir_all(pack.join("roadmaps")).unwrap();
-    let manifest = "format = 1\nname = \"learn\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\n";
-    std::fs::write(pack.join("pack.toml"), manifest).unwrap();
-    let shipped = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../packs/neetcode-150/roadmaps/neetcode.toml"
-    );
-    std::fs::copy(shipped, pack.join("roadmaps/neetcode.toml")).unwrap();
-    let sets = pack.join("sets");
-    std::fs::create_dir_all(&sets).unwrap();
-    std::fs::write(
-        sets.join("two-of-them.toml"),
-        "title = \"Two\"\ndescription = \"\"\nproblems = [\"two-sum\", \"3sum\"]\n",
-    )
-    .unwrap();
-    let (mut mcp, _) = Mcp::start(&home);
-
-    let listed = mcp.ok("list_roadmaps", json!({}));
-    assert_eq!(listed[0]["id"], "neetcode");
-    let roadmap = mcp.ok("get_roadmap", json!({"id": "neetcode"}));
-    assert_eq!(roadmap["topics"].as_array().unwrap().len(), 20);
-    assert_eq!(roadmap["edges"].as_array().unwrap().len(), 21);
-    // Layer 0 has the two lessons with no problems first, then Arrays & Hashing.
-    assert_eq!(roadmap["topics"][0]["name"], "Big-O");
-    assert_eq!(roadmap["topics"][2]["name"], "Arrays & Hashing");
-    assert_eq!(roadmap["topics"][2]["total"], 3);
-    let refused = mcp.refused("get_roadmap", json!({"id": "nowhere"}));
-    assert_eq!(refused["code"], "unknown_roadmap");
-
-    // Within a set: the same counts as the route, and a set that is not there is refused.
-    let within = mcp.ok(
-        "get_roadmap",
-        json!({"id": "neetcode", "set": "two-of-them"}),
-    );
-    assert_eq!(
-        within["set"],
-        json!({"id": "two-of-them", "title": "Two", "unplaced": 0})
-    );
-    assert_eq!(within["topics"][2]["name"], "Arrays & Hashing");
-    assert_eq!(within["topics"][2]["total"], 1);
-    assert_eq!(roadmap["set"], Value::Null);
-    let refused = mcp.refused("get_roadmap", json!({"id": "neetcode", "set": "nope"}));
-    assert_eq!(refused["code"], "unknown_set");
-    mcp.close();
-}
-
 /// Step 8 of the wave 1 checklist: an agent lists the unsolved Medium problems and submits one.
 #[test]
 fn an_agent_lists_the_unsolved_medium_problems_and_submits_one() {
@@ -779,7 +724,7 @@ fn today_is_the_same_from_the_route_the_command_and_the_tool() {
     assert_eq!(
         empty["areas"][0]["steps"],
         json!([]),
-        "no roadmap, nothing yet"
+        "no path, nothing yet"
     );
     assert_eq!(empty, route());
     assert_eq!(empty, command());
@@ -1144,7 +1089,7 @@ fn an_agent_reads_the_learning_path_and_marks_a_lesson_read() {
         return;
     }
     let home = Home::new();
-    // The checkout's NeetCode roadmap and lessons, in a user pack with no problems of its own.
+    // The checkout's NeetCode path and lessons, in a user pack with no problems of its own.
     let pack = home.path().join("packs/learn");
     std::fs::create_dir_all(pack.join("problems")).unwrap();
     let manifest = "format = 1\nname = \"learn\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\n";

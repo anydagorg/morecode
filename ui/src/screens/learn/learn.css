@@ -159,7 +159,7 @@
 
 .mc-learn-chip[data-state="in_progress"],
 .mc-learn-difficulty[data-difficulty="medium"] {
-  background: var(--mc-color-warningSoft);
+  background: var(--mc-color-difficulty-medium);
   color: var(--mc-color-warningText);
 }
 
