@@ -1,31 +1,7 @@
-/* The Wiki screen. Colours come from the theme, as everywhere (see shell.css). */
-
-.mc-wiki {
-  display: grid;
-  grid-template-columns: minmax(0, calc(260px * var(--mc-text-scale))) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  height: 100%;
-}
-
-/* Positioned, so the text for screen readers scrolls here and does not stretch the page. */
-.mc-wiki-index,
-.mc-wiki-page {
-  position: relative;
-  min-width: 0;
-  overflow: auto;
-}
-
-.mc-wiki-main {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-}
-
-:where(.mc-wiki-main) > .mc-wiki-page {
-  flex: 1;
-  min-height: 0;
-}
+/*
+ * A wiki page as a whole (`WikiArticle`: beside a problem, and a page that is in no lesson), and the
+ * paused timer above a lesson. Colours come from the theme, as everywhere (see shell.css).
+ */
 
 .mc-wiki-timer {
   display: flex;
@@ -49,100 +25,6 @@
   color: var(--mc-color-accent);
 }
 
-.mc-wiki-index {
-  display: flex;
-  flex-direction: column;
-  gap: var(--mc-ui-space-2);
-  padding: var(--mc-ui-space-3) 10px var(--mc-ui-space-5);
-  border-right: var(--mc-metric-line-hair) solid var(--mc-color-outline);
-}
-
-/* `.mc-search` grows along a row; here it is in a column. */
-.mc-wiki-index .mc-search {
-  flex: none;
-}
-
-.mc-wiki-index .mc-search input {
-  min-height: calc(32px * var(--mc-text-scale));
-}
-
-.mc-wiki-index h2 {
-  margin: 0;
-  font-size: inherit;
-}
-
-.mc-wiki-index h2 button {
-  display: flex;
-  align-items: center;
-  gap: var(--mc-ui-space-2);
-  width: 100%;
-  min-height: calc(32px * var(--mc-text-scale));
-  padding: 3px var(--mc-ui-space-2);
-  border: 0;
-  border-radius: var(--mc-ui-radius-control);
-  background: none;
-  font-weight: 500;
-  text-align: start;
-  cursor: pointer;
-}
-
-.mc-wiki-index h2 button[aria-expanded="true"] {
-  font-weight: var(--mc-ui-weight-strong);
-}
-
-.mc-wiki-count {
-  margin-left: auto;
-  color: var(--mc-color-muted);
-  font-size: var(--mc-ui-text-sm);
-  font-weight: 400;
-}
-
-.mc-wiki-index ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.mc-wiki-index li a {
-  display: block;
-  padding: var(--mc-ui-space-1) var(--mc-ui-space-2) var(--mc-ui-space-1)
-    calc(32px * var(--mc-text-scale));
-  border-radius: var(--mc-ui-radius-control);
-  color: var(--mc-color-ink);
-  text-decoration: none;
-}
-
-.mc-wiki-index h2 button:hover,
-.mc-wiki-index li a:hover {
-  background: var(--mc-color-paper100);
-}
-
-.mc-wiki-index li a[aria-current="page"] {
-  background: var(--mc-color-accentSoft);
-  color: var(--mc-color-accent);
-  font-weight: 500;
-}
-
-.mc-wiki-index > p {
-  margin: 0;
-}
-
-.mc-wiki-page {
-  padding: var(--mc-ui-space-4) 28px 40px;
-  font-size: var(--mc-ui-text-lg);
-  line-height: var(--mc-ui-leading-lg);
-  overflow-wrap: anywhere;
-}
-
-/* Room for a wide block, and a comfortable line to read, whatever the window's width. */
-.mc-wiki-page > * {
-  max-width: 900px;
-}
-
-.mc-wiki-page :is(p, ul, ol) {
-  max-width: 76ch;
-}
-
 .mc-wiki-title {
   margin: var(--mc-ui-space-1) 0 var(--mc-ui-space-2);
   font-size: calc(24px * var(--mc-text-scale));
@@ -151,95 +33,15 @@
   letter-spacing: -0.01em;
 }
 
-/* The home: every topic with its one-line idea and its pages. */
-.mc-wiki-title + p {
-  margin: var(--mc-ui-space-2) 0;
-}
-
-.mc-wiki-topics {
-  display: grid;
-  grid-template-columns: repeat(
-      auto-fill,
-      minmax(min(calc(270px * var(--mc-text-scale)), 100%), 1fr)
-    );
-  gap: 22px 28px;
-  margin-top: 18px;
-}
-
-/* The drawing, then everything else beside it. */
-.mc-wiki-topics section {
-  display: grid;
-  grid-template-columns: calc(32px * var(--mc-text-scale)) minmax(0, 1fr);
-  column-gap: var(--mc-ui-space-3);
-  align-content: start;
-}
-
-.mc-wiki-topics section > * {
-  grid-column: 2;
-}
-
-.mc-wiki-topics section > .mc-topic-icon {
-  grid-row: 1 / span 3;
-  grid-column: 1;
-}
-
-.mc-wiki-topics h2 {
-  margin: 0;
-  font-size: calc(15px * var(--mc-text-scale));
-  font-weight: var(--mc-ui-weight-strong);
-}
-
-.mc-wiki-topic {
-  color: inherit;
-  text-decoration: none;
-}
-
-.mc-wiki-topic:hover {
-  text-decoration: underline;
-}
-
-.mc-wiki-topics p {
-  margin: 2px 0 0;
-  color: var(--mc-color-slate);
-  font-size: var(--mc-ui-text-md);
-}
-
-.mc-wiki-topics ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px var(--mc-ui-space-3);
-  margin: 6px 0 0;
-  padding: 0;
-  font-size: var(--mc-ui-text-md);
-  list-style: none;
-}
-
-.mc-wiki-page > section {
+.mc-lesson-loose > section {
   margin-top: var(--mc-ui-space-4);
   border-top: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
 }
 
-.mc-wiki-page > section h2 {
+.mc-lesson-loose > section h2 {
   margin: var(--mc-ui-space-3) 0 var(--mc-ui-space-2);
   font-size: var(--mc-ui-text-xl);
   font-weight: var(--mc-ui-weight-strong);
-}
-
-.mc-wiki-nav {
-  display: flex;
-  align-items: center;
-  gap: var(--mc-ui-space-2);
-  margin: 0;
-  color: var(--mc-color-slate);
-  font-size: var(--mc-ui-text-md);
-}
-
-.mc-wiki-nav .mc-button,
-.mc-wiki-beside .mc-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--mc-color-ink);
 }
 
 /* The end of a page: the read mark, then the pages before and after it in its topic. */
@@ -262,6 +64,10 @@
 }
 
 .mc-wiki-beside .mc-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--mc-color-ink);
   min-height: calc(32px * var(--mc-text-scale));
   font-size: var(--mc-ui-text-md);
   text-decoration: none;
@@ -316,15 +122,6 @@
   font-size: var(--mc-ui-text-md);
 }
 
-.mc-wiki-nav .lucide {
-  width: calc(15px * var(--mc-text-scale));
-  height: calc(15px * var(--mc-text-scale));
-}
-
-.mc-wiki-all {
-  display: none;
-}
-
 .mc-wiki-problems {
   padding: 0;
   list-style: none;
@@ -345,35 +142,4 @@
   display: block;
   width: calc(16px * var(--mc-text-scale));
   height: calc(16px * var(--mc-text-scale));
-}
-
-/* Narrow, the list and a page take turns. */
-@media (max-width: 759px) {
-  .mc-wiki {
-    display: flex;
-    flex-direction: column;
-    height: auto;
-  }
-
-  /* The paused timer is above the list too. */
-  .mc-wiki-main {
-    order: -1;
-  }
-
-  .mc-wiki-index {
-    border-right: 0;
-  }
-
-  .mc-wiki-page {
-    padding: 14px var(--mc-ui-space-4) 30px;
-  }
-
-  .mc-wiki-open .mc-wiki-index,
-  .mc-wiki:not(.mc-wiki-open) .mc-wiki-page {
-    display: none;
-  }
-
-  .mc-wiki-all {
-    display: inline;
-  }
 }

@@ -13,3 +13,10 @@ export const PROBLEMS = "/problems";
 export const LEARN = "/learn";
 /** All the settings. */
 export const SETTINGS = "/settings";
+
+/**
+ * A topic's lesson, `/learn/<topic slug>`, or one of its parts, `/learn/<topic slug>/<page slug>`.
+ * The overview is the lesson's own address, so give no `part` for it.
+ */
+export const lessonPath = (topic: string, part?: string): string =>
+  `${LEARN}/${encodeURIComponent(topic)}${part ? `/${encodeURIComponent(part)}` : ""}`;

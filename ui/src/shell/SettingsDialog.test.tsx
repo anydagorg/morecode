@@ -243,21 +243,21 @@ test.each([
   await waitFor(() => expect(router.state.location.pathname).toBe(to));
 });
 
-test.each([
-  ["the problem list", "/problems", "Search problems"],
-  ["the Wiki", "/wiki", "Search the wiki"],
-])("/ does not go to the search of %s behind it", async (_name, path, label) => {
-  open(path);
-  const search = await screen.findByRole("searchbox", { name: label });
-  await openSettings();
-  await press("/");
-  expect(document.activeElement).not.toBe(search);
-  await press("ArrowDown");
-  expect(dialog()?.contains(document.activeElement)).toBe(true);
-  await closeSettings();
-  await press("/", {}, document.body);
-  expect(document.activeElement).toBe(search);
-});
+test.each([["the problem list", "/problems", "Search problems"]])(
+  "/ does not go to the search of %s behind it",
+  async (_name, path, label) => {
+    open(path);
+    const search = await screen.findByRole("searchbox", { name: label });
+    await openSettings();
+    await press("/");
+    expect(document.activeElement).not.toBe(search);
+    await press("ArrowDown");
+    expect(dialog()?.contains(document.activeElement)).toBe(true);
+    await closeSettings();
+    await press("/", {}, document.body);
+    expect(document.activeElement).toBe(search);
+  },
+);
 
 test("browser Back moves the screen behind it, and it stays open and modal", async () => {
   const { mock, router } = open("/problems");

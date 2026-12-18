@@ -155,23 +155,23 @@ test("a roadmap or topic that does not exist gives no row and no error", async (
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-test("a problem opened from a wiki page leads back to it, with no arrows", async () => {
-  const { at } = start("/wiki/two-pointers");
-  await screen.findByRole("heading", { level: 1, name: "Two pointers" });
-  const problems = screen.getByRole("region", { name: "Problems" });
+test("a problem opened from a lesson leads back to its part, with no arrows", async () => {
+  const { at } = start("/learn/arrays-and-hashing");
+  await screen.findByRole("heading", { level: 1, name: "Arrays & Hashing" });
+  const problems = screen.getByRole("region", { name: "Practice this topic" });
   await click(within(problems).getByRole("link", { name: new RegExp(TWO) }));
   await arrived(TWO);
-  expect(at()).toBe("/problems/two-sum?from=wiki&page=two-pointers");
-  expect(rowText()).toContain("Two pointers");
-  expect(rowText()).toContain("· wiki");
+  expect(at()).toBe("/problems/two-sum?from=wiki&page=hash-map-lookup");
+  expect(rowText()).toContain("Hash map lookup");
+  expect(rowText()).toContain("· lesson");
   expect(row()?.querySelector(".mc-ws-set-steps")).toBeNull();
   // No order of its own: the keys do nothing.
   await altKey("n");
-  expect(at()).toBe("/problems/two-sum?from=wiki&page=two-pointers");
+  expect(at()).toBe("/problems/two-sum?from=wiki&page=hash-map-lookup");
 
   await click(back());
-  await screen.findByRole("heading", { level: 1, name: "Two pointers" });
-  expect(at()).toBe("/wiki/two-pointers");
+  await screen.findByRole("heading", { level: 1, name: "Arrays & Hashing" });
+  await waitFor(() => expect(at()).toBe("/learn/arrays-and-hashing"));
 });
 
 test("a wiki page that cannot be read still leads back, under its address", async () => {
