@@ -78,6 +78,37 @@ way: https://claude.ai/artifact/JttgsvWad2DWFYzujCVDYS.
 | B13 | Topics have no numbers, as a learner may start with any one. They keep the roadmap's order, easiest first, as a suggestion: Learn says "20 topics, easiest first. Start with any one: …", a lesson says "builds on <topic>" and its breadcrumb "Learn", Problems says "by topic, easiest first", and no screen says "4 of 20" or "Topic 4 of 20". Topics are not re-sorted by their problems' difficulty, which would put a topic before the ones it builds on. |
 | B14 | The current topic is the topic in progress that was worked on last (a submission, a lesson part read or a draft saved), else the first one not started. Learn marks it with a Continue pill; Today's Pick up follows it. |
 
+## System design (agreed 2026-12-18)
+
+Version 0.7.0 adds system design as a second subject. It is learned like algorithms, from topics and
+lessons, and practised with flashcards and quizzes. The rounds of mock-ups led to direction B, a
+section of the sidebar per subject. The plan, with the screens, the layers and the order of the
+work, is https://claude.ai/artifact/BQjA1HZsePWbvpGci9cNDz. The screens are written out in
+[`design/mvp.md`](design/mvp.md), "System design". The system design content is not part of this
+work: a sample pack drives the build and the tests, and the real pack comes last (S16).
+
+| ID | Decision |
+|---|---|
+| S1 | The sidebar has a section per subject. Search, Today and Review on top, then "Algorithms" (Problems, Learn) and "System design" (Cards & quizzes, Learn), Settings at its foot. A section's label folds it to its name and what is due in it ("2 decks due"), and the fold is remembered. In the rail a label is a short line. A third subject is a third section. |
+| S2 | A subject comes from its packs: `pack.toml` names its `subject`, and the packs we ship are `algorithms`. A section shows only when a pack of its subject is installed, so without a system design pack the app is as it was. |
+| S3 | Inside System design, Cards & quizzes comes before Learn, as Problems comes before Learn. |
+| S4 | A section's places say their section in a small label over the title ("System design", then "Learn"); the titles stay Problems, Learn and Cards & quizzes. |
+| S5 | System design's Learn and lessons are the algorithms screens: groups, easiest first, plain dots, Continue on the current topic (B13, B14). Where Algorithms says "2 of 6 solved", it says "6 of 14 known". |
+| S6 | A system design topic is Done when its lesson is read and every card is known, In progress as soon as either has started (as M10). A quiz never holds a topic back. |
+| S7 | A flashcard shows its question, then its answer, then **I got it wrong** and **I got it right** (keys 1 and 2). A wrong card comes back before the session ends and starts its days again; a right one comes back on day 1, 3, 7 and 30, as problems do (M4). A card is known while its last answer was right. |
+| S8 | A quiz is multiple-choice questions, each checked at once with why and a link to the lesson part. The best score is kept; 8 of 10 or more passes. Quizzes do not come back in Review. |
+| S9 | Cards & quizzes is the counterpart of Problems: one row per topic, tabs Flashcards and Quizzes, and "Study the N due", the section's own review. |
+| S10 | A card session or a quiz opens full screen like a problem, with the problem's bar: one back named after where it was opened from (B3), its name and pills, and a counter where Run and Submit are. |
+| S11 | Today and Review hold both subjects in one queue. A deck with due cards is one row ("Caching · System design · 3 cards") between the problems. |
+| S12 | The Review badge counts the queue's rows: a deck with due cards counts once. |
+| S13 | Today's Pick up has one card per section with something half done; its line of numbers adds "32 of 160 cards known". |
+| S14 | A lesson's parts are a contents list beside the text, in both sections: "In this lesson", a tick on each part read, the open one marked, "2 of 4 read", in view while the page scrolls. Under about 1250 px of window, and in a problem's Lesson tab, it is a row of underlined tabs with the same ticks. Replaces the row of part buttons (M8). |
+| S15 | Ctrl K finds both sections, each result labelled with its section. Lessons may link across sections where the content wants to. |
+| S16 | The content is not part of this work. A sample pack outside `packs/`, loaded only by a debug build, gives a few topics with lessons, decks and a quiz for the build and the tests. The real system design pack is added last, and 0.7.0 is released with it. |
+
+Cards for algorithms topics are allowed by the format but none are written. Case studies (#357) are
+system design topics, so they are content. Cards (#356) is replaced by this plan's issues.
+
 ## Repository layout (target)
 
 ```

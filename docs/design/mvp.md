@@ -90,9 +90,11 @@ fill, a Chrome line on its right, 232 to 248px wide, padding 10px 8px, items 1px
    each with its Lucide icon. Each always opens its own screen (B1): Problems opens the list as it
    was left (set, filters, scroll), from every screen and from a problem's "‹ Problems", and does
    nothing on the list. None goes "one level up" or back to a problem.
-4. No learning path (B12, which replaces M3): the sidebar names places only, so it needs no order
+4. With a pack of a second subject installed, the places below Review are in a section per
+   subject (S1): see "System design". Without one, the sidebar is as written here.
+5. No learning path (B12, which replaces M3): the sidebar names places only, so it needs no order
    of topics. Learn lists them all, and Today's Pick up and Ctrl K reach any one.
-5. At the bottom, **Settings**, which opens the Settings page (B6). The quick panel is the problem's
+6. At the bottom, **Settings**, which opens the Settings page (B6). The quick panel is the problem's
    bar's button only, with the theme, the app text and Hide topics (no Code row: the editor's
    status line and the page set the code size).
 
@@ -212,9 +214,16 @@ At most 760px wide.
   number, B13), the
   topic before it a link and the count in Easy text. What a topic has not (a group, a topic before
   it) is left out of the line.
-- **Parts** (M8): when the topic has pattern pages, a row of tabs: Overview (the topic page), then
-  each pattern page in its `order`. The current part is the current tab; each part has its own
-  address (`/learn/:topic/:part`).
+- **Parts** (M8, S14): when the topic has pattern pages, Overview (the topic page) then each
+  pattern page in its `order`, each at its own address (`/learn/:topic/:part`). They are a contents
+  list beside the text, not a row under the title: "In this lesson" (12px, 600, Muted), then one
+  line per part (14px, Secondary) on a 1px Chrome line at the left, a tick in Action before each
+  part read, the open part in Ink, 600, with a 2px Action line at the left; under the list "2 of 4
+  read" (12px, Muted). The list is 192px wide, 40px right of the text, and stays in view while the
+  page scrolls; the lesson column and the list are centred together. Under about 1250px of window,
+  and in a problem's Lesson tab, the parts are a row of underlined tabs under the facts instead:
+  plain text (15px, 500, Muted), the open one Ink, 600, underlined 2px in Action, a tick before
+  each part read, on a 1px Chrome line across the column.
 - The page's Markdown, with the wiki's visuals where they are now. A paragraph that starts
   "**Key idea.**" is shown as a Callout with an amber lightbulb.
 - **A part ends with the way on** (B5):
@@ -287,3 +296,62 @@ title and a 13px Muted line at the left, the control at the right.
   timer when I type** (on; "The first change to the code starts it. The play button still starts it,
   and a timer you paused stays paused."), the other text sizes.
 - **About**: "MoreCode 0.5.0" and "Progress is saved on this computer only. Nothing is sent anywhere."
+
+## System design (S1 to S16)
+
+What 0.7.0 adds, as the plan's mock-ups show it (https://claude.ai/artifact/BQjA1HZsePWbvpGci9cNDz).
+Everything else is as written above. Sample names (Caching, Requirements and estimates) are the
+mock's; the app shows the pack's.
+
+**The sidebar (S1, S3).** Search, Today, Review as now. Then a label per section, in the label
+style (12px, 600, Muted, `letter-spacing: .02em`, padding 0 8px, 16px above it), with a 14px
+chevron at its right: **Algorithms** over Problems and Learn; **System design** over **Cards &
+quizzes** (Lucide `layers`) and Learn. A click on the label folds the section to that one line,
+with what is due in it before the chevron ("3 due", "2 decks due"), and the fold is remembered.
+In the rail a label is a 28px Chrome line between the icons. Settings stays at the foot and the
+sidebar still fits 460px of height with both sections open. A section shows only when a pack of
+its subject is installed (S2).
+
+**A section's places (S4).** Problems, both Learns and Cards & quizzes have the section's name over
+their title (12px, 600, Muted). System design's Learn is Learn's screen (S5): "14 topics, easiest
+first. Start with any one: read its lesson, then study its cards.", groups, plain dots, Continue,
+and "6 of 14 known" with its 60px bar where Algorithms has "2 of 6 solved". A lesson is the lesson
+screen: breadcrumb "System design / Caching", facts "Building blocks · 12 min read · builds on
+Requirements and estimates · 6 of 14 cards known", the parts as above (S14). Its last part's
+**Practice this topic** lists the topic's deck ("Flashcards", "14 cards · 3 due") and its quizzes
+("Quiz: Choosing a cache", "best 7 of 10" or "not taken"), and its primary button is **Study 3
+cards** (or **Study cards** when none is due).
+
+**Cards & quizzes (`/cards`; S9).** The section label, the title **Cards & quizzes** and **Study the
+5 due** (primary; none when nothing is due) at the right; the line "160 cards · 32 known · 5 due
+· 3 of 14 quizzes passed · by topic, easiest first". Tabs (Review's) **Flashcards 14** and
+**Quizzes 14**. Flashcards: a row per topic in the path's order, with its dot, the name, its group
+(pill), "14 cards", "6 of 14 known" (or "new"), an Action "3 due" pill when some are due, and
+**Study** (primary while due) or **Start** (new). Quizzes: a row per quiz with its topic, "10
+questions", "best 7 of 10", "passed" or "not taken", and **Take** or **Retake**.
+
+**A card session (S7, S10).** Full screen, the problem's bar: "‹ Caching · lesson" (or "‹ Review",
+"‹ Cards & quizzes"), "/ Flashcards", pills "System design" and the topic, and "Card 4 of 14 · 3
+due" at the right where Run and Submit are. In the middle, at most 640px wide: a 4px Action bar
+with "4 of 14", then the card (Callout fill and border, radius 10, padding 28px 32px): its part
+(12px, 600, Muted), the question (20px, 600, Ink) and **Show answer** (Space). Shown, the answer
+sits under a Rule (16px, Secondary) and two buttons fill the width: **✕ I got it wrong** ("again
+before you finish") and **✓ I got it right** (primary, "back in 3 days"), keys 1 and 2. The end of
+the session says how many were right and offers the way back.
+
+**A quiz (S8, S10).** The same frame: "/ Quiz: Choosing a cache" and "Question 3 of 10 · 2 right so
+far". The question (20px, 600), then four options as rows (radius 8, a lettered circle A to D);
+**Check** (Enter) marks the right one in Action and a wrong pick in Hard, then shows "**Right.**"
+or "**Not quite.**" and why, with a link to the lesson part, and **Next question →**. The last
+question gives the score, "passed" at 8 of 10, and the best score.
+
+**Today and Review (S11, S12, S13).** A deck with due cards is a row of the due list on both: its
+topic's name, the pill "System design · 3 cards", and **Review**, which opens its card session at
+the due cards. On Review its Difficulty is "3 cards", its Step "6 of 14 known", If you pass "Each
+card on its own". The badge and "N due today" count rows. Pick up shows a card per section with
+something half done, the second under the first (8px apart); System design's says "Continue
+Caching", "System design · 1 of 4 lesson parts read · 6 of 14 cards known", with **Open lesson**
+and **Study 3 cards**. The line of numbers adds "**32** of 160 cards known".
+
+**Ctrl K (S15).** System design's topics, parts and decks are found too, each row with its section
+("Caching · System design · lesson").
