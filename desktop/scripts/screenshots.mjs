@@ -365,9 +365,12 @@ async function solve(open) {
   await page.getByRole("button", { name: "Start the timer" }).click();
   await write(BUGGY);
   await passTo(stuck);
+  // Alt+W opens the problem's first page beside it; the page leads on to the part that fits.
+  await page.keyboard.press("Alt+W");
   await page
-    .getByRole("navigation", { name: "Related reading" })
+    .getByRole("region", { name: "Reading" })
     .getByRole("link", { name: "Variable window" })
+    .first()
     .click();
   await page.getByRole("slider", { name: "Step" }).first().fill("5");
   await shoot(page, "wiki-beside");
