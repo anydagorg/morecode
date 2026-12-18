@@ -192,7 +192,7 @@ export function visit(state: TimerState, next: TimerScreenAddress, now: number):
   return { ...reset(state), screen: "list", slug: null, title: null, pausedFrom: null };
 }
 
-/** The loaded problem's title, for the Wiki screen's paused bar. */
+/** The loaded problem's title, for the paused bar of Learn and a lesson. */
 export function setTitle(state: TimerState, slug: string, title: string): TimerState {
   if (state.slug !== slug && state.pausedFrom !== slug) return state;
   if (state.title === title) return state;

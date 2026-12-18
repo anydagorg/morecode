@@ -74,7 +74,8 @@ test("Stuck? Reread leads to the topic's lesson, and the Lesson tab shows it", a
   expect(stuck.textContent).toContain("Sliding window");
   expect(stuck.getAttribute("href")).toBe("/wiki/sliding-window");
   await click(screen.getByRole("tab", { name: "Lesson" }));
-  expect(await screen.findByRole("heading", { level: 1, name: "Sliding window" })).toBeTruthy();
+  const lesson = within(screen.getByRole("tabpanel", { name: "Lesson" }));
+  expect(await lesson.findByRole("heading", { level: 2, name: "Sliding Window" })).toBeTruthy();
   await act(async () => void router.navigate("/problems/merge-k-sorted-lists"));
   await waitFor(() => expect(screen.queryByRole("link", { name: /^Stuck\?/ })).toBeNull());
 });

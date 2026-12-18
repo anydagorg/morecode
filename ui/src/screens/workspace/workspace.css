@@ -212,7 +212,6 @@
   font-weight: 600;
 }
 
-.mc-ws-tabs .lucide,
 .mc-ws-video .lucide,
 .mc-ws-reading .lucide {
   width: calc(15px * var(--mc-text-scale));

@@ -4,7 +4,7 @@ import { type Api, type Schemas, unwrap } from "../../api/client";
 import { blindSettled, onBlindChange, orderHidden } from "../../blind";
 import { PROBLEMS, problemsAddress, topicAddress, withoutView } from "../practice/address";
 import { practicePlace } from "../practice/place";
-import { index, inSet } from "../problems/filters";
+import { index, inListOrder } from "../problems/filters";
 import { type Origin, originQuery } from "../problems/origin";
 import { fetchSet, type ProblemSet } from "../problems/sets";
 import { wikiPath } from "../wiki/links";
@@ -59,7 +59,7 @@ interface Read {
   readonly key: string;
   readonly set?: ProblemSet;
   readonly all?: readonly Problem[];
-  /** Topics are hidden: the order is not the set's own. */
+  /** Topics are hidden: the order is not the path's. */
   readonly hidden?: boolean;
   readonly roadmap?: Roadmap;
   /** The wiki page's title; its address when it could not be read. */
@@ -127,8 +127,8 @@ function wayBack(
       return {
         ...none,
         title,
-        kind: "wiki",
-        backTitle: `Back to the wiki page ${title}`,
+        kind: "lesson",
+        backTitle: `Back to the lesson, at ${title}`,
         back: { pathname: wikiPath(origin.page), search: "" },
       };
     }
@@ -207,9 +207,10 @@ function fromRoadmap(
 
 /**
  * Where the problem was opened from, read when the address has `set` or an origin (`from`): the
- * title, the order (for a set through the table's `inSet`, so both follow the same rule, also
- * while topics are hidden; for a roadmap topic, the topic panel's), the arrows and the Accepted
- * progress. The wiki and Progress have no order and give the way back only; a review's is the due list. A set that
+ * title, the order (for a set or All problems the list's, through its `inListOrder`, so both
+ * follow the same rule, also while topics are hidden; for a roadmap topic, the topic panel's), the
+ * arrows and the Accepted progress. The wiki and Progress have no order and give the way back only;
+ * a review's is the due list. A set that
  * does not exist or does not hold this problem gives no row and no error. `setParam` is null when
  * the address has no `set` at all, and empty for All problems; a set takes the place of an origin.
  */
@@ -273,13 +274,18 @@ export function useProblemSetNav(
         return {};
       }
       await blindSettled(api);
+      // The order of the list the problem was opened from: the learning path's, a set's problems
+      // in it too (docs/architecture/ui.md, "Problem sets").
+      const inPath = api.client
+        .GET("/api/problems", { params: { query: { sort: "path" } } })
+        .then(unwrap);
       if (setParam === "") {
-        const all = unwrap(await api.client.GET("/api/problems"));
+        const all = await inPath;
         return { all, hidden: await orderHidden(api, all) };
       }
-      const set = await fetchSet(api, setParam);
+      const [set, all] = await Promise.all([fetchSet(api, setParam), inPath]);
       const problems = set.sections.flatMap((section) => section.problems);
-      return { set, hidden: await orderHidden(api, problems) };
+      return { set, all, hidden: await orderHidden(api, problems) };
     };
     // What cannot be read keeps what was read before; with nothing before, a review keeps its way
     // back (`fromReview` with no list), as a wiki page does.
@@ -300,15 +306,15 @@ export function useProblemSetNav(
       if (from.from === "review") return fromReview(ready.due, slug);
       return wayBack(from, ready.wikiTitle);
     }
-    const all = setParam === "" ? ready.all : undefined;
+    const { all } = ready;
     const set = setParam === "" ? undefined : ready.set;
-    if (!all && !set) return null;
-    const entries = set ? set.sections.flatMap((section) => section.problems) : [];
-    const ordered: Problem[] = inSet(
-      (all ?? entries).map(index),
-      set ? entries.map((entry) => entry.slug) : null,
-      ready.hidden === true,
-    ).map((entry) => entry.problem);
+    if (!all || (setParam !== "" && !set)) return null;
+    const members = set
+      ? new Set(set.sections.flatMap((section) => section.problems.map((one) => one.slug)))
+      : null;
+    const ordered: Problem[] = inListOrder(all.map(index), members, ready.hidden === true).map(
+      (entry) => entry.problem,
+    );
     const at = ordered.findIndex((problem) => problem.slug === slug);
     if (at < 0) return null;
     const title = set ? set.title : "All problems";

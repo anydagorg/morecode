@@ -389,9 +389,7 @@ export function LeftPane({
               onSolution={() => onOpened?.({ what: "solution" })}
             />
           )}
-          {id === "lesson" && (
-            <LessonTab problem={problem} active={tab === id} topicsHidden={topics.topicsHidden} />
-          )}
+          {id === "lesson" && <LessonTab problem={problem} active={tab === id} {...topics} />}
           {id === "submissions" && (
             <Submissions
               problem={problem}

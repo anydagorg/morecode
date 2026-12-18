@@ -63,9 +63,15 @@ function Item({
   );
 }
 
-/** Learn is lit on the learning path and on any wiki page, which is what it shows for now. */
+/** Learn is lit on the learning path, on every lesson, and on a wiki page that is in none. */
 const onLearn = (pathname: string) =>
-  pathname === LEARN || pathname === "/wiki" || pathname.startsWith("/wiki/");
+  pathname === LEARN ||
+  pathname.startsWith(`${LEARN}/`) ||
+  pathname === "/wiki" ||
+  pathname.startsWith("/wiki/");
+
+/** The topic's lesson is open, at any of its parts. */
+const atLesson = (pathname: string, to: string) => pathname === to || pathname.startsWith(`${to}/`);
 
 export function Sidebar() {
   const api = useApi();
@@ -130,6 +136,7 @@ export function Sidebar() {
                   to={topic.to}
                   className="mc-side-topic"
                   data-current={topic.current || undefined}
+                  aria-current={atLesson(pathname, topic.to) || undefined}
                 >
                   <StatusDot status={topic.status} />
                   <span className="mc-side-topic-name">

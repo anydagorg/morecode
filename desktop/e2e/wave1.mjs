@@ -442,20 +442,18 @@ try {
     budget("search keystroke (median)", median(times), 16);
 
     await search.fill("");
-    await page.getByRole("button", { name: "Medium", exact: true }).click();
+    const difficulty = page.getByRole("combobox", { name: "Difficulty" });
+    await difficulty.selectOption("medium");
     // Checked before the topic: the topic alone can give the same rows with the difficulty ignored,
     // as the starter pack's only Sliding Window problem is Medium.
     assert(MEDIUM > 0 && MEDIUM < PROBLEMS.size, `${MEDIUM} of the packs' problems are Medium`);
-    const mediums = `${MEDIUM} of ${PROBLEMS.size} problems`;
+    const mediums = `${MEDIUM} of ${PROBLEMS.size} problems, in learning-path order`;
     await until(
       `the count to say "${mediums}"`,
       async () => (await page.locator(".mc-count").textContent()) === mediums,
     );
     await page.getByRole("combobox", { name: "Topic" }).selectOption("Sliding Window");
-    assert.equal(
-      await page.getByRole("button", { name: "Medium", exact: true }).getAttribute("aria-pressed"),
-      "true",
-    );
+    assert.equal(await difficulty.inputValue(), "medium");
     const hash = decodeURIComponent(await page.evaluate(() => location.hash));
     assert.match(hash, /difficulty=medium/);
     assert.match(hash, /topic=Sliding[ +]Window/);
@@ -597,7 +595,7 @@ try {
       await page.getByRole("link", { name: /^Home$/ }).waitFor();
 
       const row = await openProblem(TITLE);
-      assert.equal(await row.locator(".mc-sr-only", { hasText: /^Solved$/ }).count(), 1);
+      assert.equal(await row.getByRole("img", { name: "Done" }).count(), 1);
       assert.equal(
         await row.getByRole("button", { name: `Star ${TITLE}` }).getAttribute("aria-pressed"),
         "true",
@@ -711,7 +709,7 @@ try {
         // The same server as the app's, so the app shows it solved.
         assert.equal(serverInfo()?.pid, server.pid);
         const row = await openProblem(chosen.title);
-        await row.locator(".mc-sr-only", { hasText: /^Solved$/ }).waitFor();
+        await row.getByRole("img", { name: "Done" }).waitFor();
       } finally {
         await mcp.close();
       }

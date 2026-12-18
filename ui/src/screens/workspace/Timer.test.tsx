@@ -211,7 +211,7 @@ test("Submit carries the timer's time, and the result compares it with the best"
   expect(mock.data.submissions[0]?.solve_time_seconds).toBe(80);
 });
 
-test("the full Wiki screen pauses the timer and the way back resumes from there", async () => {
+test("a lesson pauses the timer and the way back resumes from there", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: false });
   const { router } = await open();
   await click(button("Start the timer"));

@@ -1,15 +1,12 @@
 import { FileQuestion } from "lucide-react";
 import { type RouteObject, useRouteError } from "react-router";
 import { Home } from "./screens/Home";
-import { Practice } from "./screens/Practice";
-import {
-  PracticeRedirect,
-  ProblemRedirect,
-  RoadmapRedirect,
-  TodayRedirect,
-} from "./screens/practice/redirects";
+import { Learn } from "./screens/Learn";
+import { Lesson } from "./screens/Lesson";
+import { RoadmapRedirect, WikiRedirect } from "./screens/learn/redirects";
+import { Problems } from "./screens/Problems";
+import { PracticeRedirect, ProblemRedirect, TodayRedirect } from "./screens/practice/redirects";
 import { Review } from "./screens/Review";
-import { Wiki } from "./screens/Wiki";
 import { Workspace } from "./screens/Workspace";
 import { SettingsAddress } from "./shell/SettingsDialog";
 import { Shell } from "./shell/Shell";
@@ -32,10 +29,10 @@ export const routes: RouteObject[] = [
       { index: true, element: <StartPlace /> },
       { path: "today", element: <Home /> },
       { path: "review", element: <Review /> },
-      { path: "problems", element: <Practice /> },
+      { path: "problems", element: <Problems /> },
       { path: "problems/:slug", element: <Workspace /> },
-      { path: "learn", element: <Wiki /> },
-      { path: "wiki/:slug?", element: <Wiki /> },
+      { path: "learn", element: <Learn /> },
+      { path: "learn/:topic/:part?", element: <Lesson /> },
       { path: "settings", element: <SettingsAddress /> },
       // The addresses of earlier versions: each goes to its place now.
       { path: "home", element: <TodayRedirect /> },
@@ -43,6 +40,7 @@ export const routes: RouteObject[] = [
       { path: "practice", element: <PracticeRedirect /> },
       { path: "practice/:slug", element: <ProblemRedirect /> },
       { path: "roadmap/:id?", element: <RoadmapRedirect /> },
+      { path: "wiki/:slug?", element: <WikiRedirect /> },
       { path: "workspace/:slug?", element: <ProblemRedirect /> },
       { path: "*", element: <EmptyState icon={FileQuestion} title="No such screen" /> },
     ],

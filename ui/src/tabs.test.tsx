@@ -31,7 +31,6 @@ const onList = () => screen.findByRole("table");
 const LONGEST = "Longest Substring Without Repeating Characters";
 const tab = () => nav().getByRole("link", { name: "Problems" });
 const tooltip = () => tab().getAttribute("title");
-const openRows = () => screen.getAllByRole("row").filter((row) => within(row).queryByText("Open"));
 const pickTopic = (topic: string) =>
   act(async () =>
     fireEvent.change(screen.getByRole("combobox", { name: "Topic" }), {
@@ -48,11 +47,10 @@ test("a set at a topic, a problem: Problems goes up a level at a time, and the p
   expect(opened).toBe("/problems/longest-substring?set=blind-75");
   expect(tooltip()).toBe("Up to Sliding Window");
 
-  // The place it was opened from, at its topic, with the problem marked Open.
+  // The place it was opened from, at its topic.
   await press("Problems");
   await onList();
   expect(at()).toBe("/problems?set=blind-75&topic=Sliding+Window");
-  expect(openRows()).toHaveLength(1);
   await waitFor(() => expect(tooltip()).toBe("Up to Blind 75"));
   expect(tab().getAttribute("aria-current")).toBe("page");
 
@@ -66,7 +64,7 @@ test("a set at a topic, a problem: Problems goes up a level at a time, and the p
   expect(at()).toBe("/problems?set=blind-75");
 });
 
-test("after going up from the problem, Learn then Problems leads to the place, the problem marked Open", async () => {
+test("after going up from the problem, Learn then Problems leads to the place", async () => {
   const { at } = start("/problems?set=blind-75");
   await onList();
   await click(await screen.findByRole("link", { name: LONGEST }));
@@ -79,7 +77,6 @@ test("after going up from the problem, Learn then Problems leads to the place, t
   await press("Problems");
   await onList();
   expect(at()).toBe("/problems?set=blind-75");
-  expect(openRows()).toHaveLength(1);
 });
 
 test("from another screen, Problems leads back to the open problem, and says so", async () => {
@@ -96,24 +93,17 @@ test("from another screen, Problems leads back to the open problem, and says so"
   expect(at()).toBe(opened);
 });
 
-test("the list marks the open problem on its row, and opening another moves the mark", async () => {
+test("the list marks no row as open: the design's table has no such mark", async () => {
   start("/problems?set=blind-75");
   await onList();
   await click(await screen.findByRole("link", { name: LONGEST }));
   await onProblem();
   await press("Problems");
   await onList();
-  expect(openRows()).toHaveLength(1);
-  expect(within(openRows()[0] as HTMLElement).getByRole("link").textContent).toBe(LONGEST);
-  await click(await screen.findByRole("link", { name: "Two Sum" }));
-  await onProblem();
-  await press("Problems");
-  await onList();
-  expect(openRows()).toHaveLength(1);
-  expect(within(openRows()[0] as HTMLElement).getByRole("link", { name: "Two Sum" })).toBeTruthy();
+  expect(screen.queryByText("Open")).toBeNull();
 });
 
-test("a problem opened from a wiki page goes up to the list's place at its topic, marked Open", async () => {
+test("a problem opened from a wiki page goes up to the list's place at its topic", async () => {
   const mock = createMockApi();
   mock.data.sets.push({
     id: "other",
@@ -131,7 +121,6 @@ test("a problem opened from a wiki page goes up to the list's place at its topic
   await onList();
   // The set holds it, so the set stays.
   expect(at()).toBe("/problems?set=blind-75&topic=Sliding+Window");
-  expect(openRows()).toHaveLength(1);
 
   // A set that does not hold it: its topic among all problems.
   await act(() => router.navigate("/problems?set=other"));
@@ -179,12 +168,12 @@ test("Problems, pressed on the list with filters, clears them; with none, it sta
   await onList();
   await press("Problems");
   expect(at()).toBe("/problems");
-  // Gone up from the problem, the sidebar leads to the place; the problem is marked Open there.
+  // Gone up from the problem, the sidebar leads to the place.
   await press("Learn");
   await press("Problems");
   await onList();
   expect(at()).toBe("/problems");
-  expect(screen.getAllByText("Open")).toHaveLength(1);
+  expect(screen.queryByText("Open")).toBeNull();
 });
 
 test("an unopenable problem is forgotten, and the memories are plain data to read, write and clear", () => {
