@@ -24,11 +24,11 @@ function view() {
   return found;
 }
 
-function write(text: string) {
+function write(text: string, userEvent = "input.type") {
   return act(async () =>
     view().dispatch({
       changes: { from: 0, to: view().state.doc.length, insert: text },
-      userEvent: "input.type",
+      userEvent,
     }),
   );
 }
@@ -171,9 +171,16 @@ test("a countdown that ends while hidden says so when the window is seen again",
   expect(button("Pause the timer")).toBeTruthy();
 });
 
+/** A mock server that has the setting off, so that only the button starts the timer. */
+function byHand() {
+  const mock = createMockApi();
+  mock.data.settings.timer_on_typing = false;
+  return mock;
+}
+
 test("Submit carries the timer's time, and the result compares it with the best", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: false });
-  const { mock } = await open();
+  const { mock } = await open("/problems/longest-substring", byHand());
   await write(SOLUTION);
   const region = () => screen.getByRole("region", { name: "Console" });
   // Nothing started: no time is sent, and the result says so.
@@ -238,7 +245,7 @@ test("a lesson pauses the timer and the way back resumes from there", async () =
 
 test("a result seen again after the Wiki does not stop a timer started since", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: false });
-  const { router } = await open();
+  const { router } = await open("/problems/longest-substring", byHand());
   await write(SOLUTION);
   await click(button("Start the timer"));
   await pass(90_000);
@@ -277,4 +284,113 @@ test("the minutes can be emptied and typed again", async () => {
   await type("900");
   await act(async () => void fireEvent.blur(field));
   expect(field.value).toBe("600");
+});
+
+const region = () => screen.getByRole("region", { name: "Console" });
+
+test("the first change to the code starts the timer, and an Accepted Submit saves its time", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: false });
+  const { mock } = await open();
+  await pass(10_000);
+  expect(timer()).toBe("00:00");
+  expect(document.querySelector(".mc-timer")?.className).toContain("mc-timer-idle");
+
+  await write(SOLUTION);
+  // Running, in the accent colour, as when started by hand.
+  expect(button("Pause the timer")).toBeTruthy();
+  expect(document.querySelector(".mc-timer")?.className).toContain("mc-timer-running");
+  await pass(90_250);
+  expect(timer()).toBe("01:30");
+  // Another change goes on counting; it does not start the timer again.
+  await write(`${SOLUTION}\n`);
+  await pass(1_000);
+  expect(timer()).toBe("01:31");
+
+  await click(button("Submit"));
+  await until(() => expect(region().textContent).toContain("solved in 01:31"));
+  expect(mock.data.submissions[0]?.solve_time_seconds).toBe(91);
+
+  // After an Accepted Submit the time stays what it was, and typing does not start a new run.
+  await write(`${SOLUTION}\n\n`);
+  await pass(5_000);
+  expect(timer()).toBe("01:31");
+  expect(button("Start again")).toBeTruthy();
+});
+
+test("a paste starts it too, and so does an undo", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: false });
+  await open();
+  await write(SOLUTION, "input.paste");
+  expect(button("Pause the timer")).toBeTruthy();
+  await pass(1_000);
+  await click(button("Reset the timer"));
+  expect(button("Start the timer")).toBeTruthy();
+  await write("", "undo");
+  expect(button("Pause the timer")).toBeTruthy();
+});
+
+test("a timer paused by hand stays paused while typing", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: false });
+  await open();
+  await write("x = 1\n");
+  await pass(3_250);
+  await click(button("Pause the timer"));
+  expect(timer()).toBe("00:03");
+
+  await write("x = 2\n");
+  await pass(5_000);
+  expect(timer()).toBe("00:03");
+  expect(button("Start the timer")).toBeTruthy();
+  // The play button works as it did.
+  await click(button("Start the timer"));
+  await pass(2_250);
+  expect(timer()).toBe("00:05");
+});
+
+test("with the setting off nothing starts by itself, and the play button still does", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: false });
+  await open("/problems/longest-substring", byHand());
+  await write(SOLUTION);
+  await pass(10_000);
+  expect(timer()).toBe("00:00");
+  expect(button("Start the timer")).toBeTruthy();
+  await click(button("Start the timer"));
+  await pass(2_250);
+  expect(timer()).toBe("00:02");
+});
+
+test("Reset and Format change the code but start no timer", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: false });
+  await open();
+  await write("x = 1   \n\n\n");
+  await pass(1_000);
+  await click(button("Reset the timer"));
+  expect(timer()).toBe("00:00");
+
+  await click(button("Format"));
+  await until(() => expect(view().state.doc.toString()).toBe("x = 1\n"));
+  expect(button("Start the timer")).toBeTruthy();
+  expect(timer()).toBe("00:00");
+
+  await click(button("Reset"));
+  await click(button("Reset code"));
+  await settle();
+  expect(view().state.doc.toString()).not.toBe("x = 1\n");
+  expect(button("Start the timer")).toBeTruthy();
+  await pass(5_000);
+  expect(timer()).toBe("00:00");
+});
+
+test("another problem does not carry a started timer over", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: false });
+  const { router } = await open();
+  await write(SOLUTION);
+  await pass(4_250);
+  expect(timer()).toBe("00:04");
+
+  await act(async () => void router.navigate("/problems/two-sum"));
+  await until(() => expect(timer()).toBe("00:00"));
+  expect(button("Start the timer")).toBeTruthy();
+  await pass(5_000);
+  expect(timer()).toBe("00:00");
 });

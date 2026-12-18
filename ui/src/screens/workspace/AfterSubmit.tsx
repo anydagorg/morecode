@@ -1,9 +1,10 @@
+import { ChevronLeft } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { TODAY } from "../../addresses";
 import type { Api } from "../../api/client";
 import { useApi } from "../../api/context";
 import { readReviews } from "../../reviews";
+import { PROBLEMS } from "../practice/address";
 import {
   readTopicProgress,
   type Streak,
@@ -11,7 +12,7 @@ import {
   streakWords,
   type TopicProgress,
 } from "./afterSubmit";
-import type { SetProgress } from "./setNavigation";
+import type { ProblemBack, SetProgress } from "./setNavigation";
 import "./afterSubmit.css";
 
 /** What comes after this one today: how many are left and the next, in order. */
@@ -29,7 +30,7 @@ async function nextToday(api: Api, slug: string): Promise<NextReview> {
 
 /**
  * Under the review row of an accepted Submit: how far the topic is and the streak, then Next and
- * Back to Today. In a review, the next review of today takes the place of the topic's next problem.
+ * the problem's one back, "Back to <where it was opened from>", as the bar has it. In a review, the next review of today takes the place of the topic's next problem.
  * `solve` is the accepted submission, which reads it all again.
  */
 export function AfterSubmit({
@@ -37,6 +38,7 @@ export function AfterSubmit({
   solve,
   inReview,
   setProgress,
+  back,
   onNavigate,
 }: {
   slug: string;
@@ -45,6 +47,8 @@ export function AfterSubmit({
   inReview: boolean;
   /** Where the problem was opened from a set: said when no topic of the path holds it. */
   setProgress?: SetProgress | null | undefined;
+  /** The way back; the list when it is not known. */
+  back?: ProblemBack | null | undefined;
   onNavigate?: ((slug: string) => void) | undefined;
 }) {
   const api = useApi();
@@ -115,8 +119,12 @@ export function AfterSubmit({
             Next: {next.title}
           </button>
         )}
-        <Link to={TODAY} className="mc-button">
-          Back to Today
+        <Link
+          to={back?.to ?? { pathname: PROBLEMS, search: "" }}
+          className="mc-button mc-after-back"
+        >
+          <ChevronLeft aria-hidden="true" />
+          Back to {back?.name ?? "Problems"}
         </Link>
       </div>
     </div>

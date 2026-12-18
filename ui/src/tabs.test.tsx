@@ -1,8 +1,8 @@
 /*
  * What Problems in the sidebar remembers (docs/architecture/ui.md, "Problems"): the list's place,
  * which is the address (the set, the filters, the topic) and its scroll, and the open problem, kept
- * until another is opened. On the list it goes up a level at a time; on a problem its bar's
- * "‹ Problems" goes up to where the problem was opened from.
+ * until another is opened. On the list it goes up a level at a time; on a problem its bar's one
+ * back, named after where the problem was opened from, goes there (`Origins.test.tsx`).
  */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import fc from "fast-check";
@@ -45,7 +45,8 @@ test("a set at a topic, a problem: Problems goes up a level at a time, and the p
   await onProblem();
   const opened = at();
   expect(opened).toBe("/problems/longest-substring?set=blind-75");
-  expect(tooltip()).toBe("Up to Sliding Window");
+  // The bar's one back, named after the list it came from.
+  expect(tooltip()).toBe("Back to Blind 75");
 
   // The place it was opened from, at its topic.
   await press("Problems");
@@ -103,45 +104,15 @@ test("the list marks no row as open: the design's table has no such mark", async
   expect(screen.queryByText("Open")).toBeNull();
 });
 
-test("a problem opened from a wiki page goes up to the list's place at its topic", async () => {
-  const mock = createMockApi();
-  mock.data.sets.push({
-    id: "other",
-    pack: "starter",
-    title: "Other",
-    description: "",
-    sections: [{ title: null, problems: ["two-sum", "longest-substring"] }],
-  });
-  const { at, router } = start("/problems?set=blind-75", mock);
-  await onList();
-  await act(() => router.navigate("/problems/longest-substring?from=wiki&page=sliding-window"));
-  await onProblem();
-  await waitFor(() => expect(tooltip()).toBe("Up to Sliding Window"));
-  await press("Problems");
-  await onList();
-  // The set holds it, so the set stays.
-  expect(at()).toBe("/problems?set=blind-75&topic=Sliding+Window");
-
-  // A set that does not hold it: its topic among all problems.
-  await act(() => router.navigate("/problems?set=other"));
-  await onList();
-  await act(() => router.navigate("/problems/merge-k-sorted-lists?from=wiki&page=sliding-window"));
-  await onProblem();
-  await waitFor(() => expect(tooltip()).toBe("Up to Linked List"));
-  await press("Problems");
-  await onList();
-  expect(at()).toBe("/problems?topic=Linked+List");
-});
-
-test("a problem opened from an older version's Roadmap topic goes up to its topic, as one from elsewhere", async () => {
+test("a problem opened from nowhere, an older version's Roadmap topic too, goes back to the list as it was left", async () => {
   const { at } = start(
     "/problems/longest-substring?from=roadmap&roadmap=neetcode&topic=Sliding+Window",
   );
   await onProblem();
-  await waitFor(() => expect(tooltip()).toBe("Up to Sliding Window"));
+  expect(tooltip()).toBe("Back to Problems");
   await press("Problems");
   await onList();
-  expect(at()).toBe("/problems?topic=Sliding+Window");
+  expect(at()).toBe("/problems");
 });
 
 test("on the list with a search, Problems clears it, and on the bare set it does nothing", async () => {

@@ -95,48 +95,6 @@
   font-size: var(--mc-ui-text-sm);
 }
 
-.mc-ws-set-link {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--mc-color-ink);
-  font-weight: 500;
-  text-decoration: none;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mc-ws-set-link:hover {
-  text-decoration: underline;
-}
-
-/* An origin other than a set: "← Variable window · lesson". The kind is not cut; the name is. */
-.mc-ws-set-origin {
-  display: inline-flex;
-  flex: 0 1 auto;
-  align-items: center;
-  gap: var(--mc-ui-space-1);
-}
-
-.mc-ws-set-origin .lucide {
-  flex: none;
-  width: calc(14px * var(--mc-text-scale));
-  height: calc(14px * var(--mc-text-scale));
-}
-
-.mc-ws-set-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.mc-ws-set-kind {
-  flex: 1 0 auto;
-  margin-left: calc(-1 * var(--mc-ui-space-1));
-  color: var(--mc-color-slate);
-  white-space: nowrap;
-}
-
 .mc-ws-set-steps {
   display: inline-flex;
   flex: none;
@@ -212,8 +170,7 @@
   font-weight: 600;
 }
 
-.mc-ws-video .lucide,
-.mc-ws-reading .lucide {
+.mc-ws-video .lucide {
   width: calc(15px * var(--mc-text-scale));
   height: calc(15px * var(--mc-text-scale));
 }
@@ -234,13 +191,16 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
   margin-top: var(--mc-ui-space-3);
   padding: 12px 14px;
   border: var(--mc-metric-line-hair) solid var(--mc-color-callout-border);
   border-radius: 8px;
   background: var(--mc-color-callout-fill);
   color: var(--mc-color-ink);
-  text-decoration: none;
 }
 
 .mc-ws-stuck:hover {
@@ -284,29 +244,6 @@
 }
 
 .mc-ws-video {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.mc-ws-reading {
-  margin-top: var(--mc-ui-space-4);
-  border-top: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
-}
-
-.mc-ws-reading h2 {
-  margin: var(--mc-ui-space-3) 0 var(--mc-ui-space-2);
-  font-size: var(--mc-ui-text-lg);
-  font-weight: var(--mc-ui-weight-strong);
-}
-
-.mc-ws-reading ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.mc-ws-reading li {
   display: flex;
   align-items: center;
   gap: 6px;

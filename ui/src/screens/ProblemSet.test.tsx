@@ -59,6 +59,8 @@ const write = (text: string) =>
   );
 const code = () => view().state.doc.toString();
 const row = () => document.querySelector<HTMLElement>(".mc-ws-set") as HTMLElement;
+/** The one back, in the bar. */
+const back = () => document.querySelector(".mc-app-bar-up") as HTMLAnchorElement;
 const count = () => row().querySelector(".mc-ws-set-count")?.textContent;
 const arrow = (which: "Next" | "Previous") =>
   screen.getByRole("button", { name: new RegExp(`^${which}: `) });
@@ -123,7 +125,9 @@ const packSet = (problems: string[], id = "extra", title = "Friday"): MockSet =>
 
 test("walks a set with the arrows and Alt+N/P, keeping every draft, even one typed just before the key", async () => {
   const { mock, at } = await openProblem("/problems/two-sum?set=blind-75");
-  expect(within(row()).getByRole("link", { name: "Blind 75" })).toBeTruthy();
+  // The bar's one back, named after the list; the row is only the order.
+  expect(back().textContent).toBe("Problems");
+  expect(back().getAttribute("title")).toBe("Back to Blind 75");
   expect(count()).toBe("1 of 3");
   expect(arrow("Previous").getAttribute("aria-disabled")).toBe("true");
   expect(arrow("Previous").getAttribute("aria-label")).toBe(
@@ -201,7 +205,7 @@ test("the arrows keep the list's order whatever the filters say, and All problem
 
   cleanup();
   const all = await openProblem("/problems/two-sum?set=");
-  expect(within(row()).getByRole("link", { name: "All problems" })).toBeTruthy();
+  expect(back().getAttribute("title")).toBe("Back to All problems");
   expect(count()).toBe("1 of 3");
   expect(arrow("Previous").getAttribute("aria-disabled")).toBe("true");
   expect(arrow("Next").getAttribute("aria-label")).toBe(`Next: ${LONGEST} (Alt+N)`);
@@ -274,7 +278,7 @@ test("the set's link returns to its list as it was left, filters and scroll incl
   await click(screen.getByRole("link", { name: LONGEST }));
   await arrived(LONGEST);
   expect(at()).toBe("/problems/longest-substring?set=blind-75");
-  await click(within(row()).getByRole("link", { name: "Blind 75" }));
+  await click(back());
   await screen.findByRole("table");
   expect(at()).toBe("/problems?set=blind-75&difficulty=medium");
   expect((screen.getByRole("combobox", { name: "Difficulty" }) as HTMLSelectElement).value).toBe(
@@ -306,7 +310,7 @@ test("the set's link returns to its list as it was left, filters and scroll incl
   await click(link);
   await arrived(link.textContent ?? "", true);
   expect(atBig()).toMatch(/^\/problems\/problem-\d+\?set=big$/);
-  await click(within(row()).getByRole("link", { name: "Big set" }));
+  await click(back());
   await screen.findByRole("table");
   await waitFor(() =>
     expect(document.querySelector<HTMLDivElement>(".mc-table-view")?.scrollTop).toBe(900),

@@ -9,6 +9,7 @@ import { saveBlind } from "../../blind";
 import { saveRememberPlace } from "../../shell/keptPlaces";
 import { useTheme } from "../../theme/ThemeProvider";
 import type { ThemeChoice } from "../../theme/themes";
+import { saveTimerOnTyping } from "../../timerOnTyping";
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -66,3 +67,6 @@ export const useBlindSwitch = (blind: boolean) => useSwitch(blind, saveBlind);
 
 /** Whether the app opens where you left off. */
 export const useRememberPlaceSwitch = (remember: boolean) => useSwitch(remember, saveRememberPlace);
+
+/** Whether the solve timer starts on the first change to the code. */
+export const useTimerOnTypingSwitch = (on: boolean) => useSwitch(on, saveTimerOnTyping);
