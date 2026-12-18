@@ -399,9 +399,11 @@ included: change them together.
 - **Empty.** With Starred only and nothing starred: "No starred problems yet. Star a problem to find
   it here later." Otherwise "No problems match these filters." with **Clear filters**. A set that
   cannot be read shows the reason with **Try again** and **Show all problems**.
-- **The count** under the list, a `role="status"`: "150 problems, in learning-path order", "12 of
-  150 problems, in learning-path order" while filtered, "12 starred" with Starred only. While topics
-  are [hidden](#hidden-topics) the order word is "easiest first".
+- **The count**, said once (B6), in the line under the title, a `role="status"` (`problems/count.ts`,
+  `countLine`): "150 problems · 9 solved · in learning-path order", "12 of 150 problems · 9 solved ·
+  …" while filtered, "12 starred · 9 solved · …" with Starred only. "Solved" counts what the set and
+  the order give (the picked set's problems, or all), not what the filters keep. While topics are
+  [hidden](#hidden-topics) the order word is "easiest first". Nothing counts under the list.
 - **Addresses** (`practice/address.ts`, the one place that writes and reads them):
   `problemsParams` writes `#/problems?set=blind-75&text=sum&difficulty=easy&topic=Trees&status=unsolved&starred=true`,
   the set first, then the filters, named like the route's parameters (`difficulty` more than once is
@@ -527,7 +529,7 @@ about a whole list. The app never says "blind mode".
 
 - **The list.** A hidden row has no topic, in its tooltip and accessible name either. The topic filter
   goes, and a `topic` in the address is ignored. One line says "Topics are hidden." with a link to
-  Settings, and the count under the list says "easiest first".
+  Settings, and the count line says "easiest first".
 - **The order.** The learning path groups problems by topic, which would give them away, so the list
   asks for `sort=path` as ever (the server sends it whatever the setting says) and puts it in order
   itself while topics are hidden: `inListOrder(list, members, hidden)` in `problems/filters.ts`,
@@ -1066,16 +1068,15 @@ the problem's address as it was left, its set included, as [Problems in the side
 lesson ask of the path (`usePath`, `lessonOf`, `partPath`, `groupsOf`, `nextUnsolved`, with property
 tests); the server decides every state, and nothing here counts one.
 
-- **The head**: **Learning path**, "20 topics, in order. For each one, read the lesson, then solve its
+- **The head**: **Learn** (B7; "Learning path" stays the label of the sidebar's list), "20 topics, in order. For each one, read the lesson, then solve its
   problems.", and a 240 px bar in the action colour with "3 of 20 topics done" (`done` of `total`).
 - **The groups**: the path's topics in its order, cut into runs of the same `group` (`groupsOf`), each
   a heading in the label style over a list; a path without groups is one list with no heading.
 - **A row** (40 px, a link to the topic's [lesson](#a-lesson)): the 22 px numbered
-  [status dot](#shared-parts), hidden from a screen reader as the chip says the state; "4. " for a
-  screen reader and the name (500, 600 for the path's `current`, whose row is on the row-hover fill and
+  [status dot](#shared-parts), whose accessible name is the state (B6: the row has no chip to say it
+  again); "4. " for a screen reader and the name (500, 600 for the path's `current`, whose row is on the row-hover fill and
   is `aria-current="step"`); "8 min read" (nothing for a topic with no page); a 60 px bar in the
-  progress colour with "2 of 5 solved", or "No problems"; and the 86 px chip: Done (the success
-  colours), In progress (the warning ones) or Not started.
+  progress colour with "2 of 5 solved", or "No problems".
 - No path (none in any pack) is an empty state; a failed read, an error with Try again. The
   [paused timer](#the-timer) shows above it all.
 

@@ -42,7 +42,7 @@ test("the sidebar leads to every screen, and Settings is at its foot", () => {
   expect(screen.queryByRole("link", { name: "Progress" })).toBeNull();
   for (const [name, path, title] of [
     ["Review", "/review", "Review"],
-    ["Learn", "/learn", "Learning path"],
+    ["Learn", "/learn", "Learn"],
     ["Problems", "/problems", "Problems"],
     ["Home", "/today", "Today"],
   ] as const) {

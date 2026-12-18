@@ -131,8 +131,7 @@
   white-space: nowrap;
 }
 
-/* A pill (docs/design/mvp.md, "Components"): a topic's state, a problem's difficulty. */
-.mc-learn-chip,
+/* A pill (docs/design/mvp.md, "Components"): a problem's difficulty. */
 .mc-learn-difficulty {
   display: inline-flex;
   flex: none;
@@ -147,20 +146,9 @@
   white-space: nowrap;
 }
 
-.mc-learn-chip {
-  width: calc(86px * var(--mc-text-scale));
-}
-
-.mc-learn-chip[data-state="done"],
 .mc-learn-difficulty[data-difficulty="easy"] {
   background: var(--mc-color-successSoft);
   color: var(--mc-color-successText);
-}
-
-/* In progress and Medium share their ink, not their fill (docs/design/mvp.md, "The look"). */
-.mc-learn-chip[data-state="in_progress"] {
-  background: var(--mc-color-warningSoft);
-  color: var(--mc-color-warningText);
 }
 
 .mc-learn-difficulty[data-difficulty="medium"] {

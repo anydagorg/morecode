@@ -407,7 +407,7 @@ try {
   await step("Learn: the path, and Sliding Window's lesson read to its end", async () => {
     await sidebar("Learn").click();
     const main = page.getByRole("main");
-    await main.getByRole("heading", { level: 1, name: "Learning path" }).waitFor();
+    await main.getByRole("heading", { level: 1, name: "Learn" }).waitFor();
     const path = (await api("/api/path")).body;
     assert(path.total > 0, "the bundled packs have no learning path");
     await until(
@@ -454,7 +454,7 @@ try {
     const search = page.getByRole("searchbox", { name: "Search problems" });
     const times = await search.evaluate(async (box) => {
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
-      const count = document.querySelector(".mc-count");
+      const count = document.querySelector(".mc-problems-sub");
       const type = (value) => {
         set.call(box, value);
         box.dispatchEvent(new Event("input", { bubbles: true }));
@@ -506,10 +506,10 @@ try {
     // Checked before the topic: the topic alone can give the same rows with the difficulty ignored,
     // as the starter pack's only Sliding Window problem is Medium.
     assert(MEDIUM > 0 && MEDIUM < PROBLEMS.size, `${MEDIUM} of the packs' problems are Medium`);
-    const mediums = `${MEDIUM} of ${PROBLEMS.size} problems, in learning-path order`;
+    const mediums = `${MEDIUM} of ${PROBLEMS.size} problems · 0 solved · in learning-path order`;
     await until(
       `the count to say "${mediums}"`,
-      async () => (await page.locator(".mc-count").textContent()) === mediums,
+      async () => (await page.locator(".mc-problems-sub").textContent()) === mediums,
     );
     await page.getByRole("combobox", { name: "Topic" }).selectOption("Sliding Window");
     assert.equal(await difficulty.inputValue(), "medium");

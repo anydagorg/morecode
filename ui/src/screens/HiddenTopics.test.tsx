@@ -113,7 +113,7 @@ test.each([
   expect(screen.queryByRole("combobox", { name: "Topic" })).toBeNull();
   expect(screen.queryByRole("button", { name: /^Move/ })).toBeNull();
   expect(screen.getByText("Topics are hidden.")).toBeTruthy();
-  expect(screen.getByRole("status").textContent).toBe("3 problems, easiest first");
+  expect(screen.getByRole("status").textContent).toBe("3 problems · 1 solved · easiest first");
   expect(document.body.textContent).not.toMatch(/blind(?! 75)/i);
   await click(screen.getByRole("link", { name: "Change in Settings" }));
   expect(await screen.findByRole("switch", { name: HIDE })).toBeTruthy();
@@ -129,7 +129,9 @@ test("with the setting off, a list says nothing of it and keeps the path's order
   expect(screen.getByRole("combobox", { name: "Topic" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /^Move/ })).toBeNull();
   expect(screen.queryByText("Topics are hidden.")).toBeNull();
-  expect(screen.getByRole("status").textContent).toBe("3 problems, in learning-path order");
+  expect(screen.getByRole("status").textContent).toBe(
+    "3 problems · 1 solved · in learning-path order",
+  );
 });
 
 test("a list whose settings cannot be read still hides what the server says to hide", async () => {
@@ -303,11 +305,11 @@ test("a Submit accepted after the user went back to the list shows the topic the
   await go("/problems?set=blind-75");
   await screen.findByRole("table");
   expect(topicsOf(LONGEST)?.textContent).toBe("");
-  expect(screen.getByText("3 problems · 1 solved")).toBeTruthy();
+  expect(screen.getByText("3 problems · 1 solved · easiest first")).toBeTruthy();
 
   await act(async () => accept());
   await waitFor(() => expect(topicsOf(LONGEST)?.textContent).toBe("Sliding Window"));
-  await screen.findByText("3 problems · 2 solved");
+  await screen.findByText("3 problems · 2 solved · easiest first");
   expect(topicsOf(MERGE)?.textContent).toBe("");
 });
 

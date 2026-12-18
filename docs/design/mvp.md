@@ -153,19 +153,21 @@ The Progress tab goes; its review queue was the old place for this.
   scrolls inside its pane; no pages.
 - Empty with Starred only: "No starred problems yet. Star a problem to find it here later." Empty
   otherwise: "No problems match these filters." with a **Clear filters** button.
-- Under the list, the count shown ("150 problems, in learning-path order", "12 starred").
+- One line under the title says the count, once (B6): "150 problems · 9 solved · in learning-path
+  order", "12 of 150 problems · …" while filtered, "12 starred · …" with Starred only. The list has no
+  count of its own under it.
 
 The List | Roadmap switch, the Roadmap graph and the own-lists menu go.
 
 ## Learn (`/learn`; M9, M10)
 
-- Title **Learning path**, "20 topics, in order. For each one, read the lesson, then solve its
+- Title **Learn** (B7; the sidebar's list keeps the label "Learning path"), "20 topics, in order. For each one, read the lesson, then solve its
   problems.", and a 240px Action bar with "3 of 20 topics done".
 - The seven groups, each a label-style heading and a list: Foundations, Core patterns, Data
   structures, Search and graphs, Ranges and choices, Dynamic programming, Extras. A row (40px, to the
   lesson): the numbered 22px status dot, the name (500; 600 for the current topic, whose row has
-  Row hover fill), "8 min read" (96px, Muted), a 60px Progress bar with "2 of 5 solved" (170px), and
-  a status chip 86px wide: Done (Easy colours), In progress (In progress colours) or Not started.
+  Row hover fill), "8 min read" (96px, Muted) and a 60px Progress bar with "2 of 5 solved" (170px).
+  The row has no status chip (B6): the dot and the bar say the state, once.
 
 ## A lesson (`/learn/:topic`; M8)
 
