@@ -773,7 +773,7 @@ try {
 
     // The screens show what came back: the star, the solved mark and the draft.
     const row = await openProblem(TITLE);
-    assert.equal(await row.locator(".mc-sr-only", { hasText: /^Solved$/ }).count(), 1);
+    assert.equal(await row.getByRole("img", { name: "Done" }).count(), 1);
     assert.equal(
       await row.getByRole("button", { name: `Star ${TITLE}` }).getAttribute("aria-pressed"),
       "true",
