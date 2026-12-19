@@ -729,7 +729,16 @@ pub fn deck(found: &Value) -> String {
 /// A session: how far it is, then its next card and how to answer it, or that it is over.
 pub fn card_session(session: &Value) -> String {
     let id = session["id"].as_i64().unwrap_or(0);
-    let name = text(&session["deck"]["name"]);
+    // A session of every due card of a subject has no deck: its cards say their topic.
+    let section = session["deck"].is_null();
+    let name = if section {
+        format!(
+            "the due cards of {}",
+            subject_name(text(&session["subject"]))
+        )
+    } else {
+        text(&session["deck"]["name"]).to_owned()
+    };
     let total = items(&session["cards"]).count();
     let left = items(&session["left"]).count();
     let wrong = match session["wrong"].as_u64() {
@@ -737,10 +746,15 @@ pub fn card_session(session: &Value) -> String {
         count => format!("{} wrong answers", count.unwrap_or(0)),
     };
     if session["over"] == true {
-        return format!(
-            "Session {id} of {name} is over: {} of {total} right, {wrong}. {} of {} cards known.",
-            session["right"], session["deck"]["known"], session["deck"]["cards"],
+        let mut over = format!(
+            "Session {id} of {name} is over: {} of {total} right, {wrong}.",
+            session["right"]
         );
+        if !section {
+            let deck = &session["deck"];
+            let _ = write!(over, " {} of {} cards known.", deck["known"], deck["cards"]);
+        }
+        return over;
     }
     let mut shown = format!(
         "Session {id} of {name}: {} of {total} right, {left} left, {wrong}",
@@ -751,6 +765,9 @@ pub fn card_session(session: &Value) -> String {
         .enumerate()
         .find(|(_, card)| text(&card["id"]) == next)
     {
+        if section {
+            let _ = write!(shown, "\n\n{}", text(&found["topic_name"]));
+        }
         let _ = write!(
             shown,
             "\n\n{}\n\nRight: {}. Wrong: again before the session ends.\n  morecode study answer {id} {next} right|wrong",

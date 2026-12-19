@@ -36,8 +36,11 @@ export const learnPath = (subject: SubjectId = ALGORITHMS): string =>
 export const lessonPath = (topic: string, part?: string, subject: SubjectId = ALGORITHMS): string =>
   `${learnPath(subject)}/${encodeURIComponent(topic)}${part ? `/${encodeURIComponent(part)}` : ""}`;
 
-/** A card session: `/study/<subject>/<topic>`; its pathname, and the subject and topic in it. */
-export const STUDY_PATH = /^\/study\/([^/]+)\/([^/]+)\/?$/;
+/**
+ * A card session: `/study/<subject>/<topic>`, or `/study/<subject>` for the section's; its pathname,
+ * and the subject and the topic (if any) in it.
+ */
+export const STUDY_PATH = /^\/study\/([^/]+)(?:\/([^/]+))?\/?$/;
 /** A quiz: `/quiz/<slug>`; its pathname, and the slug in it. */
 export const QUIZ_PATH = /^\/quiz\/([^/]+)\/?$/;
 
@@ -47,6 +50,12 @@ export const QUIZ_PATH = /^\/quiz\/([^/]+)\/?$/;
  */
 export const studyAddress = (subject: string, topic: string, opts?: { all?: boolean }): string =>
   `/study/${encodeURIComponent(subject)}/${encodeURIComponent(topic)}${opts?.all ? "?all=1" : ""}`;
+
+/**
+ * The section's own review (S9): one session of every due card of `subject`, across its decks, in
+ * the path's order: `/study/<subject>`. **Study the N due** on Cards & quizzes opens it.
+ */
+export const studyDueAddress = (subject: string): string => `/study/${encodeURIComponent(subject)}`;
 
 /** A quiz (S8, S10): `/quiz/<slug>`. A quiz Ctrl K finds opens it. */
 export const quizAddress = (slug: string): string => `/quiz/${encodeURIComponent(slug)}`;

@@ -51,7 +51,7 @@ them to screens. A link to a place uses the constant, never the string.
 | `#/sd/learn` | [Learn](#learn) of System design, the same screen fed `GET /api/path?subject=system-design` | System design's Learn |
 | `#/sd/learn/<topic>`, `#/sd/learn/<topic>/<part>` | [a lesson](#a-lesson) of System design | System design's Learn |
 | `#/cards` | [Cards & quizzes](#cards--quizzes) of System design: its decks and quizzes ([sidebar](#sections-s1)) | Cards & quizzes |
-| `#/study/<subject>/<topic>`, with `?all=1` for every card; `#/quiz/<slug>` | a card session and a quiz, full screen (`studyAddress`, `quizAddress` in `addresses.ts`); opened from Cards & quizzes with `?from=cards`, from a lesson with `?from=wiki&page=<part>`, from a deck row of Today or Review with `?from=review` | none |
+| `#/study/<subject>/<topic>`, with `?all=1` for every card; `#/study/<subject>`, every due card of the section; `#/quiz/<slug>` | a card session and a quiz, full screen (`studyAddress`, `studyDueAddress`, `quizAddress` in `addresses.ts`); opened from Cards & quizzes with `?from=cards`, from a lesson with `?from=wiki&page=<part>`, from a deck row of Today or Review with `?from=review` | none |
 | `#/wiki/<slug>#section` | the lesson or part that shows the page ([`learn/redirects.tsx`](#a-lesson)), or the page alone when no lesson does | Learn |
 | `#/settings`, `#/settings?section=agents\|machine\|practice\|text\|timer\|blind` | the [Settings page](#settings), with Advanced open at that part (`blind`: the Hide topics switch, in Appearance) | Settings, at the foot |
 | `#/` | [`StartPlace`](#where-you-left-off), which goes to `#/today` | none |
@@ -1307,9 +1307,9 @@ Nothing counts a state: the server does.
   (`nothing_due`) and a new deck has none (`studyOf`). A quiz opens `quizAddress`. Both carry
   `?from=cards` (`cards/origin.ts`), so the full-screen screen can name its back "Cards & quizzes"
   (S10).
-- **Study the N due** opens one deck: a session belongs to a deck (`POST
-  /api/decks/{subject}/{topic}/sessions`), so the button opens the first deck with a card due, in the
-  path's order, over its due cards. A session across decks needs a route of its own.
+- **Study the N due** opens the section's session, `studyDueAddress` (`#/study/system-design`,
+  `POST /api/card-sessions`): every due card of the section across its decks, so it holds the N the
+  button counts.
 - An empty tab says so; no path in the pack is an empty state; a failed read, an error with Try again.
   The table scrolls sideways inside its own box in a narrow window; the window never scrolls
   (`desktop/e2e/layout.mjs` walks both tabs).
@@ -1457,6 +1457,11 @@ card its `next` names, sends each answer (`POST /api/card-sessions/{id}/answers`
 and draws the session it gets back, so which card comes next (a wrong one comes back before the end,
 after the others) and when the session is `over` are never worked out here.
 
+`#/study/<subject>` is **the section's session** (S9): every due card of the subject (`POST
+/api/card-sessions`), deck by deck in the path's order. Its bar has the subject's pill and no
+topic's, the card says its topic with its part ("Caching · Invalidation"; the topic alone when the
+part is the topic's own page or there is none), and its end has no **Study every card again**.
+
 - **The card** (Callout fill and border, radius 10, padding 28 × 32): the lesson part it comes from
   (12 px, 600, Muted; the deck's name without one), the question (20 px, 600, Markdown) and **Show
   answer** (Space). Shown, the answer sits under a rule in the secondary colour, and two buttons
@@ -1465,7 +1470,7 @@ after the others) and when the session is `over` are never worked out here.
   2**. The keys work only once the answer is shown, and the focus rests on the card, never on a button,
   so that a second Space cannot answer for the reader. A `wiki:` link in a card goes to its lesson.
 - **The numbers**: a 4 px bar in the action colour with "4 of 14" (the cards done, plus the one shown),
-  and in the bar "Card 4 of 14 · 3 due" (the deck's `due`, now). Under the card, "right" and "wrong" so far.
+  and in the bar "Card 4 of 14 · 3 due" (the session's `due`: its deck's, or its section's, now). Under the card, "right" and "wrong" so far.
 - **The end** (`over`): "Session complete", the cards right, the wrong answers given, when the next card
   is due ("Tomorrow"), then **Back to <where it came from>** (primary) and **Study every card again**.
 - **A reload carries on**: the session's id is kept for the tab under the history entry's key

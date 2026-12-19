@@ -74,6 +74,10 @@ pub(crate) struct Card {
     id: String,
     /// The pack it comes from.
     pack: String,
+    /// Its deck's topic, as a slug.
+    topic: String,
+    /// Its deck's topic, as the pack names it (`Caching`): a session of a whole subject shows it.
+    topic_name: String,
     /// Markdown.
     question: String,
     /// Markdown.
@@ -109,6 +113,8 @@ impl From<CardState> for Card {
         Self {
             id: of.id,
             pack: of.pack,
+            topic: of.topic,
+            topic_name: of.topic_name,
             question: of.question,
             answer: of.answer,
             part: of.part.map(|part| CardPart {
@@ -198,13 +204,20 @@ impl From<DeckDetail> for Deck {
     }
 }
 
-/// A session of a deck's cards, and what is left of it.
+/// A session of a deck's cards, or of every due card of a subject (its section's "Study the N
+/// due"), and what is left of it.
 #[derive(Serialize, ToSchema)]
 pub(crate) struct CardSession {
     id: i64,
-    /// The deck, as it stands now.
-    deck: DeckState,
-    /// It has every card of the deck; otherwise the cards that were due when it started.
+    subject: Subject,
+    /// The deck, as it stands now; null for a session of every due card of `subject`, whose cards
+    /// each name their topic.
+    #[schema(required = true)]
+    deck: Option<DeckState>,
+    /// How many cards of its deck, or of its subject, are due now.
+    due: usize,
+    /// It has every card of the deck; otherwise the cards that were due when it started. Never
+    /// for a subject's session.
     every_card: bool,
     /// When it was started, in milliseconds since the Unix epoch.
     started_at: i64,
@@ -228,7 +241,9 @@ impl From<Session> for CardSession {
     fn from(of: Session) -> Self {
         Self {
             id: of.id,
-            deck: of.deck.into(),
+            subject: of.subject.into(),
+            deck: of.deck.map(Into::into),
+            due: of.due,
             every_card: of.every_card,
             started_at: of.started_at,
             cards: of.cards.into_iter().map(Into::into).collect(),
@@ -265,7 +280,9 @@ impl From<cards::CardError> for ApiError {
         match error {
             CardError::Catalog(error) => error.into(),
             CardError::UnknownDeck { .. } => Self::not_found("unknown_deck", message),
-            CardError::NothingDue(_) => Self::refused("nothing_due", message),
+            CardError::NothingDue(_) | CardError::NothingDueIn(_) => {
+                Self::refused("nothing_due", message)
+            }
             CardError::UnknownSession(_) => Self::not_found("unknown_session", message),
             CardError::SessionOver(_) => Self::refused("session_over", message),
             CardError::NotLeft { .. } => Self::refused("card_not_left", message),
@@ -372,6 +389,38 @@ pub(crate) async fn start(
             let catalog = app.catalog();
             let subject = subject_of(&catalog, &subject)?;
             app.store(|store| cards::start(store, &catalog, subject, &topic, every_card))
+        })
+        .await?;
+    Ok((StatusCode::CREATED, Json(session.into())))
+}
+
+/// Which section to review.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct NewDueSession {
+    /// The subject whose due cards to study, across its decks. One no installed pack teaches is
+    /// 404 `unknown_subject`.
+    subject: Subject,
+}
+
+#[utoipa::path(
+    post, path = "/api/card-sessions", operation_id = "startDueCardSession", tag = "cards",
+    summary = "Start a session of every due card of a subject, across its decks: its section's \"Study the N due\"",
+    description = "Deck by deck in the learning path's order, each deck's cards in its order. Each card \
+                   keeps its own days, as in a deck's session, and a wrong one comes back before the \
+                   session ends. 422 `nothing_due` when no card of the subject is due.",
+    request_body = NewDueSession,
+    responses((status = 201, description = "The session, with `deck` null and its first card in `next`", body = CardSession), Failures),
+)]
+pub(crate) async fn start_due(
+    State(state): State<AppState>,
+    ApiJson(new): ApiJson<NewDueSession>,
+) -> Result<(StatusCode, Json<CardSession>), ApiError> {
+    let session = state
+        .blocking(move |app| {
+            let catalog = app.catalog();
+            let subject = chosen(&catalog, Some(new.subject))?;
+            app.store(|store| cards::start_due(store, &catalog, subject))
         })
         .await?;
     Ok((StatusCode::CREATED, Json(session.into())))

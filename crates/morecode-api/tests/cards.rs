@@ -37,6 +37,11 @@ async fn without_a_pack_with_cards_there_are_no_decks() {
     let answer = server.get("/api/card-sessions/1").await;
     assert_eq!(answer.status, StatusCode::NOT_FOUND);
     assert_eq!(answer.code(), "unknown_session");
+    let answer = server
+        .post("/api/card-sessions", json!({"subject": "system-design"}))
+        .await;
+    assert_eq!(answer.status, StatusCode::NOT_FOUND);
+    assert_eq!(answer.code(), "unknown_subject");
     // Today and Review are as before: no deck, one area.
     let reviews = server.read("/api/reviews").await;
     assert_eq!(
@@ -220,4 +225,105 @@ async fn a_session_of_a_deck_brings_a_wrong_card_back_and_the_path_counts_what_i
     let path = server.read("/api/path?subject=system-design").await;
     assert_eq!(path["topics"][1]["state"], "done");
     assert_eq!(path["done"], 1);
+}
+
+#[tokio::test]
+async fn study_the_due_is_one_session_of_every_due_card_of_the_section() {
+    let Some(server) = server_with_dev_packs() else {
+        return;
+    };
+    let start = || server.post("/api/card-sessions", json!({"subject": "system-design"}));
+    let refused = start().await;
+    assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(refused.code(), "nothing_due");
+    let bad = server.post("/api/card-sessions", json!({})).await;
+    assert_eq!(bad.code(), "invalid_body");
+
+    // 2 cards due in Load balancing and 3 in Caching: answered wrong, they are due.
+    for (topic, wrong) in [
+        ("caching", &["lru", "time-to-live", "cache-room"][..]),
+        ("load-balancing", &["load-balancer", "health-checks"][..]),
+    ] {
+        let route = format!("/api/decks/system-design/{topic}/sessions");
+        let id = server
+            .post(&route, json!({"every_card": true}))
+            .await
+            .json()["id"]
+            .as_i64()
+            .unwrap();
+        for card in wrong {
+            let answered = server
+                .post(
+                    &format!("/api/card-sessions/{id}/answers"),
+                    json!({"card": card, "right": false}),
+                )
+                .await;
+            assert_eq!(answered.status, StatusCode::OK);
+        }
+    }
+
+    let started = start().await;
+    assert_eq!(started.status, StatusCode::CREATED, "{}", started.text);
+    let session = started.json();
+    assert_eq!(session["subject"], "system-design");
+    assert_eq!(session["deck"], Value::Null);
+    assert_eq!(session["due"], 5);
+    assert_eq!(session["every_card"], false);
+    assert_eq!(
+        ids(&session["left"]),
+        [
+            "load-balancer",
+            "health-checks",
+            "time-to-live",
+            "lru",
+            "cache-room"
+        ]
+    );
+    assert_eq!(session["cards"].as_array().unwrap().len(), 5);
+    assert_eq!(
+        (
+            &session["cards"][0]["topic"],
+            &session["cards"][0]["topic_name"]
+        ),
+        (&json!("load-balancing"), &json!("Load balancing"))
+    );
+    assert_eq!(session["cards"][4]["topic_name"], "Caching");
+    let id = session["id"].as_i64().unwrap();
+    assert_eq!(
+        server.read(&format!("/api/card-sessions/{id}")).await,
+        session
+    );
+
+    let answers = format!("/api/card-sessions/{id}/answers");
+    let mut last = Value::Null;
+    for card in [
+        "load-balancer",
+        "health-checks",
+        "time-to-live",
+        "lru",
+        "cache-room",
+    ] {
+        let answered = server
+            .post(&answers, json!({"card": card, "right": true}))
+            .await;
+        assert_eq!(answered.status, StatusCode::OK, "{}", answered.text);
+        last = answered.json();
+        // Each card's own days: back tomorrow, as in its deck's session.
+        assert_eq!(last["card"]["days"], 1);
+    }
+    assert_eq!(last["session"]["over"], true);
+    assert_eq!(last["session"]["due"], 0);
+    assert_eq!(server.read("/api/decks?due=true").await, json!([]));
+    let deck = server.read("/api/decks/system-design/caching").await;
+    let lru = deck["cards"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|card| card["id"] == "lru")
+        .unwrap();
+    assert_eq!(
+        (&lru["state"], &lru["known"]),
+        (&json!("coming"), &json!(true))
+    );
+    assert_eq!(start().await.code(), "nothing_due");
 }

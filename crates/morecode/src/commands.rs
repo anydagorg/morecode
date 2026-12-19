@@ -247,6 +247,16 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             session.show(&deck, render::deck);
         }
         Command::Study {
+            command: Some(StudyCommand::Due { subject }),
+            ..
+        } => {
+            let started = client.post(
+                &path(&["card-sessions"]),
+                &json!({"subject": deck_subject(subject)}),
+            )?;
+            session.show(&started, render::card_session);
+        }
+        Command::Study {
             command: Some(StudyCommand::Show { session: id }),
             ..
         } => {

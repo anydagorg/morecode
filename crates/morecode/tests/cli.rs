@@ -1955,6 +1955,49 @@ fn a_deck_is_studied_with_study_and_a_wrong_card_comes_back() {
     );
 }
 
+/// `study due`: every due card of the section in one session, deck by deck in the path's order.
+#[test]
+fn study_due_studies_every_due_card_of_the_section() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let sample =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/dev-packs/system-design");
+    copy_dir(&sample, &home.path().join("packs/system-design"));
+    assert!(
+        home.refused(&["study", "due"])
+            .contains("no card of System design is due")
+    );
+    home.ok(&["study", "caching", "--all"]);
+    home.ok(&["study", "answer", "1", "when-to-cache", "wrong"]);
+    home.ok(&["study", "load-balancing", "--all"]);
+    home.ok(&["study", "answer", "2", "load-balancer", "wrong"]);
+
+    contains(
+        &home.ok(&["study", "due", "--subject", "system-design"]),
+        &[
+            "Session 3 of the due cards of System design: 0 of 2 right, 2 left, 0 wrong answers",
+            "\n\nLoad balancing\n\n1. What does a load balancer do?  (load-balancer)",
+            "morecode study answer 3 load-balancer right|wrong",
+        ],
+    );
+    contains(
+        &home.ok(&["study", "answer", "3", "load-balancer", "right"]),
+        &[
+            "load-balancer: right, back tomorrow\n",
+            "\n\nCaching\n\n2. ",
+            "(when-to-cache)",
+        ],
+    );
+    contains(
+        &home.ok(&["study", "answer", "3", "when-to-cache", "right"]),
+        &["Session 3 of the due cards of System design is over: 2 of 2 right, 0 wrong answers."],
+    );
+    assert_eq!(home.json(&["study", "show", "3"])["deck"], Value::Null);
+    assert!(home.ok(&["decks", "--due"]).contains("no decks"));
+}
+
 /// The sample pack's quiz, from the CLI: listed, read, one answer checked, then taken twice, 7 of
 /// 10 then 8 of 10, the pass line. Its right answers are `ABCABCBACB`.
 #[test]

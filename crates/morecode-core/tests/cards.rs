@@ -140,8 +140,10 @@ fn a_wrong_card_comes_back_before_the_session_ends() {
         cards::session(&world.store, &catalog, 99),
         Err(CardError::UnknownSession(99))
     ));
-    let deck = &last.session.deck;
+    let deck = last.session.deck.as_ref().unwrap();
     assert_eq!((deck.known, deck.due, deck.new), (3, 0, 0));
+    assert_eq!(last.session.subject, SD);
+    assert_eq!(last.session.due, 0);
 }
 
 #[test]
@@ -241,7 +243,7 @@ fn answers_count_again_when_a_card_comes_back_and_a_session_keeps_only_cards_sti
         .store
         .start_card_session(
             "system-design",
-            "caching",
+            Some("caching"),
             true,
             &["gone".into(), "lru".into()],
         )
@@ -254,4 +256,165 @@ fn answers_count_again_when_a_card_comes_back_and_a_session_keeps_only_cards_sti
         Err(CardError::NotLeft { .. })
     ));
     assert_eq!(session.cards.len(), 5);
+}
+
+/// Answers `wrong` of a new session of every card of `topic`: they are due from now on.
+fn answer_wrong(world: &World, catalog: &Catalog, topic: &str, wrong: &[&str]) {
+    let session = cards::start(&world.store, catalog, SD, topic, true).unwrap();
+    for card in wrong {
+        cards::answer(&world.store, catalog, session.id, card, false).unwrap();
+    }
+}
+
+#[test]
+fn study_the_due_is_one_session_of_every_due_card_of_the_section_in_the_path_order() {
+    let (world, _, catalog) = world();
+    // Nothing is due in a section never studied.
+    assert!(matches!(
+        cards::start_due(&world.store, &catalog, SD),
+        Err(CardError::NothingDueIn(SD))
+    ));
+    assert_eq!(
+        cards::start_due(&world.store, &catalog, SD)
+            .unwrap_err()
+            .to_string(),
+        "no card of System design is due"
+    );
+    // 3 due in Caching, then 2 in Load balancing, which comes first on the path.
+    answer_wrong(
+        &world,
+        &catalog,
+        "caching",
+        &["lru", "time-to-live", "cache-room"],
+    );
+    answer_wrong(
+        &world,
+        &catalog,
+        "load-balancing",
+        &["health-checks", "load-balancer"],
+    );
+    let due: usize = cards::decks(&world.store, &catalog, Some(SD), true)
+        .unwrap()
+        .iter()
+        .map(|deck| deck.due)
+        .sum();
+    assert_eq!(due, 5);
+
+    let session = cards::start_due(&world.store, &catalog, SD).unwrap();
+    assert_eq!(session.subject, SD);
+    assert_eq!(session.deck, None);
+    assert!(!session.every_card);
+    assert_eq!(session.due, 5);
+    // Deck by deck in the path's order, each in the deck's order.
+    assert_eq!(
+        session.left,
+        [
+            "load-balancer",
+            "health-checks",
+            "time-to-live",
+            "lru",
+            "cache-room"
+        ]
+    );
+    let topics: Vec<(&str, &str)> = session
+        .cards
+        .iter()
+        .map(|card| (card.topic.as_str(), card.topic_name.as_str()))
+        .collect();
+    assert_eq!(
+        topics,
+        [
+            ("load-balancing", "Load balancing"),
+            ("load-balancing", "Load balancing"),
+            ("caching", "Caching"),
+            ("caching", "Caching"),
+            ("caching", "Caching"),
+        ]
+    );
+    // It is kept: read again, it is the same.
+    assert_eq!(
+        cards::session(&world.store, &catalog, session.id).unwrap(),
+        session
+    );
+
+    // A card of the section that is not in it is refused, as in a deck's session.
+    assert!(matches!(
+        cards::answer(&world.store, &catalog, session.id, "when-to-cache", true),
+        Err(CardError::NotLeft { .. })
+    ));
+    // A wrong card comes back before the session ends.
+    let wrong = cards::answer(&world.store, &catalog, session.id, "load-balancer", false).unwrap();
+    assert_eq!(
+        wrong.session.left,
+        [
+            "health-checks",
+            "time-to-live",
+            "lru",
+            "cache-room",
+            "load-balancer"
+        ]
+    );
+    assert_eq!(wrong.card.review.standing, Standing::Due);
+    let right = cards::answer(&world.store, &catalog, session.id, "health-checks", true).unwrap();
+    assert_eq!(right.card.review.standing, Standing::Coming);
+    assert_eq!(right.card.review.days, Some(1));
+    assert_eq!(right.session.due, 4);
+    all_right(&world, &catalog, session.id);
+    let done = cards::session(&world.store, &catalog, session.id).unwrap();
+    assert!(done.over);
+    assert_eq!((done.right, done.wrong, done.due), (5, 1, 0));
+    assert!(
+        cards::decks(&world.store, &catalog, Some(SD), true)
+            .unwrap()
+            .is_empty()
+    );
+    assert!(matches!(
+        cards::answer(&world.store, &catalog, session.id, "lru", true),
+        Err(CardError::SessionOver(_))
+    ));
+    assert!(matches!(
+        cards::start_due(&world.store, &catalog, Subject::Algorithms),
+        Err(CardError::NothingDueIn(Subject::Algorithms))
+    ));
+}
+
+#[test]
+fn in_a_section_s_session_each_card_keeps_its_own_days() {
+    let (world, clock, catalog) = world();
+    // Requirements right on day 0: due on day 1, then back in 3 days. Two of Load balancing
+    // wrong: due, then back tomorrow.
+    let session = cards::start(&world.store, &catalog, SD, "requirements", true).unwrap();
+    all_right(&world, &catalog, session.id);
+    answer_wrong(
+        &world,
+        &catalog,
+        "load-balancing",
+        &["load-balancer", "health-checks"],
+    );
+    clock.advance_days(1);
+
+    let session = cards::start_due(&world.store, &catalog, SD).unwrap();
+    assert_eq!(session.left.len(), 6);
+    assert_eq!(session.left[0], "requirements-first");
+    let days = |id: &str| {
+        let session = cards::session(&world.store, &catalog, session.id).unwrap();
+        let card = session
+            .cards
+            .into_iter()
+            .find(|card| card.id == id)
+            .unwrap();
+        (card.review.if_right, card.review.days)
+    };
+    assert_eq!(days("requirements-first").0, IfPassed::Days(3));
+    assert_eq!(days("load-balancer").0, IfPassed::Days(1));
+    all_right(&world, &catalog, session.id);
+    assert_eq!(days("requirements-first").1, Some(3));
+    assert_eq!(days("load-balancer").1, Some(1));
+
+    // What a deck shows is the same cards: a deck's session after it sees the days it gave.
+    let deck = cards::deck(&world.store, &catalog, SD, "requirements").unwrap();
+    assert!(deck.cards.iter().all(|card| card.review.days == Some(3)));
+    clock.advance_days(1);
+    let next = cards::start_due(&world.store, &catalog, SD).unwrap();
+    assert_eq!(next.left, ["load-balancer", "health-checks"]);
 }

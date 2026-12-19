@@ -53,9 +53,9 @@ test("a deck with cards due opens its due cards; one without opens every card", 
   );
 });
 
-test("Study the N due opens the first deck with a card due, none when nothing is", () => {
+test("Study the N due opens one session of the section, none when nothing is due", () => {
   const decks = [deck("A", 14, 14), deck("B", 10, 4, 1), deck("C", 14, 6, 3)];
-  expect(studyDue("system-design", decks)).toBe("/study/system-design/b");
+  expect(studyDue("system-design", decks)).toBe("/study/system-design");
   expect(studyDue("system-design", [deck("A", 14, 14), deck("B", 10)])).toBeNull();
 });
 

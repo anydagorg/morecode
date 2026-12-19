@@ -23,7 +23,8 @@ export function SessionBar({
 }: {
   title: string;
   subject: SubjectId;
-  topic: string;
+  /** The topic's pill; none for a session of the whole section. */
+  topic?: string;
   count: string;
 }) {
   return (
@@ -37,7 +38,7 @@ export function SessionBar({
         </span>
         <span className="mc-bar-pills">
           <span className="mc-pill mc-bar-pill mc-pill-main">{SUBJECT_NAMES[subject]}</span>
-          <span className="mc-pill mc-bar-pill">{topic}</span>
+          {topic !== undefined && <span className="mc-pill mc-bar-pill">{topic}</span>}
         </span>
       </BarPortal>
       <BarPortal side="actions">

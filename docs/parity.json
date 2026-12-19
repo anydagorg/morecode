@@ -199,6 +199,14 @@
       "mcp": ["start_card_session", "get_card_session"]
     },
     {
+      "id": "study-due",
+      "what": "Study the N due: one session of every due card of a section, across its decks, in the learning path's order; each card keeps its own days and a wrong one comes back before the session ends",
+      "status": "done",
+      "rest": ["POST /api/card-sessions"],
+      "cli": ["study due"],
+      "mcp": ["start_due_card_session"]
+    },
+    {
       "id": "answer-card",
       "what": "Answer a card right or wrong: a wrong one comes back before the session ends and starts its days again, a right one comes back on day 1, 3, 7 and 30",
       "status": "done",

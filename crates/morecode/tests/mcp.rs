@@ -1445,6 +1445,50 @@ fn an_agent_studies_a_deck_with_the_user_and_a_wrong_card_comes_back() {
 }
 
 #[test]
+fn an_agent_studies_every_due_card_of_the_section_in_one_session() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let sample =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/dev-packs/system-design");
+    copy_dir(&sample, &home.path().join("packs/system-design"));
+    let (mut mcp, _) = Mcp::start(&home);
+    let refused = mcp.refused("start_due_card_session", json!({}));
+    assert_eq!(refused["code"], "nothing_due");
+    for (topic, card) in [("caching", "lru"), ("requirements", "seconds-a-day")] {
+        let session = mcp.ok(
+            "start_card_session",
+            json!({"topic": topic, "every_card": true}),
+        );
+        mcp.ok(
+            "answer_card",
+            json!({"session": session["id"], "card": card, "right": false}),
+        );
+    }
+    let session = mcp.ok(
+        "start_due_card_session",
+        json!({"subject": "system-design"}),
+    );
+    assert_eq!(session["deck"], Value::Null);
+    assert_eq!(session["left"], json!(["seconds-a-day", "lru"]));
+    assert_eq!(session["cards"][1]["topic_name"], "Caching");
+    let id = session["id"].clone();
+    for card in ["seconds-a-day", "lru"] {
+        mcp.ok(
+            "answer_card",
+            json!({"session": id, "card": card, "right": true}),
+        );
+    }
+    assert_eq!(
+        mcp.ok("get_card_session", json!({"session": id}))["over"],
+        true
+    );
+    assert_eq!(mcp.ok("list_decks", json!({"due": true})), json!([]));
+    mcp.close();
+}
+
+#[test]
 fn subjects_and_the_path_and_wiki_of_one_are_the_routes() {
     if !has_runtime() {
         return;
