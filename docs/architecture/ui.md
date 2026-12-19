@@ -1472,7 +1472,13 @@ part is the topic's own page or there is none), and its end has no **Study every
 - **The numbers**: a 4 px bar in the action colour with "4 of 14" (the cards done, plus the one shown),
   and in the bar "Card 4 of 14 · 3 due" (the session's `due`: its deck's, or its section's, now),
   then "· 1 wrong so far" once a card has been answered wrong. The right ones are in the card's
-  number already. Under the card, only the keys: "Space shows the answer", then "1 wrong · 2 right".
+  number already.
+- **The keys** are shown once, on the button each presses (the `Key` component, a `<kbd>` after the
+  button's words, drawn in `currentColor` so that it is readable on the primary button in both
+  themes): **Show answer** `Space`, **I got it wrong** `1` and **I got it right** `2` (on the name's
+  line, not on the one under it). No hint line is kept under the card, so nothing moves when the
+  answer shows. Each button that has a key carries `aria-keyshortcuts` (`Space`, `1`, `2`) and its
+  `<kbd>` is `aria-hidden`, so a screen reader reads the name once and the shortcut from the attribute.
 - **The end** (`over`): "Session complete", the cards right, the wrong answers given, when the next card
   is due ("Tomorrow"), then **Back to <where it came from>** (primary) and **Study every card again**.
 - **A reload carries on**: the session's id is kept for the tab under the history entry's key
@@ -1492,7 +1498,10 @@ part is the topic's own page or there is none), and its end has no **Study every
   them). Keys **A to D** pick, **Enter** (or **Check**) checks it: `POST /api/quizzes/{slug}/check`
   marks the right choice in Action and a wrong pick in Hard, and shows **Right.** or **Not quite.**,
   why, and "Reread <part>", a link to the lesson part the question names (`wiki` slug and optional
-  `#section`, resolved with the path, `partLink`). Enter again, or **Next question →**, goes on.
+  `#section`, resolved with the path, `partLink`). Enter again, or **Next question** (**See the
+  score** on the last), goes on. **A key is shown once, on the button it presses** (the `Key`
+  component, a `<kbd>` after the button's words): **Check**, **Next question** and **See the score**
+  show `Enter`, the choices show their letters, and no line of hints is kept under the card.
 - **The bar** says "Question 3 of 10 · 2 right so far".
 - **The last answer** scores the attempt (`POST /api/quizzes/{slug}/attempts`, the choices in order):
   "Passed" or "Not passed yet", the score, the best score (the server's, which keeps the best), what

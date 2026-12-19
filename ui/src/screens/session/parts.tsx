@@ -32,9 +32,15 @@ export function Progress({ at, of, label }: { at: number; of: number; label: str
   );
 }
 
-/** A word of the screen, for the key hints: `<kbd>Space</kbd>`. */
+/**
+ * A key, shown once on the button it presses: `<kbd>Space</kbd>`. It is hidden from a screen reader,
+ * which reads the button's name and then the key from the button's `aria-keyshortcuts`.
+ */
 export const Key = ({ children }: { children: ReactNode }) => (
-  <kbd className="mc-session-key">{children}</kbd>
+  // biome-ignore lint/a11y/noAriaHiddenOnFocusable: a <kbd> is not focusable; the rule takes it for a control.
+  <kbd className="mc-session-key" aria-hidden="true">
+    {children}
+  </kbd>
 );
 
 /** Whether a key press is for the screen: the page's own, not typed in a field or at the bar. */

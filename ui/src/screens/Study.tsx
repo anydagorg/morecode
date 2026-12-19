@@ -288,7 +288,12 @@ function Deck({ start, back }: { start: Session; back: ProblemBack | null }) {
                   <Markdown text={current.answer} />
                 </div>
               ) : (
-                <button type="button" className="mc-button mc-button-primary" onClick={reveal}>
+                <button
+                  type="button"
+                  className="mc-button mc-button-primary"
+                  aria-keyshortcuts="Space"
+                  onClick={reveal}
+                >
                   Show answer <Key>Space</Key>
                 </button>
               )}
@@ -300,22 +305,24 @@ function Deck({ start, back }: { start: Session; back: ProblemBack | null }) {
             <button
               type="button"
               className="mc-card-wrong"
+              aria-keyshortcuts="1"
               disabled={busy}
               onClick={() => answer(false)}
             >
               <span className="mc-card-grade-name">
-                <X aria-hidden="true" /> I got it wrong
+                <X aria-hidden="true" /> I got it wrong <Key>1</Key>
               </span>
               <span className="mc-card-grade-then">again before you finish</span>
             </button>
             <button
               type="button"
               className="mc-card-right"
+              aria-keyshortcuts="2"
               disabled={busy}
               onClick={() => answer(true)}
             >
               <span className="mc-card-grade-name">
-                <Check aria-hidden="true" /> I got it right
+                <Check aria-hidden="true" /> I got it right <Key>2</Key>
               </span>
               <span className="mc-card-grade-then">{ifRight(current)}</span>
             </button>
@@ -326,17 +333,6 @@ function Deck({ start, back }: { start: Session; back: ProblemBack | null }) {
             {error.message}
           </p>
         )}
-        <p className="mc-session-hint">
-          {shown ? (
-            <>
-              <Key>1</Key> wrong · <Key>2</Key> right
-            </>
-          ) : (
-            <>
-              <Key>Space</Key> shows the answer
-            </>
-          )}
-        </p>
       </Frame>
     </>
   );

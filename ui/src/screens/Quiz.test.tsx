@@ -98,6 +98,47 @@ test("checks a choice at once: marks the right one, says why and links to the le
   expect(count()).toBe("Question 2 of 10 · 1 right so far");
 });
 
+test("a key is shown once, on the button it presses, and no line names it", async () => {
+  await open([QUIZ]);
+  const check = await screen.findByRole("button", { name: "Check" });
+  expect(check.querySelector("kbd")?.textContent).toBe("Enter");
+  expect(check.querySelector("kbd")?.getAttribute("aria-hidden")).toBe("true");
+  expect(check.getAttribute("aria-keyshortcuts")).toBe("Enter");
+  expect(document.querySelector(".mc-session-hint")).toBeNull();
+  // The choices keep their letters, and the only <kbd> is Check's.
+  expect([...document.querySelectorAll(".mc-choice-letter")].map((l) => l.textContent)).toEqual([
+    "A",
+    "B",
+    "C",
+    "D",
+  ]);
+  expect([...document.querySelectorAll("kbd")].map((kbd) => kbd.textContent)).toEqual(["Enter"]);
+
+  await answer(0);
+  const next = screen.getByRole("button", { name: "Next question" });
+  expect(next.querySelector("kbd")?.textContent).toBe("Enter");
+  expect(next.getAttribute("aria-keyshortcuts")).toBe("Enter");
+  expect(document.querySelector(".mc-session-hint")).toBeNull();
+  expect([...document.querySelectorAll("kbd")].map((kbd) => kbd.textContent)).toEqual(["Enter"]);
+});
+
+test("the last question's button, See the score, shows Enter and Enter scores the quiz", async () => {
+  await open([QUIZ]);
+  for (const [at, right] of RIGHT.slice(0, 9).entries()) {
+    await screen.findByText(`Question ${at + 1}`, { selector: ".mc-card-part" });
+    await answer(right);
+    key("Enter");
+  }
+  await screen.findByText("Question 10", { selector: ".mc-card-part" });
+  await answer(RIGHT[9] ?? 0);
+  const score = screen.getByRole("button", { name: "See the score" });
+  expect(score.querySelector("kbd")?.textContent).toBe("Enter");
+  expect(score.getAttribute("aria-keyshortcuts")).toBe("Enter");
+  expect(document.querySelector(".mc-session-hint")).toBeNull();
+  key("Enter");
+  await screen.findByRole("heading", { name: "Passed" });
+});
+
 test("works by mouse: pick a choice, Check, Next question", async () => {
   await open([QUIZ]);
   const check = await screen.findByRole("button", { name: "Check" });
