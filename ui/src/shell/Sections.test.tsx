@@ -292,11 +292,15 @@ test("a System design lesson names its section, and every address stays in it", 
   await act(async () => fireEvent.click(next));
   await main().findByRole("link", { name: /^Next: Invalidation/ });
   await act(async () => fireEvent.click(main().getByRole("link", { name: /^Next: Invalidation/ })));
-  // The last part: Read, and the next topic on the path, with no problem to solve.
+  // The last part: Read, and the next topic on the path, with no problem to solve but the cards.
   const next_topic = await main().findByRole("link", { name: /^Next topic: Partitioning data/ });
   expect(next_topic.getAttribute("href")).toBe("/sd/learn/partitioning-data");
   expect(main().queryByRole("link", { name: /^Solve/ })).toBeNull();
-  expect(main().queryByText("Practice this topic")).toBeNull();
+  // Its Practice section is its deck and quiz (S9): none of the cards is answered yet.
+  expect(main().getByRole("link", { name: "Study cards" }).getAttribute("href")).toBe(
+    "/study/system-design/caching?all=1&from=wiki&page=cache-invalidation",
+  );
+  expect(await main().findByRole("link", { name: /Flashcards/ })).toBeTruthy();
   expect(router.state.location.pathname).toBe("/sd/learn/caching/cache-invalidation");
 });
 
@@ -313,10 +317,11 @@ test("a part of another lesson goes to its own, in its section", async () => {
   );
 });
 
-test("Cards & quizzes is a place of its own for now", async () => {
+test("Cards & quizzes is a place of its own, under its section's name", async () => {
   open("/cards");
   await main().findByRole("heading", { level: 1, name: "Cards & quizzes" });
-  expect(main().getByText(/not here yet/)).toBeTruthy();
+  expect(main().getByText("System design")).toBeTruthy();
+  expect(await main().findByRole("tab", { name: /Flashcards/ })).toBeTruthy();
 });
 
 test("a system design page opened by its wiki address is under System design", async () => {

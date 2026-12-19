@@ -176,9 +176,32 @@ const SECTIONED = [
   ["a System design lesson", "/sd/learn/caching", lesson],
   ["a part of a System design lesson", "/sd/learn/caching/cache-eviction", lesson],
   [
+    "the last part of a System design lesson, with its Practice section",
+    "/sd/learn/caching/cache-invalidation",
+    async (page) => {
+      await lesson(page);
+      await page.getByRole("region", { name: "Practice this topic" }).waitFor();
+      await page.getByRole("link", { name: /Quiz: / }).waitFor();
+    },
+  ],
+  [
     "Cards & quizzes",
     "/cards",
-    (page) => page.getByRole("heading", { level: 1, name: "Cards & quizzes" }).waitFor(),
+    async (page) => {
+      await page.getByRole("heading", { level: 1, name: "Cards & quizzes" }).waitFor();
+      await page.getByRole("tabpanel").getByRole("table").waitFor();
+    },
+  ],
+  [
+    "Cards & quizzes, its Quizzes tab",
+    "/cards",
+    async (page) => {
+      await page.getByRole("tab", { name: /^Quizzes/ }).click();
+      await page
+        .getByRole("tabpanel")
+        .getByRole("link", { name: /^Take / })
+        .waitFor();
+    },
   ],
   ["the sections folded", "/sd/learn", foldedAs(["algorithms", "system-design"])],
   ["System design folded", "/problems", foldedAs(["system-design"])],

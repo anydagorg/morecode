@@ -35,3 +35,13 @@ export const learnPath = (subject: SubjectId = ALGORITHMS): string =>
  */
 export const lessonPath = (topic: string, part?: string, subject: SubjectId = ALGORITHMS): string =>
   `${learnPath(subject)}/${encodeURIComponent(topic)}${part ? `/${encodeURIComponent(part)}` : ""}`;
+
+/**
+ * A topic's card session, full screen: `/study/<subject>/<topic>`, over the cards that are due, or
+ * with `all` over every card of the deck (`?all=1`).
+ */
+export const studyAddress = (subject: string, topic: string, opts?: { all?: boolean }): string =>
+  `/study/${encodeURIComponent(subject)}/${encodeURIComponent(topic)}${opts?.all ? "?all=1" : ""}`;
+
+/** A quiz, full screen: `/quiz/<slug>`. */
+export const quizAddress = (slug: string): string => `/quiz/${encodeURIComponent(slug)}`;
