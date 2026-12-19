@@ -1,4 +1,4 @@
-//! The theme, the text sizes, whether topics are hidden, whether the app opens where you left off,
+//! The theme, the primary colour, the text sizes, whether topics are hidden, whether the app opens where you left off,
 //! whether the timer starts when you type and which sidebar sections are folded.
 
 use std::ops::RangeInclusive;
@@ -20,6 +20,11 @@ const THEME_KEY: &str = "theme";
 const DEFAULT_THEME: &str = "system";
 const THEME_LIMIT: usize = 64;
 
+const PRIMARY_KEY: &str = "primary";
+const DEFAULT_PRIMARY: &str = "green";
+/// The colours a theme's `color.primaries` has (`themes/<name>/theme.json`); the UI has the same.
+const PRIMARIES: [&str; 5] = ["green", "blue", "purple", "rose", "graphite"];
+
 const CODE_SIZE_KEY: &str = "code_size_px";
 const DEFAULT_CODE_SIZE: u32 = 13;
 const CODE_SIZES: RangeInclusive<u32> = 10..=28;
@@ -33,6 +38,9 @@ const APP_TEXTS: [u32; 5] = [90, 100, 110, 125, 150];
 pub(crate) struct Settings {
     /// `system`, or the name of a folder in `themes/`.
     theme: String,
+    /// The colour of the main buttons, the progress bars, the open tab and the done marks: `green`,
+    /// `blue`, `purple`, `rose` or `graphite`.
+    primary: String,
     /// The size of the text in the code editor, and of nothing else.
     code_size_px: u32,
     /// The size of all other text, as a share of the theme's.
@@ -57,6 +65,8 @@ pub(crate) struct Settings {
 #[serde(deny_unknown_fields)]
 pub(crate) struct SettingsUpdate {
     theme: Option<String>,
+    /// `green`, `blue`, `purple`, `rose` or `graphite`.
+    primary: Option<String>,
     /// From 10 to 28.
     code_size_px: Option<u64>,
     /// 90, 100, 110, 125 or 150.
@@ -73,6 +83,15 @@ fn theme(store: &Store) -> Result<String, morecode_core::store::StoreError> {
         .setting(THEME_KEY)?
         .and_then(|value| serde_json::from_str(&value).ok())
         .unwrap_or_else(|| DEFAULT_THEME.to_owned()))
+}
+
+/// The primary colour kept, or the default when there is none that is allowed.
+fn primary(store: &Store) -> Result<String, morecode_core::store::StoreError> {
+    Ok(store
+        .setting(PRIMARY_KEY)?
+        .and_then(|value| serde_json::from_str::<String>(&value).ok())
+        .filter(|name| PRIMARIES.contains(&name.as_str()))
+        .unwrap_or_else(|| DEFAULT_PRIMARY.to_owned()))
 }
 
 fn is_code_size(size: u32) -> bool {
@@ -130,6 +149,7 @@ fn folded(store: &Store) -> Result<Vec<Subject>, morecode_core::store::StoreErro
 fn current(app: &App) -> Result<Settings, ApiError> {
     Ok(Settings {
         theme: app.store(theme)?,
+        primary: app.store(primary)?,
         code_size_px: app
             .store(|store| size(store, CODE_SIZE_KEY, is_code_size, DEFAULT_CODE_SIZE))?,
         app_text_percent: app
@@ -164,7 +184,7 @@ fn is_theme_name(name: &str) -> bool {
 
 #[utoipa::path(
     patch, path = "/api/settings", operation_id = "updateSettings", tag = "settings",
-    summary = "Change the theme, the text sizes, whether topics are hidden, whether places are kept, whether the timer starts when you type or which sidebar sections are folded",
+    summary = "Change the theme, the primary colour, the text sizes, whether topics are hidden, whether places are kept, whether the timer starts when you type or which sidebar sections are folded",
     request_body = SettingsUpdate,
     responses((status = 200, description = "The settings now", body = Settings), Failures),
 )]
@@ -183,6 +203,14 @@ pub(crate) async fn patch(
                     "a theme is `system` or the name of a folder in themes/",
                 ));
             }
+            if let Some(name) = &update.primary
+                && !PRIMARIES.contains(&name.as_str())
+            {
+                return Err(ApiError::refused(
+                    "invalid_primary",
+                    "primary must be green, blue, purple, rose or graphite",
+                ));
+            }
             let code_size = checked(
                 update.code_size_px,
                 is_code_size,
@@ -199,6 +227,10 @@ pub(crate) async fn patch(
                 (
                     THEME_KEY,
                     update.theme.as_deref().map(serde_json::Value::from),
+                ),
+                (
+                    PRIMARY_KEY,
+                    update.primary.as_deref().map(serde_json::Value::from),
                 ),
                 (CODE_SIZE_KEY, code_size.map(serde_json::Value::from)),
                 (APP_TEXT_KEY, app_text.map(serde_json::Value::from)),

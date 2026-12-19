@@ -6,6 +6,7 @@ import { useApi } from "../api/context";
 import { setFoldedSections } from "../foldedSections";
 import { PROBLEM_PATH } from "../screens/practice/address";
 import { visitedProblems } from "../screens/problems/lastOpened";
+import { primaryOf } from "../theme/primary";
 import { sizesOf } from "../theme/sizes";
 import { useTheme } from "../theme/ThemeProvider";
 import { setTimerOnTyping } from "../timerOnTyping";
@@ -27,7 +28,7 @@ import { BarSlotsProvider, WorkspaceBar } from "./WorkspaceBar";
 /** Takes the theme and the sizes from the settings. Without an answer, those on screen stay. */
 function useSavedTheme() {
   const api = useApi();
-  const { adopt, adoptSizes } = useTheme();
+  const { adopt, adoptSizes, adoptPrimary } = useTheme();
   useEffect(() => {
     const controller = new AbortController();
     api.client
@@ -37,13 +38,14 @@ function useSavedTheme() {
         const settings = unwrap(result);
         adopt(settings.theme);
         adoptSizes(sizesOf(settings));
+        adoptPrimary(primaryOf(settings.primary));
         setRememberPlace(api, settings.remember_place);
         setTimerOnTyping(api, settings.timer_on_typing);
         setFoldedSections(api, settings.folded_sections);
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [api, adopt, adoptSizes]);
+  }, [api, adopt, adoptSizes, adoptPrimary]);
 }
 
 /**

@@ -221,7 +221,7 @@ order, and in one write transaction, like a restore's last step:
 1. The data as it is now is copied to `backups/morecode-before-reset-<UTC date>-<HHMMSS>.db`, the
    way a restore's is (taken again if another connection wrote before the lock). It is a backup
    like any other: `Store::restore_backup` takes it, so a reset can be undone whole.
-2. Every user table is emptied but those in `reset::KEPT`: `settings` (the theme, text sizes,
+2. Every user table is emptied but those in `reset::KEPT`: `settings` (the theme, the primary colour, text sizes,
    updates and the last use by an agent), and `sets` and `set_items` (a set is something the
    person made, not progress). The tables are read from the migrations, as a restore's are, so a
    table added later is **cleared** with no change here, unless it is named in `KEPT`.

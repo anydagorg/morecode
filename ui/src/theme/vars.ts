@@ -6,6 +6,12 @@
 
 type Tree = string | number | readonly Tree[] | { readonly [key: string]: Tree };
 
+export type ActionColours = {
+  readonly fill: string;
+  readonly hover: string;
+  readonly text: string;
+};
+
 export interface Theme {
   readonly name: string;
   readonly fonts: { readonly sans: string; readonly mono: string };
@@ -82,9 +88,26 @@ function walk(name: string, leaf: string, value: Tree, out: Map<string, string>)
 /** AnyDag themes refer to their own variables, e.g. in `ui.elevation`. */
 const rename = (value: string) => value.replaceAll("var(--dag-", "var(--mc-");
 
-export function themeVars(theme: Theme): Map<string, string> {
+/**
+ * The main action's colours for `primary`, an entry of the theme's `color.primaries` (a map of
+ * `fill`, `hover` and `text` by name); `color.action` when there is none, or no such entry.
+ */
+export function actionOf(theme: Theme, primary?: string): ActionColours {
+  const primaries = theme.color.primaries as Readonly<Record<string, ActionColours>> | undefined;
+  return (
+    (primary !== undefined ? primaries?.[primary] : undefined) ??
+    (theme.color.action as ActionColours)
+  );
+}
+
+/** `primary` is the one of the theme's primary colours that `--mc-color-action-*` takes. */
+export function themeVars(theme: Theme, primary?: string): Map<string, string> {
   const out = new Map<string, string>();
-  walk("--mc-color", "color", theme.color, out);
+  /* The choices are not variables: only the one in use is, as `action`. */
+  const { primaries: _choices, ...color } = theme.color;
+  walk("--mc-color", "color", color, out);
+  const action = actionOf(theme, primary);
+  for (const [step, value] of Object.entries(action)) out.set(`--mc-color-action-${step}`, value);
   walk("--mc-type", "type", theme.type, out);
   walk("--mc-metric", "metric", theme.metric, out);
   for (const [group, unit] of Object.entries(UI_UNITS)) {
@@ -107,12 +130,16 @@ export function themeVars(theme: Theme): Map<string, string> {
   return out;
 }
 
-export function applyTheme(theme: Theme, root: HTMLElement = document.documentElement): void {
+export function applyTheme(
+  theme: Theme,
+  root: HTMLElement = document.documentElement,
+  primary?: string,
+): void {
   /* Themes need not declare the same variables, and a stale one would silently resolve. */
   for (const name of Array.from(root.style)) {
     if (name.startsWith("--mc-")) root.style.removeProperty(name);
   }
-  for (const [name, value] of themeVars(theme)) root.style.setProperty(name, value);
+  for (const [name, value] of themeVars(theme, primary)) root.style.setProperty(name, value);
   root.dataset.theme = theme.name;
   root.style.colorScheme = theme.color.scheme;
 }

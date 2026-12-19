@@ -133,6 +133,9 @@ their answers into text. `--help` on any command lists its arguments.
 - `reset` clears all your progress ([what goes](core.md#resetting-all-progress)): on a terminal it
   asks you to type `RESET`, and otherwise needs `--yes`. It sends `{"confirm": "RESET"}`, and
   prints what was removed and the copy it took first, which `morecode restore` takes.
+- `config set theme paper-dark` chooses Paper, Paper dark or follows the system with `system`,
+  and `config set primary blue` chooses the primary colour (`green`, `blue`, `purple`, `rose` or
+  `graphite`; [the themes](ui.md#themes)).
 - `config set blind on` (`off`, `true` and `false` too) [hides topics until a problem is
   solved](#hidden-topics). `config set remember_place off` (`on`, `true` and `false` too) stops
   each tab opening where you left it ([ui.md](ui.md#where-you-left-off)); it is on until set.
@@ -327,7 +330,7 @@ another.
 | `check_quiz_answer`, `submit_quiz` | `slug`, `number`, `choice`; `slug`, `answers[]` | `POST /api/quizzes/{slug}/check`, `POST /api/quizzes/{slug}/attempts` |
 | `star_problem`, `unstar_problem` | `slug` | `/api/stars/{slug}` |
 | `list_sets`, `get_set` | ; `id` [`show_topics`] | `GET /api/sets`, `GET /api/sets/{id}` |
-| `get_settings`, `update_settings` | [`theme`, `code_size_px`, `app_text_percent`, `blind`, `remember_place`, `timer_on_typing`, `folded_sections`] to update | `/api/settings` |
+| `get_settings`, `update_settings` | [`theme`, `primary`, `code_size_px`, `app_text_percent`, `blind`, `remember_place`, `timer_on_typing`, `folded_sections`] to update | `/api/settings` |
 | `get_machine` | | `GET /api/machine` |
 | `create_problem` | `slug`, [`title`, `difficulty`, `topics[]`] | `POST /api/problems` |
 | `check_pack` | `path` | `POST /api/packs/check` |

@@ -1,10 +1,20 @@
-import { useCallback, useLayoutEffect, useRef } from "react";
+import { Check } from "lucide-react";
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { useApi } from "../../api/context";
 import { readBlind } from "../../blind";
 import { useTextSize } from "../../shell/TextSize";
 import { useLoad } from "../../shell/useLoad";
+import { PRIMARIES, type Primary, primaryLabel } from "../../theme/primary";
+import { useTheme } from "../../theme/ThemeProvider";
 import { SYSTEM, type ThemeChoice, themes } from "../../theme/themes";
-import { useBlindSwitch, useThemePick } from "./hooks";
+import { actionOf } from "../../theme/vars";
+import { useBlindSwitch, usePrimaryPick, useThemePick } from "./hooks";
 import { Row, Section } from "./parts";
 
 /** The editor sizes the page offers; the one in use is added when it is another (the keys set any). */
@@ -16,10 +26,11 @@ export function themeLabel(name: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** Appearance: the theme as a segmented control, the editor's font size, and hidden topics. */
+/** Appearance: the theme as a segmented control, the primary colour, the editor's font size, and hidden topics. */
 export function Appearance({ focusBlind = false }: { focusBlind?: boolean }) {
   const { choice, pick, error } = useThemePick();
   const { code, set, error: sizeError } = useTextSize();
+  const colour = usePrimaryPick();
   const parts: { value: ThemeChoice; label: string }[] = [
     SYSTEM,
     ...themes.map((theme) => theme.name),
@@ -54,6 +65,7 @@ export function Appearance({ focusBlind = false }: { focusBlind?: boolean }) {
           ))}
         </div>
       </Row>
+      <PrimaryColour primary={colour.primary} pick={colour.pick} />
       <Row id="settings-code-size" title="Editor font size" note="Code and test cases.">
         <select
           className="mc-settings-select"
@@ -69,12 +81,90 @@ export function Appearance({ focusBlind = false }: { focusBlind?: boolean }) {
         </select>
       </Row>
       <HideTopics focus={focusBlind} />
-      {(error ?? sizeError) && (
+      {(error ?? colour.error ?? sizeError) && (
         <p className="mc-settings-refusal" role="alert">
-          The server did not save that: {error ?? sizeError}
+          The server did not save that: {error ?? colour.error ?? sizeError}
         </p>
       )}
     </Section>
+  );
+}
+
+/**
+ * The five primary colours as round swatches in a radio group: the arrow keys move through it, and
+ * each swatch is drawn in the colours of the theme on screen.
+ */
+function PrimaryColour({
+  primary,
+  pick,
+}: {
+  primary: Primary;
+  pick: (name: Primary) => Promise<void>;
+}) {
+  const { theme } = useTheme();
+  const group = useRef<HTMLDivElement>(null);
+  /* Arrows, Home and End move the choice and the focus together, as a radio group's do. */
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+    const at = PRIMARIES.indexOf(primary);
+    const to =
+      event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? PRIMARIES.length - 1
+          : step === undefined
+            ? undefined
+            : (at + step + PRIMARIES.length) % PRIMARIES.length;
+    const next = to === undefined ? undefined : PRIMARIES[to];
+    if (next === undefined) return;
+    event.preventDefault();
+    group.current?.querySelector<HTMLInputElement>(`input[value="${next}"]`)?.focus();
+    void pick(next);
+  };
+  return (
+    <Row
+      id="settings-primary"
+      title="Primary colour"
+      note={`Buttons, progress and the open tab. ${primaryLabel(primary)} is chosen.`}
+    >
+      <div
+        ref={group}
+        onKeyDown={onKeyDown}
+        className="mc-settings-swatches"
+        role="radiogroup"
+        aria-labelledby="settings-primary"
+        aria-describedby="settings-primary-note"
+      >
+        {PRIMARIES.map((name) => {
+          const colours = actionOf(theme, name);
+          return (
+            <label
+              key={name}
+              className="mc-settings-swatch"
+              style={
+                {
+                  "--swatch-fill": colours.fill,
+                  "--swatch-text": colours.text,
+                } as CSSProperties
+              }
+            >
+              <input
+                type="radio"
+                name="primary"
+                value={name}
+                aria-label={primaryLabel(name)}
+                checked={primary === name}
+                tabIndex={primary === name ? 0 : -1}
+                onChange={() => void pick(name)}
+              />
+              <span aria-hidden="true">
+                <Check size={16} strokeWidth={2.4} />
+              </span>
+            </label>
+          );
+        })}
+      </div>
+    </Row>
   );
 }
 

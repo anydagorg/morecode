@@ -40,6 +40,13 @@
     "dangerText": "#B42318",
 
     "action": { "fill": "#17694A", "hover": "#125A3F", "text": "#FFFFFF" },
+    "primaries": {
+      "green": { "fill": "#17694A", "hover": "#125A3F", "text": "#FFFFFF" },
+      "blue": { "fill": "#235EDF", "hover": "#1C4DBB", "text": "#FFFFFF" },
+      "purple": { "fill": "#6941C6", "hover": "#5732A8", "text": "#FFFFFF" },
+      "rose": { "fill": "#B42350", "hover": "#961C42", "text": "#FFFFFF" },
+      "graphite": { "fill": "#2F3437", "hover": "#1F2326", "text": "#FFFFFF" }
+    },
     "callout": { "fill": "#F7F4EF", "border": "#EDE6DB" },
     "step": { "current": "#8CCBA8", "future": "#E6E2DB" },
     "difficulty": { "medium": "#F7ECDC" },

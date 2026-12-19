@@ -189,3 +189,25 @@ test("a Medium pill is filled with difficulty.medium, and In progress is not", (
     if (background !== undefined) expect(background, selector).toBe("var(--mc-color-warningSoft)");
   }
 });
+
+/* The primary colours (P7): `color.primaries` of every theme. */
+const PRIMARY_NAMES = ["green", "blue", "purple", "rose", "graphite"];
+
+test.each(readdirSync(path("../../themes")))(
+  "%s has the five primary colours, readable",
+  (folder) => {
+    const { color } = JSON.parse(read(path(`../../themes/${folder}/theme.json`)));
+    expect(Object.keys(color.primaries)).toEqual(PRIMARY_NAMES);
+    // `color.action` stays the default, which is green.
+    expect(color.action).toEqual(color.primaries.green);
+    for (const name of PRIMARY_NAMES) {
+      const { fill, hover, text } = color.primaries[name];
+      // Text on the button, the hovered button too, and the button against the page.
+      expect(contrast(rgb(text), rgb(fill)), `${name} text on fill`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(rgb(text), rgb(hover)), `${name} text on hover`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(rgb(fill), rgb(color.paper)), `${name} fill on paper`).toBeGreaterThanOrEqual(
+        3,
+      );
+    }
+  },
+);

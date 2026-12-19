@@ -996,6 +996,8 @@ fn settings_and_the_machine() {
         &[
             "theme",
             "system",
+            "primary",
+            "green",
             "code_size_px",
             "app_text_percent",
             "remember_place",
@@ -1054,6 +1056,17 @@ fn settings_and_the_machine() {
         home.json(&["config", "set", "theme", "paper"])["theme"],
         "paper"
     );
+    assert_eq!(home.ok(&["config", "get", "primary"]), "green\n");
+    assert_eq!(
+        home.ok(&["config", "set", "primary", "purple"]),
+        "primary = purple\n"
+    );
+    assert_eq!(home.ok(&["config", "get", "primary"]), "purple\n");
+    contains(
+        &home.refused(&["config", "set", "primary", "teal"]),
+        &["primary"],
+    );
+    assert_eq!(home.ok(&["config", "get", "primary"]), "purple\n");
     assert_eq!(
         home.ok(&["config", "set", "code_size_px", "16"]),
         "code_size_px = 16\n"

@@ -538,6 +538,10 @@ struct SettingsUpdate {
     /// `system`, or the name of a theme.
     #[serde(skip_serializing_if = "Option::is_none")]
     theme: Option<String>,
+    /// The colour of the main buttons, progress and the open tab: `green`, `blue`, `purple`,
+    /// `rose` or `graphite`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    primary: Option<String>,
     /// The size of the text in the code editor, in pixels: from 10 to 28.
     #[serde(skip_serializing_if = "Option::is_none")]
     code_size_px: Option<u32>,
@@ -1443,7 +1447,7 @@ impl Server {
     }
 
     #[tool(
-        description = "Read the settings: the theme, the text sizes, `blind`, whether a problem's \
+        description = "Read the settings: the theme, `primary`, the colour of the main buttons, the text sizes, `blind`, whether a problem's \
                        topics are hidden until it is solved, `remember_place`, whether the app \
                        opens where the user left off, `timer_on_typing`, whether the solve timer \
                        starts on the first change to the code, and `folded_sections`, the \

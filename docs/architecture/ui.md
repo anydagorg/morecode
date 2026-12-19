@@ -1569,11 +1569,18 @@ switch in Appearance instead (Problems' "Topics are hidden" leads to it), which 
 
 - **Appearance** (`settings/Appearance.tsx`). The theme as a segmented control, **System | Paper |
   Paper dark** (System follows the computer), in the quick panel's order and words (`themeLabel`,
-  which the panel uses too; B7); **Editor font size**, 12, 13, 14 or 16 px; and **Hide topics until
-  solved** ([what it does](#hidden-topics)), a switch that can be pressed once the setting is read
-  (B11). Each applies at once and is saved with `PATCH /api/settings`; if the server refuses, the
-  previous value comes back with the refusal (`useThemePick` and `useBlindSwitch`,
-  `settings/hooks.ts`, which the quick panel uses too).
+  which the panel uses too; B7); under it **Primary colour** ([the themes](#themes)): five 30 px
+  round swatches 10 px apart, **Green** (the default), **Blue**, **Purple**, **Rose** and
+  **Graphite**, drawn in the shades of the theme on screen. The note names the chosen one ("Buttons,
+  progress and the open tab. Blue is chosen."). The chosen swatch has a 2 px outline of
+  `--mc-color-ink`, 2 px out, and a check mark in its text colour; each has a 1 px inset line in
+  `--mc-color-paper`, so that a light one shows on Paper dark. It is a `radiogroup` labelled by its title, each swatch a
+  radio named by its colour; the arrows, Home and End move the choice and the focus together, and
+  only the chosen swatch is in the tab order. Then **Editor font size**, 12, 13, 14 or 16 px; and
+  **Hide topics until solved** ([what it does](#hidden-topics)), a switch that can be pressed once
+  the setting is read (B11). Each applies at once and is saved with `PATCH /api/settings`; if the
+  server refuses, the previous value comes back with the refusal (`useThemePick`, `usePrimaryPick`
+  and `useBlindSwitch`, `settings/hooks.ts`, which the quick panel uses too).
 - **Your progress** (`settings/Progress.tsx`, with `settings/backup.ts`). Three rows. **Export…**
   saves everything to a file: in a browser the answer of `GET /api/backup` is downloaded under its
   `Content-Disposition` name (`morecode-backup-<date>.db`); in the desktop app `data.saveBackup()`
@@ -1706,6 +1713,24 @@ The choice is `system` (Paper or Paper dark, as the desktop is) or a theme's nam
 from `GET /api/settings`; a copy in `localStorage` avoids a flash on the next start. `useTheme()`
 gives `choice`, `theme` and `setChoice`, which changes the screen only: saving the setting is the
 caller's job.
+
+**The primary colour** (P7). Each theme has `color.primaries`, a map of `green`, `blue`, `purple`,
+`rose` and `graphite` to a `{ fill, hover, text }` like `color.action`, in a shade for that theme
+(Paper's and Paper dark's). `color.action` stays the default, the green. The
+choice is the `primary` setting (`green` by default; the server refuses any other word with
+`invalid_primary`, and `morecode config set primary blue` and the MCP tool `update_settings` set it
+too). `themeVars(theme, primary)` (`theme/vars.ts`) does not turn the map into variables of its own:
+it sets `--mc-color-action-fill`, `-hover` and `-text` from the entry named `primary`, and from
+`color.action` when the theme has none of that name or has no `primaries` at all, so a theme added
+later may leave them out. `useTheme()` also gives `primary`, `setPrimary` and `adoptPrimary` (as
+`setChoice` and `adopt`, so a slow settings answer cannot undo a pick), and `theme/primary.ts` has
+the five names, their labels and the `localStorage` copy (`morecode.primary`) that spares the first
+paint a flash. What follows the choice is whatever uses `--mc-color-action-*`: the main buttons, the
+progress bars, the open tab's underline, the done dots and the read ticks. What does not: the
+success colours (`success`, `successSoft`, `successText`, `successBorder`: "solved", "2 of 6
+solved", right answers counted), which stay green because they say *correct*, and the accent (links
+and topic pills). `ui/scripts/themes.test.mjs` holds every primary of every theme to 4.5:1 for its
+text on its fill and on its hover, and 3:1 for its fill on the page.
 
 `scripts/check-colours.mjs`, part of `npm run lint`, rejects hex colours, colour functions and named
 colours in `src/`. A test rejects a `--mc-*` variable that some theme does not define.

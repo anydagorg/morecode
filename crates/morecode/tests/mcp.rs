@@ -853,6 +853,16 @@ fn drafts_stars_settings_the_machine_and_packs() {
 
     let settings = mcp.ok("get_settings", json!({}));
     assert_eq!(settings["theme"], "system");
+    assert_eq!(settings["primary"], "green");
+    let blue = mcp.ok("update_settings", json!({"primary": "blue"}));
+    assert_eq!(blue["primary"], "blue");
+    assert_eq!(blue["theme"], "system");
+    assert_eq!(mcp.ok("get_settings", json!({}))["primary"], "blue");
+    assert_eq!(
+        mcp.refused("update_settings", json!({"primary": "teal"}))["code"],
+        "invalid_primary"
+    );
+    assert_eq!(mcp.ok("get_settings", json!({}))["primary"], "blue");
     assert_eq!(settings["remember_place"], true);
     let off = mcp.ok("update_settings", json!({"remember_place": false}));
     assert_eq!(off["remember_place"], false);
