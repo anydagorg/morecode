@@ -285,13 +285,14 @@ test("Export says why when the server cannot make the backup", async () => {
 function desktop(result: SaveBackupResult) {
   const saveBackup = vi.fn(async () => result);
   const bridge: DesktopBridge = {
-    version: 3,
+    version: 4,
     appVersion: "0.5.0",
     data: { saveBackup },
     updates: {
       state: async () => ({ kind: "idle", checkedAt: null }),
       onState: () => () => {},
       check: vi.fn(),
+      download: vi.fn(),
       retry: vi.fn(),
       restart: vi.fn(),
       settings: async () => ({ enabled: true, channel: "stable", forcedOff: false }),

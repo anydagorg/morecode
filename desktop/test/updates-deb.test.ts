@@ -41,7 +41,7 @@ import {
   sha512For,
   Updater,
 } from "../src/updates/updater.ts";
-import { type FakeFeed, fakeFeed, NodeHttp } from "./fake-feed.ts";
+import { type FakeFeed, fakeFeed, NodeHttp, PUBLISHED_AT } from "./fake-feed.ts";
 
 const uid = process.getuid?.() ?? 1000;
 
@@ -351,6 +351,7 @@ describe("a .deb update, through the updater", () => {
       logFile: join(profile, "updates.log"),
       unsupported: null,
       cache,
+      packageType: "deb",
       engine: () =>
         prepare(
           new DebUpdater(null, engineApp({ version, userData: profile, cache })),
@@ -388,7 +389,16 @@ describe("a .deb update, through the updater", () => {
     const served = feed.publish("v0.2.1");
     const { updater, cache, relaunched } = rig("0.2.0", stand);
     await updater.check();
-    expect(await until(updater, "ready")).toEqual({ kind: "ready", version: "0.2.1" });
+    // The size the card shows is the .deb's, not the AppImage's.
+    const size = readFileSync(join(dirname(served.appImage), `MoreCode-0.2.1-${deb}.deb`)).length;
+    expect(await until(updater, "available")).toMatchObject({
+      kind: "available",
+      version: "0.2.1",
+      size,
+    });
+    expect(size).not.toBe(readFileSync(served.appImage).length);
+    await updater.download();
+    expect(await until(updater, "ready")).toMatchObject({ kind: "ready", version: "0.2.1" });
     const file = join(cache, CACHE_NAME, "pending", `MoreCode-0.2.1-${deb}.deb`);
     expect(existsSync(file)).toBe(true);
     expect(feed.requests.at(-1)).toBe(
@@ -401,7 +411,7 @@ describe("a .deb update, through the updater", () => {
     expect(stand.installed()).toEqual(
       readFileSync(join(dirname(served.appImage), `MoreCode-0.2.1-${deb}.deb`)),
     );
-    expect(await updater.state()).toEqual({ kind: "installing", version: "0.2.1" });
+    expect(await updater.state()).toMatchObject({ kind: "installing", version: "0.2.1" });
   });
 
   it("dismissed (126) is back in ready with cancelled, after one dialog", async () => {
@@ -410,6 +420,7 @@ describe("a .deb update, through the updater", () => {
     feed.publish("v0.2.1");
     const { updater, states, relaunched } = rig("0.2.0", stand);
     await updater.check();
+    await updater.download();
     await until(updater, "ready");
 
     expect(await updater.restart()).toEqual({
@@ -420,7 +431,7 @@ describe("a .deb update, through the updater", () => {
     expect(stand.pkexecCalls()).toHaveLength(1);
     expect(stand.aptGetCalls()).toEqual([]);
     expect(relaunched).toEqual([]);
-    expect(states.slice(-2)).toEqual([
+    expect(states.slice(-2)).toMatchObject([
       { kind: "installing", version: "0.2.1" },
       { kind: "ready", version: "0.2.1" },
     ]);
@@ -437,6 +448,7 @@ describe("a .deb update, through the updater", () => {
     feed.publish("v0.2.1");
     const { updater } = rig("0.2.0", stand);
     await updater.check();
+    await updater.download();
     await until(updater, "ready");
 
     const refused = await updater.restart();
@@ -444,13 +456,17 @@ describe("a .deb update, through the updater", () => {
     expect(await updater.state()).toEqual({
       kind: "error",
       version: "0.2.1",
+      notes: "### Features\n\n- the notes of 0.2.1",
+      publishedAt: PUBLISHED_AT,
+      size: expect.any(Number),
+      page: releasePage("v0.2.1"),
       stage: "install",
       message: "Could not get permission to install",
       releasePage: releasePage("v0.2.1"),
     });
 
     await updater.retry();
-    expect(await updater.state()).toEqual({ kind: "ready", version: "0.2.1" });
+    expect(await updater.state()).toMatchObject({ kind: "ready", version: "0.2.1" });
     stand.pkexec("run");
     stand.aptGet(100, "E: Sub-process /usr/bin/dpkg returned an error code (1)\n");
     await updater.restart();
@@ -467,6 +483,7 @@ describe("a .deb update, through the updater", () => {
     feed.publish("v0.2.1");
     const { updater, cache } = rig("0.2.0", stand);
     await updater.check();
+    await updater.download();
     await until(updater, "ready");
     writeFileSync(join(cache, CACHE_NAME, "pending", `MoreCode-0.2.1-${deb}.deb`), "swapped");
 

@@ -19,13 +19,14 @@ const PROBLEM = "/problems/longest-substring";
 
 function desktop() {
   const bridge: DesktopBridge = {
-    version: 3,
+    version: 4,
     appVersion: "0.4.1",
     data: { saveBackup: vi.fn(async () => ({ ok: false as const, reason: "cancelled" as const })) },
     updates: {
       state: () => Promise.resolve({ kind: "disabled" }),
       onState: () => () => {},
       check: vi.fn(),
+      download: vi.fn(),
       retry: vi.fn(),
       restart: vi.fn(),
       settings: vi.fn(),

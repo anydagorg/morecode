@@ -39,6 +39,7 @@ function watched() {
     state: vi.fn(stub.state),
     onState: vi.fn(stub.onState),
     check: vi.fn(stub.check),
+    download: vi.fn(stub.download),
     retry: vi.fn(stub.retry),
     restart: vi.fn(stub.restart),
     settings: vi.fn(stub.settings),
@@ -55,6 +56,7 @@ describe("the bridge's handlers", () => {
     const { ask, own } = served();
     expect(await ask(IPC.state, own)).toEqual({ kind: "unsupported", reason: "not built yet" });
     expect(await ask(IPC.check, own)).toEqual({ ok: false, message: "not built yet" });
+    expect(await ask(IPC.download, own)).toBeUndefined();
     expect(await ask(IPC.retry, own)).toBeUndefined();
     expect(await ask(IPC.restart, own)).toMatchObject({ ok: false, reason: "failed" });
     const settings = { enabled: false, channel: "stable", forcedOff: false };

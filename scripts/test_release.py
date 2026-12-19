@@ -470,6 +470,12 @@ class InstallNotes(unittest.TestCase):
         ):
             self.assertIn(line, text)
 
+    def test_starts_at_the_line_where_the_desktop_app_cuts_the_notes(self):
+        # desktop/src/updates/releases.ts (`releaseNotes`) shows a release's body up to this line.
+        for version in ("0.2.0", "0.2.0-nightly.20261211"):
+            self.assertTrue(self.text(version).startswith("## Install\n"), version)
+            self.assertEqual(self.text(version).count("\n## Install\n"), 0, version)
+
     def test_a_nightly_has_no_docker_image_to_name(self):
         self.assertNotIn("docker", self.text("0.2.0-nightly.20261211").lower())
 
