@@ -4,7 +4,8 @@
  */
 import { index, inListOrder } from "../screens/problems/filters";
 import type { Fetch, Schemas } from "./client";
-import { type MockDeckProgress, mockDeck } from "./mockDecks";
+import { mockCards } from "./mockCards";
+import { type MockDeckProgress, mockDeck, SYSTEM_DESIGN_DECKS } from "./mockDecks";
 import { mockHome } from "./mockHome";
 import { mockQuizzes } from "./mockQuizzes";
 import { type MockReview, mockMastered, mockReview, mockReviews, TODAY } from "./mockReviews";
@@ -523,12 +524,9 @@ const SYSTEM_DESIGN_TOPICS: readonly (readonly [string, ...string[]])[] = [
 ];
 
 /** How many cards each topic's deck has in the sample pack (`cards/<topic>.toml`). */
-const SYSTEM_DESIGN_CARDS: ReadonlyMap<string, number> = new Map([
-  ["Requirements", 4],
-  ["Load balancing", 3],
-  ["Caching", 5],
-  ["Partitioning data", 5],
-]);
+const SYSTEM_DESIGN_CARDS: ReadonlyMap<string, number> = new Map(
+  [...SYSTEM_DESIGN_DECKS].map(([name, cards]) => [name, cards.length]),
+);
 
 /**
  * How far the user is in a topic's deck, by topic name: the cards whose last answer was right
@@ -1564,6 +1562,13 @@ export function createMockApi(
     ...setRoutes(data, listed),
     ...reviews.routes,
     ...mockQuizzes(now),
+    ...mockCards(
+      now,
+      () => learningPath(listed(), data.wiki, workedAt, "system-design", decks).topics,
+      (slug) => data.wiki.find((page) => page.slug === slug)?.title ?? null,
+      subjects,
+      decks,
+    ),
     ...mockHome(data, {
       subjects,
       decks: decksOf,

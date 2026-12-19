@@ -36,6 +36,11 @@ export const learnPath = (subject: SubjectId = ALGORITHMS): string =>
 export const lessonPath = (topic: string, part?: string, subject: SubjectId = ALGORITHMS): string =>
   `${learnPath(subject)}/${encodeURIComponent(topic)}${part ? `/${encodeURIComponent(part)}` : ""}`;
 
+/** A card session: `/study/<subject>/<topic>`; its pathname, and the subject and topic in it. */
+export const STUDY_PATH = /^\/study\/([^/]+)\/([^/]+)\/?$/;
+/** A quiz: `/quiz/<slug>`; its pathname, and the slug in it. */
+export const QUIZ_PATH = /^\/quiz\/([^/]+)\/?$/;
+
 /**
  * A session of a topic's flashcards (S7, S10): `/study/<subject>/<topic>`, its due cards, or with
  * `all` every card (`?all=1`). A deck row of Today and Review, and a deck Ctrl K finds, open it.
@@ -45,3 +50,7 @@ export const studyAddress = (subject: string, topic: string, opts?: { all?: bool
 
 /** A quiz (S8, S10): `/quiz/<slug>`. A quiz Ctrl K finds opens it. */
 export const quizAddress = (slug: string): string => `/quiz/${encodeURIComponent(slug)}`;
+
+/** Whether an address is a card session or a quiz: they have a bar of their own, as a problem has. */
+export const isSessionPath = (pathname: string): boolean =>
+  STUDY_PATH.test(pathname) || QUIZ_PATH.test(pathname);
