@@ -3,7 +3,9 @@
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
-use morecode_core::cards::{self, Answered, CardState, DeckDetail, DeckSummary, Session, Standing};
+use morecode_core::cards::{
+    self, Answered, CardState, DeckDetail, DeckSummary, PartSummary, Session, Standing,
+};
 use morecode_core::catalog::{Catalog, Subject as CoreSubject};
 use morecode_core::reviews::IfPassed;
 use serde::{Deserialize, Serialize};
@@ -133,6 +135,41 @@ impl From<CardState> for Card {
     }
 }
 
+/// A lesson part of a deck: the deck's cards that come from that wiki page, and how far the user
+/// is in them.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct DeckPart {
+    /// The page's slug: what `part` of `POST /api/decks/{subject}/{topic}/sessions` takes.
+    slug: String,
+    /// Its title (`Networking`); null when no installed pack has the page.
+    #[schema(required = true)]
+    title: Option<String>,
+    /// How many of the deck's cards come from it.
+    cards: usize,
+    /// How many of them are known: their last answer was right.
+    known: usize,
+    /// How many of them are due.
+    due: usize,
+    /// How many of them were never answered.
+    new: usize,
+    /// How many of them are mastered.
+    mastered: usize,
+}
+
+impl From<PartSummary> for DeckPart {
+    fn from(of: PartSummary) -> Self {
+        Self {
+            slug: of.slug,
+            title: of.title,
+            cards: of.cards,
+            known: of.known,
+            due: of.due,
+            new: of.new,
+            mastered: of.mastered,
+        }
+    }
+}
+
 /// A topic's deck, and how far the user is in it.
 #[derive(Serialize, ToSchema)]
 pub(crate) struct DeckState {
@@ -166,6 +203,10 @@ pub(crate) struct DeckState {
     /// due.
     #[schema(required = true)]
     due_days: Option<i64>,
+    /// The lesson parts its cards come from, each once, in the lesson's order (`GET /api/path`);
+    /// a part that is not in the lesson comes after. A card with no part is counted in the deck
+    /// only, so the parts' `cards` add up to the deck's cards that have a part.
+    parts: Vec<DeckPart>,
 }
 
 impl From<DeckSummary> for DeckState {
@@ -183,6 +224,7 @@ impl From<DeckSummary> for DeckState {
             answered_at: of.answered_at,
             due_day: of.due_day.map(|day| day.to_string()),
             due_days: of.due_days,
+            parts: of.parts.into_iter().map(Into::into).collect(),
         }
     }
 }
@@ -214,10 +256,14 @@ pub(crate) struct CardSession {
     /// each name their topic.
     #[schema(required = true)]
     deck: Option<DeckState>,
-    /// How many cards of its deck, or of its subject, are due now.
+    /// The part of the deck it is of, as it stands now; null for a session of a whole deck or
+    /// subject.
+    #[schema(required = true)]
+    part: Option<DeckPart>,
+    /// How many cards of its part, its deck, or its subject are due now.
     due: usize,
-    /// It has every card of the deck; otherwise the cards that were due when it started. Never
-    /// for a subject's session.
+    /// It has every card of the deck (or of its part); otherwise the cards that were due when it
+    /// started. Never for a subject's session.
     every_card: bool,
     /// When it was started, in milliseconds since the Unix epoch.
     started_at: i64,
@@ -243,6 +289,7 @@ impl From<Session> for CardSession {
             id: of.id,
             subject: of.subject.into(),
             deck: of.deck.map(Into::into),
+            part: of.part.map(Into::into),
             due: of.due,
             every_card: of.every_card,
             started_at: of.started_at,
@@ -280,9 +327,10 @@ impl From<cards::CardError> for ApiError {
         match error {
             CardError::Catalog(error) => error.into(),
             CardError::UnknownDeck { .. } => Self::not_found("unknown_deck", message),
-            CardError::NothingDue(_) | CardError::NothingDueIn(_) => {
-                Self::refused("nothing_due", message)
-            }
+            CardError::UnknownPart { .. } => Self::not_found("unknown_part", message),
+            CardError::NothingDue(_)
+            | CardError::NothingDueIn(_)
+            | CardError::NothingDueInPart { .. } => Self::refused("nothing_due", message),
             CardError::UnknownSession(_) => Self::not_found("unknown_session", message),
             CardError::SessionOver(_) => Self::refused("session_over", message),
             CardError::NotLeft { .. } => Self::refused("card_not_left", message),
@@ -363,14 +411,18 @@ pub(crate) async fn get_one(
 #[derive(Debug, Default, Deserialize, ToSchema)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct NewCardSession {
-    /// Every card of the deck, in its order; false (or left out) for the due ones only, which is
-    /// 422 `nothing_due` when none is.
+    /// Every card of the deck (or of `part`), in its order; false (or left out) for the due ones
+    /// only, which is 422 `nothing_due` when none is.
     every_card: bool,
+    /// Only the cards that come from this lesson part, a wiki page's slug as the deck's `parts`
+    /// give it; the whole deck when left out. One no card of the deck comes from is 404
+    /// `unknown_part`.
+    part: Option<String>,
 }
 
 #[utoipa::path(
     post, path = "/api/decks/{subject}/{topic}/sessions", operation_id = "startCardSession", tag = "cards",
-    summary = "Start a session of a deck: its due cards, or every card",
+    summary = "Start a session of a deck, or of one lesson part of it: its due cards, or every card",
     params(
         ("subject" = Subject, Path, description = "The deck's subject"),
         ("topic" = String, Path, description = "The topic as a slug"),
@@ -383,12 +435,21 @@ pub(crate) async fn start(
     ApiPath((subject, topic)): ApiPath<(String, String)>,
     new: Option<ApiJson<NewCardSession>>,
 ) -> Result<(StatusCode, Json<CardSession>), ApiError> {
-    let every_card = new.is_some_and(|ApiJson(new)| new.every_card);
+    let new = new.map(|ApiJson(new)| new).unwrap_or_default();
     let session = state
         .blocking(move |app| {
             let catalog = app.catalog();
             let subject = subject_of(&catalog, &subject)?;
-            app.store(|store| cards::start(store, &catalog, subject, &topic, every_card))
+            app.store(|store| {
+                cards::start(
+                    store,
+                    &catalog,
+                    subject,
+                    &topic,
+                    new.part.as_deref(),
+                    new.every_card,
+                )
+            })
         })
         .await?;
     Ok((StatusCode::CREATED, Json(session.into())))

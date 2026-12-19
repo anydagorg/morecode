@@ -75,6 +75,7 @@ fn fill(store: &Store) {
         .start_card_session(
             "system-design",
             Some("caching"),
+            Some("cache-eviction"),
             false,
             &["caching-1".to_owned()],
         )
@@ -84,7 +85,13 @@ fn fill(store: &Store) {
         .unwrap();
     // A session of every due card of the section names no topic (S9).
     let section = store
-        .start_card_session("system-design", None, false, &["caching-1".to_owned()])
+        .start_card_session(
+            "system-design",
+            None,
+            None,
+            false,
+            &["caching-1".to_owned()],
+        )
         .unwrap();
     store
         .answer_card(section.id, "caching-1", false, |_, _| true)

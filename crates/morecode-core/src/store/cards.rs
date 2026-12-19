@@ -23,6 +23,9 @@ pub struct CardSessionRow {
     pub subject: String,
     /// The deck's topic, as a slug; `None` for a session of the whole subject's due cards (S9).
     pub topic: Option<String>,
+    /// The lesson part of the deck its cards come from, as the wiki page's slug; `None` for a
+    /// session of a whole deck or subject (P5).
+    pub part: Option<String>,
     /// It has every card of the deck, not only those that were due. Never for a whole subject.
     pub every_card: bool,
     /// The ids of its cards, in order.
@@ -67,6 +70,7 @@ fn session(row: &Row<'_>) -> rusqlite::Result<(CardSessionRow, String)> {
             id: row.get(0)?,
             subject: row.get(1)?,
             topic: row.get(2)?,
+            part: row.get(6)?,
             every_card: row.get(3)?,
             cards: Vec::new(),
             started_at: row.get(5)?,
@@ -75,16 +79,18 @@ fn session(row: &Row<'_>) -> rusqlite::Result<(CardSessionRow, String)> {
     ))
 }
 
-const SESSION_SQL: &str =
-    "SELECT id, subject, topic, every_card, cards, started_at FROM card_sessions WHERE id = ?1";
+const SESSION_SQL: &str = "SELECT id, subject, topic, every_card, cards, started_at, part \
+     FROM card_sessions WHERE id = ?1";
 
 impl Store {
-    /// Start a session of `cards`, now: of the deck of `topic` of `subject`, or with no `topic` of
-    /// due cards of every deck of `subject` (then `every_card` must be false).
+    /// Start a session of `cards`, now: of the deck of `topic` of `subject` (with `part`, of its
+    /// cards from that lesson part), or with no `topic` of due cards of every deck of `subject`
+    /// (then `part` must be `None` and `every_card` false).
     pub fn start_card_session(
         &self,
         subject: &str,
         topic: Option<&str>,
+        part: Option<&str>,
         every_card: bool,
         cards: &[String],
     ) -> Result<CardSessionRow> {
@@ -93,9 +99,9 @@ impl Store {
         // Read after the lock is taken, so times follow the order of the writes.
         let now = self.now_ms();
         tx.execute(
-            "INSERT INTO card_sessions (subject, topic, every_card, cards, started_at) \
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![subject, topic, every_card, ids, now],
+            "INSERT INTO card_sessions (subject, topic, part, every_card, cards, started_at) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![subject, topic, part, every_card, ids, now],
         )?;
         let id = tx.last_insert_rowid();
         tx.commit()?;
@@ -103,6 +109,7 @@ impl Store {
             id,
             subject: subject.to_owned(),
             topic: topic.map(str::to_owned),
+            part: part.map(str::to_owned),
             every_card,
             cards: cards.to_vec(),
             started_at: now,

@@ -21,6 +21,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../src/store/migrations/0007_quiz_attempts.sql"),
     include_str!("../src/store/migrations/0008_cards.sql"),
     include_str!("../src/store/migrations/0009_section_card_sessions.sql"),
+    include_str!("../src/store/migrations/0010_part_card_sessions.sql"),
 ];
 
 fn fresh() -> (TempDir, Store) {
@@ -66,7 +67,7 @@ fn data(store: &Store) -> String {
         store.lesson_reads().unwrap(),
         cards_of(store),
         store.quiz_records().unwrap(),
-        (1..=3)
+        (1..=4)
             .map(|id| store.card_session(id).unwrap())
             .collect::<Vec<_>>(),
     )
@@ -155,17 +156,33 @@ fn fill(store: &Store) {
     store.mark_lesson_read("a-page-that-left").unwrap();
     let cards = ["caching-1".to_owned(), "caching-2".to_owned()];
     let session = store
-        .start_card_session("system-design", Some("caching"), true, &cards)
+        .start_card_session("system-design", Some("caching"), None, true, &cards)
         .unwrap();
     store
         .answer_card(session.id, "caching-1", false, |_, _| true)
         .unwrap();
     // A session of every due card of the section, which names no topic (S9).
     let section = store
-        .start_card_session("system-design", None, false, &["caching-1".to_owned()])
+        .start_card_session(
+            "system-design",
+            None,
+            None,
+            false,
+            &["caching-1".to_owned()],
+        )
         .unwrap();
     store
         .answer_card(section.id, "caching-1", true, |_, _| true)
+        .unwrap();
+    // A session of one part of a deck (P5).
+    store
+        .start_card_session(
+            "system-design",
+            Some("caching"),
+            Some("cache-eviction"),
+            false,
+            &["caching-2".to_owned()],
+        )
         .unwrap();
     store
         .record_quiz_attempt("choosing-a-cache", &[0, 1, 0], 2, 3)
@@ -221,7 +238,7 @@ fn a_restore_puts_everything_back_and_keeps_what_was_there() {
     assert_eq!(restored.rows["submissions"], 1);
     assert_eq!(restored.rows["drafts"], 1);
     assert_eq!(restored.rows["lesson_reads"], 2);
-    assert_eq!(restored.rows["card_sessions"], 2);
+    assert_eq!(restored.rows["card_sessions"], 3);
     assert_eq!(restored.rows["card_answers"], 2);
     assert_eq!(restored.rows["quiz_attempts"], 1);
     assert!(
@@ -471,7 +488,7 @@ fn a_backup_from_before_section_sessions_keeps_its_card_sessions() {
     assert_eq!(session.cards, ["lru"]);
     assert_eq!(store.card_session_answers(4).unwrap().len(), 1);
     let section = store
-        .start_card_session("system-design", None, false, &["lru".to_owned()])
+        .start_card_session("system-design", None, None, false, &["lru".to_owned()])
         .unwrap();
     assert_eq!(section.id, 5);
     assert_eq!(store.card_session(5).unwrap().unwrap().topic, None);

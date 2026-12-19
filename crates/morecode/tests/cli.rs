@@ -1001,6 +1001,7 @@ fn settings_and_the_machine() {
             "remember_place",
             "timer_on_typing",
             "folded_sections",
+            "open_decks",
         ],
     );
     assert_eq!(home.ok(&["config", "get", "theme"]), "system\n");
@@ -1957,6 +1958,65 @@ fn a_deck_is_studied_with_study_and_a_wrong_card_comes_back() {
     contains(
         &home.ok(&["path", "--subject", "system-design"]),
         &["2. Load balancing     in progress  lesson not read  1 min  3/3 known"],
+    );
+}
+
+/// A deck's lesson parts: `deck` lists them with their counts, and `study --part` studies one.
+#[test]
+fn study_part_studies_the_cards_of_one_lesson_part() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let sample =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/dev-packs/system-design");
+    copy_dir(&sample, &home.path().join("packs/system-design"));
+    contains(
+        &home.ok(&["deck", "caching"]),
+        &[
+            "Caching (caching) · System design · 5 cards · new\n\nParts\n",
+            "\n  Caching                 caching             1 card   new",
+            "\n  Keeping a cache fresh   cache-invalidation  2 cards  new",
+            "\n  When the cache is full  cache-eviction      1 card   new",
+        ],
+    );
+    assert!(
+        home.refused(&["study", "caching", "--part", "sharding", "--all"])
+            .contains("no card of `caching` comes from the part `sharding`")
+    );
+    assert!(
+        home.refused(&["study", "caching", "--part", "cache-invalidation"])
+            .contains("no card of the part `cache-invalidation` of `caching` is due")
+    );
+    contains(
+        &home.ok(&["study", "caching", "--part", "cache-invalidation", "--all"]),
+        &[
+            "Session 1 of Caching · Keeping a cache fresh: 0 of 2 right, 2 left, 0 wrong answers",
+            "(time-to-live)",
+        ],
+    );
+    let session = home.json(&["study", "show", "1"]);
+    assert_eq!(session["part"]["slug"], "cache-invalidation");
+    assert_eq!(session["left"], json!(["time-to-live", "write-through"]));
+    home.ok(&["study", "answer", "1", "time-to-live", "right"]);
+    contains(
+        &home.ok(&["study", "answer", "1", "write-through", "right"]),
+        &[
+            "Session 1 of Caching · Keeping a cache fresh is over: 2 of 2 right, 0 wrong answers. 2 of 2 cards known.",
+        ],
+    );
+    contains(
+        &home.ok(&["deck", "caching"]),
+        &["\n  Keeping a cache fresh   cache-invalidation  2 cards  2 of 2 known"],
+    );
+    // Which decks are open on Cards & quizzes is a setting.
+    assert_eq!(
+        home.ok(&["config", "set", "open_decks", "system-design/caching"]),
+        "open_decks = [\"system-design/caching\"]\n"
+    );
+    assert_eq!(
+        home.ok(&["config", "set", "open_decks", "none"]),
+        "open_decks = []\n"
     );
 }
 

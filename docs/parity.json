@@ -184,7 +184,7 @@
     },
     {
       "id": "deck",
-      "what": "Read a topic's deck: every card with its question, its answer, the lesson part it comes from and when it comes back",
+      "what": "Read a topic's deck: its lesson parts in the lesson's order with their counts, and every card with its question, its answer, the lesson part it comes from and when it comes back",
       "status": "done",
       "rest": ["GET /api/decks/{subject}/{topic}"],
       "cli": ["deck"],
@@ -192,7 +192,7 @@
     },
     {
       "id": "card-session",
-      "what": "Start a session of a deck's cards (the due ones, or all) and see it: the cards it has left and the next one",
+      "what": "Start a session of a deck's cards, or of one lesson part's (the due ones, or all), and see it: its part, the cards it has left and the next one",
       "status": "done",
       "rest": ["POST /api/decks/{subject}/{topic}/sessions", "GET /api/card-sessions/{id}"],
       "cli": ["study", "study show"],
@@ -232,7 +232,7 @@
     },
     {
       "id": "settings",
-      "what": "Read and change the theme, the text sizes, whether topics are hidden until a problem is solved, whether the app opens where you left off and whether the timer starts when you type",
+      "what": "Read and change the theme, the text sizes, whether topics are hidden until a problem is solved, whether the app opens where you left off, whether the timer starts when you type, which sidebar sections are folded and which decks are open into their parts",
       "status": "done",
       "rest": ["GET /api/settings", "PATCH /api/settings"],
       "cli": ["config get", "config set"],

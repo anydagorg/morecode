@@ -383,6 +383,7 @@ impl World {
             &self.catalog,
             Subject::SystemDesign,
             topic,
+            None,
             true,
         )
         .unwrap();

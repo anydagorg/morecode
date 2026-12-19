@@ -118,4 +118,16 @@ impl Catalog {
     pub fn page_title(&self, slug: &str) -> Option<&str> {
         self.wiki.page(slug).map(|page| page.summary.title.as_str())
     }
+
+    /// The slugs of the lesson of the topic `name` of `subject`, in the lesson's order: its
+    /// overview, then its other pages by their `order`, as [`Catalog::path`] gives its parts.
+    pub fn lesson_pages<'a>(
+        &'a self,
+        subject: Subject,
+        name: &'a str,
+    ) -> impl Iterator<Item = &'a str> {
+        self.wiki
+            .of_topic(subject, name)
+            .map(|page| page.summary.slug.as_str())
+    }
 }

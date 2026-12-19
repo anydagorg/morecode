@@ -202,6 +202,7 @@ fn a_topics_state_and_the_current_topic_are_counted_in_its_subject() {
         &catalog,
         Subject::SystemDesign,
         "requirements",
+        None,
         true,
     )
     .unwrap();

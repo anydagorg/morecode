@@ -2,6 +2,7 @@
 //! days a card comes back on, and the topic states they make (S6, S7).
 
 mod catalog_common;
+mod deep;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -11,6 +12,7 @@ use morecode_core::cards::{self, CardError, Standing};
 use morecode_core::catalog::{Catalog, PackDirs, Subject, TopicState};
 use morecode_core::reviews::IfPassed;
 use morecode_core::store::{Clock, Date, ManualClock};
+use proptest::prelude::*;
 
 fn dev_packs() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/dev-packs")
@@ -100,10 +102,10 @@ fn a_wrong_card_comes_back_before_the_session_ends() {
     let (world, _, catalog) = world();
     // Nothing is due in a new deck: a session of the due cards is refused.
     assert!(matches!(
-        cards::start(&world.store, &catalog, SD, "load-balancing", false),
+        cards::start(&world.store, &catalog, SD, "load-balancing", None, false),
         Err(CardError::NothingDue(_))
     ));
-    let session = cards::start(&world.store, &catalog, SD, "load-balancing", true).unwrap();
+    let session = cards::start(&world.store, &catalog, SD, "load-balancing", None, true).unwrap();
     assert_eq!(
         session.left,
         ["load-balancer", "health-checks", "least-connections"]
@@ -156,7 +158,7 @@ fn right_answers_bring_a_card_back_on_day_1_3_7_and_30_and_a_wrong_one_starts_ag
             .map(|deck| (deck.slug, deck.due))
             .collect()
     };
-    let session = cards::start(&world.store, &catalog, SD, "requirements", true).unwrap();
+    let session = cards::start(&world.store, &catalog, SD, "requirements", None, true).unwrap();
     all_right(&world, &catalog, session.id);
     for days in [1, 3, 7, 30] {
         let deck = cards::deck(&world.store, &catalog, SD, "requirements").unwrap();
@@ -168,7 +170,8 @@ fn right_answers_bring_a_card_back_on_day_1_3_7_and_30_and_a_wrong_one_starts_ag
         assert!(due(&catalog).is_empty(), "day {days}");
         clock.advance_days(1);
         assert_eq!(due(&catalog), [("requirements".to_owned(), 4)]);
-        let session = cards::start(&world.store, &catalog, SD, "requirements", false).unwrap();
+        let session =
+            cards::start(&world.store, &catalog, SD, "requirements", None, false).unwrap();
         assert_eq!(session.left.len(), 4);
         assert!(!session.every_card);
         all_right(&world, &catalog, session.id);
@@ -178,11 +181,11 @@ fn right_answers_bring_a_card_back_on_day_1_3_7_and_30_and_a_wrong_one_starts_ag
     assert!(deck.cards.iter().all(|card| card.review.day.is_none()));
 
     // A wrong answer, even to a mastered card, makes it due again, then day 1.
-    let session = cards::start(&world.store, &catalog, SD, "requirements", true).unwrap();
+    let session = cards::start(&world.store, &catalog, SD, "requirements", None, true).unwrap();
     cards::answer(&world.store, &catalog, session.id, "seconds-a-day", false).unwrap();
     clock.advance_days(5);
     assert_eq!(due(&catalog), [("requirements".to_owned(), 1)]);
-    let again = cards::start(&world.store, &catalog, SD, "requirements", false).unwrap();
+    let again = cards::start(&world.store, &catalog, SD, "requirements", None, false).unwrap();
     assert_eq!(again.left, ["seconds-a-day"]);
     let answered = cards::answer(&world.store, &catalog, again.id, "seconds-a-day", true).unwrap();
     assert_eq!(answered.card.review.days, Some(1));
@@ -203,7 +206,7 @@ fn a_topic_is_done_exactly_when_its_lesson_is_read_and_every_card_is_known() {
     };
     assert_eq!(caching(&catalog).0, TopicState::NotStarted);
     // A wrong answer is a start.
-    let session = cards::start(&world.store, &catalog, SD, "caching", true).unwrap();
+    let session = cards::start(&world.store, &catalog, SD, "caching", None, true).unwrap();
     cards::answer(&world.store, &catalog, session.id, "lru", false).unwrap();
     let (state, known, total, worked_at) = caching(&catalog);
     assert_eq!((state, known, total), (TopicState::InProgress, 0, 5));
@@ -226,7 +229,7 @@ fn a_topic_is_done_exactly_when_its_lesson_is_read_and_every_card_is_known() {
     // Its days are only how often to look again: a card that is due is still known.
     clock.advance_days(2);
     assert_eq!(caching(&catalog).0, TopicState::Done);
-    let review = cards::start(&world.store, &catalog, SD, "caching", false).unwrap();
+    let review = cards::start(&world.store, &catalog, SD, "caching", None, false).unwrap();
     cards::answer(&world.store, &catalog, review.id, "lru", false).unwrap();
     let (state, known, ..) = caching(&catalog);
     assert_eq!((state, known), (TopicState::InProgress, 4));
@@ -237,13 +240,14 @@ fn a_topic_is_done_exactly_when_its_lesson_is_read_and_every_card_is_known() {
 #[test]
 fn answers_count_again_when_a_card_comes_back_and_a_session_keeps_only_cards_still_there() {
     let (world, _, catalog) = world();
-    let session = cards::start(&world.store, &catalog, SD, "caching", true).unwrap();
+    let session = cards::start(&world.store, &catalog, SD, "caching", None, true).unwrap();
     // A card that is in no deck is none the session has.
     let row = world
         .store
         .start_card_session(
             "system-design",
             Some("caching"),
+            None,
             true,
             &["gone".into(), "lru".into()],
         )
@@ -260,7 +264,7 @@ fn answers_count_again_when_a_card_comes_back_and_a_session_keeps_only_cards_sti
 
 /// Answers `wrong` of a new session of every card of `topic`: they are due from now on.
 fn answer_wrong(world: &World, catalog: &Catalog, topic: &str, wrong: &[&str]) {
-    let session = cards::start(&world.store, catalog, SD, topic, true).unwrap();
+    let session = cards::start(&world.store, catalog, SD, topic, None, true).unwrap();
     for card in wrong {
         cards::answer(&world.store, catalog, session.id, card, false).unwrap();
     }
@@ -383,7 +387,7 @@ fn in_a_section_s_session_each_card_keeps_its_own_days() {
     let (world, clock, catalog) = world();
     // Requirements right on day 0: due on day 1, then back in 3 days. Two of Load balancing
     // wrong: due, then back tomorrow.
-    let session = cards::start(&world.store, &catalog, SD, "requirements", true).unwrap();
+    let session = cards::start(&world.store, &catalog, SD, "requirements", None, true).unwrap();
     all_right(&world, &catalog, session.id);
     answer_wrong(
         &world,
@@ -417,4 +421,184 @@ fn in_a_section_s_session_each_card_keeps_its_own_days() {
     clock.advance_days(1);
     let next = cards::start_due(&world.store, &catalog, SD).unwrap();
     assert_eq!(next.left, ["load-balancer", "health-checks"]);
+}
+
+/// The parts of `topic`'s deck as (slug, title, cards, known, due, new).
+fn parts_of(
+    world: &World,
+    catalog: &Catalog,
+    topic: &str,
+) -> Vec<(String, Option<String>, usize, usize, usize, usize)> {
+    cards::deck(&world.store, catalog, SD, topic)
+        .unwrap()
+        .summary
+        .parts
+        .into_iter()
+        .map(|part| {
+            (
+                part.slug, part.title, part.cards, part.known, part.due, part.new,
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_deck_counts_its_parts_in_the_lesson_s_order_and_a_part_s_session_has_its_cards_only() {
+    let (world, _, catalog) = world();
+    let part = |slug: &str, title: &str, cards, known, due, new| {
+        (
+            slug.to_owned(),
+            Some(title.to_owned()),
+            cards,
+            known,
+            due,
+            new,
+        )
+    };
+    // `cache-room` names no part: it is counted in the deck only.
+    assert_eq!(
+        parts_of(&world, &catalog, "caching"),
+        [
+            part("caching", "Caching", 1, 0, 0, 1),
+            part("cache-invalidation", "Keeping a cache fresh", 2, 0, 0, 2),
+            part("cache-eviction", "When the cache is full", 1, 0, 0, 1),
+        ]
+    );
+    // The list of decks has them too.
+    let listed = cards::decks(&world.store, &catalog, Some(SD), false).unwrap();
+    assert_eq!(listed[2].parts.len(), 3);
+
+    // A part the deck's cards do not come from, and a part with nothing due, are refused.
+    let refused = cards::start(
+        &world.store,
+        &catalog,
+        SD,
+        "caching",
+        Some("sharding"),
+        true,
+    );
+    assert!(
+        matches!(&refused, Err(CardError::UnknownPart { parts, .. })
+            if parts == "`caching`, `cache-invalidation`, `cache-eviction`"),
+        "{refused:?}"
+    );
+    assert!(matches!(
+        cards::start(
+            &world.store,
+            &catalog,
+            SD,
+            "caching",
+            Some("cache-invalidation"),
+            false
+        ),
+        Err(CardError::NothingDueInPart { .. })
+    ));
+
+    let session = cards::start(
+        &world.store,
+        &catalog,
+        SD,
+        "caching",
+        Some("cache-invalidation"),
+        true,
+    )
+    .unwrap();
+    assert_eq!(session.left, ["time-to-live", "write-through"]);
+    assert_eq!(session.deck.as_ref().unwrap().slug, "caching");
+    assert_eq!(
+        session.part.as_ref().map(|part| part.slug.as_str()),
+        Some("cache-invalidation")
+    );
+    assert!(session.every_card);
+    assert_eq!(
+        cards::session(&world.store, &catalog, session.id).unwrap(),
+        session
+    );
+
+    // Answering a card of the part moves its own days, the part's counts and the deck's.
+    cards::answer(&world.store, &catalog, session.id, "time-to-live", false).unwrap();
+    let answered =
+        cards::answer(&world.store, &catalog, session.id, "write-through", true).unwrap();
+    let now = &answered.session;
+    let part_now = now.part.as_ref().unwrap();
+    assert_eq!((part_now.known, part_now.due, part_now.new), (1, 1, 0));
+    assert_eq!(now.due, 1, "a part's session counts the part's due cards");
+    let deck = now.deck.as_ref().unwrap();
+    assert_eq!((deck.known, deck.due, deck.new), (1, 1, 3));
+    assert_eq!(
+        answered.card.review.days,
+        Some(1),
+        "its own days: back tomorrow"
+    );
+
+    // Its due cards are those of the part only.
+    let again = cards::start(
+        &world.store,
+        &catalog,
+        SD,
+        "caching",
+        Some("cache-invalidation"),
+        false,
+    )
+    .unwrap();
+    assert_eq!(again.left, ["time-to-live"]);
+    assert!(!again.every_card);
+    // The deck's own session is of every due card of the deck, as before.
+    let whole = cards::start(&world.store, &catalog, SD, "caching", None, false).unwrap();
+    assert_eq!(whole.part, None);
+    assert_eq!(whole.left, ["time-to-live"]);
+}
+
+proptest! {
+    #![proptest_config(deep::cases(16))]
+
+    /// Whatever was answered, on whatever days, a deck's parts add up to its cards that have a
+    /// part, and a session of a part has only that part's cards.
+    #[test]
+    fn a_deck_s_parts_add_up_and_a_part_s_session_holds_only_its_cards(
+        steps in proptest::collection::vec(
+            (any::<proptest::sample::Index>(), any::<proptest::sample::Index>(), any::<bool>(), 0_i64..9),
+            0..24,
+        ),
+    ) {
+        let (world, clock, catalog) = world();
+        let decks: Vec<String> = cards::decks(&world.store, &catalog, Some(SD), false)
+            .unwrap()
+            .into_iter()
+            .map(|deck| deck.slug)
+            .collect();
+        for (deck, part, right, days) in steps {
+            let topic = deck.get(&decks);
+            let parts = cards::deck(&world.store, &catalog, SD, topic).unwrap().summary.parts;
+            let slug = part.get(&parts).slug.clone();
+            let session =
+                cards::start(&world.store, &catalog, SD, topic, Some(&slug), true).unwrap();
+            let deck = cards::deck(&world.store, &catalog, SD, topic).unwrap();
+            for id in &session.left {
+                let card = deck.cards.iter().find(|card| &card.id == id).unwrap();
+                prop_assert_eq!(card.part.as_ref().map(|part| part.slug.as_str()), Some(slug.as_str()));
+            }
+            let count = deck
+                .cards
+                .iter()
+                .filter(|card| card.part.as_ref().is_some_and(|part| part.slug == slug))
+                .count();
+            prop_assert_eq!(session.left.len(), count);
+            if let Some(first) = session.left.first() {
+                cards::answer(&world.store, &catalog, session.id, first, right).unwrap();
+            }
+            clock.advance_days(days);
+        }
+        for summary in cards::decks(&world.store, &catalog, Some(SD), false).unwrap() {
+            let deck = cards::deck(&world.store, &catalog, SD, &summary.slug).unwrap();
+            let with_part: Vec<_> = deck.cards.iter().filter(|card| card.part.is_some()).collect();
+            let sum = |of: fn(&cards::PartSummary) -> usize| summary.parts.iter().map(of).sum::<usize>();
+            prop_assert_eq!(sum(|part| part.cards), with_part.len());
+            prop_assert_eq!(sum(|part| part.known), with_part.iter().filter(|card| card.review.known).count());
+            let standing = |standing| with_part.iter().filter(|card| card.review.standing == standing).count();
+            prop_assert_eq!(sum(|part| part.due), standing(Standing::Due));
+            prop_assert_eq!(sum(|part| part.new), standing(Standing::New));
+            prop_assert_eq!(sum(|part| part.mastered), standing(Standing::Mastered));
+        }
+    }
 }

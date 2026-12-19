@@ -74,6 +74,10 @@ pub(crate) struct QuizSummary {
     topic: String,
     /// How many questions it has.
     question_count: u32,
+    /// The lesson part it belongs to: the wiki page's slug every one of its questions links to;
+    /// null when one links to no page, or two to different ones. A lesson's part offers it.
+    #[schema(required = true)]
+    part: Option<String>,
     /// How many times it was taken to the end.
     attempts: u32,
     /// The best attempt: the most right for its number of questions, the first of equals; null
@@ -95,6 +99,7 @@ impl From<CoreSummary> for QuizSummary {
             title: of.title,
             topic: of.topic,
             question_count: of.questions,
+            part: of.part,
             attempts: of.record.as_ref().map_or(0, |record| record.attempts),
             best: of.record.as_ref().map(|record| Score::from(&record.best)),
             passed,

@@ -22,6 +22,17 @@ pub enum CardError {
     /// A session of every due card of a subject was asked for, and none is.
     #[error("no card of {} is due", .0.name())]
     NothingDueIn(Subject),
+    /// A session of one part of a deck was asked for, and no card of the deck comes from it.
+    #[error("no card of `{topic}` comes from the part `{part}`: its parts are {parts}")]
+    UnknownPart {
+        topic: String,
+        part: String,
+        /// The parts its cards come from, as a list to read.
+        parts: String,
+    },
+    /// A session of the due cards of one part of a deck was asked for, and none is.
+    #[error("no card of the part `{part}` of `{topic}` is due: study every card of it instead")]
+    NothingDueInPart { topic: String, part: String },
     #[error("there is no card session {0}")]
     UnknownSession(i64),
     #[error("card session {0} is over: every card's last answer is right")]
@@ -70,6 +81,26 @@ pub struct CardState {
     pub review: CardReview,
 }
 
+/// A lesson part of a deck, and how far the user is in its cards: the cards of the deck that come
+/// from that part (P5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PartSummary {
+    /// The wiki page's slug, which addresses the part.
+    pub slug: String,
+    /// Its title; `None` when no pack has the page any more.
+    pub title: Option<String>,
+    /// How many of the deck's cards come from it.
+    pub cards: usize,
+    /// How many of them are known: their last answer was right.
+    pub known: usize,
+    /// How many of them are due.
+    pub due: usize,
+    /// How many of them were never answered.
+    pub new: usize,
+    /// How many of them are mastered.
+    pub mastered: usize,
+}
+
 /// A deck and how far the user is in it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeckSummary {
@@ -97,6 +128,10 @@ pub struct DeckSummary {
     pub due_day: Option<Date>,
     /// How many days from today `due_day` is: 0 or less.
     pub due_days: Option<i64>,
+    /// The lesson parts its cards come from, each once, in the lesson's order (a part that is not
+    /// in the lesson comes after, in the order of its first card). A card with no part is counted
+    /// in the deck only.
+    pub parts: Vec<PartSummary>,
 }
 
 /// A deck with its cards.
@@ -115,9 +150,12 @@ pub struct Session {
     pub subject: Subject,
     /// The deck it is of, as it is now; `None` for a session of the whole subject.
     pub deck: Option<DeckSummary>,
-    /// How many cards of what it is of (its deck, or its subject) are due now.
+    /// The part of the deck it is of, as it is now; `None` for a session of a whole deck or
+    /// subject.
+    pub part: Option<PartSummary>,
+    /// How many cards of what it is of (its part, its deck, or its subject) are due now.
     pub due: usize,
-    /// It has every card of the deck, not only the due ones. Never for a whole subject.
+    /// It has every card of its deck (or part), not only the due ones. Never for a whole subject.
     pub every_card: bool,
     /// When it was started, in milliseconds since the Unix epoch.
     pub started_at: i64,
@@ -174,13 +212,75 @@ fn state(
     }
 }
 
+/// How many of `cards` stand where: (known, due, new, mastered).
+fn tally<'a>(cards: impl IntoIterator<Item = &'a CardState>) -> (usize, usize, usize, usize) {
+    cards
+        .into_iter()
+        .fold((0, 0, 0, 0), |(known, due, new, mastered), card| {
+            let standing = card.review.standing;
+            (
+                known + usize::from(card.review.known),
+                due + usize::from(standing == Standing::Due),
+                new + usize::from(standing == Standing::New),
+                mastered + usize::from(standing == Standing::Mastered),
+            )
+        })
+}
+
+/// The parts `named` holds, each once: those of `lesson` in its order, then the others in the
+/// order they first come in `named`.
+fn part_order<'a>(
+    lesson: impl IntoIterator<Item = &'a str>,
+    named: impl IntoIterator<Item = &'a str>,
+) -> Vec<&'a str> {
+    let mut seen: Vec<&str> = Vec::new();
+    for slug in named {
+        if !seen.contains(&slug) {
+            seen.push(slug);
+        }
+    }
+    let mut ordered: Vec<&str> = Vec::with_capacity(seen.len());
+    for slug in lesson {
+        if seen.contains(&slug) && !ordered.contains(&slug) {
+            ordered.push(slug);
+        }
+    }
+    let rest: Vec<&str> = seen
+        .into_iter()
+        .filter(|slug| !ordered.contains(slug))
+        .collect();
+    ordered.extend(rest);
+    ordered
+}
+
+/// The parts of a deck whose cards stand as `cards` do, in the lesson's order.
+fn parts(catalog: &Catalog, deck: &Deck, cards: &[CardState]) -> Vec<PartSummary> {
+    let named = cards
+        .iter()
+        .filter_map(|card| card.part.as_ref().map(|part| part.slug.as_str()));
+    part_order(catalog.lesson_pages(deck.subject, &deck.topic), named)
+        .into_iter()
+        .map(|slug| {
+            let of: Vec<&CardState> = cards
+                .iter()
+                .filter(|card| card.part.as_ref().is_some_and(|part| part.slug == slug))
+                .collect();
+            let (known, due, new, mastered) = tally(of.iter().copied());
+            PartSummary {
+                slug: slug.to_owned(),
+                title: catalog.page_title(slug).map(str::to_owned),
+                cards: of.len(),
+                known,
+                due,
+                new,
+                mastered,
+            }
+        })
+        .collect()
+}
+
 fn summary(catalog: &Catalog, deck: &Deck, cards: &[CardState]) -> DeckSummary {
-    let count = |standing| {
-        cards
-            .iter()
-            .filter(|card| card.review.standing == standing)
-            .count()
-    };
+    let (known, due, new, mastered) = tally(cards);
     let earliest = cards
         .iter()
         .filter(|card| card.review.standing == Standing::Due)
@@ -194,16 +294,17 @@ fn summary(catalog: &Catalog, deck: &Deck, cards: &[CardState]) -> DeckSummary {
             .topic_on_path(deck.subject, &deck.topic)
             .and_then(|(_, group)| group.map(str::to_owned)),
         cards: cards.len(),
-        known: cards.iter().filter(|card| card.review.known).count(),
-        due: count(Standing::Due),
-        new: count(Standing::New),
-        mastered: count(Standing::Mastered),
+        known,
+        due,
+        new,
+        mastered,
         answered_at: cards
             .iter()
             .filter_map(|card| card.review.last.map(|when| when.at))
             .max(),
         due_day: earliest.map(|(day, _)| day),
         due_days: earliest.map(|(_, days)| days),
+        parts: parts(catalog, deck, cards),
     }
 }
 
@@ -282,27 +383,61 @@ fn known_deck<'a>(catalog: &'a Catalog, subject: Subject, slug: &str) -> Result<
         })
 }
 
-/// Start a session of the deck of `slug`: its due cards, or with `every_card` all of them, in the
-/// deck's order. Refused when none is due and not every card was asked for.
+/// Start a session of the deck of `slug`, or with `part` of the cards of the deck that come from
+/// that lesson part (P5): its due cards, or with `every_card` all of them, in the deck's order.
+/// Refused when no card of the deck comes from `part`, and when none is due and not every card
+/// was asked for. Each card keeps its own days whatever the session is of.
 pub fn start(
     store: &Store,
     catalog: &Catalog,
     subject: Subject,
     slug: &str,
+    part: Option<&str>,
     every_card: bool,
 ) -> Result<Session> {
     let found = deck(store, catalog, subject, slug)?;
+    if let Some(part) = part
+        && !found.summary.parts.iter().any(|one| one.slug == part)
+    {
+        let parts = found
+            .summary
+            .parts
+            .iter()
+            .map(|one| format!("`{}`", one.slug))
+            .collect::<Vec<_>>();
+        return Err(CardError::UnknownPart {
+            topic: slug.to_owned(),
+            part: part.to_owned(),
+            parts: if parts.is_empty() {
+                "none".to_owned()
+            } else {
+                parts.join(", ")
+            },
+        });
+    }
     let cards: Vec<String> = found
         .cards
         .iter()
+        .filter(|card| part.is_none_or(|part| of_part(card, part)))
         .filter(|card| every_card || card.review.standing == Standing::Due)
         .map(|card| card.id.clone())
         .collect();
     if cards.is_empty() {
-        return Err(CardError::NothingDue(slug.to_owned()));
+        return Err(match part {
+            Some(part) => CardError::NothingDueInPart {
+                topic: slug.to_owned(),
+                part: part.to_owned(),
+            },
+            None => CardError::NothingDue(slug.to_owned()),
+        });
     }
-    let row = store.start_card_session(subject.as_str(), Some(slug), every_card, &cards)?;
+    let row = store.start_card_session(subject.as_str(), Some(slug), part, every_card, &cards)?;
     view(store, catalog, row)
+}
+
+/// Whether `card` comes from the lesson part `part`.
+fn of_part(card: &CardState, part: &str) -> bool {
+    card.part.as_ref().is_some_and(|one| one.slug == part)
 }
 
 /// Start a session of every due card of `subject`, across its decks: the section's own review
@@ -327,7 +462,7 @@ pub fn start_due(store: &Store, catalog: &Catalog, subject: Subject) -> Result<S
     if cards.is_empty() {
         return Err(CardError::NothingDueIn(subject));
     }
-    let row = store.start_card_session(subject.as_str(), None, false, &cards)?;
+    let row = store.start_card_session(subject.as_str(), None, None, false, &cards)?;
     view(store, catalog, row)
 }
 
@@ -435,10 +570,30 @@ fn view(store: &Store, catalog: &Catalog, row: CardSessionRow) -> Result<Session
         .iter()
         .map(|deck| detail(catalog, deck, &answers, today).summary)
         .collect();
+    // A part its deck's cards no longer come from is still the part the session is of, with none.
+    let part = row.part.as_deref().map(|slug| {
+        summaries
+            .first()
+            .and_then(|deck| deck.parts.iter().find(|part| part.slug == slug))
+            .cloned()
+            .unwrap_or_else(|| PartSummary {
+                slug: slug.to_owned(),
+                title: catalog.page_title(slug).map(str::to_owned),
+                cards: 0,
+                known: 0,
+                due: 0,
+                new: 0,
+                mastered: 0,
+            })
+    });
     Ok(Session {
         id: row.id,
         subject: scope.subject,
-        due: summaries.iter().map(|deck| deck.due).sum(),
+        due: part.as_ref().map_or_else(
+            || summaries.iter().map(|deck| deck.due).sum(),
+            |part| part.due,
+        ),
+        part,
         deck: scope.deck.and(summaries.into_iter().next()),
         every_card: row.every_card,
         started_at: row.started_at,
@@ -501,4 +656,62 @@ pub fn answer(
         .cloned()
         .expect("the card answered is one of its session's");
     Ok(Answered { card, session })
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::part_order;
+
+    #[test]
+    fn parts_go_in_the_lesson_s_order_and_the_others_after() {
+        let lesson = ["overview", "networking", "api-design", "caching"];
+        let named = [
+            "caching",
+            "elsewhere",
+            "networking",
+            "caching",
+            "networking",
+        ];
+        assert_eq!(
+            part_order(lesson, named),
+            ["networking", "caching", "elsewhere"]
+        );
+        assert!(part_order(lesson, []).is_empty());
+    }
+
+    proptest! {
+        /// Each part named comes out once, none that is not named, those of the lesson first in
+        /// its order and the rest in the order they were first named.
+        #[test]
+        fn every_part_named_comes_once_in_the_lesson_s_order(
+            lesson in proptest::collection::vec(0_u8..8, 0..8),
+            named in proptest::collection::vec(0_u8..12, 0..30),
+        ) {
+            let lesson: Vec<String> = lesson.iter().map(|n| format!("p{n}")).collect();
+            let named: Vec<String> = named.iter().map(|n| format!("p{n}")).collect();
+            let ordered = part_order(
+                lesson.iter().map(String::as_str),
+                named.iter().map(String::as_str),
+            );
+            let mut distinct: Vec<&str> = Vec::new();
+            for slug in &named {
+                if !distinct.contains(&slug.as_str()) {
+                    distinct.push(slug);
+                }
+            }
+            prop_assert_eq!(ordered.len(), distinct.len());
+            for slug in &distinct {
+                prop_assert!(ordered.contains(slug));
+            }
+            let in_lesson = |slug: &str| lesson.iter().any(|one| one == slug);
+            let split = ordered.iter().take_while(|slug| in_lesson(slug)).count();
+            prop_assert!(ordered[split..].iter().all(|slug| !in_lesson(slug)));
+            let place = |slug: &str| lesson.iter().position(|one| one == slug).unwrap();
+            prop_assert!(ordered[..split].windows(2).all(|w| place(w[0]) < place(w[1])));
+            let first = |slug: &str| named.iter().position(|one| one == slug).unwrap();
+            prop_assert!(ordered[split..].windows(2).all(|w| first(w[0]) < first(w[1])));
+        }
+    }
 }

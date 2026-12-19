@@ -163,7 +163,8 @@ pub enum Command {
         #[arg(long)]
         due: bool,
     },
-    /// Read a topic's deck: every card, its question and answer, and when it comes back.
+    /// Read a topic's deck: its lesson parts with their counts, then every card, its question and
+    /// answer, and when it comes back.
     Deck {
         /// The topic as a slug, as `morecode decks` prints it (`caching`).
         topic: String,
@@ -171,9 +172,9 @@ pub enum Command {
         #[arg(long, ignore_case = true)]
         subject: Option<Subject>,
     },
-    /// Study a topic's cards: start a session of the due ones (or `--all`) and show the first.
-    /// A card answered wrong comes back before the session ends; one answered right comes back on
-    /// day 1, 3, 7 and 30.
+    /// Study a topic's cards, or with `--part` those of one lesson part: start a session of the due
+    /// ones (or `--all`) and show the first. A card answered wrong comes back before the session
+    /// ends; one answered right comes back on day 1, 3, 7 and 30.
     #[command(args_conflicts_with_subcommands = true, subcommand_negates_reqs = true)]
     Study {
         /// The topic as a slug, as `morecode decks` prints it.
@@ -182,9 +183,12 @@ pub enum Command {
         /// The deck's subject; System design when left out.
         #[arg(long, ignore_case = true)]
         subject: Option<Subject>,
-        /// Every card of the deck, not only the due ones.
+        /// Every card of the deck (or of the part), not only the due ones.
         #[arg(long)]
         all: bool,
+        /// Only the cards of this lesson part, as `morecode deck` lists its parts (`networking`).
+        #[arg(long)]
+        part: Option<String>,
         #[command(subcommand)]
         command: Option<StudyCommand>,
     },
@@ -525,8 +529,10 @@ pub enum Config {
     /// Change a setting: `theme`, `code_size_px`, `app_text_percent`, `blind` (`on` or `off`),
     /// which hides a problem's topics until you solve it, `remember_place` (`on` or `off`),
     /// whether the app opens where you left off, `timer_on_typing` (`on` or `off`), whether the
-    /// solve timer starts on the first change to the code, or `folded_sections` (subjects such as
-    /// `system-design`, comma-separated, or `none`), the sidebar's sections folded to their name.
+    /// solve timer starts on the first change to the code, `folded_sections` (subjects such as
+    /// `system-design`, comma-separated, or `none`), the sidebar's sections folded to their name,
+    /// or `open_decks` (decks as `system-design/foundations`, comma-separated, or `none`), the
+    /// decks of Cards & quizzes open into their lesson parts.
     Set { key: String, value: String },
 }
 
