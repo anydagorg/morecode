@@ -102,12 +102,28 @@ work: a sample pack drives the build and the tests, and the real pack comes last
 | S11 | Today and Review hold both subjects in one queue. A deck with due cards is one row ("Caching · System design · 3 cards") between the problems. |
 | S12 | The Review badge counts the queue's rows: a deck with due cards counts once. |
 | S13 | Today's Pick up has one card per section with something half done; its line of numbers adds "32 of 160 cards known". |
-| S14 | A lesson's parts are a contents list beside the text, in both sections: "In this lesson", a tick on each part read, the open one marked, "2 of 4 read", in view while the page scrolls. Under about 1250 px of window, and in a problem's Lesson tab, it is a row of underlined tabs with the same ticks. Replaces the row of part buttons (M8). |
+| S14 | A lesson's parts are a contents list beside the text, in both sections: "In this lesson", a tick on each part read, the open one marked, "2 of 4 read", in view while the page scrolls. Under about 1250 px of window, and in a problem's Lesson tab, it is a row of underlined tabs with the same ticks. Replaces the row of part buttons (M8). The narrow form is replaced by P1. |
 | S15 | Ctrl K finds both sections, each result labelled with its section. Lessons may link across sections where the content wants to. |
 | S16 | The content is not part of this work. A sample pack outside `packs/`, loaded only by a debug build, gives a few topics with lessons, decks and a quiz for the build and the tests. The real system design pack is added last, and 0.7.0 is released with it. |
 
 Cards for algorithms topics are allowed by the format but none are written. Case studies (#357) are
 system design topics, so they are content. Cards (#356) is replaced by this plan's issues.
+
+## The polish round (agreed 2026-12-19)
+
+Version 0.8.0 fixes seven small things the user found after 0.7.0. Each was chosen from screenshots
+of the app with the change drawn in, at https://claude.ai/artifact/8eznjafL1tTaqRknkX928k. The
+pictures are also on the branch `assets/polish-0.8`. Issues #477 to #483, milestone 0.8.0.
+
+| ID | Decision |
+|---|---|
+| P1 | A lesson's parts are never a row of tabs. From 1000 px of window (was 1250) they are the contents beside the text (S14). Under it, and in a problem's Lesson tab, they are the same "In this lesson" list folded to one line under the facts ("In this lesson · 2. Networking · 1 of 11 read"), opening to every part numbered in two columns (#477). |
+| P2 | No icon over a lesson's title. A topic with no drawing of its own shows no icon anywhere, and the "open frame" fallback, which looked like the logo, is gone. Topics with a drawing keep it on Today's card and in a problem's pills (#478). |
+| P3 | A key is shown once, on the button it presses: Space on Show answer, 1 and 2 on the two answers, Enter on Check and Next. The hint lines under the card and the quiz go (#479). |
+| P4 | The done dot's tick is drawn at the dot's full size on a 16-unit grid, so it is centred and sharp at every text size (#480). |
+| P5 | A deck on Cards & quizzes folds open into its lesson parts, each with its counts and its own Study. Every lesson part ends with "Practice this part": its cards, and its quiz when one belongs to it. Today and Review still show one row per deck. Route, CLI and MCP (#481). |
+| P6 | Updates live in a card over Settings at the foot of the sidebar: "Up to date · Check", then "MoreCode 0.8.0 · Download", then a bar with "37 of 91 MB", then "Restart to update". Downloading waits for the click; the timed checks stay. Hovering shows the release's notes (a nightly's: its commits). Settings › Updates keeps all it has (#482). |
+| P7 | Settings › Appearance has a primary colour: green (the default), blue (the logo's), purple, rose or graphite, each with a light and a dark shade in the theme files. The done dots follow it; the success colours stay green. Route, CLI and MCP (#483). |
 
 ## Repository layout (target)
 
