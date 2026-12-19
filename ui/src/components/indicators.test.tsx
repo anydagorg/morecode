@@ -10,7 +10,7 @@ import {
   stepLabel,
   stepName,
 } from "./ReviewStep";
-import { STATUS_NAMES, type Status, StatusDot } from "./StatusDot";
+import { STATUS_OF, StatusDot } from "./StatusDot";
 
 afterEach(cleanup);
 
@@ -23,7 +23,8 @@ describe("the status dot", () => {
     render(<StatusDot status={status} />);
     const dot = screen.getByRole("img", { name });
     expect(dot.dataset.status).toBe(status);
-    expect(dot.classList.contains("mc-dot-numbered")).toBe(false);
+    // Topics have no number (B13): the dot is the same 16 px one everywhere.
+    expect(dot.textContent).toBe("");
   });
 
   test("draws a tick only when done", () => {
@@ -38,22 +39,23 @@ describe("the status dot", () => {
     expect(screen.getByRole("img", { name: "Done" }).querySelector(".mc-dot-tick")).not.toBeNull();
   });
 
-  test("with a number is the larger dot, the number in it and the state its name", () => {
-    fc.assert(
-      fc.property(
-        fc.constantFrom<Status>("done", "progress", "todo"),
-        fc.integer({ min: 1, max: 99 }),
-        (status, number) => {
-          const { unmount } = render(<StatusDot status={status} number={number} />);
-          const dot = screen.getByRole("img", { name: STATUS_NAMES[status] });
-          expect(dot.classList.contains("mc-dot-numbered")).toBe(true);
-          expect(dot.textContent).toBe(String(number));
-          expect(dot.querySelector(".mc-dot-tick")).toBeNull();
-          unmount();
-        },
-      ),
-      { numRuns: 20 },
-    );
+  // jsdom cannot measure pixels (P4): the tick sits at the dot's centre at every text size only
+  // while its svg fills the dot and draws on a 16-unit grid, with no inner box on half pixels.
+  test("draws the tick on a 16-unit grid, at the dot's full size", () => {
+    render(<StatusDot status="done" />);
+    const svg = screen.getByRole("img", { name: "Done" }).querySelector("svg");
+    expect(svg?.getAttribute("viewBox")).toBe("0 0 16 16");
+    // The UI has no Node types: read the stylesheet the way `src/test/budget.ts` reads `/proc/stat`.
+    interface NodeProcess {
+      getBuiltinModule?: (
+        id: "fs",
+      ) => { readFileSync(path: string, encoding: "utf8"): string } | undefined;
+    }
+    const fs = (globalThis as { process?: NodeProcess }).process?.getBuiltinModule?.("fs");
+    const css = fs?.readFileSync("src/components/indicators.css", "utf8") ?? "";
+    const rule = /\.mc-dot-tick\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(rule).toMatch(/width:\s*100%/);
+    expect(rule).toMatch(/height:\s*100%/);
   });
 });
 
@@ -106,4 +108,8 @@ describe("the review step", () => {
     expect(bars.map((bar) => bar.dataset.segment)).toEqual(["done", "current", "future", "future"]);
     expect(step.textContent).toBe(stepName(1));
   });
+});
+
+test("each state of the server has its dot", () => {
+  expect(STATUS_OF).toEqual({ done: "done", in_progress: "progress", not_started: "todo" });
 });

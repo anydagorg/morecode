@@ -246,7 +246,10 @@ fn pack_level_problems_are_reported() {
             .iter()
             .map(|d| d.to_string())
             .collect::<Vec<_>>(),
-        ["pack.toml: missing", "problems: missing"]
+        [
+            "pack.toml: missing",
+            "problems: has no problems, and the pack has no wiki pages"
+        ]
     );
 }
 
@@ -504,16 +507,26 @@ fn a_partial_load_of_a_valid_pack_is_the_whole_pack() {
 }
 
 #[test]
-fn a_bad_manifest_or_no_problems_directory_leaves_no_pack() {
+fn a_bad_manifest_or_an_unreadable_problems_directory_leaves_no_pack() {
     let (_tmp, dir) = copy_of_example();
     edit(&dir.join("pack.toml"), "format = 1", "format = 2");
     let diagnostics = pack::load_partial(&dir).unwrap_err();
     assert_eq!(reasons_for(&diagnostics, "pack.toml").len(), 1);
 
+    // A `problems` that cannot be read as a directory leaves no pack; none at all is a pack
+    // that teaches from its wiki alone.
     let (_tmp, dir) = copy_of_example();
     fs::remove_dir_all(dir.join("problems")).unwrap();
+    fs::write(dir.join("problems"), "").unwrap();
     let diagnostics = pack::load_partial(&dir).unwrap_err();
-    assert_eq!(reasons_for(&diagnostics, "problems"), ["missing"]);
+    assert_eq!(
+        reasons_for(&diagnostics, "problems").len(),
+        1,
+        "{diagnostics:?}"
+    );
+    fs::remove_file(dir.join("problems")).unwrap();
+    let (pack, _) = pack::load_partial(&dir).unwrap();
+    assert!(pack.problems.is_empty());
 }
 
 #[test]
@@ -762,5 +775,104 @@ fn a_packs_sets_are_checked_and_the_valid_ones_loaded() {
     let ids: Vec<&str> = pack.sets.iter().map(|set| set.id.as_str()).collect();
     assert_eq!(ids, ["good"]);
     // two-sum, min-stack and encode-and-decode-strings.
+    assert_eq!(pack.problems.len(), 3);
+}
+
+#[test]
+fn a_pack_may_teach_from_its_wiki_alone_but_not_from_nothing() {
+    let tmp = TempDir::new().unwrap();
+    let dir = tmp.path().join("lessons");
+    fs::create_dir_all(dir.join("wiki")).unwrap();
+    fs::write(
+        dir.join("pack.toml"),
+        "format = 1\nname = \"lessons\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\n\
+         subject = \"system-design\"\n",
+    )
+    .unwrap();
+    fs::write(
+        dir.join("wiki/caching.md"),
+        "+++\ntitle = \"Caching\"\ntopics = [\"Caching\"]\n+++\n\nKeep a copy near.\n",
+    )
+    .unwrap();
+
+    assert_eq!(pack::validate(&dir), []);
+    let pack = pack::load(&dir).unwrap();
+    assert_eq!(pack.manifest.subject, pack::Subject::SystemDesign);
+    assert!(pack.problems.is_empty());
+    assert_eq!(pack.wiki.len(), 1);
+
+    // An empty `problems/` is no problem either, while there are pages.
+    fs::create_dir(dir.join("problems")).unwrap();
+    assert_eq!(pack::validate(&dir), []);
+
+    fs::remove_file(dir.join("wiki/caching.md")).unwrap();
+    assert_eq!(
+        reasons_for(&pack::validate(&dir), "problems"),
+        ["has no problems, and the pack has no wiki pages"]
+    );
+    fs::remove_dir(dir.join("problems")).unwrap();
+    assert_eq!(
+        reasons_for(&pack::validate(&dir), "problems"),
+        ["has no problems, and the pack has no wiki pages"]
+    );
+}
+
+#[test]
+fn a_packs_quizzes_are_checked_and_the_valid_ones_loaded() {
+    let (_tmp, dir) = copy_of_example();
+    let quizzes = dir.join("quizzes");
+    fs::create_dir_all(quizzes.join("nested.toml")).unwrap();
+    let question = |choices: &str| {
+        format!("[[questions]]\nquestion = \"Which?\"\nwhy = \"Because.\"\nchoices = [{choices}]\n")
+    };
+    let head = "title = \"Hashing\"\ntopic = \"Arrays & Hashing\"\n";
+    // `Arrays & Hashing` and `elsewhere` need not be here: they are the catalog's to resolve.
+    let good = format!(
+        "{head}{}part = \"elsewhere#a-section\"\n",
+        question("{ text = \"a\", right = true }, { text = \"b\" }")
+    );
+    fs::write(quizzes.join("good.toml"), good).unwrap();
+    let none = format!("{head}{}", question("{ text = \"a\" }, { text = \"b\" }"));
+    fs::write(quizzes.join("no-right.toml"), none).unwrap();
+    let two = format!(
+        "{head}{}{}",
+        question("{ text = \"a\", right = true }, { text = \"b\" }"),
+        question("{ text = \"a\", right = true }, { text = \"b\", right = true }")
+    );
+    fs::write(quizzes.join("two-right.toml"), two).unwrap();
+    let extra = format!("{head}colour = 1\n");
+    fs::write(quizzes.join("extra.toml"), extra).unwrap();
+    fs::write(quizzes.join(".hidden"), "not part of the pack").unwrap();
+
+    let diagnostics = pack::validate(&dir);
+
+    assert_eq!(
+        reasons_for(&diagnostics, "quizzes/no-right.toml"),
+        ["question 1: has no right choice; mark the one right choice with `right = true`"]
+    );
+    assert_eq!(
+        reasons_for(&diagnostics, "quizzes/two-right.toml"),
+        ["question 2: has 2 right choices (1, 2); a question has exactly one"]
+    );
+    let [unknown] = reasons_for(&diagnostics, "quizzes/extra.toml")[..] else {
+        panic!("{diagnostics:#?}");
+    };
+    assert!(unknown.contains("unknown field `colour`"), "{unknown}");
+    assert_eq!(
+        reasons_for(&diagnostics, "quizzes/nested.toml"),
+        ["quizzes/ holds one file per quiz, `<slug>.toml`"]
+    );
+    assert_eq!(diagnostics.len(), 4, "{diagnostics:#?}");
+
+    let (pack, found) = pack::load_partial(&dir).unwrap();
+    assert_eq!(found, diagnostics);
+    let [quiz] = &pack.quizzes[..] else {
+        panic!("{:#?}", pack.quizzes);
+    };
+    assert_eq!(quiz.slug, "good");
+    assert_eq!(quiz.quiz.topic, "Arrays & Hashing");
+    assert_eq!(quiz.quiz.questions[0].answer(), Some(0));
+    assert_eq!(quiz.quiz.questions[0].part_page(), Some("elsewhere"));
+    // The problems are not held back by a bad quiz.
     assert_eq!(pack.problems.len(), 3);
 }

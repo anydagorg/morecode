@@ -12,6 +12,7 @@ import type {
   UpdateSettings,
   UpdateState,
 } from "../../shell/desktop";
+import { release } from "../../test/updates";
 import { Updates } from "./Updates";
 
 const CHECKED = "2026-12-11T10:00:00.000Z";
@@ -40,6 +41,7 @@ function fakeBridge(options: { settings?: Partial<UpdateSettings>; state?: Updat
       };
     }),
     check: vi.fn(async (): Promise<CheckResult> => ({ ok: true, state })),
+    download: vi.fn(async () => {}),
     retry: vi.fn(async () => {}),
     restart: vi.fn(async (): Promise<RestartResult> => ({ ok: true })),
     settings: vi.fn(async () => settings),
@@ -49,7 +51,7 @@ function fakeBridge(options: { settings?: Partial<UpdateSettings>; state?: Updat
     }),
   };
   const bridge: DesktopBridge = {
-    version: 3,
+    version: 4,
     appVersion: "0.2.0",
     data: { saveBackup: vi.fn(async () => ({ ok: false as const, reason: "cancelled" as const })) },
     updates,
@@ -91,26 +93,32 @@ describe("each state has its line", () => {
     ["idle, checked", { kind: "idle", checkedAt: CHECKED }, "Up to date."],
     ["idle, never checked", { kind: "idle", checkedAt: null }, "Not checked yet."],
     ["checking", { kind: "checking" }, "Checking for a newer version…"],
-    ["available", { kind: "available", version: "0.3.0" }, "MoreCode 0.3.0 is available."],
+    ["available", { kind: "available", ...release("0.3.0") }, "MoreCode 0.3.0 is available."],
     [
       "downloading",
-      { kind: "downloading", version: "0.3.0", percent: 40.4 },
+      {
+        kind: "downloading",
+        ...release("0.3.0"),
+        percent: 40.4,
+        transferred: 36_000_000,
+        total: 91_000_000,
+      },
       "Downloading MoreCode 0.3.0: 40%.",
     ],
     [
       "ready",
-      { kind: "ready", version: "0.3.0" },
-      "MoreCode 0.3.0 is downloaded. Use Restart to update, at the foot of the sidebar.",
+      { kind: "ready", ...release("0.3.0") },
+      "MoreCode 0.3.0 is downloaded. Use Restart to update in the sidebar.",
     ],
-    ["installing", { kind: "installing", version: "0.3.0" }, "Installing MoreCode 0.3.0…"],
+    ["installing", { kind: "installing", ...release("0.3.0") }, "Installing MoreCode 0.3.0…"],
     [
       "error, download",
-      { kind: "error", version: "0.3.0", stage: "download", message: "network down" },
+      { kind: "error", ...release("0.3.0"), stage: "download", message: "network down" },
       "The update to 0.3.0 could not be downloaded: network down",
     ],
     [
       "error, install",
-      { kind: "error", version: "0.3.0", stage: "install", message: "apt-get failed" },
+      { kind: "error", ...release("0.3.0"), stage: "install", message: "apt-get failed" },
       "The update to 0.3.0 could not be installed: apt-get failed",
     ],
   ];
@@ -127,7 +135,7 @@ test("an install error with a release page links to it, and a download error doe
   const install = fakeBridge({
     state: {
       kind: "error",
-      version: "0.3.0",
+      ...release("0.3.0"),
       stage: "install",
       message: "Could not get permission to install",
       releasePage: page,
@@ -144,7 +152,7 @@ test("an install error with a release page links to it, and a download error doe
   first.unmount();
 
   const download = fakeBridge({
-    state: { kind: "error", version: "0.3.0", stage: "download", message: "network down" },
+    state: { kind: "error", ...release("0.3.0"), stage: "download", message: "network down" },
   });
   render(<Updates bridge={download.bridge} />);
   await screen.findByText("The update to 0.3.0 could not be downloaded: network down");
@@ -215,7 +223,7 @@ describe("Check now", () => {
     const { bridge, updates } = fakeBridge();
     updates.check.mockResolvedValueOnce({
       ok: true,
-      state: { kind: "available", version: "0.3.0" },
+      state: { kind: "available", ...release("0.3.0") },
     });
     render(<Updates bridge={bridge} />);
     await screen.findByText("Up to date.");
@@ -251,7 +259,7 @@ test("a change the shell makes by itself shows at once", async () => {
   const { bridge, push } = fakeBridge();
   render(<Updates bridge={bridge} />);
   await screen.findByText("Up to date.");
-  push({ kind: "downloading", version: "0.3.0", percent: 75 });
+  push({ kind: "downloading", ...release("0.3.0"), percent: 75, transferred: 0, total: 0 });
   expect(await screen.findByText("Downloading MoreCode 0.3.0: 75%.")).toBeTruthy();
 });
 

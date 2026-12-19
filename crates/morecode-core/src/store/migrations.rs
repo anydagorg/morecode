@@ -47,6 +47,22 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         version: 6,
         sql: include_str!("migrations/0006_lesson_reads.sql"),
     },
+    Migration {
+        version: 7,
+        sql: include_str!("migrations/0007_quiz_attempts.sql"),
+    },
+    Migration {
+        version: 8,
+        sql: include_str!("migrations/0008_cards.sql"),
+    },
+    Migration {
+        version: 9,
+        sql: include_str!("migrations/0009_section_card_sessions.sql"),
+    },
+    Migration {
+        version: 10,
+        sql: include_str!("migrations/0010_part_card_sessions.sql"),
+    },
 ];
 
 /// The schema version this build writes.
@@ -574,6 +590,227 @@ mod tests {
         let store = Store::open(DataDir::new(tmp.path())).unwrap();
         assert_eq!(store.open_report().from_version, LATEST_VERSION);
         assert_eq!(store.lesson_read_at("big-o").unwrap(), Some(at));
+    }
+
+    /// A store at version 6 (0.5 and 0.6) opens with no quiz taken, keeps its read marks, and an
+    /// attempt made after that is kept across a reopen.
+    #[test]
+    fn a_database_at_version_6_opens_and_a_quiz_can_be_taken() {
+        use crate::store::{DataDir, Store};
+        let tmp = tempfile::TempDir::new().unwrap();
+        let dir = DataDir::new(tmp.path());
+        let conn = Connection::open(dir.db_path()).unwrap();
+        migrate_with(&conn, &dir.db_path(), &MIGRATIONS[..6]).unwrap();
+        assert_eq!(user_version(&conn).unwrap(), 6);
+        conn.execute_batch("INSERT INTO lesson_reads (slug, read_at) VALUES ('caching', 43);")
+            .unwrap();
+        drop(conn);
+
+        let store = Store::open(DataDir::new(tmp.path())).unwrap();
+        assert_eq!(store.open_report().from_version, 6);
+        assert_eq!(store.open_report().to_version, LATEST_VERSION);
+        assert_eq!(store.lesson_read_at("caching").unwrap(), Some(43));
+        assert!(store.quiz_records().unwrap().is_empty());
+        let attempt = store
+            .record_quiz_attempt("choosing-a-cache", &[0, 2, 1], 2, 3)
+            .unwrap();
+        drop(store);
+        let store = Store::open(DataDir::new(tmp.path())).unwrap();
+        assert_eq!(store.quiz_attempts("choosing-a-cache").unwrap(), [attempt]);
+    }
+
+    /// An attempt's answers are a JSON array and its score is within its questions.
+    #[test]
+    fn a_quiz_attempt_that_makes_no_sense_is_refused_by_the_table() {
+        let conn = Connection::open_in_memory().unwrap();
+        migrate_with(&conn, Path::new(":memory:"), MIGRATIONS).unwrap();
+        let insert = |answers: &str, score: i64, questions: i64| {
+            conn.execute(
+                "INSERT INTO quiz_attempts (quiz, answers, score, questions, taken_at) \
+                 VALUES ('q', ?1, ?2, ?3, 1)",
+                rusqlite::params![answers, score, questions],
+            )
+        };
+        assert!(insert("[0, 1]", 1, 2).is_ok());
+        assert!(insert("{}", 1, 2).is_err());
+        assert!(insert("not json", 1, 2).is_err());
+        assert!(insert("[0]", 3, 2).is_err());
+        assert!(insert("[]", 0, 0).is_err());
+    }
+
+    /// A store from before flashcards is at version 7. It opens with no card answered, keeps what it
+    /// had, and an answer made after that is kept across a reopen.
+    #[test]
+    fn a_database_from_before_cards_opens_and_a_card_can_be_answered() {
+        use crate::store::{DataDir, Store};
+        let tmp = tempfile::TempDir::new().unwrap();
+        let dir = DataDir::new(tmp.path());
+        let conn = Connection::open(dir.db_path()).unwrap();
+        migrate_with(&conn, &dir.db_path(), &MIGRATIONS[..7]).unwrap();
+        assert_eq!(user_version(&conn).unwrap(), 7);
+        conn.execute_batch("INSERT INTO lesson_reads (slug, read_at) VALUES ('caching', 43);")
+            .unwrap();
+        drop(conn);
+
+        let store = Store::open(DataDir::new(tmp.path())).unwrap();
+        assert_eq!(store.open_report().from_version, 7);
+        assert_eq!(store.open_report().to_version, LATEST_VERSION);
+        assert!(store.open_report().pre_migration_backup.is_some());
+        assert_eq!(store.lesson_read_at("caching").unwrap(), Some(43));
+        assert!(store.card_answers().unwrap().is_empty());
+        let session = store
+            .start_card_session(
+                "system-design",
+                Some("caching"),
+                None,
+                true,
+                &["lru".to_owned()],
+            )
+            .unwrap();
+        let answer = store
+            .answer_card(session.id, "lru", true, |_, _| true)
+            .unwrap()
+            .unwrap();
+        drop(store);
+        let store = Store::open(DataDir::new(tmp.path())).unwrap();
+        assert_eq!(store.open_report().from_version, LATEST_VERSION);
+        assert_eq!(store.card_session(session.id).unwrap(), Some(session));
+        assert_eq!(store.card_answers().unwrap()["lru"], [answer]);
+    }
+
+    /// A store from before a section's sessions is at version 8. Its sessions and answers keep their
+    /// ids, an id a reset removed is still never given again, the tables keep their order (sessions
+    /// before answers, which a reset and a restore go by), and a session may now name no topic.
+    #[test]
+    fn a_database_from_before_section_sessions_keeps_its_cards() {
+        use crate::store::{DataDir, Store};
+        let tmp = tempfile::TempDir::new().unwrap();
+        let dir = DataDir::new(tmp.path());
+        let conn = Connection::open(dir.db_path()).unwrap();
+        migrate_with(&conn, &dir.db_path(), &MIGRATIONS[..8]).unwrap();
+        conn.execute_batch(
+            "INSERT INTO card_sessions (subject, topic, every_card, cards, started_at) VALUES
+                 ('system-design', 'caching', 1, '[\"lru\", \"ttl\"]', 10),
+                 ('system-design', 'caching', 0, '[\"ttl\"]', 20),
+                 ('system-design', 'caching', 0, '[\"ttl\"]', 30);
+             INSERT INTO card_answers (session, card, right, at) VALUES
+                 (1, 'lru', 0, 11), (1, 'lru', 1, 12), (3, 'ttl', 1, 31);
+             DELETE FROM card_sessions WHERE id = 3;",
+        )
+        .unwrap();
+        drop(conn);
+
+        let store = Store::open(DataDir::new(tmp.path())).unwrap();
+        assert_eq!(store.open_report().from_version, 8);
+        let first = store.card_session(1).unwrap().unwrap();
+        assert_eq!(first.topic.as_deref(), Some("caching"));
+        assert_eq!(first.cards, ["lru", "ttl"]);
+        assert!(first.every_card);
+        assert_eq!(store.card_session(2).unwrap().unwrap().started_at, 20);
+        // The cascade of session 3 went before; nothing else was lost.
+        assert_eq!(store.card_answers().unwrap()["lru"].len(), 2);
+        assert!(!store.card_answers().unwrap().contains_key("ttl"));
+        let section = store
+            .start_card_session("system-design", None, None, false, &["lru".to_owned()])
+            .unwrap();
+        assert_eq!(section.id, 4, "id 3 was taken once");
+        let answer = store
+            .answer_card(section.id, "lru", true, |_, _| true)
+            .unwrap()
+            .unwrap();
+        drop(store);
+
+        let conn = Connection::open(dir.db_path()).unwrap();
+        let answer_id: i64 = conn
+            .query_row("SELECT max(id) FROM card_answers", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(answer_id, 4, "answer 3 was taken once");
+        let order: Vec<String> = conn
+            .prepare("SELECT name FROM sqlite_schema WHERE name LIKE 'card%' ORDER BY rowid")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(
+            order,
+            [
+                "card_sessions",
+                "card_answers",
+                "card_answers_by_card",
+                "card_answers_by_session"
+            ]
+        );
+        // A session of the section is of its due cards, never every card.
+        let every = conn.execute(
+            "INSERT INTO card_sessions (subject, topic, every_card, cards, started_at) \
+             VALUES ('system-design', NULL, 1, '[]', 1)",
+            [],
+        );
+        assert!(every.is_err());
+        // An answer still goes with its session.
+        conn.execute_batch("PRAGMA foreign_keys = ON; DELETE FROM card_sessions WHERE id = 4;")
+            .unwrap();
+        let left: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM card_answers WHERE session = ?1",
+                [answer.session],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(left, 0);
+    }
+
+    /// A store from before a part's sessions is at version 9. Its sessions keep their ids and
+    /// cards and are of no part, a session may now name its part, and only a deck's session can.
+    #[test]
+    fn a_database_from_before_part_sessions_keeps_its_sessions() {
+        use crate::store::{DataDir, Store};
+        let tmp = tempfile::TempDir::new().unwrap();
+        let dir = DataDir::new(tmp.path());
+        let conn = Connection::open(dir.db_path()).unwrap();
+        migrate_with(&conn, &dir.db_path(), &MIGRATIONS[..9]).unwrap();
+        conn.execute_batch(
+            "INSERT INTO card_sessions (subject, topic, every_card, cards, started_at) VALUES
+                 ('system-design', 'caching', 1, '[\"lru\", \"ttl\"]', 10),
+                 ('system-design', NULL, 0, '[\"ttl\"]', 20);
+             INSERT INTO card_answers (session, card, right, at) VALUES (1, 'lru', 1, 11);",
+        )
+        .unwrap();
+        drop(conn);
+
+        let store = Store::open(DataDir::new(tmp.path())).unwrap();
+        assert_eq!(store.open_report().from_version, 9);
+        let first = store.card_session(1).unwrap().unwrap();
+        assert_eq!(
+            (first.topic.as_deref(), first.part, first.cards.len()),
+            (Some("caching"), None, 2)
+        );
+        assert_eq!(store.card_session(2).unwrap().unwrap().topic, None);
+        assert_eq!(store.card_answers().unwrap()["lru"].len(), 1);
+        let part = store
+            .start_card_session(
+                "system-design",
+                Some("caching"),
+                Some("cache-eviction"),
+                false,
+                &["lru".to_owned()],
+            )
+            .unwrap();
+        assert_eq!(part.id, 3);
+        drop(store);
+        let store = Store::open(DataDir::new(tmp.path())).unwrap();
+        assert_eq!(store.card_session(3).unwrap(), Some(part));
+        drop(store);
+
+        // A section's session has no deck, so no part of one.
+        let conn = Connection::open(dir.db_path()).unwrap();
+        let orphan = conn.execute(
+            "INSERT INTO card_sessions (subject, topic, part, every_card, cards, started_at) \
+             VALUES ('system-design', NULL, 'caching', 0, '[]', 1)",
+            [],
+        );
+        assert!(orphan.is_err());
     }
 
     /// A 0.4.0 store's reviews, written by 0.4's steps (3, 7, 21, 60 and 150 days), take the new

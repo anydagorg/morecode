@@ -2,6 +2,8 @@
  * The updater, with the real electron-updater, against the fake feed on 127.0.0.1: nothing here
  * reaches the network.
  */
+
+import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -19,17 +21,19 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { AppImageUpdater } from "electron-updater";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { UpdateState } from "../src/bridge.ts";
+import type { UpdateRelease, UpdateState } from "../src/bridge.ts";
 import { replaceAppImage } from "../src/updates/appimage.ts";
 import {
   allowedUrl,
   CACHE_NAME,
+  cached,
   checkFailure,
   downloadFailure,
   EVERY_MS,
   engineApp,
   FIRST_CHECK_MS,
   feedFrom,
+  fileFor,
   GITHUB,
   HttpStatus,
   type InstallOutcome,
@@ -37,7 +41,7 @@ import {
   prepare,
   Updater,
 } from "../src/updates/updater.ts";
-import { type FakeFeed, fakeFeed, NodeHttp } from "./fake-feed.ts";
+import { type FakeFeed, fakeFeed, NodeHttp, PUBLISHED_AT } from "./fake-feed.ts";
 
 let dir: string;
 let feed: FakeFeed;
@@ -137,6 +141,51 @@ const log = (profile: string) => {
 };
 const kinds = (states: UpdateState[]) => [...new Set(states.map((state) => state.kind))];
 
+/** What the card shows of a release the fake feed published: its notes cut before Install. */
+const about = (tag: string): UpdateRelease => {
+  const version = tag.replace(/^v/, "");
+  const file = join(dir, "feed", tag, `MoreCode-${version}-${arch}.AppImage`);
+  return {
+    version,
+    notes: `### Features\n\n- the notes of ${version}`,
+    publishedAt: PUBLISHED_AT,
+    size: readFileSync(file).length,
+    page: `https://github.com/anydagorg/morecode/releases/tag/${encodeURIComponent(tag)}`,
+  };
+};
+const arch = process.arch === "arm64" ? "arm64" : "x86_64";
+
+/** What electron-updater reads of a manifest, for these files. */
+function manifestFor(version: string, files: Record<string, Buffer>) {
+  const entries = Object.entries(files).map(([url, bytes]) => ({
+    url,
+    sha512: createHash("sha512").update(bytes).digest("base64"),
+    size: bytes.length,
+  }));
+  return {
+    version,
+    files: entries,
+    path: entries[0]?.url ?? "",
+    sha512: entries[0]?.sha512 ?? "",
+    releaseDate: PUBLISHED_AT,
+  };
+}
+
+/** The manifest the fake feed serves for this machine's AppImage of `tag`. */
+const manifestOf = (tag: string) => {
+  const version = tag.replace(/^v/, "");
+  const name = `MoreCode-${version}-${arch}.AppImage`;
+  return manifestFor(version, { [name]: readFileSync(join(dir, "feed", tag, name)) });
+};
+
+/** A check that finds an update, then Download, then the file: `ready`. */
+async function downloaded(updater: Updater) {
+  await updater.check();
+  await until(updater, "available");
+  await updater.download();
+  return until(updater, "ready");
+}
+
 /** A port on 127.0.0.1 that nothing listens on: a machine with no network. */
 async function closedPort(): Promise<number> {
   const server = createServer();
@@ -153,10 +202,14 @@ describe("an update", () => {
     const { updater, states, cache } = rig("0.2.0");
 
     const checked = await updater.check();
-    expect(checked.ok).toBe(true);
-    const ready = await until(updater, "ready");
-    expect(ready).toEqual({ kind: "ready", version: "0.2.1" });
+    expect(checked).toEqual({ ok: true, state: { kind: "available", ...about("v0.2.1") } });
+    const ready = await downloaded(updater);
+    expect(ready).toEqual({ kind: "ready", ...about("v0.2.1") });
     expect(kinds(states)).toEqual(["checking", "available", "downloading", "ready"]);
+    const downloading = states.filter((state) => state.kind === "downloading");
+    const size = about("v0.2.1").size;
+    expect(downloading[0]).toMatchObject({ percent: 0, transferred: 0, total: size });
+    expect(downloading.at(-1)).toMatchObject({ transferred: size, total: size });
     expect(pending(cache)).toEqual(["MoreCode-0.2.1-x86_64.AppImage"]);
     const file = join(cache, CACHE_NAME, "pending", "MoreCode-0.2.1-x86_64.AppImage");
     expect(readFileSync(file)).toEqual(readFileSync(served.appImage));
@@ -169,11 +222,45 @@ describe("an update", () => {
     ]);
   });
 
+  it("waits for Download: nothing is downloaded until it is asked", async () => {
+    const served = feed.publish("v0.2.1");
+    const { updater, states, cache } = rig("0.2.0");
+    await updater.check();
+    await sleep(200);
+    expect(await updater.state()).toEqual({ kind: "available", ...about("v0.2.1") });
+    expect(kinds(states)).toEqual(["checking", "available"]);
+    expect(pending(cache)).toEqual([]);
+    const file = `/anydagorg/morecode/releases/download/v0.2.1/${served.appImage.split("/").at(-1)}`;
+    expect(feed.requests).not.toContain(file);
+    // Nor does another check, or Retry, which has nothing to retry.
+    expect(await updater.check()).toEqual({ ok: true, state: await updater.state() });
+    await updater.retry();
+    expect(feed.requests).not.toContain(file);
+
+    await updater.download();
+    await until(updater, "ready");
+    expect(feed.requests.filter((path) => path === file)).toHaveLength(1);
+    // A second Download, once it is ready, does nothing.
+    await updater.download();
+    expect(feed.requests.filter((path) => path === file)).toHaveLength(1);
+  });
+
+  it("turned off while available is disabled, with nothing downloaded", async () => {
+    feed.publish("v0.2.1");
+    const { updater, cache } = rig("0.2.0");
+    await updater.check();
+    await until(updater, "available");
+    await updater.setSettings({ enabled: false });
+    expect(await updater.state()).toEqual({ kind: "disabled" });
+    await updater.download();
+    expect(await updater.state()).toEqual({ kind: "disabled" });
+    expect(pending(cache)).toEqual([]);
+  });
+
   it("is installed on Restart to update: the file is replaced and the link follows it", async () => {
     feed.publish("v0.2.1");
     const { updater, appImage, link, installed } = rig("0.2.0");
-    await updater.check();
-    await until(updater, "ready");
+    await downloaded(updater);
 
     expect(await updater.restart()).toEqual({ ok: true });
     const into = join(dir, "Apps", "MoreCode-0.2.1-x86_64.AppImage");
@@ -181,14 +268,13 @@ describe("an update", () => {
     expect(existsSync(appImage)).toBe(false);
     expect(readFileSync(into, "utf8")).toContain("echo 0.2.1");
     expect(readlinkSync(link)).toBe(into);
-    expect(await updater.state()).toEqual({ kind: "installing", version: "0.2.1" });
+    expect(await updater.state()).toEqual({ kind: "installing", ...about("v0.2.1") });
   });
 
   it("is not installed while a run is going: the answer is busy and it stays ready", async () => {
     feed.publish("v0.2.1");
     const { updater, appImage, installed } = rig("0.2.0", null, { busy: true });
-    await updater.check();
-    await until(updater, "ready");
+    await downloaded(updater);
     expect(await updater.restart()).toEqual({
       ok: false,
       reason: "busy",
@@ -196,42 +282,73 @@ describe("an update", () => {
     });
     expect(installed).toEqual([]);
     expect(existsSync(appImage)).toBe(true);
-    expect(await updater.state()).toEqual({ kind: "ready", version: "0.2.1" });
+    expect(await updater.state()).toEqual({ kind: "ready", ...about("v0.2.1") });
   });
 
   it("with a wrong sha512 is an error with Retry, and the file is deleted", async () => {
     feed.publish("v0.2.1", { damaged: true });
     const { updater, cache, profile } = rig("0.2.0");
     await updater.check();
+    await updater.download();
     const error = await until(updater, "error");
     expect(error).toEqual({
       kind: "error",
-      version: "0.2.1",
+      ...about("v0.2.1"),
       stage: "download",
       message: "The download was damaged: its sha512 did not match",
     });
     expect(pending(cache)).toEqual([]);
     expect(log(profile)).toContain("sha512");
 
-    // Retry checks and downloads again.
+    // Retry checks and downloads again, with no second Download.
     const before = feed.requests.length;
     await updater.retry();
     await until(updater, "error");
-    expect(feed.requests.length).toBeGreaterThan(before);
+    expect(feed.requests.slice(before).map((path) => path.split("/").at(-1))).toEqual([
+      "releases",
+      expect.stringMatching(/^latest-linux/),
+      "MoreCode-0.2.1-x86_64.AppImage".replace("x86_64", arch),
+    ]);
+    // The next timed check finds it again, and waits for Download.
+    const after = feed.requests.length;
+    await updater.check();
+    expect(await updater.state()).toMatchObject({ kind: "available" });
+    expect(feed.requests.length).toBe(after + 2);
   });
 
   it("downloaded survives a restart of the app: the next launch goes straight to ready", async () => {
     const served = feed.publish("v0.2.1");
     const first = rig("0.2.0");
-    await first.updater.check();
-    await until(first.updater, "ready");
+    await downloaded(first.updater);
     const file = `/anydagorg/morecode/releases/download/v0.2.1/${served.appImage.split("/").at(-1)}`;
     expect(feed.requests.filter((path) => path === file)).toHaveLength(1);
 
+    // With no Download: the cache has the file, whose sha512 electron-updater checks again.
     const second = rig("0.2.0");
     await second.updater.check();
-    await until(second.updater, "ready");
+    expect(await until(second.updater, "ready")).toEqual({ kind: "ready", ...about("v0.2.1") });
     expect(feed.requests.filter((path) => path === file)).toHaveLength(1);
+  });
+
+  it("in the cache but changed since is downloaded again, on Download only", async () => {
+    const served = feed.publish("v0.2.1");
+    const first = rig("0.2.0");
+    await downloaded(first.updater);
+    const name = served.appImage.split("/").at(-1) ?? "";
+    const kept = join(first.cache, CACHE_NAME, "pending", name);
+    const bytes = readFileSync(kept);
+    bytes[0] = (bytes[0] ?? 0) ^ 0xff;
+    writeFileSync(kept, bytes);
+
+    // electron-updater's record still names the file and its sha512, but the file is not it.
+    const second = rig("0.2.0");
+    await second.updater.check();
+    await sleep(100);
+    expect((await second.updater.state()).kind).toBe("available");
+    expect(await cached(second.cache, manifestOf("v0.2.1"))).toBe(false);
+    await second.updater.download();
+    expect(await until(second.updater, "ready")).toMatchObject({ kind: "ready" });
+    expect(readFileSync(kept)).toEqual(readFileSync(served.appImage));
   });
 
   it("is never one at or below the running version", async () => {
@@ -289,8 +406,7 @@ describe("with updates off", () => {
   it("turning them off cancels and deletes a download; turning them on checks at once", async () => {
     feed.publish("v0.2.1");
     const { updater, cache, profile } = rig("0.2.0");
-    await updater.check();
-    await until(updater, "ready");
+    await downloaded(updater);
     expect(await updater.setSettings({ enabled: false })).toMatchObject({ enabled: false });
     expect(await updater.state()).toEqual({ kind: "disabled" });
     expect(pending(cache)).toEqual([]);
@@ -302,7 +418,7 @@ describe("with updates off", () => {
 
     const before = feed.requests.length;
     await updater.setSettings({ enabled: true });
-    await until(updater, "ready");
+    await until(updater, "available");
     expect(feed.requests[before]).toBe("/repos/anydagorg/morecode/releases");
   });
 });
@@ -374,10 +490,9 @@ describe("the channel", () => {
       enabled: true,
       channel: "nightly",
     });
-    await updater.check();
-    expect(await until(updater, "ready")).toEqual({
+    expect(await downloaded(updater)).toEqual({
       kind: "ready",
-      version: "0.3.0-nightly.20261222",
+      ...about("0.3.0-nightly.20261222"),
     });
 
     states.length = 0;
@@ -394,8 +509,7 @@ describe("the channel", () => {
     feed.publish("v0.3.0-rc.1");
     expect(await updater.check()).toMatchObject({ ok: true, state: { kind: "idle" } });
     feed.publish("v0.3.0");
-    await updater.check();
-    expect(await until(updater, "ready")).toEqual({ kind: "ready", version: "0.3.0" });
+    expect(await downloaded(updater)).toEqual({ kind: "ready", ...about("v0.3.0") });
   });
 
   it("changed during a download cancels it and checks again", async () => {
@@ -403,10 +517,12 @@ describe("the channel", () => {
     feed.publish("0.3.0-nightly.20261222");
     const { updater } = rig("0.2.0");
     await updater.check();
+    await updater.download();
+    expect((await updater.state()).kind).toBe("downloading");
     await updater.setSettings({ channel: "nightly" });
-    expect(await until(updater, "ready")).toEqual({
-      kind: "ready",
-      version: "0.3.0-nightly.20261222",
+    expect(await until(updater, "available")).toEqual({
+      kind: "available",
+      ...about("0.3.0-nightly.20261222"),
     });
   });
 });
@@ -438,6 +554,46 @@ describe("an install it cannot update", () => {
     });
     const remote = rig("0.2.0", null, { env: { MORECODE_UPDATE_FEED: "https://example.com" } });
     expect((await remote.updater.state()).kind).toBe("unsupported");
+  });
+});
+
+describe("the file of a manifest", () => {
+  const info = manifestFor("0.2.1", {
+    "MoreCode-0.2.1-x86_64.AppImage": Buffer.from("appimage"),
+    "MoreCode-0.2.1-amd64.deb": Buffer.from("a .deb, a little longer"),
+  });
+
+  it("is the one a package type downloads, whose size the card shows", () => {
+    expect(fileFor(info, "AppImage")?.url).toBe("MoreCode-0.2.1-x86_64.AppImage");
+    expect(fileFor(info, "deb")?.size).toBe("a .deb, a little longer".length);
+    expect(fileFor({ ...info, files: [] }, "deb")).toBeNull();
+  });
+
+  it("is in the cache only with electron-updater's record of it and the sha512 of the manifest", async () => {
+    const cache = join(dir, "cache");
+    const pending = join(cache, CACHE_NAME, "pending");
+    mkdirSync(pending, { recursive: true });
+    const record = (fileName: unknown) =>
+      writeFileSync(join(pending, "update-info.json"), JSON.stringify({ fileName, sha512: "x" }));
+    expect(await cached(cache, info)).toBe(false);
+    record("MoreCode-0.2.1-x86_64.AppImage");
+    expect(await cached(cache, info)).toBe(false);
+    writeFileSync(join(pending, "MoreCode-0.2.1-x86_64.AppImage"), "appimage");
+    expect(await cached(cache, info)).toBe(true);
+    // Another version's manifest, a file not in it, a name with a folder, a broken record.
+    const other = manifestFor("0.2.2", { "MoreCode-0.2.1-x86_64.AppImage": Buffer.from("new") });
+    expect(await cached(cache, other)).toBe(false);
+    for (const name of [
+      "MoreCode-0.2.1-arm64.AppImage",
+      "../pending/MoreCode-0.2.1-x86_64.AppImage",
+      "",
+      7,
+    ]) {
+      record(name);
+      expect(await cached(cache, info)).toBe(false);
+    }
+    writeFileSync(join(pending, "update-info.json"), "{");
+    expect(await cached(cache, info)).toBe(false);
   });
 });
 

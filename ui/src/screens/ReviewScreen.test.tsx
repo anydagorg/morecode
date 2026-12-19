@@ -66,21 +66,72 @@ function queue(): Mock {
   return mock;
 }
 
-test("Review has its title, Start review with the number due, the explanation and How it works", async () => {
-  show(queue());
+const INTRO = /^Solve each problem again without looking at your old code\./;
+const how = () => main().getByRole("button", { name: "How it works" });
+
+test("a first visit has the rule and the steps open, behind How it works", async () => {
+  // Solved and waiting for the first review: Day 1, nothing passed yet.
+  show(withReviews({ "two-sum": [0, { step: 0 }], "longest-substring": [1, { step: 0 }] }));
   await ready();
   const start = main().getByRole("link", { name: "Start review · 1" });
   expect(start.getAttribute("href")).toBe("/problems/two-sum?from=review");
-  expect(
-    main().getByText(/^Solve each problem again without looking at your old code\./),
-  ).toBeTruthy();
+  expect(how().getAttribute("aria-expanded")).toBe("true");
+  expect(main().getByText(INTRO)).toBeTruthy();
   expect(main().getByText(/Your old code stays hidden until you submit\.$/)).toBeTruthy();
-  const how = main().getByRole("region", { name: "How it works" });
   expect(
-    within(how)
+    within(main().getByRole("list", { name: "The steps" }))
       .getAllByRole("listitem")
       .map((item) => item.textContent?.replace("→", "").trim()),
   ).toEqual(["Solved", "Day 1", "Day 3", "Day 7", "Day 30", "Mastered"]);
+  // It can be folded, and opened again.
+  await click(how());
+  expect(how().getAttribute("aria-expanded")).toBe("false");
+  expect(main().queryByText(INTRO)).toBeNull();
+  expect(main().queryByRole("list", { name: "The steps" })).toBeNull();
+  await click(how());
+  expect(main().getByText(INTRO)).toBeTruthy();
+});
+
+test("once a first review is done How it works is folded, and opens when asked", async () => {
+  // Two Sum is at Day 3: it passed its first review.
+  show(queue());
+  await ready();
+  expect(how().getAttribute("aria-expanded")).toBe("false");
+  expect(main().queryByText(INTRO)).toBeNull();
+  expect(main().queryByRole("list", { name: "The steps" })).toBeNull();
+  // The title, Start review and the tabs are still there.
+  expect(main().getByRole("heading", { level: 1, name: "Review" })).toBeTruthy();
+  expect(main().getByRole("link", { name: "Start review · 1" })).toBeTruthy();
+  await click(how());
+  expect(main().getByText(INTRO)).toBeTruthy();
+  expect(main().getByRole("list", { name: "The steps" })).toBeTruthy();
+});
+
+test("a mastered problem also counts as a first review done", async () => {
+  const mock = withReviews({ "two-sum": [0, { step: 0 }], "merge-k-sorted-lists": [0, {}] });
+  mock.data.reviews.set("merge-k-sorted-lists", {
+    ...mockReview(0, { step: null }),
+    state: "finished",
+    day: null,
+    days: null,
+    mastered_on: "2026-11-20",
+  });
+  show(mock);
+  await ready();
+  expect(how().getAttribute("aria-expanded")).toBe("false");
+});
+
+test("Review has no Coming up, whatever comes back", async () => {
+  show(
+    withReviews({
+      "two-sum": [1, { step: 1 }],
+      "longest-substring": [1, { step: 0 }],
+      "merge-k-sorted-lists": [9, { step: 2 }],
+    }),
+  );
+  await ready();
+  expect(main().queryByRole("heading", { name: "Coming up" })).toBeNull();
+  expect(main().queryByText("Tomorrow")).toBeNull();
 });
 
 test("the tabs count what they list and move with the arrow keys, which the panel follows", async () => {
@@ -191,22 +242,6 @@ test("the last step says Mastered under If you pass", async () => {
   expect(cells(row)[5]).toBe("Mastered");
 });
 
-test("Coming up lists the next days with reviews, and how many problems each", async () => {
-  const mock = withReviews({
-    "two-sum": [1, {}],
-    "longest-substring": [1, { step: 0 }],
-    "merge-k-sorted-lists": [9, { step: 2 }],
-  });
-  show(mock);
-  await ready();
-  const coming = main().getByRole("region", { name: "Coming up" });
-  const items = within(coming).getAllByRole("listitem");
-  expect(items.map((item) => item.textContent)).toEqual([
-    "Tomorrow2 problems",
-    expect.stringMatching(/1 problem$/),
-  ]);
-});
-
 test("with nothing due there is no Start review, and Due today says so and leads to the problems", async () => {
   const { at } = show(withReviews({ "two-sum": [4, {}] }));
   await ready();
@@ -238,7 +273,7 @@ test("topics hidden until solved show no topic pill", async () => {
   expect(cells(rowOf(TWO))[1]).toBe("");
 });
 
-test("Hide topics in the quick settings hides them in every tab, and showing them brings them back", async () => {
+test("Hide topics on the Settings page hides them in every tab, and showing them brings them back", async () => {
   const mock = queue();
   // The server says which topics are hidden: have every row's chip follow the switch.
   const initial = (await (
@@ -251,6 +286,11 @@ test("Hide topics in the quick settings hides them in every tab, and showing the
     }));
   mock.on("GET /api/reviews", () =>
     json({
+      queue: withHidden(initial.today, mock.data.settings.blind).map((one) => ({
+        kind: "problem" as const,
+        ...one,
+      })),
+      due: initial.today.length,
       today: withHidden(initial.today, mock.data.settings.blind),
       coming: withHidden(initial.coming, mock.data.settings.blind),
       mastered: withHidden(initial.mastered, mock.data.settings.blind),
@@ -266,33 +306,33 @@ test("Hide topics in the quick settings hides them in every tab, and showing the
   await click(tab(/^Mastered/));
   expect(topic(MERGE)).toBe("Linked List");
 
-  const settings = () => screen.getByRole("button", { name: "Settings" });
+  // The switch is on the Settings page; Review is opened again after it, on its first tab.
+  const nav = () => within(screen.getByRole("navigation", { name: "Main" }));
   const flip = async () => {
-    await click(settings());
-    const quick = within(await screen.findByRole("dialog", { name: "Quick settings" }));
+    await click(nav().getByRole("link", { name: "Settings" }));
     const control = await waitFor(() => {
-      const found = quick.getByRole<HTMLInputElement>("switch", {
+      const found = screen.getByRole<HTMLInputElement>("switch", {
         name: "Hide topics until solved",
       });
       expect(found.disabled).toBe(false);
       return found;
     });
     await click(control);
-    // Close the quick panel as a press on the screen behind does.
-    await click(settings());
+    await click(nav().getByRole("link", { name: /^Review/ }));
+    await ready();
   };
 
   await flip();
-  await waitFor(() => expect(topic(MERGE)).toBe(""));
-  await click(tab(/^Due today/));
   await waitFor(() => expect(topic(TWO)).toBe(""));
   await click(tab(/^Upcoming/));
   await waitFor(() => expect(topic(LONGEST)).toBe(""));
+  await click(tab(/^Mastered/));
+  await waitFor(() => expect(topic(MERGE)).toBe(""));
 
   await flip();
-  await waitFor(() => expect(topic(LONGEST)).toBe("Sliding Window"));
-  await click(tab(/^Due today/));
   await waitFor(() => expect(topic(TWO)).toBe("Arrays & Hashing"));
+  await click(tab(/^Upcoming/));
+  await waitFor(() => expect(topic(LONGEST)).toBe("Sliding Window"));
   await click(tab(/^Mastered/));
   await waitFor(() => expect(topic(MERGE)).toBe("Linked List"));
 });
@@ -314,7 +354,9 @@ test("Start review opens the first due problem with the others to go along, and 
   await click(screen.getByRole("button", { name: new RegExp(`^Next: ${LONGEST}`) }));
   await screen.findByRole("heading", { level: 1, name: LONGEST });
   expect(document.querySelector(".mc-ws-set-count")?.textContent).toBe("2 of 3");
-  await click(within(document.querySelector(".mc-ws-set") as HTMLElement).getByRole("link"));
+  // The row is the order; the way back to Review is the bar's one back.
+  expect(document.querySelector(".mc-app-bar-up")?.textContent).toBe("Review");
+  await click(document.querySelector(".mc-app-bar-up") as Element);
   await ready();
   await click(main().getByRole("link", { name: `Review ${MERGE}` }));
   await screen.findByRole("heading", { level: 1, name: MERGE });

@@ -9,23 +9,42 @@ export interface UpdateSettings {
   readonly forcedOff: boolean;
 }
 
+/** The release an update is to, as the notes popover shows it. */
+export interface UpdateRelease {
+  readonly version: string;
+  /** The release's notes, Markdown, cut before the Install block; for a nightly, its commits. */
+  readonly notes: string;
+  /** When GitHub published it, ISO 8601, or null. */
+  readonly publishedAt: string | null;
+  /** The size of the file this install downloads, in bytes, or null. */
+  readonly size: number | null;
+  /** The release's page on GitHub, which has all its notes. */
+  readonly page: string;
+}
+
 export type UpdateState =
   | { readonly kind: "unsupported"; readonly reason: string }
   | { readonly kind: "disabled" }
   | { readonly kind: "idle"; readonly checkedAt: string | null }
   | { readonly kind: "checking" }
-  | { readonly kind: "available"; readonly version: string }
-  | { readonly kind: "downloading"; readonly version: string; readonly percent: number }
-  | { readonly kind: "ready"; readonly version: string }
-  | { readonly kind: "installing"; readonly version: string }
-  | {
+  /** Found, and waiting for Download. */
+  | ({ readonly kind: "available" } & UpdateRelease)
+  | ({
+      readonly kind: "downloading";
+      readonly percent: number;
+      /** Bytes so far, and of the whole file (0 until electron-updater says). */
+      readonly transferred: number;
+      readonly total: number;
+    } & UpdateRelease)
+  | ({ readonly kind: "ready" } & UpdateRelease)
+  | ({ readonly kind: "installing" } & UpdateRelease)
+  | ({
       readonly kind: "error";
-      readonly version: string;
       readonly stage: "download" | "install";
       readonly message: string;
       /** The release page, when the .deb can be installed by hand. */
       readonly releasePage?: string;
-    };
+    } & UpdateRelease);
 
 export type CheckResult =
   | { readonly ok: true; readonly state: UpdateState }
@@ -48,7 +67,7 @@ export type SaveBackupResult =
 
 export interface DesktopBridge {
   /** Bumped when this interface changes; the UI uses only a version it knows. */
-  readonly version: 3;
+  readonly version: 4;
   readonly appVersion: string;
   readonly data: {
     /**
@@ -62,6 +81,8 @@ export interface DesktopBridge {
     /** Called with each new state; returns the function that stops it. */
     onState(listener: (state: UpdateState) => void): () => void;
     check(): Promise<CheckResult>;
+    /** Downloads the update that `available` offers; anything else is left as it is. */
+    download(): Promise<void>;
     retry(): Promise<void>;
     restart(): Promise<RestartResult>;
     settings(): Promise<UpdateSettings>;
@@ -85,6 +106,7 @@ declare global {
 export const IPC = {
   state: "updates:state",
   check: "updates:check",
+  download: "updates:download",
   retry: "updates:retry",
   restart: "updates:restart",
   settings: "updates:settings",
@@ -99,5 +121,5 @@ export const IPC = {
  */
 export function useDesktop(): DesktopBridge | null {
   const bridge = typeof window === "undefined" ? undefined : window.morecodeDesktop;
-  return bridge?.version === 3 ? bridge : null;
+  return bridge?.version === 4 ? bridge : null;
 }

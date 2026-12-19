@@ -1,6 +1,6 @@
 /*
- * Problems in the sidebar remembers where you were, a problem is as you left it, and its timer
- * waits (docs/architecture/ui.md, "Problems", "A problem", "The timer").
+ * Problems in the sidebar remembers where you were in the list, a problem is as you left it, and
+ * its timer waits (docs/architecture/ui.md, "Problems", "A problem", "The timer").
  */
 import { EditorView } from "@codemirror/view";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -41,6 +41,11 @@ const click = (element: Element) => act(async () => fireEvent.click(element));
 const nav = () => within(screen.getByRole("navigation", { name: "Main" }));
 const practiceTab = () => nav().getByRole<HTMLAnchorElement>("link", { name: "Problems" });
 const toPractice = () => click(practiceTab());
+/** Back to the problem last opened, as Today's Continue leads there: at the address it was left at. */
+const continueIt = async (router: ReturnType<typeof open>["router"]) => {
+  await act(async () => void (await router.navigate("/today")));
+  await click(await screen.findByRole("link", { name: /^Continue / }));
+};
 const tab = (name: string) => screen.getByRole("tab", { name });
 const panel = () => within(screen.getByRole("region", { name: "Problem" })).getByRole("tabpanel");
 const scroll = (element: Element, top: number) =>
@@ -52,7 +57,7 @@ const at = (router: ReturnType<typeof open>["router"]) =>
   router.state.location.pathname + router.state.location.search;
 
 test.each(["/progress", "/wiki", "/today"])(
-  "from %s, Practice leads back to the open problem, as it was left",
+  "from %s, Continue leads back to the open problem, as it was left",
   async (away) => {
     const { router, go } = open(`${PROBLEM}?set=blind-75`);
     await onProblem();
@@ -63,8 +68,9 @@ test.each(["/progress", "/wiki", "/today"])(
     await scroll(document.querySelector(".mc-main") as Element, 40);
 
     await go(away);
-    expect(practiceTab().getAttribute("title")).toBe(`Back to ${LONGEST}`);
-    await toPractice();
+    // Problems leads to the list, never back to the problem.
+    expect(practiceTab().getAttribute("href")).toBe("/problems");
+    await continueIt(router);
     await onProblem(LONGEST);
 
     expect(at(router)).toBe(`${PROBLEM}?set=blind-75`);
@@ -75,20 +81,20 @@ test.each(["/progress", "/wiki", "/today"])(
     expect((document.querySelector(".mc-main") as Element).scrollTop).toBe(40);
     expect(view().state.selection.main.head).toBe(10);
     expect(screen.getByText("Line 1, column 11")).toBeTruthy();
-    // On the problem itself the tab goes up, to its topic, and says so.
-    expect(practiceTab().getAttribute("title")).toBe("Up to Sliding Window");
+    // On the problem itself the bar's back leads to the list it was opened from, and says so.
+    expect(practiceTab().getAttribute("title")).toBe("Back to Blind 75");
   },
 );
 
 test("the Question tab and its scroll position come back too", async () => {
-  const { go } = open(PROBLEM);
+  const { go, router } = open(PROBLEM);
   await onProblem();
   await scroll(panel(), 75);
   await click(tab("Lesson"));
   await scroll(panel(), 30);
   await click(tab("Question"));
   await go("/progress");
-  await toPractice();
+  await continueIt(router);
   await onProblem();
   expect(tab("Question").getAttribute("aria-selected")).toBe("true");
   expect(panel().scrollTop).toBe(75);
@@ -112,7 +118,7 @@ test("another problem starts afresh, and so does this one after it", async () =>
 });
 
 test("a cursor past the end of code that got shorter is put at its end", async () => {
-  const { mock, go } = open(PROBLEM);
+  const { mock, go, router } = open(PROBLEM);
   await onProblem();
   const length = view().state.doc.length;
   await act(async () => view().dispatch({ selection: { anchor: length } }));
@@ -122,7 +128,7 @@ test("a cursor past the end of code that got shorter is put at its end", async (
     code: "x = 1\n",
     saved_at: Date.now() + 60_000,
   });
-  await toPractice();
+  await continueIt(router);
   await onProblem();
   expect(view().state.doc.toString()).toBe("x = 1\n");
   expect(view().state.selection.main.head).toBe(6);
@@ -131,14 +137,15 @@ test("a cursor past the end of code that got shorter is put at its end", async (
 test("a problem opened from another screen is then the one remembered", async () => {
   const { router, go } = open("/review");
   await screen.findByRole("heading", { level: 1 });
-  await go("/problems/two-sum");
-  await onProblem("Two Sum");
+  await go("/problems/merge-k-sorted-lists?from=review");
+  await onProblem("Merge k Sorted Lists");
   await go("/wiki");
-  await toPractice();
-  expect(at(router)).toBe("/problems/two-sum");
+  await continueIt(router);
+  await onProblem("Merge k Sorted Lists");
+  expect(at(router)).toBe("/problems/merge-k-sorted-lists?from=review");
 });
 
-test("from the list with a set and filters, Practice leads back to it at the same place", async () => {
+test("from the list with a set and filters, Problems leads back to it at the same place", async () => {
   const list = "/problems?set=blind-75&difficulty=medium";
   const { router, go } = open(list);
   await screen.findByRole("link", { name: LONGEST });
@@ -169,8 +176,7 @@ test("a problem reached by a set's arrows is led back to with its set, arrows an
   await onProblem(LONGEST);
   await inSet("2 of 3");
   await go("/progress");
-  expect(practiceTab().getAttribute("title")).toBe(`Back to ${LONGEST}`);
-  await toPractice();
+  await continueIt(router);
   await onProblem(LONGEST);
   await inSet("2 of 3");
   expect(at(router)).toBe(`${PROBLEM}?set=blind-75`);
@@ -206,63 +212,48 @@ test("an arrow starts the next problem afresh, and resets the timer", async () =
   await starts("Two Sum");
 });
 
-test("from a problem, Practice leads to the list as it was left, and from the list clears it", async () => {
+test("from a problem, Problems leads to the list as it was left, and from the list it does nothing", async () => {
   const list = "/problems?difficulty=medium";
   const { router, go } = open(list);
   await screen.findByRole("link", { name: LONGEST });
   await click(screen.getByRole("link", { name: LONGEST }));
   await onProblem();
-  await toPractice();
+  await click(within(screen.getByRole("banner")).getByRole("link", { name: "Problems" }));
   expect(at(router)).toBe(list);
   await screen.findByRole("table");
-  // Gone up from the problem, the place is where Practice leads from elsewhere, not the problem.
+  // From elsewhere, the list too, not the problem.
   await go("/progress");
   expect(practiceTab().getAttribute("title")).toBe("Problems");
   await toPractice();
   expect(at(router)).toBe(list);
   await screen.findByRole("table");
-  // The problem is still the open one, though the list has no mark for it.
-  expect(screen.queryByText("Open")).toBeNull();
-  // Opened again, it is where the tab leads back to from elsewhere.
-  await click(screen.getByRole("link", { name: LONGEST }));
-  await onProblem();
-  const opened = at(router);
-  expect(opened).toContain(PROBLEM);
-  await go("/progress");
-  expect(practiceTab().getAttribute("title")).toBe(`Back to ${LONGEST}`);
-  await toPractice();
-  await onProblem();
-  expect(at(router)).toBe(opened);
-  // And from the problem to the list as it was left; the list with filters is cleared first.
+  // The problem is still the one left half done: the list marks it.
+  expect(screen.getByText("Open")).toBeTruthy();
+  // On the list, Problems stays where it is.
   await toPractice();
   expect(at(router)).toBe(list);
-  await screen.findByRole("table");
-  await toPractice();
-  expect(at(router)).toBe("/problems");
-  await screen.findByRole("table");
-  // With none to clear, the tab stays on the list.
-  await toPractice();
-  expect(at(router)).toBe("/problems");
   // Another problem replaces it.
-  await go("/problems/two-sum");
-  await onProblem("Two Sum");
-  await go("/progress");
-  expect(practiceTab().getAttribute("title")).toBe("Back to Two Sum");
+  await go("/problems/merge-k-sorted-lists");
+  await onProblem("Merge k Sorted Lists");
+  await go(list);
+  await screen.findByRole("table");
+  expect(screen.queryByText("Open")).toBeNull();
   // Leave the list as the next test finds it.
   await go("/problems");
   await screen.findByRole("table");
 });
 
-test("a problem that cannot be opened any more shows its error, then Practice leads to the list", async () => {
+test("a problem that cannot be opened any more shows its error, then is no longer half done", async () => {
   const { mock, router, go } = open(PROBLEM);
   await onProblem();
-  await go("/progress");
+  await go("/today");
+  await screen.findByRole("link", { name: `Continue ${LONGEST}` });
   mock.on("GET /api/problems/{slug}", () => refuse(404, "unknown_problem", "no such problem"));
-  await toPractice();
-  expect(at(router)).toBe(PROBLEM);
+  await go(PROBLEM);
   expect(await screen.findByText("Could not open the problem")).toBeTruthy();
-  await go("/progress");
-  expect(practiceTab().getAttribute("title")).toBe("Problems");
+  await go("/today");
+  await screen.findByRole("heading", { level: 2, name: "Pick up where you left off" });
+  expect(screen.queryByRole("link", { name: /^Continue / })).toBeNull();
   await toPractice();
   expect(at(router)).toBe("/problems");
 });
@@ -279,7 +270,7 @@ test.each(["/review", "/wiki", "/nowhere"])(
     await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
     // The line about it stays on the Wiki alone.
     expect(screen.queryByText(/Timer paused at/) !== null).toBe(away === "/wiki");
-    await toPractice();
+    await go(PROBLEM);
     await onProblem();
     // The time it was left at, not the minute spent away, and it stands still until started.
     const shown = () => screen.getByRole("timer").textContent ?? "";

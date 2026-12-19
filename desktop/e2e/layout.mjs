@@ -15,7 +15,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { _electron, chromium } from "playwright-core";
-import { serve, step } from "./support.mjs";
+import { serve, step, withSystemDesign } from "./support.mjs";
 
 const executablePath = process.env.MORECODE_E2E_BROWSER || undefined;
 
@@ -32,6 +32,8 @@ const SIZES = [
   [400, 400],
   [1280, 1400],
   [800, 560],
+  // A short window: the sidebar names places only, so it fits (B12).
+  [1280, 460],
 ];
 const TEXT = [100, 90, 150];
 
@@ -126,20 +128,151 @@ const SCREENS = [
     "/problems",
     async (page) => {
       await page.locator(".mc-row").first().waitFor();
-      await page.getByRole("button", { name: "Search problems" }).click();
-      const dialog = page.getByRole("dialog", { name: "Search problems" });
+      await page.getByRole("button", { name: "Search", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "Search", exact: true });
       await dialog.waitFor();
-      await dialog.getByRole("combobox", { name: "Search problems" }).waitFor();
+      await dialog.getByRole("combobox", { name: "Search", exact: true }).waitFor();
       await dialog.getByRole("option").first().waitFor();
+      // With a word that lessons, their parts and problems all have: both groups, at every size.
+      await dialog.getByRole("combobox", { name: "Search", exact: true }).fill("window");
+      await dialog.getByText("Lessons", { exact: true }).waitFor();
+      await dialog.getByText("Problems", { exact: true }).waitFor();
     },
   ],
+];
+
+/** Opens `screen` with the sections folded as `folded` says, which the server keeps (S1). */
+const foldedAs = (folded) => async (page) => {
+  await page.evaluate(async (folded_sections) => {
+    const saved = await fetch("/api/settings", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ folded_sections }),
+    });
+    if (!saved.ok) throw new Error(await saved.text());
+  }, folded);
+  await page.reload();
+  await page.getByRole("button", { name: /^Algorithms/ }).waitFor();
+};
+
+const STUDY = "/study/system-design/foundations?all=1";
+const QUIZ = "/quiz/foundations-caching";
+const DECK_CARDS = 50;
+const QUIZ_QUESTIONS = 5;
+
+/** Answers each card of the Foundations deck right, by the keyboard alone, to the summary. */
+const endOfSession = async (page) => {
+  for (let card = 0; card < DECK_CARDS; card += 1) {
+    await page.getByRole("button", { name: /Show answer/ }).waitFor();
+    await page.keyboard.press("Space");
+    await page.getByRole("button", { name: /I got it right/ }).waitFor();
+    await page.keyboard.press("2");
+  }
+  await page.getByRole("heading", { level: 1, name: "Session complete" }).waitFor();
+};
+
+/** Answers the five questions of the Caching quiz (choice A each), by the keyboard alone, to the score. */
+const endOfQuiz = async (page) => {
+  for (let question = 1; question <= QUIZ_QUESTIONS; question += 1) {
+    await page
+      .locator(".mc-bar-count", { hasText: `Question ${question} of ${QUIZ_QUESTIONS}` })
+      .waitFor();
+    await page.keyboard.press("a");
+    await page.keyboard.press("Enter");
+    await page.getByText(/^(Right|Not quite)\.$/).waitFor();
+    await page.keyboard.press("Enter");
+  }
+  await page.getByRole("heading", { level: 1, name: /^(Passed|Not passed yet)$/ }).waitFor();
+};
+
+/**
+ * With System design installed the sidebar has a section per subject, which the screens of the
+ * first list are walked with too; and System design's own places (S1, S3, S5). The sections open,
+ * both folded, and the open ones again at the end, so that the sidebar fits 460 px with both.
+ */
+const SECTIONED = [
+  [
+    "today, with a section per subject",
+    "/today",
+    (page) => page.getByRole("button", { name: /^System design/ }).waitFor(),
+  ],
+  [
+    "the problems, under its section",
+    "/problems",
+    (page) => page.locator(".mc-section-label").waitFor(),
+  ],
+  ["Learn, under its section", "/learn", (page) => page.locator(".mc-learn-row").nth(19).waitFor()],
+  ["System design's Learn", "/sd/learn", (page) => page.locator(".mc-learn-row").first().waitFor()],
+  ["a System design lesson", "/sd/learn/foundations", lesson],
+  ["a part of a System design lesson", "/sd/learn/foundations/networking", lesson],
+  [
+    // Foundations ends with The interview guide, which carries the Practice section.
+    "the last part of a System design lesson, with its Practice section",
+    "/sd/learn/foundations/interview-guide",
+    async (page) => {
+      await lesson(page);
+      await page.getByRole("region", { name: "Practice this topic" }).waitFor();
+      await page
+        .getByRole("link", { name: /Quiz: / })
+        .first()
+        .waitFor();
+    },
+  ],
+  [
+    "Cards & quizzes",
+    "/cards",
+    async (page) => {
+      await page.getByRole("heading", { level: 1, name: "Cards & quizzes" }).waitFor();
+      await page.getByRole("tabpanel").getByRole("table").waitFor();
+    },
+  ],
+  [
+    "Cards & quizzes, its Quizzes tab",
+    "/cards",
+    async (page) => {
+      await page.getByRole("tab", { name: /^Quizzes/ }).click();
+      // A quiz walked to its score earlier in this run is "Retake" now.
+      await page
+        .getByRole("tabpanel")
+        .getByRole("link", { name: /^(Take|Retake) / })
+        .first()
+        .waitFor();
+    },
+  ],
+  // A card session and a quiz are full screen under the problem's bar, with a box of their own that
+  // scrolls in a short window (S10).
+  ["a card session", STUDY, (page) => page.getByRole("button", { name: /Show answer/ }).waitFor()],
+  [
+    "a card's answer, with I got it wrong and I got it right",
+    STUDY,
+    async (page) => {
+      await page.getByRole("button", { name: /Show answer/ }).click();
+      await page.getByRole("button", { name: /I got it right/ }).waitFor();
+    },
+  ],
+  ["the end of a card session", STUDY, endOfSession],
+  ["a quiz", QUIZ, (page) => page.getByRole("radiogroup", { name: "Choices" }).waitFor()],
+  [
+    "a quiz's answer, with why",
+    QUIZ,
+    async (page) => {
+      await page.getByRole("radiogroup", { name: "Choices" }).waitFor();
+      await page.keyboard.press("a");
+      await page.keyboard.press("Enter");
+      await page.getByText(/^(Right|Not quite)\.$/).waitFor();
+    },
+  ],
+  ["the score of a quiz", QUIZ, endOfQuiz],
+  ["the sections folded", "/sd/learn", foldedAs(["algorithms", "system-design"])],
+  ["System design folded", "/problems", foldedAs(["system-design"])],
+  ["the sections open again", "/sd/learn", foldedAs([])],
 ];
 
 /** The part of the shell's bridge that the Settings screen asks, for a browser. */
 function bridge() {
   const settings = { enabled: true, channel: "stable", forcedOff: false };
   window.morecodeDesktop = {
-    version: 3,
+    version: 4,
     appVersion: "0.0.0",
     data: { saveBackup: async () => ({ ok: false, reason: "cancelled" }) },
     updates: {
@@ -176,6 +309,15 @@ function faults() {
     // Under 900 px it is the rail of icons.
     expect("the sidebar's width", chrome.width, innerWidth <= 900 ? 56 : chrome.width);
     expect("the screen's left", main.getBoundingClientRect().left, chrome.right);
+    // It never scrolls, and Settings, at its foot, is in view, at any height (B12).
+    expect("the height of what the sidebar scrolls", sidebar.scrollHeight, sidebar.clientHeight);
+    const settings = sidebar.querySelector('a[title="Settings"]').getBoundingClientRect();
+    if (settings.top < -1 || settings.bottom > innerHeight + 1) {
+      found.push(`Settings is out of the window: ${settings.top}, ${settings.bottom}`);
+    }
+    const lit = sidebar.querySelectorAll("[aria-current]").length;
+    if (lit > 1) found.push(`${lit} items of the sidebar are lit`);
+    if (sidebar.querySelector("section, h2, ol")) found.push("the sidebar lists more than places");
   }
   expect("the screen's bottom", main.getBoundingClientRect().bottom, innerHeight);
   // From 760 px, in a window the desktop app can have, every screen has boxes of its own.
@@ -208,7 +350,7 @@ function faults() {
 }
 
 /** Walks every screen of `page` through the sizes. `resize` gives the window's inside a size. */
-async function walk(page, origin, resize) {
+async function walk(page, origin, resize, screens = SCREENS) {
   const wrong = [];
   for (const text of TEXT) {
     await page.evaluate(async (app_text_percent) => {
@@ -219,7 +361,7 @@ async function walk(page, origin, resize) {
       });
       if (!saved.ok) throw new Error(await saved.text());
     }, text);
-    for (const [name, path, opened] of SCREENS) {
+    for (const [name, path, opened] of screens) {
       await resize(...FIRST);
       await page.goto(`${origin}/#${path}`);
       // The same document otherwise, with the last screen's state.
@@ -264,7 +406,36 @@ await step("The window never scrolls, in a browser", async () => {
   }
 });
 
-await step("The jump box opens from Ctrl K and Search problems, in the editor too", async () => {
+await step("The window never scrolls, with System design installed too, in a browser", async () => {
+  const packs = withSystemDesign();
+  const { address, stop } = await serve({ MORECODE_PACKS: packs.dir });
+  let browser = null;
+  try {
+    browser = await chromium.launch({
+      ...(executablePath ? { executablePath } : { channel: "chrome" }),
+    });
+    const page = await browser.newPage();
+    await page.addInitScript(bridge);
+    await page.goto(address);
+    await page.getByRole("button", { name: /^System design/ }).waitFor();
+    await walk(
+      page,
+      new URL(address).origin,
+      (width, height) => page.setViewportSize({ width, height }),
+      SECTIONED,
+    );
+    // The folds were kept by the server: a page that reads them again finds the last, none.
+    await page.reload();
+    await page.getByRole("button", { name: /^Algorithms/ }).waitFor();
+    assert.equal(await page.locator('.mc-sidebar [aria-expanded="false"]').count(), 0);
+  } finally {
+    await browser?.close();
+    await stop();
+    packs.remove();
+  }
+});
+
+await step("The jump box opens from Ctrl K and Search, in the editor too", async () => {
   const { address, stop } = await serve();
   let browser = null;
   try {
@@ -277,9 +448,9 @@ await step("The jump box opens from Ctrl K and Search problems, in the editor to
     await page.getByRole("heading", { name: "Due for review" }).waitFor();
     await page.goto(`${origin}/#/problems`);
     await page.locator(".mc-row").first().waitFor();
-    const dialog = page.getByRole("dialog", { name: "Search problems" });
-    const box = dialog.getByRole("combobox", { name: "Search problems" });
-    const button = page.getByRole("button", { name: "Search problems" });
+    const dialog = page.getByRole("dialog", { name: "Search", exact: true });
+    const box = dialog.getByRole("combobox", { name: "Search", exact: true });
+    const button = page.getByRole("button", { name: "Search", exact: true });
 
     // From the sidebar button, at the width where it has its name.
     await button.click();
@@ -305,11 +476,25 @@ await step("The jump box opens from Ctrl K and Search problems, in the editor to
     assert.equal(aria.listRole, "listbox");
     assert.equal(aria.activeRole, "option");
     assert.equal(aria.selected, "true");
-    const names = await dialog.locator(".mc-jump-name").allTextContents();
-    assert(names.length > 0 && names.length <= 8, `${names.length} results shown`);
-    const rows = await dialog.getByRole("option").allTextContents();
+    // Lessons and their parts first (a word of read time or whose part it is, no pills), then at
+    // most eight problems, each with its Difficulty pill.
+    const rows = await dialog.getByRole("option").evaluateAll((options) =>
+      options.map((option) => ({
+        text: option.textContent ?? "",
+        lesson: option.querySelector(".mc-jump-aside")?.textContent ?? null,
+      })),
+    );
+    const lessons = rows.filter((row) => row.lesson !== null);
+    const problems = rows.filter((row) => row.lesson === null);
+    assert(problems.length > 0 && problems.length <= 8, `${problems.length} problems shown`);
+    assert(lessons.length > 0 && lessons.length <= 5, `${lessons.length} lessons shown`);
+    assert.deepEqual(rows, [...lessons, ...problems], "a lesson comes after a problem");
     assert(
-      rows.every((row) => /Easy|Medium|Hard/.test(row)),
+      lessons.every((row) => /^Lesson|· part$/.test(row.lesson)),
+      "a lesson's row says neither its read time nor whose part it is",
+    );
+    assert(
+      problems.every((row) => /Easy|Medium|Hard/.test(row.text)),
       "a row has no Difficulty pill",
     );
     await page.keyboard.press("Escape");
@@ -369,16 +554,20 @@ await step("The jump box opens from Ctrl K and Search problems, in the editor to
   }
 });
 
-/** A bridge whose update failed, with a long message and a release page: the widest the button gets. */
+/** A bridge whose update failed, with a long message and a release page: the widest the card gets. */
 function failedBridge() {
   window.morecodeDesktop = {
-    version: 3,
+    version: 4,
     appVersion: "0.0.0",
     data: { saveBackup: async () => ({ ok: false, reason: "cancelled" }) },
     updates: {
       state: async () => ({
         kind: "error",
         version: "99.0.0",
+        notes: "- A long list\n- of changes",
+        publishedAt: "2026-12-19T03:43:00Z",
+        size: 91000000,
+        page: "https://example.invalid/releases/tag/v99.0.0",
         stage: "download",
         message: "The download stopped before it ended, as the network went away",
         releasePage: "https://example.invalid/releases",
@@ -390,7 +579,7 @@ function failedBridge() {
   };
 }
 
-await step("The update button fits the sidebar and its rail", async () => {
+await step("The update card fits the sidebar and its rail", async () => {
   const { address, stop } = await serve();
   let browser = null;
   try {
@@ -405,11 +594,28 @@ await step("The update button fits the sidebar and its rail", async () => {
     for (const width of [1280, 800]) {
       await page.setViewportSize({ width, height: 600 });
       await page.goto(`${new URL(address).origin}/#/today`);
-      await page.getByRole("button", { name: "Retry" }).waitFor();
+      // The card's Retry, and in the rail the one icon button, whose name ends in Retry. The
+      // sidebar changes form when the media query reports the new width, a frame after the resize,
+      // so wait for the form this width should have: the previous width's card still has a Retry.
+      await page
+        .locator(
+          width > 900 ? ".mc-side-foot .mc-update-card" : ".mc-side-foot .mc-update-rail-button",
+        )
+        .first()
+        .waitFor();
+      await page
+        .locator(width > 900 ? ".mc-update-rail-button" : ".mc-update-card")
+        .first()
+        .waitFor({ state: "detached" });
+      await page.getByRole("button", { name: /Retry$/ }).waitFor();
       // Retry and the release page, each whole inside the sidebar, where a press reaches it.
       const outside = await page.evaluate(() => {
         const side = document.querySelector(".mc-sidebar").getBoundingClientRect();
-        return [...document.querySelectorAll(".mc-side-foot .mc-update-button, .mc-update-release")]
+        return [
+          ...document.querySelectorAll(
+            ".mc-side-foot .mc-update-card, .mc-side-foot .mc-update-action, .mc-side-foot .mc-update-card a, .mc-side-foot .mc-update-rail-button",
+          ),
+        ]
           .map((control) => [control.textContent || control.title, control.getBoundingClientRect()])
           .filter(
             ([, box]) =>
@@ -472,9 +678,13 @@ await step("A problem that was left for another screen is as it was", async () =
     const left = await place(page);
     assert(left.code > 0 && left.panel > 0, `nothing is scrolled: ${JSON.stringify(left)}`);
 
-    // Another screen, and back by Problems in the sidebar, which leads to the problem that was open.
+    // Another screen, and back by Today's Continue, which leads to the problem left half done.
     const tab = (name) =>
-      page.getByRole("navigation", { name: "Main" }).getByRole("link", { name });
+      page.getByRole("navigation", { name: "Main" }).getByRole("link", { name }).first();
+    const back = async () => {
+      await tab(/^(Home|Today)$/).click();
+      await page.getByRole("link", { name: /^Continue / }).click();
+    };
     const away = async () => {
       // The brand in the problem's bar leads to Today, then the sidebar to the Learn screen.
       await page.getByRole("banner").getByRole("link", { name: "MoreCode" }).click();
@@ -483,7 +693,7 @@ await step("A problem that was left for another screen is as it was", async () =
       await page.locator(".mc-learn").waitFor();
     };
     await away();
-    await tab("Problems").click();
+    await back();
     await page.locator(".cm-editor").waitFor();
     await scrolledTo(page, left.code);
     assert.deepEqual(await place(page), left, "back from Learn");
@@ -500,7 +710,7 @@ await step("A problem that was left for another screen is as it was", async () =
     });
     const broken = [];
     page.on("pageerror", (error) => broken.push(error.message));
-    await tab("Problems").click();
+    await back();
     await page.getByText("Line 2, column 1", { exact: true }).waitFor();
     await page.locator(".cm-line", { hasText: /^x = 1$/ }).waitFor();
     assert.deepEqual(broken, []);
@@ -543,4 +753,51 @@ await step("The window never scrolls, in the desktop app", async () => {
     rmSync(home, { recursive: true, force: true, maxRetries: 10 });
   }
 });
+
+await step(
+  "The window never scrolls, with System design installed too, in the desktop app",
+  async () => {
+    const home = mkdtempSync(join(tmpdir(), "morecode-e2e-layout-"));
+    const packs = withSystemDesign();
+    const windowed = ["x11", "xvfb"].includes(process.env.MORECODE_E2E_DISPLAY ?? "");
+    let app = null;
+    try {
+      app = await _electron.launch({
+        executablePath: createRequire(import.meta.url)("electron"),
+        args: [
+          resolve(import.meta.dirname, ".."),
+          `--user-data-dir=${join(home, "profile")}`,
+          windowed ? "--ozone-platform=x11" : "--ozone-platform=headless",
+        ],
+        env: {
+          ...process.env,
+          MORECODE_HOME: join(home, "data"),
+          MORECODE_PACKS: packs.dir,
+          MORECODE_UPDATES: "off",
+        },
+      });
+      const page = await app.firstWindow();
+      await page.getByRole("button", { name: /^System design/ }).waitFor();
+      await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0].setMinimumSize(1, 1),
+      );
+      await walk(
+        page,
+        "morecode://app",
+        (width, height) =>
+          app.evaluate(
+            ({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setContentSize(w, h),
+            [width, height],
+          ),
+        SECTIONED,
+      );
+    } finally {
+      const closed = app?.waitForEvent("close");
+      await app?.evaluate(({ app: shell }) => shell.quit()).catch(() => {});
+      await closed;
+      rmSync(home, { recursive: true, force: true, maxRetries: 10 });
+      packs.remove();
+    }
+  },
+);
 console.log("\nThe layout passed.");

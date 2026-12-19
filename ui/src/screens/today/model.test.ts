@@ -5,17 +5,18 @@ import {
   aboutMinutes,
   currentTopic,
   dayWords,
+  firstStart,
   inReview,
   lessonWords,
   nextProblem,
   type Path,
   type PathItem,
+  pickUpState,
   type Review,
   type Reviews,
+  readTime,
   share,
-  started,
   streakWords,
-  TOPICS_SHOWN,
   weekdayOf,
   weekOf,
 } from "./model";
@@ -93,7 +94,7 @@ test("the streak line says what keeps it", () => {
   expect(streakWords(streak(0), 3)).toEqual({ lead: null, rest: "Start a streak today." });
   expect(streakWords(streak(6), 2)).toEqual({
     lead: "6-day streak",
-    rest: "Review 1 problem today to keep it.",
+    rest: "One review today keeps it.",
   });
   expect(streakWords(streak(6), 0)).toEqual({
     lead: "6-day streak",
@@ -140,7 +141,7 @@ const review = (slug: string, over: Partial<Review> = {}): Review => ({
 });
 
 test("the problems in review are those with a day: due or coming, not mastered or never", () => {
-  const reviews: Reviews = {
+  const reviews: Pick<Reviews, "today" | "coming" | "mastered"> = {
     today: [review("a", { state: "due" })],
     coming: [review("b", { state: "due" }), review("c"), review("d", { state: "never" })],
     mastered: [review("e", { state: "finished" })],
@@ -158,88 +159,47 @@ const topic = (number: number, over: Partial<PathItem> = {}): PathItem => ({
   problems: [],
   solved: 0,
   total: 0,
+  cards: 0,
+  known: 0,
+  due: 0,
   state: "not_started",
   ...over,
 });
 const pathOf = (topics: PathItem[], current: string | null = null): Path => ({
+  subject: "algorithms",
   topics,
   current,
   done: topics.filter((one) => one.state === "done").length,
   total: topics.length,
 });
 
-test("started topics are the most recent first, at most six, and never a topic not started", () => {
+test("the card is Start here only while every topic is not started, with a topic to start", () => {
   const states = fc.constantFrom<PathItem["state"]>("not_started", "in_progress", "done");
   fc.assert(
-    fc.property(
-      fc.array(fc.record({ state: states, read_at: fc.option(fc.integer({ min: 1, max: 1e6 })) }), {
-        maxLength: 20,
-      }),
-      (specs) => {
-        const topics = specs.map((one, at) =>
-          topic(at + 1, {
-            state: one.state,
-            lesson: {
-              minutes: 1,
-              read: false,
-              parts: [
-                {
-                  slug: `p${at}`,
-                  title: "p",
-                  overview: true,
-                  minutes: 1,
-                  read: one.read_at !== null,
-                  read_at: one.read_at,
-                },
-              ],
-            },
-          }),
-        );
-        const shown = started(pathOf(topics), { today: [], coming: [], mastered: [] });
-        expect(shown.length).toBeLessThanOrEqual(TOPICS_SHOWN);
-        expect(shown.every((one) => one.topic.state !== "not_started")).toBe(true);
-        for (let at = 1; at < shown.length; at += 1) {
-          const [before, after] = [shown[at - 1], shown[at]];
-          if (!before || !after) continue;
-          expect(before.at).toBeGreaterThanOrEqual(after.at);
-          // Ties keep the path's order.
-          if (before.at === after.at) expect(before.topic.number).toBeLessThan(after.topic.number);
-        }
-        // Nothing started is left out for a topic that was started less recently.
-        const everyStarted = topics.filter((one) => one.state !== "not_started").length;
-        expect(shown).toHaveLength(Math.min(everyStarted, TOPICS_SHOWN));
-      },
-    ),
+    fc.property(fc.array(states, { maxLength: 12 }), (all) => {
+      const topics = all.map((state, at) => topic(at + 1, { state }));
+      // The server's rule: the first topic in progress, else the first not started.
+      const current =
+        topics.find((one) => one.state === "in_progress") ??
+        topics.find((one) => one.state === "not_started");
+      const path = pathOf(topics, current?.slug ?? null);
+      const card = pickUpState(path);
+      if (topics.length === 0) {
+        expect(card).toBeNull();
+      } else if (!current) {
+        expect(card).toEqual({ kind: "done" });
+      } else {
+        expect(firstStart(path)).toBe(all.every((state) => state === "not_started"));
+        expect(card).toEqual({ kind: firstStart(path) ? "start" : "next", topic: current });
+      }
+    }),
   );
 });
 
-test("a solve moves its topic up, and so does a lesson page read", () => {
-  const solved = (slug: string) => ({
-    slug,
-    title: slug,
-    difficulty: "easy" as const,
-    status: "solved" as const,
-    solved: true,
-    topics_hidden: false,
-  });
-  const topics = [
-    topic(1, { state: "in_progress", problems: [solved("one")], solved: 1, total: 1 }),
-    topic(2, { state: "in_progress", problems: [solved("two")], solved: 1, total: 1 }),
-    topic(3, {
-      state: "in_progress",
-      lesson: {
-        minutes: 1,
-        read: true,
-        parts: [{ slug: "p", title: "p", overview: true, minutes: 1, read: true, read_at: 500 }],
-      },
-    }),
-  ];
-  const reviews: Reviews = {
-    today: [],
-    coming: [review("one", { solved_at: 100 }), review("two", { solved_at: 900 })],
-    mastered: [],
-  };
-  expect(started(pathOf(topics), reviews).map((one) => one.topic.number)).toEqual([2, 3, 1]);
+test("a read time is in minutes, and empty for a topic with no lesson", () => {
+  const lesson = (minutes: number): PathItem["lesson"] => ({ minutes, read: false, parts: [] });
+  expect(readTime(topic(1, { lesson: lesson(2) }))).toBe("2 min read");
+  expect(readTime(topic(1, { lesson: lesson(0) }))).toBe("");
 });
 
 test("the current topic, its next problem and how much of its lesson is read", () => {

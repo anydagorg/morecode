@@ -6,10 +6,12 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use super::cards::{Deck, load_decks};
 use super::case::Case;
 use super::image::{image_references, locate_image};
 use super::manifest::{Manifest, is_slug};
 use super::meta::{Checker, Meta};
+use super::quiz::{QuizFile, load_quizzes};
 use super::roadmap::{RoadmapFile, load_roadmaps};
 use super::set::ProblemSet;
 use super::statement::{defines_expected, defines_method, parse_hints, statement_errors};
@@ -51,6 +53,11 @@ pub struct Pack<P = Problem> {
     pub sets: Vec<ProblemSet>,
     /// The topic graphs of `roadmaps/`, by id.
     pub roadmaps: Vec<RoadmapFile>,
+    /// The valid decks of `cards/`, by file name: a topic's flashcards.
+    pub decks: Vec<Deck>,
+    /// The valid quizzes of `quizzes/`, by slug. Whether their topics and parts exist is not
+    /// checked: they may be in another pack.
+    pub quizzes: Vec<QuizFile>,
 }
 
 /// A valid problem, read in full.
@@ -111,6 +118,8 @@ impl Pack {
             wiki: self.wiki,
             sets: self.sets,
             roadmaps: self.roadmaps,
+            decks: self.decks,
+            quizzes: self.quizzes,
         }
     }
 }
@@ -158,8 +167,8 @@ pub fn load(dir: &Path) -> Result<Pack, Vec<Diagnostic>> {
     }
 }
 
-/// Reads as much of the pack in `dir` as is valid: the pack with every valid problem, wiki page
-/// and set, and the [`Diagnostic`]s of everything left out or wrong, sorted by path. A pack with no
+/// Reads as much of the pack in `dir` as is valid: the pack with every valid problem, wiki page,
+/// set, roadmap and quiz, and the [`Diagnostic`]s of everything left out or wrong, sorted by path. A pack with no
 /// diagnostics is
 /// exactly what [`load`] returns.
 ///
@@ -179,17 +188,27 @@ pub fn load_index(dir: &Path) -> Result<(Pack<ProblemIndex>, Vec<Diagnostic>), V
 /// A problem as one of the loaders reads it.
 trait Slugged {
     fn slug(&self) -> &str;
+    /// `meta.toml`'s `topics`.
+    fn topics(&self) -> &[String];
 }
 
 impl Slugged for Problem {
     fn slug(&self) -> &str {
         &self.slug
     }
+
+    fn topics(&self) -> &[String] {
+        &self.meta.topics
+    }
 }
 
 impl Slugged for ProblemIndex {
     fn slug(&self) -> &str {
         &self.slug
+    }
+
+    fn topics(&self) -> &[String] {
+        &self.meta.topics
     }
 }
 
@@ -214,6 +233,23 @@ fn read_pack<'a, P: Slugged>(
     let (wiki, wrong_pages) = load_wiki(dir);
     diagnostics.extend(wrong_pages);
     let roadmaps = load_roadmaps(dir, &mut diagnostics);
+    // A deck is of a topic the pack names: in a roadmap, a page or a problem.
+    let mut topics: BTreeSet<String> = roadmaps
+        .iter()
+        .flat_map(|file| file.roadmap.topics.iter().map(|topic| topic.name.clone()))
+        .chain(wiki.iter().flat_map(|page| page.topics.iter().cloned()))
+        .collect();
+    if let Some((_, problems)) = &found {
+        topics.extend(problems.iter().flat_map(|p| p.topics().iter().cloned()));
+    }
+    let decks = load_decks(dir, &topics, &wiki, &mut diagnostics);
+    let quizzes = load_quizzes(dir, &mut diagnostics);
+    if found.as_ref().is_some_and(|(names, _)| names.is_empty()) && wiki.is_empty() {
+        diagnostics.push(Diagnostic {
+            path: PathBuf::from(PROBLEMS_DIR),
+            reason: "has no problems, and the pack has no wiki pages".to_owned(),
+        });
+    }
     diagnostics.sort();
     let (Some(manifest), Some((_, mut problems))) = (manifest.filter(|_| manifest_is_sound), found)
     else {
@@ -236,6 +272,8 @@ fn read_pack<'a, P: Slugged>(
         wiki,
         sets,
         roadmaps,
+        decks,
+        quizzes,
     };
     Ok((pack, diagnostics))
 }
@@ -416,16 +454,18 @@ impl Loader<'_> {
     }
 
     /// Reads `problems/`: the names of its problem directories (valid or not), and every problem
-    /// that `problem` finds valid. `None` when it cannot be read.
+    /// that `problem` finds valid. A pack without the directory has no problem, as one that
+    /// teaches from its wiki alone may; `None` when it is there but cannot be read.
     fn problems<P>(
         &mut self,
         problem: fn(&mut Self, &Path, String) -> Option<P>,
     ) -> Option<(BTreeSet<String>, Vec<P>)> {
         let dir = Path::new(PROBLEMS_DIR);
-        let names = self.list(dir)?;
-        if names.is_empty() {
-            self.report(dir, "has no problems");
+        // A pack may teach from its wiki alone; `read_pack` refuses one with neither.
+        if self.root.is_dir() && self.root.join(dir).symlink_metadata().is_err() {
+            return Some((BTreeSet::new(), Vec::new()));
         }
+        let names = self.list(dir)?;
         let mut slugs = BTreeSet::new();
         let mut problems = Vec::new();
         for name in names {

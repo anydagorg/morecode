@@ -297,10 +297,14 @@ async fn settings_are_kept_and_a_refused_one_changes_nothing() {
     let Some(server) = server() else { return };
     let defaults = json!({
         "theme": "system",
+        "primary": "green",
         "code_size_px": 13,
         "app_text_percent": 100,
         "blind": false,
         "remember_place": true,
+        "timer_on_typing": true,
+        "folded_sections": [],
+        "open_decks": [],
     });
     assert_eq!(server.read("/api/settings").await, defaults);
 
@@ -310,6 +314,14 @@ async fn settings_are_kept_and_a_refused_one_changes_nothing() {
             json!({"theme": "../x", "code_size_px": 16}),
             "invalid_theme",
         ),
+        // A refused primary changes nothing either, and the match is exact.
+        (
+            json!({"primary": "teal", "code_size_px": 16}),
+            "invalid_primary",
+        ),
+        (json!({"primary": "Blue"}), "invalid_primary"),
+        (json!({"primary": ""}), "invalid_primary"),
+        (json!({"primary": 3}), "invalid_body"),
         (json!({"code_size_px": 9}), "invalid_code_size_px"),
         (json!({"code_size_px": 29}), "invalid_code_size_px"),
         (
@@ -325,6 +337,38 @@ async fn settings_are_kept_and_a_refused_one_changes_nothing() {
         (json!({"memory_budget_mb": 1024}), "invalid_body"),
         (json!({"blind": "on"}), "invalid_body"),
         (json!({"remember_place": "no"}), "invalid_body"),
+        (json!({"timer_on_typing": "off"}), "invalid_body"),
+        (json!({"folded_sections": "system-design"}), "invalid_body"),
+        (json!({"folded_sections": ["cooking"]}), "invalid_body"),
+        (
+            json!({"open_decks": "system-design/caching"}),
+            "invalid_body",
+        ),
+        (json!({"open_decks": ["caching"]}), "invalid_open_decks"),
+        (
+            json!({"open_decks": ["cooking/caching"]}),
+            "invalid_open_decks",
+        ),
+        (
+            json!({"open_decks": ["system-design/Caching"]}),
+            "invalid_open_decks",
+        ),
+        (
+            json!({"open_decks": ["system-design/"]}),
+            "invalid_open_decks",
+        ),
+        (
+            json!({"open_decks": ["system-design/caching"], "code_size_px": 9}),
+            "invalid_code_size_px",
+        ),
+        (
+            json!({"folded_sections": ["system-design"], "code_size_px": 9}),
+            "invalid_code_size_px",
+        ),
+        (
+            json!({"timer_on_typing": false, "code_size_px": 9}),
+            "invalid_code_size_px",
+        ),
         (
             json!({"remember_place": false, "code_size_px": 9}),
             "invalid_code_size_px",
@@ -345,13 +389,77 @@ async fn settings_are_kept_and_a_refused_one_changes_nothing() {
 
     let wanted = json!({
         "theme": "paper-dark",
+        "primary": "graphite",
         "code_size_px": 28,
         "app_text_percent": 125,
         "blind": true,
         "remember_place": false,
+        "timer_on_typing": false,
+        "folded_sections": ["system-design"],
+        "open_decks": ["system-design/foundations"],
     });
     let answer = server
         .request(Method::PATCH, "/api/settings", Some(wanted.clone()))
+        .await;
+    assert_eq!(answer.json(), wanted);
+
+    // A list replaces the list, each section once; another setting leaves it alone.
+    let answer = server
+        .request(
+            Method::PATCH,
+            "/api/settings",
+            Some(json!({"folded_sections": ["algorithms", "system-design", "algorithms"]})),
+        )
+        .await;
+    assert_eq!(
+        answer.json()["folded_sections"],
+        json!(["algorithms", "system-design"])
+    );
+    let answer = server
+        .request(
+            Method::PATCH,
+            "/api/settings",
+            Some(json!({"blind": false})),
+        )
+        .await;
+    assert_eq!(
+        answer.json()["folded_sections"],
+        json!(["algorithms", "system-design"])
+    );
+    let answer = server
+        .request(
+            Method::PATCH,
+            "/api/settings",
+            Some(json!({"folded_sections": ["system-design"]})),
+        )
+        .await;
+    assert_eq!(answer.json()["blind"], false);
+    assert_eq!(answer.json()["folded_sections"], json!(["system-design"]));
+    // Open decks too: each once, and a deck no pack has is kept all the same.
+    let answer = server
+        .request(
+            Method::PATCH,
+            "/api/settings",
+            Some(json!({"open_decks": ["system-design/caching", "system-design/caching", "algorithms/arrays"]})),
+        )
+        .await;
+    assert_eq!(
+        answer.json()["open_decks"],
+        json!(["system-design/caching", "algorithms/arrays"])
+    );
+    let answer = server
+        .request(
+            Method::PATCH,
+            "/api/settings",
+            Some(json!({"open_decks": ["system-design/foundations"]})),
+        )
+        .await;
+    assert_eq!(
+        answer.json()["open_decks"],
+        json!(["system-design/foundations"])
+    );
+    let answer = server
+        .request(Method::PATCH, "/api/settings", Some(json!({"blind": true})))
         .await;
     assert_eq!(answer.json(), wanted);
 
@@ -465,6 +573,8 @@ async fn the_limits_and_calibration_an_older_version_stored_are_ignored() {
         let store = Store::open(DataDir::new(data)).unwrap();
         for (key, value) in [
             ("theme", r#""paper-dark""#),
+            // A colour that is not one of the five reads as the default.
+            ("primary", r#""teal""#),
             ("workers", "2"),
             ("memory_budget_mb", "512"),
             (
@@ -481,8 +591,9 @@ async fn the_limits_and_calibration_an_older_version_stored_are_ignored() {
     assert_eq!(
         server.read("/api/settings").await,
         json!({
-            "theme": "paper-dark", "code_size_px": 13, "app_text_percent": 100, "blind": false,
-            "remember_place": true,
+            "theme": "paper-dark", "primary": "green", "code_size_px": 13,
+            "app_text_percent": 100, "blind": false, "remember_place": true, "timer_on_typing": true, "folded_sections": [],
+            "open_decks": [],
         })
     );
     // Half of the two cores, a quarter of the 8 GB.

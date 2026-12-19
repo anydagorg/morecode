@@ -7,6 +7,7 @@ use morecode_core::reviews;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use super::cards::DeckState;
 use super::problems::ProblemSummary;
 use super::solving::Draft;
 use crate::error::{ApiError, ApiJson, ApiPath, Failures};
@@ -145,10 +146,25 @@ impl From<reviews::ProblemReview> for Review {
     }
 }
 
+/// A row of today's queue, tagged by `kind`: a problem to solve again, or a deck of flashcards
+/// with cards due, which is one row however many it has (S11).
+#[derive(Serialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(crate) enum QueueRow {
+    Problem(Review),
+    Deck(DeckState),
+}
+
 /// Every problem that has a date, and the mastered ones. `today` and `coming` go by day, the longest
 /// overdue first, then by difficulty and title, and `coming` goes on where `today` ends.
 #[derive(Serialize, ToSchema)]
 pub(crate) struct Reviews {
+    /// Today's queue, both subjects in one (S11): the problems of `today` and the decks with a
+    /// card due, the most overdue first (a deck by its earliest due card), a problem before a
+    /// deck on the same day. Without decks it is `today`, in its order.
+    queue: Vec<QueueRow>,
+    /// How many rows `queue` has, a deck counted once: the Review badge (S12).
+    due: usize,
     /// What to review today: at most five, less the reviews already done today.
     today: Vec<Review>,
     /// Every other one. Those that are due and wait for another day are first.
@@ -160,7 +176,7 @@ pub(crate) struct Reviews {
 
 #[utoipa::path(
     get, path = "/api/reviews", operation_id = "listReviews", tag = "reviews",
-    summary = "List what to review today, every coming date, and what is mastered",
+    summary = "List what to review today, the problems and the decks with cards due in one queue, every coming date, and what is mastered",
     responses((status = 200, description = "The reviews", body = Reviews), Failures),
 )]
 pub(crate) async fn list(State(state): State<AppState>) -> Result<Json<Reviews>, ApiError> {
@@ -170,7 +186,17 @@ pub(crate) async fn list(State(state): State<AppState>) -> Result<Json<Reviews>,
             app.store(|store| reviews::queue(store, &catalog))
         })
         .await?;
+    let rows: Vec<QueueRow> = queue
+        .due()
+        .into_iter()
+        .map(|row| match row {
+            reviews::Due::Problem(review) => QueueRow::Problem(review.clone().into()),
+            reviews::Due::Deck(deck) => QueueRow::Deck(deck.clone().into()),
+        })
+        .collect();
     Ok(Json(Reviews {
+        due: rows.len(),
+        queue: rows,
         today: queue.today.into_iter().map(Into::into).collect(),
         coming: queue.coming.into_iter().map(Into::into).collect(),
         mastered: queue.mastered.into_iter().map(Into::into).collect(),

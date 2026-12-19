@@ -1,0 +1,8 @@
+format = 1
+name = "system-design"
+version = "0.1.0"
+licence = "MIT"
+subject = "system-design"
+# A stand-in for the System design subject, loaded only by debug builds and the tests, and shipped
+# in no package (docs/architecture/content.md, "The sample pack"). The real pack replaces it.
+# Its decks are in cards/, and its quizzes in quizzes/.

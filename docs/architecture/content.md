@@ -1,6 +1,7 @@
 # Content
 
-The pack format (`morecode-judge::pack`) and the starter pack (`packs/starter/`).
+The pack format (`morecode-judge::pack`), the starter pack (`packs/starter/`), the System design pack
+(`packs/system-design-core/`) and the sample System design pack (`testdata/dev-packs/system-design/`).
 
 ## Decisions
 
@@ -53,6 +54,76 @@ which are also their `topics`. `NOTICE` credits the sources with their licences.
   (and a wrong solution per checker rejected). Every `custom` problem must define `expected`, and
   submitting its cases with their `expected` left out must be accepted with the derived values equal
   to the stored ones.
+
+## The System design pack
+
+`packs/system-design-core/` is the shipped System design pack (`subject = "system-design"`, no
+`problems/`). Its learning path, `roadmaps/system-design.toml`, has one topic, **Foundations**, with
+11 wiki parts, a deck and ten quizzes:
+
+| Order | Page | Title |
+|---|---|---|
+| overview | `foundations` | Foundations |
+| 1 | `networking` | Networking |
+| 2 | `api-design` | API design |
+| 3 | `data-modeling` | Data modeling |
+| 4 | `database-indexing` | Database indexing |
+| 5 | `caching-basics` | Caching |
+| 6 | `sharding` | Sharding |
+| 7 | `consistent-hashing-basics` | Consistent hashing |
+| 8 | `cap-theorem` | CAP theorem |
+| 9 | `back-of-the-envelope` | Back-of-the-envelope estimation |
+| 10 | `interview-guide` | The interview guide |
+
+- `cards/foundations.toml` is the deck of 50 cards, five for each of the ten ordered parts, each
+  naming its part.
+- `quizzes/foundations-*.toml` are ten quizzes, one per part, five questions each on Foundations.
+- The pack is named `system-design-core` because `testdata/dev-packs/system-design` holds the name
+  `system-design`, which a pack of `packs/` may not reuse. Slugs are unique across packs, so a name
+  the sample pack already uses is changed here: the wiki pages `caching-basics` and
+  `consistent-hashing-basics`, the roadmap id `system-design`, the quiz slugs `foundations-*` and
+  the card ids `foundations-*`. Both packs load in a debug build without a diagnostic.
+- The lessons are prose for System design interviews, not code: the judge's Python-example, visual
+  and template tests in `content_packs` cover the algorithm packs only.
+- The prose comes from the maintainer's own notes and supplementary notes; no third-party
+  attribution is needed, and the pack has no `NOTICE`.
+- `crates/morecode-judge/tests/system_design_pack.rs` holds this shape: the pack validates, the
+  eleven parts have one overview and orders 1 to 10, the deck has fifty cards grouped five per
+  part, and the ten quizzes have five questions each with one right choice and a part.
+
+## The sample pack
+
+`testdata/dev-packs/system-design/` is the sample System design pack (S2, S16). Only a debug build
+and the tests load it, beside the shipped pack: a pack with `subject = "system-design"`, no
+`problems/`, and four topics in two groups, each a lesson of two to four parts and a
+[deck](#cardstopictoml) of three to five cards:
+
+| Group | Topic | Parts | Deck |
+|---|---|---|---|
+| Foundations | Requirements | `requirements` (overview), `estimates` | `cards/requirements.toml`, 4 cards |
+| Building blocks | Load balancing | `load-balancing` (overview), `balancing-strategies` | `cards/load-balancing.toml`, 3 cards |
+| Building blocks | Caching | `caching` (overview), `cache-invalidation`, `cache-eviction` | `cards/caching.toml`, 5 cards |
+| Building blocks | Partitioning data | `partitioning` (overview), `replication`, `consistent-hashing`, `rebalancing` | `cards/partitioning-data.toml`, 5 cards |
+
+`roadmaps/foundations.toml` is its learning path. Every card names the part it comes from but one
+(`cache-room`), so both kinds are tested. `quizzes/choosing-a-cache.toml` is its one
+[quiz](#quizzes), "Choosing a cache" on Caching: ten questions, so that the pass line can be tried
+(8 right passes, 7 does not), each linking to a part of the Caching or Requirements lessons.
+
+- **Only a debug build loads it.** The catalog loads the packs under `testdata/dev-packs/` after the
+  bundled ones, from the checkout a debug build knows (`Locations::dev_packs`,
+  [catalog](catalog.md#where-packs-come-from)), and only while `$MORECODE_PACKS` is unset: setting it
+  names the packs to load. A release binary has no checkout, so it never loads them, wherever it
+  runs. `cargo run -p morecode -- serve` and `npm run desktop:dev` show System design from the
+  shipped pack and the sample pack; `scripts/e2e.sh` checks the release binary ships System design
+  from `system-design-core` and drives it end to end.
+- **No package ships it.** The AppImage, the .deb and the Docker image ship `packs/` only.
+  `morecode-judge`'s `dev_packs` test keeps every development pack valid and the sample pack's shape
+  as above (a deck per topic among them), and fails if a pack of `packs/` takes a development pack's name or if
+  `desktop/electron-builder.yml`, the `Dockerfile` or `.dockerignore` names `testdata/`. The sample
+  pack stays for development and tests; it is in no package.
+- **The shipped pack is `packs/system-design-core/`** (above), and does not share a name, page slug,
+  roadmap id, quiz slug or card id with the sample pack.
 
 ## Building packs
 
@@ -314,8 +385,8 @@ and a test keeps it valid.
 
 ```
 <pack>/
-  pack.toml                    format, name, version, licence, problem order, sources
-  problems/<slug>/
+  pack.toml                    format, name, version, licence, subject, problem order, sources
+  problems/<slug>/             optional in a pack that has wiki pages
     meta.toml                  title, difficulty, topics, signature, checker, limits, video
     problem.md                 the statement
     hints.md                   ## Hint 1, ## Hint 2, …
@@ -329,7 +400,13 @@ and a test keeps it valid.
   wiki/visuals/<name>.json     optional: the animations and drawings they show (see Visuals)
   sets/<id>.toml               optional: problem sets (see sets/<id>.toml)
   roadmaps/<id>.toml           optional: topic graphs (see Roadmaps)
+  cards/<topic>.toml           optional: a topic's deck of flashcards (see cards/<topic>.toml)
+  quizzes/<slug>.toml          optional: quizzes, multiple-choice questions on a topic (see Quizzes)
 ```
+
+A pack may teach from its wiki alone, as a System design pack does: without `problems/` (or with it
+empty), it loads as long as it has a wiki page. With neither, `problems` is a finding (`has no
+problems, and the pack has no wiki pages`) and there is no pack.
 
 A slug is lowercase letters and digits in groups joined by single hyphens (`two-sum`, `3sum`). The
 pack's directory name equals its `name`; each problem's directory name is its slug. Hidden entries
@@ -343,6 +420,7 @@ format = 1                     # the pack format; this build reads 1
 name = "example"               # a slug, equal to the directory name
 version = "0.1.0"              # MAJOR.MINOR.PATCH
 licence = "MIT"                # SPDX, for the pack's own content
+subject = "algorithms"         # optional: what it teaches, `algorithms` or `system-design`
 problems = ["two-sum"]         # optional: the display order, by slug
 
 [[sources]]                    # optional, one per upstream source; feeds NOTICE
@@ -351,6 +429,13 @@ url = "https://example.org/tests"
 licence = "MIT"
 provides = "tests"             # optional: what the pack took from it
 ```
+
+`subject` is what the pack teaches (`pack::Subject`): `algorithms`, problems and the lessons on
+their patterns, or `system-design`. A pack that names none is `algorithms`, as every pack made
+before 0.7.0 is; any other value is an error. Packs of a subject are listed together, each subject
+with its own learning path ([catalog](catalog.md#subjects)); a subject shows only when an installed
+pack teaches it (S2). `packs/starter` and `packs/neetcode-150` say `algorithms`, and a test holds
+every pack of `packs/` to naming it.
 
 `problems` gives the order the pack's problems are shown in. Each entry is a problem of the pack
 (a directory under `problems/`), listed once. Problems it does not list come after the listed ones,
@@ -1007,8 +1092,9 @@ after = ["Arrays & Hashing"]
 | `group` | no | the heading the topic has on the [learning path](catalog.md#the-learning-path) (`Core patterns`) |
 
 The graph has no cycle. Unknown keys are an error. A roadmap names topics, not problems, so it takes
-in the problems of any pack, each under its [main topic](#topics). A topic with no problem is
-allowed: it is a lesson on its own, as Big-O is.
+in the problems of any pack of its pack's [subject](#packtoml), each under its [main
+topic](#topics), and the wiki pages of that subject. A topic with no problem is allowed: it is a
+lesson on its own, as Big-O is, and as every topic of the System design packs is.
 
 **The file's order is the learning path's order**, so `pack::validate` also refuses a roadmap that
 lists a topic before one it comes after (`topic `a` is listed before `b`, which it comes after`).
@@ -1019,6 +1105,95 @@ one unnamed group), and the topics of a group follow each other in the file. A g
 
 `packs/neetcode-150/roadmaps/neetcode.toml` is NeetCode's roadmap: 20 topics (18 with problems, and
 Big-O and Python for interviews, which are lessons only) in seven groups, and 21 edges.
+
+### `cards/<topic>.toml`
+
+A deck of flashcards, the practice of a System design topic (S7): a question, then its answer, which
+the user grades **I got it wrong** or **I got it right**. A pack has at most one deck per topic, and
+the file is named after the topic as a slug, as the [learning path](catalog.md#the-learning-path)
+gives it (`Caching` is `caching.toml`, `Partitioning data` is `partitioning-data.toml`). The format
+allows a deck of an Algorithms topic too; none is written.
+
+```toml
+[[cards]]                      # one per card, in the order a session shows them
+id = "time-to-live"            # a slug, unique among every card of the pack
+part = "cache-invalidation"    # optional: the lesson part it comes from
+question = "What are the two ways to keep a cached copy fresh?"     # Markdown
+answer = "Give each entry a time to live, or delete the entry whenever the original is written."
+```
+
+| Key | Required | What |
+|---|---|---|
+| `id` | yes | a slug, unique in the pack: the user's answers are kept by it, so renaming a card forgets them |
+| `question` | yes | Markdown, not empty |
+| `answer` | yes | Markdown, not empty |
+| `part` | no | the slug of a wiki page of the pack about the deck's topic (one of its `topics`) |
+
+What is checked, each a finding of the deck's file that leaves the whole deck out:
+
+- the file is `<topic>.toml` with a slug for a name, and that slug is a **topic the pack names**:
+  in one of its [roadmaps](#roadmaps), in a [wiki page](#wiki-pages)'s `topics` or in a problem's
+  `topics` (`` `cachng` is not a topic of the pack: a deck is `cards/<topic>.toml`, the topic as a
+  slug, one of `caching`, `load-balancing`, … ``);
+- it parses, with no unknown key, and has at least one card;
+- every `id` is a slug and **unique**: not twice in the deck (`card 2: the id `a` is in the deck
+  twice`) nor in another deck of the pack (`card 1: the id `lru` is a card of `cards/caching.toml`
+  already: an id is unique in the pack`);
+- the question and the answer are not empty, and a `part` is a page of the pack about the topic.
+
+So a pack with a bad deck fails `pack::load` and `morecode pack check` with these messages; the
+[catalog](catalog.md#decks), which loads what is valid, leaves that deck out and says why. Across
+packs, an id is unique like a problem's slug: the first pack to have it keeps it. Decks of one topic
+in two packs of the same subject are one deck, the first pack's cards first.
+
+When a card comes back is the store's and the core's ([core](core.md#flashcards)): a wrong answer
+brings it back before the session ends and starts its days again, and right answers bring it back on
+day 1, 3, 7 and 30, as problems do (M4).
+
+### Quizzes
+
+`quizzes/<slug>.toml` is a quiz (S8): multiple-choice questions on one topic, each with one right
+choice and why it is right. `quizzes/` is optional, and a pack of either subject may have it. The
+file's name without `.toml` is the quiz's slug, unique across packs.
+
+```toml
+title = "Choosing a cache"
+topic = "Caching"                       # a topic of a roadmap of the pack's subject
+
+[[questions]]
+question = "When does a cache help most?"
+choices = [
+  { text = "When each thing is written about as often as it is read" },
+  { text = "When the same things are read far more often than they change", right = true },
+  { text = "When every read must see the latest write" },
+]
+why = "A copy pays for itself when it is read many times before the original changes."
+part = "caching#when-it-helps"          # optional: the lesson part, a wiki page with a #section
+```
+
+| Key | Required | What |
+|---|---|---|
+| `title` | yes | not empty |
+| `topic` | yes | the topic, exactly as the subject's [roadmaps](#roadmaps) name it |
+| `[[questions]]` | at least one | in the order they are asked |
+| `question` | yes | Markdown, not empty |
+| `choices` | yes | 2 to 6 (`MIN_CHOICES`, `MAX_CHOICES`), in the order shown; the app letters them A to F |
+| `text` | yes | a choice's Markdown, not empty, and not the same as another choice's |
+| `right` | one per question | `true` on the right choice; left out on the others |
+| `why` | yes | Markdown, not empty: shown once the question is answered, right or not |
+| `part` | no | a wiki page's slug, with an optional `#section` (a heading's anchor) |
+
+**A question has exactly one right choice**: `question 3: has no right choice; mark the one right
+choice with `right = true`` and `question 2: has 2 right choices (1, 3); a question has exactly
+one` are findings of the file, and a quiz with any finding is left out. Unknown keys are an error.
+Whether the topic and the part exist is not `pack::validate`'s to say, as they may be in another
+pack: the [catalog](catalog.md#quizzes) skips a quiz whose topic is on no path of its subject, and
+drops a `part` no pack has. A quiz is practice only: it never changes a topic's state and never
+comes back in Review ([core](core.md#quizzes)); 8 of 10 (80 %) or more passes.
+
+The sample pack's [`choosing-a-cache`](../../testdata/dev-packs/system-design/quizzes/choosing-a-cache.toml)
+is a whole quiz. The shipped pack's ten quizzes are its `quizzes/foundations-*.toml` files, each
+five questions on a part of Foundations.
 
 ### Validation
 
@@ -1040,13 +1215,14 @@ wiki/two-pointers.md: visual `visuals/total.json`: step 3: lines has 12; the cod
 ```
 
 `pack::load(dir)` returns the whole `Pack` (the manifest, the problems in the pack's order, with
-hints split and cases read in canonical form, the wiki pages, the sets and the roadmaps) or the same
-list of diagnostics.
+hints split and cases read in canonical form, the wiki pages, the sets, the roadmaps, the decks
+and the quizzes) or the same list of diagnostics.
 
-`pack::load_partial(dir)` returns the `Pack` with every valid problem, wiki page, set and roadmap, and
+`pack::load_partial(dir)` returns the `Pack` with every valid problem, wiki page, set, roadmap, deck
+and quiz, and
 the diagnostics of what it left out (a page whose visual is wrong stays, and says so where the visual
-would be); it fails only when `pack.toml` is wrong or `problems/` cannot be
-read, which leaves no pack.
+would be); it fails only when `pack.toml` is wrong, or `problems/` is there and cannot be read, or the pack has
+neither a problem nor a wiki page, which leaves no pack.
 `pack::load_index(dir)` is the same, reading of each problem only `meta.toml`, `problem.md`,
 `hints.md` and `solution.md` (`INDEX_FILES`) and checking only those, not their images, so its time
 does not grow with the cases; its problems are `ProblemIndex`es.
@@ -1060,12 +1236,15 @@ does not grow with the cases; its problems are `ProblemIndex`es.
 |---|---|
 | `load`, `validate`, `load_partial`, `load_index`, `load_problem`, `Pack`, `Problem`, `ProblemIndex`, `INDEX_FILES`, `Diagnostic` | read a pack, its valid part, what a list of it needs or one problem; list what is wrong |
 | `Manifest`, `Source`, `FORMAT` | `pack.toml` |
+| `Subject` | what a pack teaches: `as_str` (the slug), `name` ("System design"), `parse`, `ALL` |
 | `Meta`, `Difficulty`, `Signature`, `Param`, `Checker`, `Limits` | `meta.toml`; `Meta::parse`, `to_toml`, `errors`, `expected_type` |
 | `ValueType`, `ReturnType` | the type grammar; `FromStr` and `Display` are inverses |
 | `Value`, `DecodeError` | a typed case value; `Value::decode(ty, json)`, `encode()` |
 | `Case`, `TypedCase` | a case file; `Case::decode(meta)` checks it against the signature and returns every finding; `Case::canonical(meta)` re-encodes it; `Meta::decode_case` and `Meta::canonical_case` do the same for `args` and an optional `expected` (a custom case) |
 | `Design`, `Method`, `RoundTrip`, `Call`, `CaseInput` | design problems and round trips; `Design::decode_calls`, `decode_results`, `encode_calls`, `encode_results`; `Meta::case_inputs` names what a case's `args` hold; `CONSTRUCTOR`, `CALLS`, `CALLS_TYPE` |
 | `Roadmap`, `RoadmapTopic`, `RoadmapFile` | a [roadmap](#roadmaps); `Roadmap::parse`, `errors`, `layers`, `reading_order` |
+| `Deck`, `DeckFile`, `Card`, `topic_slug`, `CARDS_DIR` | a [deck](#cardstopictoml), as `Pack::decks` holds it (its topic's slug and name, its cards); `DeckFile::parse`; a topic's name as the slug a deck's file and a lesson's address are named by |
+| `Quiz`, `Question`, `Choice`, `QuizFile`, `MIN_CHOICES`, `MAX_CHOICES` | a [quiz](#quizzes), as `Pack::quizzes` holds it; `Quiz::parse`, `errors`; `Question::answer` (the right choice, from 0) and `part_page` (the part's slug without its `#section`) |
 | `Signature::decode_args`, `Signature::types` | a case's arguments read against the parameters (a `TreeNode in <param>` checked against its tree); every type of the signature |
 | `image_references`, `read_image`, `Image`, `MAX_IMAGE_BYTES` | the [images](#images) of a problem |
 | `ProblemSet`, `SetSection` | a [set file](#setsidtoml), as `Pack::sets` holds it |

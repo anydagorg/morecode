@@ -70,9 +70,11 @@ a {
   flex-direction: column;
 }
 
+/* The mark alone, with no tile (B10): the frame is the ink of the bar or sidebar it sits in. */
 .mc-mark {
-  width: calc(18px * var(--mc-text-scale));
-  height: calc(18px * var(--mc-text-scale));
+  flex: none;
+  width: calc(20px * var(--mc-text-scale));
+  height: calc(20px * var(--mc-text-scale));
 }
 
 .mc-mark-dot {

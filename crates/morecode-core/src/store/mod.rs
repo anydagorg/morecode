@@ -11,8 +11,9 @@
 //! | `drafts` | [`Store::draft`], [`Store::save_draft`], [`Store::delete_draft`] |
 //! | `not_run` | [`Store::not_run`], [`Store::not_run_of`], [`Store::save_draft_keeping`] |
 //! | `review_dates`, `attempt_events` | [`Store::review_history`], [`Store::review_histories`], [`Store::set_review_date`], [`Store::start_review`], [`Store::note_opened`] |
+//! | `quiz_attempts` | [`Store::record_quiz_attempt`], [`Store::quiz_attempts`], [`Store::quiz_records`] |
 //! | `custom_cases` | [`Store::add_custom_case`], [`Store::custom_cases`], [`Store::delete_custom_case`] |
-//! | `settings` | [`Store::setting`], [`Store::settings`], [`Store::set_setting`], [`Store::set_settings`], [`Store::delete_setting`], [`Store::blind`], [`Store::remember_place`], [`Store::record_agent_use`], [`Store::last_agent_use`] |
+//! | `settings` | [`Store::setting`], [`Store::settings`], [`Store::set_setting`], [`Store::set_settings`], [`Store::delete_setting`], [`Store::blind`], [`Store::remember_place`], [`Store::timer_on_typing`], [`Store::folded_sections`], [`Store::open_decks`], [`Store::record_agent_use`], [`Store::last_agent_use`] |
 //! | `problems`, `problem_topics`, `problems_fts` (index) | [`Store::replace_index`], [`Store::problem`], [`Store::problems`], [`Store::search_titles`] |
 //! | `wiki_pages` (index) | [`Store::replace_wiki_index`], [`Store::search_wiki`] |
 //! | the index joined with `progress` and `submissions` | [`Catalog::search`](crate::catalog::Catalog::search) |
@@ -83,10 +84,12 @@ macro_rules! text_enum {
 mod agents;
 pub mod backup;
 mod blind;
+mod cards;
 pub mod clock;
 mod custom_cases;
 mod drafts;
 mod error;
+mod folds;
 mod index;
 mod lesson_reads;
 pub mod migrations;
@@ -94,6 +97,7 @@ mod not_run;
 mod paths;
 mod place;
 mod progress;
+mod quiz_attempts;
 mod reset;
 mod restore;
 mod reviews;
@@ -101,21 +105,25 @@ mod search;
 mod settings;
 mod stats;
 mod submissions;
+mod timer;
 mod wiki;
 
 pub use agents::{AGENT_TEXT_LIMIT, AGENT_USE_SETTING, AgentUse};
 pub use blind::BLIND_SETTING;
 pub(crate) use blind::HiddenTopics;
+pub use cards::{CardAnswer, CardSessionRow};
 pub use clock::{Clock, Date, ManualClock, SystemClock};
 pub use custom_cases::{CaseOrigin, CustomCase, NewCustomCase};
 pub use drafts::{Draft, Worked};
 pub use error::{Result, StoreError};
+pub use folds::{FOLDED_SECTIONS_SETTING, OPEN_DECKS_SETTING};
 pub use index::{Difficulty, IndexProblem};
 pub use migrations::LATEST_VERSION;
 pub use not_run::NotRun;
 pub use paths::DataDir;
 pub use place::REMEMBER_PLACE_SETTING;
 pub use progress::{Progress, Status};
+pub use quiz_attempts::{PASS_PERCENT, QuizAttempt, QuizRecord, passes};
 pub use reset::{KEPT as KEPT_ON_RESET, Reset};
 pub use restore::Restored;
 pub use reviews::{
@@ -126,6 +134,7 @@ pub use stats::{StatsInput, StatsProblem, StatsSubmission};
 pub use submissions::{
     CaseResult, MAX_SOLVE_TIME_SECONDS, Mode, NewSubmission, SolveTime, Submission,
 };
+pub use timer::TIMER_ON_TYPING_SETTING;
 pub use wiki::WikiSummary;
 
 pub(crate) use search::fold;

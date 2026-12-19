@@ -25,8 +25,9 @@
 
 MoreCode is a desktop app with the whole loop in one window: pick a problem, write Python, run it
 against real test cases, see exactly what failed, fix it, and watch your progress grow. It comes
-with the NeetCode 150, a judge that runs on your machine, and a wiki that explains each technique
-step by step. It is free and open source, and there is no account to make.
+with the NeetCode 150 and System design's Foundations lesson, a judge that runs on your machine, and
+a wiki that explains each technique step by step. It is free and open source, and there is no
+account to make.
 
 ## Who it is for
 
@@ -72,22 +73,22 @@ solution in the editor, then:
 
 Stuck? Open a hint, one at a time, or the solution.
 
-**3. Follow the learning path.** Once Two Sum says **Accepted**, look at the sidebar's **Learning
-path**: Arrays & Hashing comes first, and each topic leads to the next.
+**3. Follow the learning path.** Once Two Sum says **Accepted**, open **Learn** in the sidebar:
+Arrays & Hashing comes first, and each topic leads to the next.
 
 ## What it does
 
 ### Start from today
 
-The app opens on Today: one line with your streak and your numbers (solved, in review, mastered),
-the problems due for review with their step, the topic of the learning path to pick up with its next
-problem, your progress by topic, and this week's seven days with your best streak. No daily goal: a
-day counts when you solve a problem, do a review or read a lesson.
+The app opens on Today: one line with your streak and your numbers (solved, in review, mastered,
+cards known), the problems and decks due for review with their topic, the topic to pick up in each
+subject, your progress by topic, and this week's seven days with your best streak. No daily goal: a
+day counts when you solve a problem, do a review, answer a card or read a lesson.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/home-dark.png">
-    <img src="docs/assets/home.png" alt="Today: a streak and one line of numbers, the problems due for review with their step, the topic to pick up with its next problem, progress by topic, and this week's seven days">
+    <img src="docs/assets/home.png" alt="Today: a streak and one line of numbers that counts the cards known too, problems and a System design deck due for review with their topics, the two topics to pick up, and this week's seven days">
   </picture>
 </p>
 
@@ -100,7 +101,7 @@ NeetCode 150.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/problems-dark.png">
-    <img src="docs/assets/problems.png" alt="Problems with the Set filter on Blind 75: one list in the learning path's order, each problem marked solved or not started, with its topics, its difficulty and a star, and the filters for topic, difficulty, status and Starred only">
+    <img src="docs/assets/problems.png" alt="Problems with the Set filter on Blind 75: one list by topic, easiest topics first, each problem marked solved or not started, with its topics, its difficulty and a star, and the filters for topic, difficulty, status and Starred only">
   </picture>
 </p>
 
@@ -122,13 +123,13 @@ Your code runs in a sandbox with no network, within the memory its problem allow
 ### Know what to learn next
 
 Learn puts the topics in order, in seven groups from the foundations to dynamic programming. Each
-has a lesson to read, then its problems, and is done when both are. The sidebar keeps the topics
-around the one you are on. Nothing is locked: start wherever you like.
+has a lesson to read, then its problems, and is done when both are. Nothing is locked: start
+wherever you like.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/learn-dark.png">
-    <img src="docs/assets/learn.png" alt="Learn: the learning path's topics in their groups, each with its reading time, its problems solved and its state. Arrays and Hashing, Two Pointers and Stack are done, and Sliding Window, the current topic, is in progress">
+    <img src="docs/assets/learn.png" alt="Learn: the learning path's topics in their groups, each with its reading time, its problems solved and a dot for its state. Arrays and Hashing, Two Pointers and Stack are done, and Sliding Window, the current topic, is in progress">
   </picture>
 </p>
 
@@ -154,9 +155,40 @@ The same pages open beside a problem, so you can read without leaving your code.
   </picture>
 </p>
 
+### Study system design
+
+System design has its own section beside Algorithms: a lesson path, flashcards and quizzes, all in
+the same Today and Review. The **Foundations** lesson covers networking, API design, data modeling,
+database indexing, caching, sharding, consistent hashing, CAP theorem, back-of-the-envelope
+estimation and the interview guide. Its parts are read one at a time, then practised with a deck of
+50 cards and ten quizzes.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/system-design-lesson-dark.png">
+    <img src="docs/assets/system-design-lesson.png" alt="A part of the Foundations lesson: Caching, with the lesson's parts beside the text and its progress">
+  </picture>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/system-design-cards-dark.png">
+    <img src="docs/assets/system-design-cards.png" alt="Cards & quizzes for System design: the Foundations deck with its 50 cards, 12 known, 3 due and a Study button">
+  </picture>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/system-design-quiz-dark.png">
+    <img src="docs/assets/system-design-quiz.png" alt="A Foundations quiz after checking an answer: the right choice marked, the explanation and a link back to the Caching part">
+  </picture>
+</p>
+
 ### Watch yourself get faster
 
-Start the timer, as a stopwatch or a countdown, and an Accepted submission records how long you took.
+The timer starts on your first keystroke (or from its play button), as a stopwatch or a countdown, and an
+Accepted submission records how long you took. Turn that off in Settings if you would rather start it
+yourself.
 Come back to the problem next week and compare. Every submission is kept with its code, its CPU time
 and its memory.
 
@@ -387,8 +419,8 @@ checkout, the checks, and how changes are agreed.
 One Rust binary, `morecode`, is the server, the command line and the MCP server. The server holds the
 catalog, the judge and your progress; the app, the commands and the tools all call the same HTTP
 routes, so they can do the same things. The screens are React, and Electron only draws the window.
-Problems are plain files in [packs](packs/), and your progress is in SQLite. Python and ruff are
-bundled, so the app never uses your system's Python.
+Problems, System design lessons, decks and quizzes are plain files in [packs](packs/), and your
+progress is in SQLite. Python and ruff are bundled, so the app never uses your system's Python.
 
 [`docs/plan.md`](docs/plan.md) has the design, and [`docs/architecture/`](docs/architecture/README.md)
 one page for each part.
@@ -400,5 +432,5 @@ one page for each part.
 solutions and lists, [openleetcode](https://github.com/mbucko/openleetcode) (MIT) for statements and
 test cases, and [LeetCodeDataset](https://huggingface.co/datasets/newfacade/LeetCodeDataset)
 (Apache-2.0) for test inputs. Each pack's `NOTICE` says what came from where:
-[starter](packs/starter/NOTICE), [neetcode-150](packs/neetcode-150/NOTICE). MoreCode is not affiliated
-with NeetCode or LeetCode.
+[starter](packs/starter/NOTICE), [neetcode-150](packs/neetcode-150/NOTICE). The System design pack is
+original material under the same licence. MoreCode is not affiliated with NeetCode or LeetCode.

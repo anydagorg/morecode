@@ -133,10 +133,11 @@ test("Alt+W and Escape work from the editor and the panel, and give the focus ba
   expect(document.activeElement).toBe(editor);
 });
 
-test("opens related reading, follows a wiki link at its section, and leaves modified clicks", async () => {
+test("opens the first page, follows a wiki link at its section, and leaves modified clicks", async () => {
   const { at } = await open("/problems/two-sum");
-  const reading = within(await screen.findByRole("navigation", { name: "Related reading" }));
-  await click(reading.getByRole("link", { name: "Two pointers" }));
+  await altW();
+  await pageTitle("Hash map lookup");
+  await click(within(panel()).getByRole("link", { name: "two pointers" }));
   await pageTitle("Two pointers");
   expect(at()).toBe("/problems/two-sum");
 
@@ -164,7 +165,8 @@ test("opens related reading, follows a wiki link at its section, and leaves modi
   });
 
   const link = within(panel()).getByRole("link", { name: "two pointers" });
-  expect(link.getAttribute("href")).toBe("#/wiki/two-pointers#traps");
+  // The lesson's address, not the wiki's.
+  expect(link.getAttribute("href")).toBe("#/learn/two-pointers#traps");
   // A modified click is the browser's: it opens the full page, and the panel stays as it was.
   await act(async () =>
     fireEvent.click(link, { ctrlKey: true, button: 0, metaKey: false, shiftKey: false }),

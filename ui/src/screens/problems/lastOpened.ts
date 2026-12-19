@@ -1,15 +1,15 @@
 /*
- * Practice's open problem, for as long as the page lives: with its whole address (its set or its
- * origin included), whatever it was opened from. The Practice tab leads back to it from any other
- * screen, and to the place (`practice/place.ts`) when there is none or when the reader went up from
- * it (`up`); it is also what the List and the topic panel mark Open, and what Continue opens. Read,
- * write and clear are `lastOpened`, `rememberOpened` and `forgetOpened`; an opened problem is plain
- * data, so that `shell/keptPlaces.ts` can keep it in storage (#364). See
- * docs/architecture/ui.md#problems.
+ * The problem last opened, for as long as the page lives: with its whole address (its set or its
+ * origin included), whatever it was opened from. While it is not solved it is the problem left half
+ * done (B2): the list marks it Open, the jump box puts it first, and Today's Pick up offers to
+ * continue it, at that address. Read, write and clear are `lastOpened`, `rememberOpened` and
+ * `forgetOpened`; an opened problem is plain data, so that `shell/keptPlaces.ts` can keep it in
+ * storage (#364). See docs/architecture/ui.md#problems.
  */
 
-import type { Api } from "../../api/client";
-import { placeChanged } from "../placeChange";
+import { useSyncExternalStore } from "react";
+import type { Api, Schemas } from "../../api/client";
+import { onPlaceChange, placeChanged } from "../placeChange";
 import { PROBLEM_PATH } from "../practice/address";
 
 export interface OpenedProblem {
@@ -19,12 +19,6 @@ export interface OpenedProblem {
   readonly search: string;
   /** Once the problem has loaded. */
   readonly title?: string;
-  /**
-   * The reader pressed the Practice tab on it and went up a level: it stays the open problem
-   * (marked Open, offered by Continue), but the tab leads to the place, not back to it. Opening a
-   * problem again, this one included, clears it.
-   */
-  readonly up?: true;
 }
 
 const last = new WeakMap<Api, OpenedProblem>();
@@ -36,42 +30,45 @@ export const rememberOpened = (api: Api, problem: OpenedProblem): void => {
   placeChanged();
 };
 
-/** Pressed Practice on the open problem: the tab leads to the place from now on (#384). */
-export function leaveOpen(api: Api): void {
-  const open = last.get(api);
-  if (open && !open.up) rememberOpened(api, { ...open, up: true });
-}
-
-/** The open problem the Practice tab leads back to from another screen: none once gone up. */
-export const resumed = (api: Api): OpenedProblem | undefined => {
-  const open = last.get(api);
-  return open && !open.up ? open : undefined;
-};
-
 export const forgetOpened = (api: Api): void => {
   last.delete(api);
   placeChanged();
 };
 
+/** The problem last opened, read again each time it changes. */
+export function useLastOpened(api: Api): OpenedProblem | undefined {
+  return useSyncExternalStore(onPlaceChange, () => last.get(api));
+}
+
 /**
- * A problem's address: what every move to a problem tells. The list's own address tells nothing:
- * going back to the list leaves the problem remembered.
+ * The problem left half done is the one last opened while it is not solved: `problem` is it, as
+ * the server says it is now, so a problem solved since is not.
+ */
+export const isHalfDone = (
+  opened: OpenedProblem | undefined,
+  problem: Pick<Schemas["ProblemSummary"], "slug" | "status">,
+): boolean => opened?.slug === problem.slug && problem.status !== "solved";
+
+/**
+ * A problem's address: what every move to a problem tells (the shell listens to them all). The
+ * list's own address tells nothing: going back to the list leaves the problem remembered.
  */
 export function visitedProblems(api: Api, pathname: string, search: string): void {
   const slug = PROBLEM_PATH.exec(pathname)?.[1];
   if (slug === undefined) return;
   const before = last.get(api);
   const decoded = decodeURIComponent(slug);
+  if (before?.slug === decoded && before.pathname === pathname && before.search === search) return;
   const title = before?.slug === decoded ? before.title : undefined;
   rememberOpened(api, { slug: decoded, pathname, search, ...(title && { title }) });
 }
 
 export function namedProblem(api: Api, slug: string, title: string): void {
   const open = last.get(api);
-  if (open?.slug === slug) rememberOpened(api, { ...open, title });
+  if (open?.slug === slug && open.title !== title) rememberOpened(api, { ...open, title });
 }
 
-/** It could not be opened: the Practice tab then leads to its place. */
+/** It could not be opened: nothing is half done. */
 export function forgetProblem(api: Api, slug: string): void {
   if (last.get(api)?.slug === slug) forgetOpened(api);
 }

@@ -996,9 +996,14 @@ fn settings_and_the_machine() {
         &[
             "theme",
             "system",
+            "primary",
+            "green",
             "code_size_px",
             "app_text_percent",
             "remember_place",
+            "timer_on_typing",
+            "folded_sections",
+            "open_decks",
         ],
     );
     assert_eq!(home.ok(&["config", "get", "theme"]), "system\n");
@@ -1016,10 +1021,53 @@ fn settings_and_the_machine() {
     }
     home.refused(&["config", "set", "remember_place", "maybe"]);
     assert_eq!(home.ok(&["config", "get", "remember_place"]), "false\n");
+    // The timer starts when you type, unless it is turned off.
+    assert_eq!(home.ok(&["config", "get", "timer_on_typing"]), "true\n");
+    assert_eq!(
+        home.ok(&["config", "set", "timer_on_typing", "off"]),
+        "timer_on_typing = false\n"
+    );
+    assert_eq!(home.ok(&["config", "get", "timer_on_typing"]), "false\n");
+    home.refused(&["config", "set", "timer_on_typing", "maybe"]);
+    assert_eq!(
+        home.ok(&["config", "set", "timer_on_typing", "on"]),
+        "timer_on_typing = true\n"
+    );
+    // Folded sections: subjects, one or a list, or none.
+    assert_eq!(home.ok(&["config", "get", "folded_sections"]), "[]\n");
+    assert_eq!(
+        home.ok(&["config", "set", "folded_sections", "system-design"]),
+        "folded_sections = [\"system-design\"]\n"
+    );
+    assert_eq!(
+        home.json(&[
+            "config",
+            "set",
+            "folded_sections",
+            "algorithms, system-design"
+        ])["folded_sections"],
+        serde_json::json!(["algorithms", "system-design"])
+    );
+    home.refused(&["config", "set", "folded_sections", "cooking"]);
+    assert_eq!(
+        home.json(&["config", "set", "folded_sections", "none"])["folded_sections"],
+        serde_json::json!([])
+    );
     assert_eq!(
         home.json(&["config", "set", "theme", "paper"])["theme"],
         "paper"
     );
+    assert_eq!(home.ok(&["config", "get", "primary"]), "green\n");
+    assert_eq!(
+        home.ok(&["config", "set", "primary", "purple"]),
+        "primary = purple\n"
+    );
+    assert_eq!(home.ok(&["config", "get", "primary"]), "purple\n");
+    contains(
+        &home.refused(&["config", "set", "primary", "teal"]),
+        &["primary"],
+    );
+    assert_eq!(home.ok(&["config", "get", "primary"]), "purple\n");
     assert_eq!(
         home.ok(&["config", "set", "code_size_px", "16"]),
         "code_size_px = 16\n"
@@ -1761,4 +1809,350 @@ fn a_reset_clears_the_progress_after_a_copy_that_restore_takes() {
         .unwrap_or_else(|| panic!("{said}"));
     home.ok(&["restore", first, "--yes"]);
     assert_eq!(starred(), at_start);
+}
+
+#[test]
+fn subjects_list_algorithms_alone_without_the_sample_pack() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let subjects = home.json(&["subjects"]);
+    let ids: Vec<&str> = subjects
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|subject| subject["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["algorithms"]);
+    assert!(
+        home.ok(&["subjects"])
+            .starts_with("  Algorithms  algorithms  ")
+    );
+    let refused: Value =
+        serde_json::from_str(&home.refused(&["path", "--subject", "system-design", "--json"]))
+            .unwrap();
+    assert_eq!(refused["code"], "unknown_subject");
+}
+
+/// A debug build, with no `$MORECODE_PACKS`, loads the checkout's packs and its sample pack.
+#[test]
+fn a_debug_build_teaches_system_design_from_the_shipped_pack_and_the_sample_pack() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let run = |args: &[&str]| {
+        let output = home
+            .command(args)
+            .env_remove("MORECODE_PACKS")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{args:?}: {}", stderr(&output));
+        stdout(&output)
+    };
+    let subjects: Value = serde_json::from_str(&run(&["subjects", "--json"])).unwrap();
+    assert_eq!(subjects[1]["id"], "system-design", "{subjects}");
+    assert_eq!(
+        subjects[1]["packs"],
+        json!(["system-design-core", "system-design"])
+    );
+    contains(
+        &run(&["subjects"]),
+        &["\n  System design  system-design  0 of 1 topics done, 0 of 22 pages read"],
+    );
+
+    // The bundled pack's path comes before the sample pack's.
+    let path = run(&["path", "--subject", "system-design"]);
+    contains(
+        &path,
+        &[
+            "  Learning path of System design: 0 of 1 topics done, now 1. Foundations",
+            "\n\n  Foundations\n",
+            "1. Foundations  not started  lesson not read",
+        ],
+    );
+    let pages: Value =
+        serde_json::from_str(&run(&["wiki", "--subject", "system-design", "--json"])).unwrap();
+    assert_eq!(pages.as_array().unwrap().len(), 22);
+    assert_eq!(pages[0]["subject"], "system-design");
+    assert_eq!(pages[0]["slug"], "foundations");
+    // Left out, the subject is Algorithms.
+    let algorithms: Value = serde_json::from_str(&run(&["wiki", "--json"])).unwrap();
+    assert!(
+        algorithms
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|page| page["subject"] == "algorithms")
+    );
+}
+
+/// Flashcards: the decks, a deck, and a session studied to its end, a wrong card coming back.
+#[test]
+fn a_deck_is_studied_with_study_and_a_wrong_card_comes_back() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    // The sample pack as a user pack: a pack of System design, wherever it is installed.
+    let sample =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/dev-packs/system-design");
+    copy_dir(&sample, &home.path().join("packs/system-design"));
+
+    contains(
+        &home.ok(&["decks"]),
+        &[
+            "  Requirements       requirements       System design  4 cards  new",
+            "\n  Caching            caching            System design  5 cards  new",
+        ],
+    );
+    assert!(home.ok(&["decks", "--due"]).contains("no decks"));
+    let deck = home.ok(&["deck", "load-balancing"]);
+    contains(
+        &deck,
+        &[
+            "Load balancing (load-balancing) · System design · 3 cards · new",
+            "\n\n3. When is least connections better than round robin?  (least-connections)\n   \
+             When some requests take much longer than others",
+            "\n   new · from Choosing a server",
+        ],
+    );
+    let refused = home.refused(&["study", "load-balancing"]);
+    assert!(
+        refused.contains("no card of `load-balancing` is due"),
+        "{refused}"
+    );
+    assert!(
+        home.refused(&["deck", "sharding"])
+            .contains("there is no deck of `sharding`")
+    );
+
+    let started = home.ok(&["study", "load-balancing", "--all"]);
+    contains(
+        &started,
+        &[
+            "Session 1 of Load balancing: 0 of 3 right, 3 left, 0 wrong answers",
+            "\n\n1. What does a load balancer do?  (load-balancer)",
+            "\n\nRight: back tomorrow. Wrong: again before the session ends.\n  \
+             morecode study answer 1 load-balancer right|wrong",
+        ],
+    );
+    contains(
+        &home.ok(&["study", "answer", "1", "load-balancer", "wrong"]),
+        &[
+            "load-balancer: wrong, it comes back before the session ends\n",
+            "Session 1 of Load balancing: 0 of 3 right, 3 left, 1 wrong answer",
+            "(health-checks)",
+        ],
+    );
+    home.ok(&["study", "answer", "1", "health-checks", "right"]);
+    let right = home.ok(&["study", "answer", "1", "least-connections", "right"]);
+    contains(
+        &right,
+        &[
+            "least-connections: right, back tomorrow\n",
+            "1 left",
+            "(load-balancer)",
+        ],
+    );
+    assert!(
+        home.refused(&["study", "answer", "1", "health-checks", "right"])
+            .contains("is not a card left in session 1")
+    );
+    let over = home.ok(&["study", "answer", "1", "load-balancer", "right"]);
+    contains(
+        &over,
+        &["Session 1 of Load balancing is over: 3 of 3 right, 1 wrong answer. 3 of 3 cards known."],
+    );
+    assert_eq!(home.json(&["study", "show", "1"])["over"], true);
+    let decks = home.json(&["decks", "--subject", "system-design"]);
+    assert_eq!(decks[1]["known"], 3);
+    contains(
+        &home.ok(&["path", "--subject", "system-design"]),
+        &["2. Load balancing     in progress  lesson not read  1 min  3/3 known"],
+    );
+}
+
+/// A deck's lesson parts: `deck` lists them with their counts, and `study --part` studies one.
+#[test]
+fn study_part_studies_the_cards_of_one_lesson_part() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let sample =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/dev-packs/system-design");
+    copy_dir(&sample, &home.path().join("packs/system-design"));
+    contains(
+        &home.ok(&["deck", "caching"]),
+        &[
+            "Caching (caching) · System design · 5 cards · new\n\nParts\n",
+            "\n  Caching                 caching             1 card   new",
+            "\n  Keeping a cache fresh   cache-invalidation  2 cards  new",
+            "\n  When the cache is full  cache-eviction      1 card   new",
+        ],
+    );
+    assert!(
+        home.refused(&["study", "caching", "--part", "sharding", "--all"])
+            .contains("no card of `caching` comes from the part `sharding`")
+    );
+    assert!(
+        home.refused(&["study", "caching", "--part", "cache-invalidation"])
+            .contains("no card of the part `cache-invalidation` of `caching` is due")
+    );
+    contains(
+        &home.ok(&["study", "caching", "--part", "cache-invalidation", "--all"]),
+        &[
+            "Session 1 of Caching · Keeping a cache fresh: 0 of 2 right, 2 left, 0 wrong answers",
+            "(time-to-live)",
+        ],
+    );
+    let session = home.json(&["study", "show", "1"]);
+    assert_eq!(session["part"]["slug"], "cache-invalidation");
+    assert_eq!(session["left"], json!(["time-to-live", "write-through"]));
+    home.ok(&["study", "answer", "1", "time-to-live", "right"]);
+    contains(
+        &home.ok(&["study", "answer", "1", "write-through", "right"]),
+        &[
+            "Session 1 of Caching · Keeping a cache fresh is over: 2 of 2 right, 0 wrong answers. 2 of 2 cards known.",
+        ],
+    );
+    contains(
+        &home.ok(&["deck", "caching"]),
+        &["\n  Keeping a cache fresh   cache-invalidation  2 cards  2 of 2 known"],
+    );
+    // Which decks are open on Cards & quizzes is a setting.
+    assert_eq!(
+        home.ok(&["config", "set", "open_decks", "system-design/caching"]),
+        "open_decks = [\"system-design/caching\"]\n"
+    );
+    assert_eq!(
+        home.ok(&["config", "set", "open_decks", "none"]),
+        "open_decks = []\n"
+    );
+}
+
+/// `study due`: every due card of the section in one session, deck by deck in the path's order.
+#[test]
+fn study_due_studies_every_due_card_of_the_section() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let sample =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/dev-packs/system-design");
+    copy_dir(&sample, &home.path().join("packs/system-design"));
+    assert!(
+        home.refused(&["study", "due"])
+            .contains("no card of System design is due")
+    );
+    home.ok(&["study", "caching", "--all"]);
+    home.ok(&["study", "answer", "1", "when-to-cache", "wrong"]);
+    home.ok(&["study", "load-balancing", "--all"]);
+    home.ok(&["study", "answer", "2", "load-balancer", "wrong"]);
+
+    contains(
+        &home.ok(&["study", "due", "--subject", "system-design"]),
+        &[
+            "Session 3 of the due cards of System design: 0 of 2 right, 2 left, 0 wrong answers",
+            "\n\nLoad balancing\n\n1. What does a load balancer do?  (load-balancer)",
+            "morecode study answer 3 load-balancer right|wrong",
+        ],
+    );
+    contains(
+        &home.ok(&["study", "answer", "3", "load-balancer", "right"]),
+        &[
+            "load-balancer: right, back tomorrow\n",
+            "\n\nCaching\n\n2. ",
+            "(when-to-cache)",
+        ],
+    );
+    contains(
+        &home.ok(&["study", "answer", "3", "when-to-cache", "right"]),
+        &["Session 3 of the due cards of System design is over: 2 of 2 right, 0 wrong answers."],
+    );
+    assert_eq!(home.json(&["study", "show", "3"])["deck"], Value::Null);
+    assert!(home.ok(&["decks", "--due"]).contains("no decks"));
+}
+
+/// The sample pack's quiz, from the CLI: listed, read, one answer checked, then taken twice, 7 of
+/// 10 then 8 of 10, the pass line. Its right answers are `ABCABCBACB`.
+#[test]
+fn a_quiz_is_listed_read_checked_and_taken() {
+    if !has_runtime() {
+        return;
+    }
+    // The sample pack as a user pack, beside the starter pack.
+    let home = Home::new();
+    let sample =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/dev-packs/system-design");
+    copy_dir(&sample, &home.path().join("packs/system-design"));
+    contains(
+        &home.ok(&["quizzes"]),
+        &["  choosing-a-cache  Choosing a cache  Caching · System design  10 questions  not taken"],
+    );
+    assert_eq!(
+        home.ok(&["quizzes", "--topic", "requirements"]),
+        "  no quiz matches\n"
+    );
+
+    let shown = home.ok(&["quiz", "show", "choosing-a-cache"]);
+    contains(
+        &shown,
+        &[
+            "Choosing a cache (choosing-a-cache)\nCaching · 10 questions · not taken · passed at \
+             8 of 10",
+            "\n\n1. What does a cache keep?\n   A. A copy of what is read often, nearer to the \
+             reader\n   B. The only copy of the data\n",
+            "morecode quiz take choosing-a-cache <a letter each>",
+        ],
+    );
+    assert!(!shown.contains("A cache holds copies"), "the answers show");
+
+    contains(
+        &home.ok(&["quiz", "check", "choosing-a-cache", "2", "a"]),
+        &[
+            "Not quite: the answer is B.\nA copy pays for itself",
+            "Read more: morecode wiki caching\n",
+        ],
+    );
+    assert!(
+        home.ok(&["quiz", "check", "choosing-a-cache", "2", "B"])
+            .starts_with("Right.\n")
+    );
+
+    let seven = home.ok(&["quiz", "take", "choosing-a-cache", "BCAABCBACB"]);
+    contains(
+        &seven,
+        &[
+            "7 of 10, not passed. Best 7 of 10.",
+            "\n\n✕ 1. B, but the answer is A\n    A cache holds copies",
+            "\n\n✓ 4. A\n",
+        ],
+    );
+    let eight = home.ok(&["quiz", "take", "choosing-a-cache", "B C C A B C B A C B"]);
+    assert!(
+        eight.starts_with("8 of 10, passed. Best 8 of 10, passed (a new best)."),
+        "{eight}"
+    );
+    let listed = home.json(&["quizzes", "--subject", "system-design"]);
+    assert_eq!(listed[0]["attempts"], 2);
+    assert_eq!(listed[0]["best"]["score"], 8);
+    assert_eq!(listed[0]["passed"], true);
+
+    // Answers that do not fit are refused, here or by the server.
+    contains(
+        &home.refused(&["quiz", "take", "choosing-a-cache", "ABZ"]),
+        &["`Z` is not a choice: give each by its letter, A to F"],
+    );
+    contains(
+        &home.refused(&["quiz", "take", "choosing-a-cache", "ABC"]),
+        &["the quiz has 10 questions, and 3 answers were given"],
+    );
+    contains(
+        &home.refused(&["quiz", "show", "nope"]),
+        &["there is no quiz `nope`"],
+    );
+    assert_eq!(home.json(&["quizzes"])[0]["attempts"], 2);
 }

@@ -1,0 +1,57 @@
+title = "API design"
+topic = "Foundations"
+
+[[questions]]
+question = "Which endpoint best models updating a user under REST resource design?"
+choices = [
+  { text = "`POST /updateUser`" },
+  { text = "`PUT /users/{id}`", right = true },
+  { text = "`GET /users/update?id=123`" },
+  { text = "`POST /users/{id}/update`" },
+]
+why = "REST centers on resources named as plural nouns and uses HTTP verbs for actions. An operation like updateUser maps to `PUT /users/{id}`, which replaces the whole object."
+part = "api-design"
+
+[[questions]]
+question = "A client times out on `POST /events/123/bookings` and retries with the same `Idempotency-Key`. What should the server do?"
+choices = [
+  { text = "Create a second booking and return 201 Created" },
+  { text = "Reject the retry with 409 Conflict because the key was already seen" },
+  { text = "Return the first request's stored response", right = true },
+  { text = "Treat the retry as a new logical operation" },
+]
+why = "The server stores the idempotency key alongside the result of the first request. A retry with the same key returns that stored response instead of booking or charging again."
+part = "api-design"
+
+[[questions]]
+question = "How should an API return errors so clients can branch on them reliably?"
+choices = [
+  { text = "Return HTTP 200 with a free-text error string in the body for clients to parse" },
+  { text = "Return a 4xx status with an empty body" },
+  { text = "Return the raw database error and stack trace so clients see the cause" },
+  { text = "Return one error shape with a machine-readable `code` and a human `message`", right = true },
+]
+why = "Responses pair a status code with a JSON body, and a consistent error envelope separates a stable `code` that clients branch on from a `message` that stays free to change."
+part = "api-design"
+
+[[questions]]
+question = "When does cursor pagination avoid a problem that page-and-limit offset pagination has?"
+choices = [
+  { text = "When rows are added or removed while the client pages", right = true },
+  { text = "When the client needs to jump directly to page 5 in a static report" },
+  { text = "When the result set is small and rarely changes" },
+  { text = "When every request filters on an indexed column" },
+]
+why = "Offset pagination skips a fixed number of rows, so insertions mid-paging shift offsets and duplicate or skip records. A cursor identifies the last item read and returns the next page from there, though jumping to page 5 is harder."
+part = "api-design"
+
+[[questions]]
+question = "What is the N+1 problem in GraphQL, and how is it fixed?"
+choices = [
+  { text = "The client makes one HTTP request per field; it is fixed by requesting fewer fields" },
+  { text = "The schema needs a separate endpoint for each nested type; it is fixed with versioning" },
+  { text = "One query for the events, then one venue query per event; batch the lookups", right = true },
+  { text = "Each resolver runs twice; it is fixed by disabling schema validation" },
+]
+why = "A query for events and their venues can run one query for the events and then one query per event for its venue. Batching the child lookups into one query, for example with DataLoader, removes the extra round trips."
+part = "api-design"

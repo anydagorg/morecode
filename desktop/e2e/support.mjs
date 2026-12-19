@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -56,13 +56,25 @@ export async function step(name, body) {
   console.log(`  ok (${((performance.now() - started) / 1000).toFixed(1)} s)`);
 }
 
-/** A `morecode serve` of its own, and the address it printed. */
-export async function serve() {
+/**
+ * The repository's bundled packs, including the shipped System design pack, for `MORECODE_PACKS`.
+ * The tests that need System design beside Algorithms use it; `remove` is there for the callers.
+ */
+export function withSystemDesign() {
+  const dir = resolve(import.meta.dirname, "../..", "packs");
+  return { dir, remove: () => {} };
+}
+
+/**
+ * A `morecode serve` of its own, and the address it printed. `env` is added to its environment:
+ * `MORECODE_PACKS`, to give it the packs it is to load.
+ */
+export async function serve(env = {}) {
   const binary = process.env.MORECODE_BIN;
   assert(binary, "set MORECODE_E2E_URL, or MORECODE_BIN to start a server");
   const home = mkdtempSync(join(tmpdir(), "morecode-e2e-serve-"));
   const server = spawn(binary, ["serve"], {
-    env: { ...process.env, MORECODE_HOME: home },
+    env: { ...process.env, ...env, MORECODE_HOME: home },
     stdio: ["ignore", "pipe", "inherit"],
   });
   const stop = async () => {

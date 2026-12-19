@@ -25,6 +25,7 @@ fn user_catalog(store: &Store) -> Catalog {
     Catalog::load(
         PackDirs {
             bundled: None,
+            dev: None,
             user: store.data_dir().packs_dir(),
         },
         store,

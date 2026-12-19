@@ -53,6 +53,78 @@ https://claude.ai/artifact/Fn2NMLU4RdqKLJ4i5Rwn6i.
 Stars (favorites) are kept. Out of the MVP: your own lists, the Roadmap graph, the full Settings
 page, the heat map and charts, email or push reminders.
 
+## The UI baseline (agreed 2026-12-18)
+
+Before new content and features, version 0.6.0 settles the screens 0.5.0 shipped: it takes out
+what the layouts before the redesign left behind, and what each screen repeats from another. The
+audit, with every fix shown before and after on the running app, is
+https://claude.ai/artifact/6BdP5rDkpJHio8W6g4Mkjv. Decisions B12 to B14 came after it, shown the same
+way: https://claude.ai/artifact/JttgsvWad2DWFYzujCVDYS.
+
+| ID | Decision |
+|---|---|
+| B1 | Problems in the sidebar always opens the list, as it was left (set, filters, scroll). No sidebar item goes "one level up" or back to a problem. |
+| B2 | A problem left half done is easy to find again without a sidebar item of its own: its row on the list has an Open mark, it comes first in Ctrl K, and Today's Pick up offers "Continue <title>" with its kept draft and the time on its clock. |
+| B3 | A problem has one back, in its bar, named after where it was opened from: "‹ Fixed window · lesson", "‹ Review", or "‹ Problems". The row under the bar is only for an order (the arrows and "3 of 6" of a set or the review queue). After Accepted, the second button is that same back, not Back to Today. |
+| B4 | "Stuck? Reread" opens the Lesson tab at the part it names; the problem's Related reading is cut. Links write `/learn/…` addresses, not `/wiki/…`. |
+| B5 | A lesson part ends with "Next: <part> →"; the last part ends with Read and "Next topic: <topic> →". Read is offered on the last part only. |
+| B6 | Cut, as each is shown elsewhere: Today's Progress by topic; Today's due table down to the titles, their topic and Review; Review's Coming up, and How it works folded once a first review is done; Learn's status chip; the lesson's facts table, as one line under the title; the `{ }` tile, for the topic's own drawing; the Settings panel from the sidebar (the sidebar opens the page; the panel stays in the problem's bar) and its Code row; Problems' second count. |
+| B7 | One word for each thing: Today (the sidebar said Home); Learn for the topics screen's title; System, Paper, Paper dark for the theme, in that order, in the panel and on the page; "3 due today · 11 in review" before the streak's "One review today keeps it". |
+| B8 | The timer starts on the first change to the code, with a setting to turn that off. The play button stays. |
+| B9 | Ctrl K finds lessons and their parts too, under Lessons, above Problems. |
+| B10 | The logo is the mark alone, ink frame and accent dot, with no tile, in the sidebar and in the problem's bar: the app icon's drawing. |
+| B11 | Small faults: one primary button on Today; a first start says "Start here" with "Read <topic>"; Hide topics sits under Appearance on the Settings page; the code left from the Practice tab, kept places' versions 1 and 2, `?from=progress`, the `#/home` and `#/practice` redirects and the mock's roadmap are removed. |
+| B12 | The sidebar has no learning path: Search, Today, Review, Problems, Learn, and Settings at its foot. It names places only, so only one item is ever lit, and it fits any window height with Settings in view. Replaces M3. |
+| B13 | Topics have no numbers, as a learner may start with any one. They keep the roadmap's order, easiest first, as a suggestion: Learn says "20 topics, easiest first. Start with any one: …", a lesson says "builds on <topic>" and its breadcrumb "Learn", Problems says "by topic, easiest first", and no screen says "4 of 20" or "Topic 4 of 20". Topics are not re-sorted by their problems' difficulty, which would put a topic before the ones it builds on. |
+| B14 | The current topic is the topic in progress that was worked on last (a submission, a lesson part read or a draft saved), else the first one not started. Learn marks it with a Continue pill; Today's Pick up follows it. |
+
+## System design (agreed 2026-12-18)
+
+Version 0.7.0 adds system design as a second subject. It is learned like algorithms, from topics and
+lessons, and practised with flashcards and quizzes. The rounds of mock-ups led to direction B, a
+section of the sidebar per subject. The plan, with the screens, the layers and the order of the
+work, is https://claude.ai/artifact/BQjA1HZsePWbvpGci9cNDz. The screens are written out in
+[`design/mvp.md`](design/mvp.md), "System design". The system design content is not part of this
+work: a sample pack drives the build and the tests, and the real pack comes last (S16).
+
+| ID | Decision |
+|---|---|
+| S1 | The sidebar has a section per subject. Search, Today and Review on top, then "Algorithms" (Problems, Learn) and "System design" (Cards & quizzes, Learn), Settings at its foot. A section's label folds it to its name and what is due in it ("2 decks due"), and the fold is remembered. In the rail a label is a short line. A third subject is a third section. |
+| S2 | A subject comes from its packs: `pack.toml` names its `subject`, and the packs we ship are `algorithms`. A section shows only when a pack of its subject is installed, so without a system design pack the app is as it was. |
+| S3 | Inside System design, Cards & quizzes comes before Learn, as Problems comes before Learn. |
+| S4 | A section's places say their section in a small label over the title ("System design", then "Learn"); the titles stay Problems, Learn and Cards & quizzes. |
+| S5 | System design's Learn and lessons are the algorithms screens: groups, easiest first, plain dots, Continue on the current topic (B13, B14). Where Algorithms says "2 of 6 solved", it says "6 of 14 known". |
+| S6 | A system design topic is Done when its lesson is read and every card is known, In progress as soon as either has started (as M10). A quiz never holds a topic back. |
+| S7 | A flashcard shows its question, then its answer, then **I got it wrong** and **I got it right** (keys 1 and 2). A wrong card comes back before the session ends and starts its days again; a right one comes back on day 1, 3, 7 and 30, as problems do (M4). A card is known while its last answer was right. |
+| S8 | A quiz is multiple-choice questions, each checked at once with why and a link to the lesson part. The best score is kept; 8 of 10 or more passes. Quizzes do not come back in Review. |
+| S9 | Cards & quizzes is the counterpart of Problems: one row per topic, tabs Flashcards and Quizzes, and "Study the N due", the section's own review. |
+| S10 | A card session or a quiz opens full screen like a problem, with the problem's bar: one back named after where it was opened from (B3), its name and pills, and a counter where Run and Submit are. |
+| S11 | Today and Review hold both subjects in one queue. A deck with due cards is one row ("Caching · System design · 3 cards") between the problems. |
+| S12 | The Review badge counts the queue's rows: a deck with due cards counts once. |
+| S13 | Today's Pick up has one card per section with something half done; its line of numbers adds "32 of 160 cards known". |
+| S14 | A lesson's parts are a contents list beside the text, in both sections: "In this lesson", a tick on each part read, the open one marked, "2 of 4 read", in view while the page scrolls. Under about 1250 px of window, and in a problem's Lesson tab, it is a row of underlined tabs with the same ticks. Replaces the row of part buttons (M8). The narrow form is replaced by P1. |
+| S15 | Ctrl K finds both sections, each result labelled with its section. Lessons may link across sections where the content wants to. |
+| S16 | The content is not part of this work. A sample pack outside `packs/`, loaded only by a debug build, gives a few topics with lessons, decks and a quiz for the build and the tests. The real system design pack is added last, and 0.7.0 is released with it. |
+
+Cards for algorithms topics are allowed by the format but none are written. Case studies (#357) are
+system design topics, so they are content. Cards (#356) is replaced by this plan's issues.
+
+## The polish round (agreed 2026-12-19)
+
+Version 0.8.0 fixes seven small things the user found after 0.7.0. Each was chosen from screenshots
+of the app with the change drawn in, at https://claude.ai/artifact/8eznjafL1tTaqRknkX928k. The
+pictures are also on the branch `assets/polish-0.8`. Issues #477 to #483, milestone 0.8.0.
+
+| ID | Decision |
+|---|---|
+| P1 | A lesson's parts are never a row of tabs. From 1000 px of window (was 1250) they are the contents beside the text (S14). Under it, and in a problem's Lesson tab, they are the same "In this lesson" list folded to one line under the facts ("In this lesson · 2. Networking · 1 of 11 read"), opening to every part numbered in two columns (#477). |
+| P2 | No icon over a lesson's title. A topic with no drawing of its own shows no icon anywhere, and the "open frame" fallback, which looked like the logo, is gone. Topics with a drawing keep it on Today's card and in a problem's pills (#478). |
+| P3 | A key is shown once, on the button it presses: Space on Show answer, 1 and 2 on the two answers, Enter on Check and Next. The hint lines under the card and the quiz go (#479). |
+| P4 | The done dot's tick is drawn at the dot's full size on a 16-unit grid, so it is centred and sharp at every text size (#480). |
+| P5 | A deck on Cards & quizzes folds open into its lesson parts, each with its counts and its own Study. Every lesson part ends with "Practice this part": its cards, and its quiz when one belongs to it. Today and Review still show one row per deck. Route, CLI and MCP (#481). |
+| P6 | Updates live in a card over Settings at the foot of the sidebar: "Up to date · Check", then "MoreCode 0.8.0 · Download", then a bar with "37 of 91 MB", then "Restart to update". Downloading waits for the click; the timed checks stay. Hovering shows the release's notes (a nightly's: its commits). Settings › Updates keeps all it has (#482). |
+| P7 | Settings › Appearance has a primary colour: green (the default), blue (the logo's), purple, rose or graphite, each with a light and a dark shade in the theme files. The done dots follow it; the success colours stay green. Route, CLI and MCP (#483). |
+
 ## Repository layout (target)
 
 ```

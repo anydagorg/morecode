@@ -19,7 +19,7 @@ In `ui/src` they are theme values (`--mc-*`); no colour literal goes outside the
 | Page | `#FFFFFF` | the main column |
 | Chrome | `#F3EEE7` | the sidebar, the workspace's top bar |
 | Chrome line | `#E6DFD3` | the sidebar's edge; the current sidebar item |
-| Chrome hover | `#EAE4DA` | a sidebar item under the pointer; the current topic in the path |
+| Chrome hover | `#EAE4DA` | a sidebar item under the pointer |
 | Rule | `#EDEAE4` | between rows and sections |
 | Button border | `#E3DED6` | buttons and inputs; hover fill `#F7F5F1` |
 | Ink | `#37352F` | body text |
@@ -68,36 +68,48 @@ design's JetBrains Mono is not used. The text-size settings keep scaling all of 
   current one Current step, later ones Future step. Then the step's name in 13px Secondary: Day 1,
   Day 3, Day 7 or Day 30. Its accessible name is "Day 3 review, step 2 of 4".
 - *Status dot:* 16px circle. Done: filled Action with a white tick (stroke 4). In progress: a 2px
-  Action ring. Not started: a 1.5px `#A8A29A` ring. On the learning path it is 22px with the
-  topic's number in it (11px, 700): white on Action when done, Ink otherwise. Its accessible name
-  is the state ("Done", "In progress", "Not started").
+  Action ring. Not started: a 1.5px `#A8A29A` ring. Topics have no number (B13), so the dot is
+  the same on Learn as everywhere else. Its accessible name is the state ("Done", "In progress",
+  "Not started").
 
-**Copy rules.** One word for the action everywhere: **Review** (never Re-solve). Home's title is
-**Today**, with its numbers in one line under it, and its main button is **Start review**.
+**Copy rules.** One word for the action everywhere: **Review** (never Re-solve). Today's title is
+**Today**, and so is its sidebar item, with its numbers in one line under it, and its main button is **Start review**.
 
-## The sidebar (M2, M3, M11)
+## The sidebar (M2, M11, B12)
 
 Replaces the top bar on every screen but the workspace, which keeps its own bar (see Solve). Chrome
 fill, a Chrome line on its right, 232 to 248px wide, padding 10px 8px, items 1px apart.
 
-1. The brand: a 22px Ink tile with white code chevrons, then "MoreCode" (14px, 700).
-2. **Search problems**, a button styled as an item, with `Ctrl K` in mono at its right. It opens the
+1. The brand: the mark alone, 20px, with no tile (B10): an Ink frame with the code chevrons and the
+   Accent dot, as the app icon draws it without its tile; then "MoreCode" (14px, 700). The problem's
+   bar shows the same.
+2. **Search**, a button styled as an item, with `Ctrl K` in mono at its right. It opens the
    jump box (M11).
-3. **Home** (`/today`), **Review** (`/review`) with the number due on an Action badge (12px, 600,
+3. **Today** (`/today`), **Review** (`/review`) with the number due on an Action badge (12px, 600,
    white, radius 4, padding 0 6px; no badge at 0), **Problems** (`/problems`), **Learn** (`/learn`),
-   each with its Lucide icon.
-4. "Learning path" in the label style, then eight topics: the two done ones before the current
-   topic, the current one and those after it (M3). Each is a status dot and "4. Hash maps". The
-   current topic is weight 600, Heading, on Chrome hover. Then "See all 20 topics" (13px, Muted),
-   to `/learn`.
-5. At the bottom, **Settings**.
+   each with its Lucide icon. Each always opens its own screen (B1): Problems opens the list as it
+   was left (set, filters, scroll), from every screen and from a problem's "‹ Problems", and does
+   nothing on the list. None goes "one level up" or back to a problem.
+4. With a pack of a second subject installed, the places below Review are in a section per
+   subject (S1): see "System design". Without one, the sidebar is as written here.
+5. No learning path (B12, which replaces M3): the sidebar names places only, so it needs no order
+   of topics. Learn lists them all, and Today's Pick up and Ctrl K reach any one.
+6. At the bottom, **Settings**, which opens the Settings page (B6). The quick panel is the problem's
+   bar's button only, with the theme, the app text and Hide topics (no Code row: the editor's
+   status line and the page set the code size).
 
-Under 900px of window width it folds to a 56px rail of icons with their names as tooltips; the
-path hides. The window never scrolls (the e2e resizes every screen).
+Under 900px of window width it folds to a 56px rail of icons with their names as tooltips. It
+fits any window height without scrolling, Settings always in view (B12). The window never scrolls
+(the e2e resizes every screen).
 
-**The jump box (M11).** Ctrl K from anywhere, or Search problems: a dialog with one input, problem
-names matching what is typed (start of a word first), arrows to move, Enter to open, Escape to close.
-Names only; Problems keeps its own search.
+**The jump box (M11, B9).** Ctrl K from anywhere, or Search: a dialog with one input, the
+names matching what is typed (start of a word first), arrows to move, Enter to open, Escape to
+close. Lessons come first, under a **Lessons** heading, then the problems under **Problems**; the
+arrows move through both as one list. A lesson is a topic with a lesson to read ("Lesson · 9 min");
+a part is one of its pages ("Sliding Window · part"); Enter or a click opens the lesson, or the
+lesson at that part. The problem left half done (see Problems) comes first among the problems when
+it matches. With nothing typed there are problems only, so the first row is the problem to go on
+with. Names only: no screens or settings; Problems keeps its own search.
 
 ## Today (`/today`; M6, M7)
 
@@ -105,38 +117,57 @@ From the top:
 - The date (13px, Muted: "Thursday 17 December"), the title **Today**, and **Start review** at the
   right (primary, a play icon), which goes through the due problems in order. No button when nothing
   is due.
-- One line (14px, Secondary), with a Rule under it: the flame and "**6-day streak**. Review 1
-  problem today to keep it." (or "Solve a problem today to keep it." when nothing is due, or "Start
-  a streak today." at 0), "**23** of 150 solved", "**13** in review", "**6** mastered" (in Easy text).
-- **Due for review** · 4 · about 25 min, with "View queue" (13px, Muted, to `/review`). A table:
-  Problem, Topic (pill), Difficulty (pill), Step (the indicator), Last solved ("Yesterday", "3 days
-  ago"), and a small **Review** button. Empty: "Nothing to review today. Solve a new problem and it
-  comes back tomorrow." with a **Find a problem** button to `/problems`.
-- **Pick up where you left off**: a Callout row with a 36px white `{ }` tile, the current topic
-  (600), "Topic 4 of 20 · lesson read · 2 of 5 problems solved", a 4px Action bar of that topic's
-  share solved, and **Open lesson** and **Solve <next unsolved problem>** (primary).
-- Two columns: **Progress by topic**, with "All topics" (to `/learn`): two columns of rows, the
-  name, a 4px Progress bar and "8/15"; six topics, the ones started, most recent first. **This
-  week**, with "Best: 11 days": seven 24px squares, radius 5, Monday to today, labelled with the
-  day's letter; a done day is Action, today is white with a 1.5px dashed Action border and "Today" in
+- One line (14px, Secondary), with a Rule under it (B7): the flame and "**6-day streak**. One review
+  today keeps it." (or "Solve a problem today to keep it." when nothing is due, or "Start a streak
+  today." at 0), "**3** due today", "**13** in review", and "**23** of 150 solved · **6** mastered"
+  (in Easy text). "In review" is every problem with a day, so it is read beside "due today", not
+  as the day's work.
+- **Due for review** · 4 · about 25 min, with "View queue" (13px, Muted, to `/review`). A list, one
+  row for each problem with no header (B6): its title, its Topic (pill) and a small **Review**
+  button. The step, the difficulty and when it was last solved are on Review. Empty: "Nothing to
+  review today. Solve a new problem and it comes back tomorrow." with a **Find a problem** button
+  to `/problems`, an ordinary one: Pick up has the action.
+- **Pick up where you left off**: a Callout row with, for a topic that has a drawing
+  (`topics/TopicIcon.tsx`), a 36px white tile holding it, and no tile for a topic without one or
+  while its topic is hidden (P2: no fallback; the text then starts at the card's padding), the
+  current topic (600; B14), "1 of 4 lesson parts read · 2 of 5 problems solved" (no place number,
+  B13), a 4px Action bar of that topic's share solved (none for a topic with no problems), and
+  **Open lesson** and **Solve <next unsolved problem>**. With a problem left half done (B2) it
+  offers that instead: "Continue Sliding Window Maximum" (600), then "Hard · Sliding
+  Window · your draft from Tuesday is kept · 12:31 on its clock" (each part left out when there is
+  none), no bar, and **Open lesson** (its topic's) beside **Continue**, which opens the problem
+  where it was left.
+- **Start here** (B11), in its place on a first start, when nothing is read or solved: the same
+  card, with "Foundations · 2 min read", and **Read <topic>** (primary) alone. A
+  topic with no lesson offers its first problem instead.
+- **This week**, with "Best: 11 days": seven 24px squares, radius 5, Monday to today, labelled with
+  the day's letter; a done day is Action, today is white with a 1.5px dashed Action border and "Today" in
   600.
+
+**One primary button** (B11): Start review while something is due, else the card's one main button
+(Read on a first start, Solve for the topic, Continue for a half-done problem). Pick up's main
+button is an ordinary one while Start review is on the page.
+
+Progress by topic is cut (B6): every topic's progress is on Learn.
 
 The 16-week heat map and the area cards go.
 
 ## Review (`/review`; M4)
 
 - Title **Review**, and **Start review · 4** (primary) at the right; none when nothing is due.
-- "Solve each problem again without looking at your old code. Pass and it moves to the next step.
-  Miss and it starts again from day 1. Your old code stays hidden until you submit." (14px,
-  Secondary, at most 640px).
-- **How it works**, a Callout row: "Solved → Day 1 → Day 3 → Day 7 → Day 30 → Mastered", each a
-  white pill with a Chrome line border, Mastered in Easy colours.
+- **How it works ›**, a button under the title (13px, 600, Ink). Open: "Solve each problem again
+  without looking at your old code. Pass and it moves to the next step. Miss and it starts again
+  from day 1. Your old code stays hidden until you submit." (14px, Secondary, at most 640px), then
+  a Callout row: "Solved → Day 1 → Day 3 → Day 7 → Day 30 → Mastered", each a white pill with a
+  Chrome line border, Mastered in Easy colours. It is open until a first review is done, and folded
+  after (B6); the reader can open or fold it at any time.
 - Tabs **Due today 4**, **Upcoming 9**, **Mastered 6** (the count in Muted). Due today: Problem,
   Topic, Difficulty, Step, Last solved, **If you pass** ("Back in 3 days", "Back in 7 days", "Back in
   30 days", "Mastered"), and a **Review** button. Upcoming: Problem, Topic, Difficulty, Step, Comes
   back ("Tomorrow", "Saturday", "2 January"). Mastered: Problem, Topic, Difficulty, Mastered on.
   The empty Due today is Today's empty state.
-- **Coming up** (at most 420px): Tomorrow, then the next days with reviews, each with "3 problems".
+
+Coming up is cut (B6): Upcoming has the same days.
 
 The Progress tab goes; its review queue was the old place for this.
 
@@ -149,40 +180,73 @@ The Progress tab goes; its review queue was the old place for this.
   solved), and a **Starred only** toggle button with an amber star (pressed: In progress fill).
   The filters stay in the address, as now.
 - The table: a solved dot, Problem (a link to the workspace), Topic, Difficulty, and a 32px star
-  button that stars and unstars (amber when starred). In learning-path order, in one list that
+  button that stars and unstars (amber when starred). By topic, easiest topics first, in one list that
   scrolls inside its pane; no pages.
+- **The problem left half done** (B2), the last one opened while it is not solved: its row is tinted
+  Chrome (`#F3EEE7`), with an **Open** pill after the title (Action fill, white text, 12.5px, 600,
+  radius 4, padding 1px 7px). Once it is solved the mark goes, as Continue on Today and its place in
+  Ctrl K do.
 - Empty with Starred only: "No starred problems yet. Star a problem to find it here later." Empty
   otherwise: "No problems match these filters." with a **Clear filters** button.
-- Under the list, the count shown ("150 problems, in learning-path order", "12 starred").
+- One line under the title says the count, once (B6): "150 problems · 9 solved · by topic, easiest
+  first", "12 of 150 problems · …" while filtered, "12 starred · …" with Starred only. The list has no
+  count of its own under it.
 
 The List | Roadmap switch, the Roadmap graph and the own-lists menu go.
 
 ## Learn (`/learn`; M9, M10)
 
-- Title **Learning path**, "20 topics, in order. For each one, read the lesson, then solve its
-  problems.", and a 240px Action bar with "3 of 20 topics done".
+- Title **Learn** (B7), "20 topics, easiest first. Start with any one: read its lesson, then solve
+  its problems." (B13), and a 240px Action bar with "3 of 20 topics done".
 - The seven groups, each a label-style heading and a list: Foundations, Core patterns, Data
   structures, Search and graphs, Ranges and choices, Dynamic programming, Extras. A row (40px, to the
-  lesson): the numbered 22px status dot, the name (500; 600 for the current topic, whose row has
-  Row hover fill), "8 min read" (96px, Muted), a 60px Progress bar with "2 of 5 solved" (170px), and
-  a status chip 86px wide: Done (Easy colours), In progress (In progress colours) or Not started.
+  lesson): the 16px status dot, with no number (B13), the name (500), "8 min read" (96px, Muted) and a
+  60px Progress bar with "2 of 5 solved" (170px). The current topic (B14) has Row hover fill, its name
+  in 600 and a **Continue** pill after it, the same as the half-done problem's Open pill on Problems
+  (Action fill, white text, 12.5px, 600, radius 4, padding 1px 7px). The row has no status chip
+  (B6): the dot and the bar say the state, once.
 
 ## A lesson (`/learn/:topic`; M8)
 
 At most 760px wide.
-- Breadcrumb "Learning path / Hash maps" (13px, Muted; the first part a link).
-- A 44px `{ }` tile (Chrome fill and line, radius 8), the title (32px, 700), and a facts table (rows
-  30px, labels 140px Muted): **Topic** "4 of 20 · Core patterns", **Read time**, **Builds on** (links
-  to the topics it comes after), **Problems** "2 of 5 solved" (the count in Easy text).
-- **Parts** (M8): when the topic has pattern pages, a row of tabs: Overview (the topic page), then
-  each pattern page in its `order`. The current part is the current tab; each part has its own
-  address (`/learn/:topic/:part`).
+- Breadcrumb "Learn / Hash maps" (13px, Muted; the first part a link).
+- No icon over the title (P2): the breadcrumb, then the title (32px, 700), and the facts in **one
+  line** under it (14px, Muted): "Core patterns · 9 min read · builds on Two Pointers · 1 of 6
+  solved" (no place
+  number, B13), the
+  topic before it a link and the count in Easy text. What a topic has not (a group, a topic before
+  it) is left out of the line.
+- **Parts** (M8, S14): when the topic has pattern pages, Overview (the topic page) then each
+  pattern page in its `order`, each at its own address (`/learn/:topic/:part`). They are a contents
+  list beside the text, not a row under the title: "In this lesson" (12px, 600, Muted), then one
+  line per part (14px, Secondary) on a 1px Chrome line at the left, a tick in Action before each
+  part read, the open part in Ink, 600, with a 2px Action line at the left; under the list "2 of 4
+  read" (12px, Muted). The list is 192px wide, 40px right of the text, and stays in view while the
+  page scrolls; the lesson column and the list are centred together. The list is beside the text from
+  1000px of window. Narrower, and in a problem's Lesson tab, the same list is folded to one line
+  under the facts (P1): a rounded box on the callout fill and a 1px Chrome line, one button across
+  the column with "In this lesson" (13px, 600, Muted), the open part numbered and in 600 ("2.
+  Networking"), "1 of 11 read" (13px, Muted) at the right, and a chevron (down folded, up open).
+  Pressing the line opens the list under it: every part numbered, in two columns (one column when
+  the box is under about 480px, as beside a problem), the open part in Ink, 600, with a 2px Action
+  line at the left, a tick after each part read. It is folded again on the part picked, and Escape
+  folds it. No lesson has a row of tabs.
 - The page's Markdown, with the wiki's visuals where they are now. A paragraph that starts
   "**Key idea.**" is shown as a Callout with an amber lightbulb.
-- **Practice this topic**, with "2 of 5 solved": rows of a solved dot, the name and its Difficulty,
-  each to the workspace.
-- At the end: **← <previous topic>** at the left; at the right **Read** (marks the lesson read, and
-  shows a tick once read; #375's mark) and **Solve <next unsolved problem>** (primary).
+- **A part ends with the way on** (B5):
+  - Every part that has cards or a quiz ends with **Practice this part** (P5): the part's own
+    flashcards ("Flashcards: Networking", "5 cards · new", or "3 of 5 known", or "· 1 due") and,
+    when a quiz's questions all link to the part, its quiz ("Quiz: Networking", "best 7 of 10" or
+    "not taken"), each a row that opens the part's session or the quiz and leads back to the part.
+  - A part that is not the last ends with **← <previous part>** at the left (none on the first) and
+    a primary **Next: <part> →** at the right, which opens that part at its top. It has no Practice
+    list and no Read.
+  - The last part ends with **Practice this part**, then **Practice this topic**, with "2 of 5
+    solved": rows of a solved dot, the
+    name and its Difficulty, each to the workspace. Under it, **← <previous part>** at the left;
+    at the right **Read** (marks the whole lesson read, and shows a tick once read; #375's mark),
+    **Next topic: <topic> →** (none after the last topic) and **Solve <next unsolved problem>**
+    (primary). **Read** is offered here only.
 
 `/wiki/:slug` redirects to the lesson or part that shows that page. Big-O and Python for interviews
 are lessons in Foundations.
@@ -191,14 +255,20 @@ are lessons in Foundations.
 
 The workspace keeps everything it does today (ruff, find and replace, resizable panes, the diff,
 the timer). What changes:
-- The top bar: Chrome fill, 48px, a Chrome line under it. At the left "‹ Problems" (back to the
-  list with its filters), "/", the name (600), its Difficulty and Topic pills, and the star (amber
+- The top bar: Chrome fill, 48px, a Chrome line under it. At the left the problem's one back,
+  named after where it was opened from: "‹ Fixed window · lesson" (the part of the lesson it came
+  from), "‹ Review", or "‹ Problems" (the list with its filters, also for a problem opened from
+  nowhere), then "/", the name (600), its Difficulty and Topic pills, and the star (amber
   when starred). At the right the timer in a mono pill (Not started colours; after an accepted
-  Submit, Easy colours with a tick and the time it took), **Reset**, **Run** (an outlined play icon)
+  Submit, Easy colours with a tick and the time it took; it starts on the first change to the code,
+  and its time is then in the accent colour while it runs), **Reset**, **Run** (an outlined play icon)
   and **Submit** (primary).
 - The left pane's tabs: **Question**, **Hints**, **Lesson** (the topic's lesson), **Submissions**.
-- Under the statement, a Callout link: "Stuck? Reread **Hash maps: When to reach for it**", to the
-  lesson's part or heading that fits.
+- Under the statement, a Callout: "Stuck? Reread **Hash maps: When to reach for it**". It opens
+  the Lesson tab at that part, beside the code, and the problem is not left. The Question tab has
+  no list of related reading.
+- Under the bar, a row only where what the problem was opened from has an order: the arrows and
+  "3 of 6" of a set or the review queue. A lesson part has none, and no row.
 - Under the editor, a status line (12.5px, Muted): "Python 3 · Line 7, column 41 · Spaces: 4" and
   "Saved" at the right.
 - The bottom pane's tabs **Test cases** and **Result**. Test cases: Case 1, Case 2… as tabs, a dashed
@@ -214,7 +284,8 @@ The Result tab opens:
 - A row with a Chrome line border and a blue review icon: "Comes back for review **tomorrow**,
   Friday 18 December. Then on day 3, 7 and 30." and a select: Tomorrow, In 3 days, Don't review.
 - "**Hash maps** 3 of 5 solved" and "**Streak** 7 days, up from 6".
-- **Next: <next unsolved problem of the topic>** (primary) and **Back to Today**.
+- **Next: <next unsolved problem of the topic>** (primary) and the bar's back again, "‹ Back to
+  Fixed window", "‹ Back to Review" or "‹ Back to Problems", not Back to Today.
 
 No Copy streak card.
 
@@ -222,8 +293,10 @@ No Copy streak card.
 
 A page, no longer a dialog. Sections, each a label-style heading over rows (52px, a Rule between):
 title and a 13px Muted line at the left, the control at the right.
-- **Appearance**: **Theme**, a segmented Light | Dark (a Not started track, the selected part white
-  with a small shadow); **Editor font size**, a select of 12, 13, 14 and 16 px.
+- **Appearance**: **Theme**, a segmented System | Paper | Paper dark, as the quick panel names them
+  (B7; a Not started track, the selected part white with a small shadow); **Editor font size**, a
+  select of 12, 13, 14 and 16 px; **Hide topics until solved**, a switch ("A problem you have not
+  solved says nothing of its topic.", B11).
 - **Your progress**: **Export progress** ("Save everything to a file: solutions, drafts, stars,
   reviews and settings. Use it to move to another computer.", **Export…**); **Import progress**
   ("Load a file you exported. This replaces your current progress.", **Import…**); **Reset all
@@ -231,6 +304,73 @@ title and a 13px Muted line at the left, the control at the right.
   progress** button in Hard text with its border, and a confirmation where the word RESET is typed).
 - **Updates** (D13): **Look for updates**, a switch, "Asks GitHub for a newer version. Off,
   MoreCode never goes online." The channel goes under it when on.
-- **Advanced**, folded: the agents (MCP) set-up, this machine, hide topics until solved, open where
-  you left off, the other text sizes.
+- **Advanced**, folded: the agents (MCP) set-up, this machine, open where you left off, **Start the
+  timer when I type** (on; "The first change to the code starts it. The play button still starts it,
+  and a timer you paused stays paused."), the other text sizes.
 - **About**: "MoreCode 0.5.0" and "Progress is saved on this computer only. Nothing is sent anywhere."
+
+## System design (S1 to S16)
+
+What 0.7.0 adds, as the plan's mock-ups show it (https://claude.ai/artifact/BQjA1HZsePWbvpGci9cNDz).
+Everything else is as written above. Sample names (Caching, Requirements and estimates) are the
+mock's; the app shows the pack's.
+
+**The sidebar (S1, S3).** Search, Today, Review as now. Then a label per section, in the label
+style (12px, 600, Muted, `letter-spacing: .02em`, padding 0 8px, 16px above it), with a 14px
+chevron at its right: **Algorithms** over Problems and Learn; **System design** over **Cards &
+quizzes** (Lucide `layers`) and Learn. A click on the label folds the section to that one line,
+with what is due in it before the chevron ("3 due", "2 decks due"), and the fold is remembered.
+In the rail a label is a 28px Chrome line between the icons. Settings stays at the foot and the
+sidebar still fits 460px of height with both sections open. A section shows only when a pack of
+its subject is installed (S2).
+
+**A section's places (S4).** Problems, both Learns and Cards & quizzes have the section's name over
+their title (12px, 600, Muted). System design's Learn is Learn's screen (S5): "14 topics, easiest
+first. Start with any one: read its lesson, then study its cards.", groups, plain dots, Continue,
+and "6 of 14 known" with its 60px bar where Algorithms has "2 of 6 solved". A lesson is the lesson
+screen: breadcrumb "System design / Caching", facts "Building blocks · 12 min read · builds on
+Requirements and estimates · 6 of 14 cards known", the parts as above (S14). Every part ends with
+**Practice this part** (P5): the part's flashcards and, when one is its, its quiz. Its last part's
+**Practice this topic** lists the topic's deck ("Flashcards", "14 cards · 3 due") and its quizzes
+("Quiz: Choosing a cache", "best 7 of 10" or "not taken"), and its primary button is **Study 3
+cards** (or **Study cards** when none is due).
+
+**Cards & quizzes (`/cards`; S9).** The section label, the title **Cards & quizzes** and **Study the
+5 due** (primary; none when nothing is due) at the right; the line "160 cards · 32 known · 5 due
+· 3 of 14 quizzes passed · by topic, easiest first". Tabs (Review's) **Flashcards 14** and
+**Quizzes 14**. Flashcards: a row per topic in the path's order, with its dot, the name, its group
+(pill), "14 cards", "6 of 14 known" (or "new"), an Action "3 due" pill when some are due, and
+**Study** (primary while due) or **Start** (new). A deck whose cards name two or more parts folds
+open into them (P5): a chevron before its name, "10 parts" in muted 13px after it, and, open, a row
+per part under it, indented, in the lesson's order, with the same columns over the part's cards and
+**Study** with cards due, **Again** when all are known, **Start** when new. Which decks are open is
+kept across restarts. Quizzes: a row per quiz with its topic, "10
+questions", "best 7 of 10", "passed" or "not taken", and **Take** or **Retake**.
+
+**A card session (S7, S10).** Full screen, the problem's bar: "‹ Caching · lesson" (or "‹ Review",
+"‹ Cards & quizzes"), "/ Flashcards", pills "System design" and the topic (a part's session its
+part as a third pill), and "Card 4 of 14 · 3
+due" at the right where Run and Submit are. In the middle, at most 640px wide: a 4px Action bar
+with "4 of 14", then the card (Callout fill and border, radius 10, padding 28px 32px): its part
+(12px, 600, Muted), the question (20px, 600, Ink) and **Show answer** (Space). Shown, the answer
+sits under a Rule (16px, Secondary) and two buttons fill the width: **✕ I got it wrong** ("again
+before you finish") and **✓ I got it right** (primary, "back in 3 days"), keys 1 and 2. Each key is
+shown once, in a small box after the words of the button it presses; no line of hints is kept under
+the card. The end of the session says how many were right and offers the way back.
+
+**A quiz (S8, S10).** The same frame: "/ Quiz: Choosing a cache" and "Question 3 of 10 · 2 right so
+far". The question (20px, 600), then four options as rows (radius 8, a lettered circle A to D);
+**Check** (Enter) marks the right one in Action and a wrong pick in Hard, then shows "**Right.**"
+or "**Not quite.**" and why, with a link to the lesson part, and **Next question** (Enter). The last
+question gives the score, "passed" at 8 of 10, and the best score.
+
+**Today and Review (S11, S12, S13).** A deck with due cards is a row of the due list on both: its
+topic's name, the pill "System design · 3 cards", and **Review**, which opens its card session at
+the due cards. On Review its Difficulty is "3 cards", its Step "6 of 14 known", If you pass "Each
+card on its own". The badge and "N due today" count rows. Pick up shows a card per section with
+something half done, the second under the first (8px apart); System design's says "Continue
+Caching", "System design · 1 of 4 lesson parts read · 6 of 14 cards known", with **Open lesson**
+and **Study 3 cards**. The line of numbers adds "**32** of 160 cards known".
+
+**Ctrl K (S15).** System design's topics, parts and decks are found too, each row with its section
+("Caching · System design · lesson").

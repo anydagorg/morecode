@@ -29,6 +29,7 @@ fn the_checkouts_packs_load_with_starter_in_its_order() {
     let packs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
     let dirs = PackDirs {
         bundled: Some(packs),
+        dev: None,
         user: world.user(),
     };
     let catalog = Catalog::load(dirs, &world.store).unwrap();

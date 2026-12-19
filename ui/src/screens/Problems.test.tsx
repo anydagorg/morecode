@@ -57,15 +57,18 @@ test("shows each problem with its dot, name, topic, difficulty and a star", asyn
   expect(screen.queryByText("1.2 ms")).toBeNull();
 });
 
-test("says the counts under the title and under the list", async () => {
+test("says its count once, in the line under the title, and nothing under the list", async () => {
   await open();
-  expect(screen.getByText("3 problems · 1 solved")).toBeTruthy();
-  expect(screen.getByRole("status").textContent).toBe("3 problems, in learning-path order");
+  const line = () => screen.getByRole("status");
+  expect(line().textContent).toBe("3 problems · 1 solved · by topic, easiest first");
+  // The line is the title's own, and the list has no count of its own.
+  expect(line().previousElementSibling?.textContent).toBe("Problems");
+  expect(document.querySelector(".mc-count")).toBeNull();
   await type("sort");
-  expect(screen.getByRole("status").textContent).toBe("1 of 3 problems, in learning-path order");
+  expect(line().textContent).toBe("1 of 3 problems · 1 solved · by topic, easiest first");
   await type("");
   await click(starredOnly());
-  expect(screen.getByRole("status").textContent).toBe("1 starred");
+  expect(line().textContent).toBe("1 starred · 1 solved · by topic, easiest first");
 });
 
 test("lists the problems in the learning path's order, whatever the pack's", async () => {
@@ -230,20 +233,14 @@ test("reads a topic from the address, as the sidebar's learning path writes it",
   expect(chosen("Topic")).toBe("Linked List");
 });
 
-test("one level up at a time: the topic first, then the search and the filters", async () => {
-  const { router } = await open("/problems?difficulty=medium&topic=Sliding+Window&text=long");
+test("Problems, pressed on the list, does nothing: the topic, the search and the filters stay", async () => {
+  const list = "?difficulty=medium&topic=Sliding+Window&text=long";
+  const { router } = await open(`/problems${list}`);
   expect(titles()).toEqual([LONGEST]);
+  await click(screen.getByRole("link", { name: "Problems" }));
+  expect(router.state.location.search).toBe(list);
   expect(searchBox().value).toBe("long");
   expect(chosen("Difficulty")).toBe("medium");
-
-  await click(screen.getByRole("link", { name: "Problems" }));
-  expect(router.state.location.search).toBe("?text=long&difficulty=medium");
-  expect(searchBox().value).toBe("long");
-  await click(screen.getByRole("link", { name: "Problems" }));
-  expect(titles()).toHaveLength(3);
-  expect(searchBox().value).toBe("");
-
-  await act(() => router.navigate(-1));
   expect(titles()).toEqual([LONGEST]);
 });
 
@@ -298,7 +295,9 @@ test("says why Starred only is empty, and that no problem matches otherwise", as
     screen.getByText("No starred problems yet. Star a problem to find it here later."),
   ).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
-  expect(screen.getByRole("status").textContent).toBe("0 starred");
+  expect(screen.getByRole("status").textContent).toBe(
+    "0 starred · 1 solved · by topic, easiest first",
+  );
 });
 
 test("a click on a row opens its problem", async () => {

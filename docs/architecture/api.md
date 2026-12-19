@@ -63,7 +63,7 @@ Every refusal and failure is `{"code": "...", "message": "..."}`, the message wr
 | 405 | `method_not_allowed` |
 | 409 | `slug_taken`, `run_finished`, `runs_active` (a restore or a reset while a run is queued or running) |
 | 413, 415 | `too_large` (bodies over 2 MiB; a backup over 512 MiB), `not_json` |
-| 422 | a refusal: `invalid_theme`, `invalid_code_size_px`, `invalid_app_text_percent`, `invalid_body` (wrong fields), `invalid_case`, `case_passed`, `case_without_input`, `invalid_slug`, `invalid_problem`, `pack_unloadable`, `problem_unloadable`, `page_unloadable`, `relative_path`, `no_such_directory`, `run_too_big`, `no_cases`, `invalid_value`, `not_solved`, `invalid_review_date`, `syntax_error` (format of code that does not parse), `not_a_backup`, `backup_too_new`, `confirmation_required` (a reset without `{"confirm": "RESET"}`) |
+| 422 | a refusal: `invalid_theme`, `invalid_primary`, `invalid_code_size_px`, `invalid_app_text_percent`, `invalid_body` (wrong fields), `invalid_case`, `case_passed`, `case_without_input`, `invalid_slug`, `invalid_problem`, `pack_unloadable`, `problem_unloadable`, `page_unloadable`, `relative_path`, `no_such_directory`, `run_too_big`, `no_cases`, `invalid_value`, `not_solved`, `invalid_review_date`, `syntax_error` (format of code that does not parse), `not_a_backup`, `backup_too_new`, `confirmation_required` (a reset without `{"confirm": "RESET"}`) |
 | 500 | `internal_error` |
 | 503 | `shutting_down` |
 
@@ -83,11 +83,27 @@ at `/api/openapi.json`. What is worth saying beyond it:
   `invalid_query`. `topic` finds a problem under any of its `topics`, whose first is the
   [main one](content.md#topics).
   `sort=path` lists them in the [learning path's](catalog.md#the-learning-path) order.
-- `GET /api/path`: the [learning path](catalog.md#the-learning-path), in one answer for the
+- `GET /api/subjects`: the [subjects](catalog.md#subjects) the installed packs teach, Algorithms
+  first, each `{ id, name, packs, topics, topics_done, pages, pages_read, problems, solved }`. The
+  bundled packs teach Algorithms and System design (`system-design-core`); a debug build also loads
+  the sample pack from `testdata/dev-packs/`.
+- `GET /api/quizzes`: the [quizzes](core.md#quizzes), of `subject` (every subject's when left out;
+  one no installed pack teaches is 404 `unknown_subject`) and of `topic` (named in any case), each
+  `{ slug, pack, subject, title, topic, question_count, attempts, best, passed, pass_percent }`,
+  where `best` is `{ score, questions, passed, taken_at }` or null. `GET /api/quizzes/{slug}` is the
+  same with `questions`, each `{ number, question, choices }` and no answer. `POST
+  /api/quizzes/{slug}/check` takes `{ number, choice }` (the question from 1, the choice from 0) and
+  gives `{ number, choice, answer, right, why, part }`, keeping nothing; `POST
+  /api/quizzes/{slug}/attempts` takes `{ answers }`, one choice a question, and answers 201 with
+  `{ quiz, attempt, new_best, results }`. Answers that do not fit the quiz are 422
+  `invalid_answers`, and a quiz no pack has is 404 `unknown_quiz`.
+- `GET /api/path`: the [learning path](catalog.md#the-learning-path) of `subject` (`algorithms`
+  when left out; one no installed pack teaches is 404 `unknown_subject`), in one answer for the
   sidebar, Learn, a lesson, Today and Problems:
 
   ```
-  { "topics": [ {
+  { "subject": "algorithms",
+    "topics": [ {
         "number": 4, "slug": "two-pointers", "name": "Two Pointers",
         "group": "Core patterns" | null,
         "builds_on": [ { "number": 3, "slug": "arrays-and-hashing", "name": "Arrays & Hashing" } ],
@@ -98,6 +114,7 @@ at `/api/openapi.json`. What is worth saying beyond it:
                         "difficulty": "easy", "status": "todo", "solved": false,
                         "topics_hidden": false } ],
         "solved": 0, "total": 6,
+        "cards": 0, "known": 0, "due": 0,
         "state": "not_started" | "in_progress" | "done" } ],
     "current": "two-pointers" | null,
     "done": 3, "total": 20 }
@@ -109,9 +126,12 @@ at `/api/openapi.json`. What is worth saying beyond it:
   none. `lesson.parts` are wiki pages (`GET
   /api/wiki/{slug}` reads one, `PUT /api/wiki/{slug}/read` marks it); the overview comes first;
   `lesson.read` is true when there is a page and every page is read; a topic with no page has
-  `minutes: 0`. `state` is `done` when the lesson is read and every problem solved, `in_progress`
-  when either has started and it is not done, else `not_started`. `current` is the `slug` of the
-  first topic in progress, else the first not started; `null` when all are done. With no path in
+  `minutes: 0`. `cards`, `known` and `due` count the topic's [deck](#flashcards) (0 with none).
+  `state` is `done` when the lesson is read, every problem solved and every card known (S6),
+  `in_progress` when any has started and it is not done, else `not_started`. `current` is the `slug`
+  of the topic in progress worked on last (a lesson part read, a Run, a Submit or a draft saved of
+  one of its problems, or a card answered; [core.md](core.md#the-current-topic)), else the first not
+  started; `null` when all are done. With no path in
   any pack it is `{topics: [], current: null, done: 0, total: 0}`. (Until 0.5.0 it also had
   `roadmap`, the file's id, for the roadmap routes, which are gone.) Everything is
   sent whatever the setting `blind` says, as `GET /api/problems` does: a problem's
@@ -136,8 +156,9 @@ at `/api/openapi.json`. What is worth saying beyond it:
 - `POST /api/problems`: a [template](catalog.md#a-new-problem) in the user's `local` pack.
 - `GET /api/problems/{slug}`: `wiki` lists the [wiki pages](catalog.md#the-wiki) of its topics and
   those that name it, the main topic's first.
-- `GET /api/wiki` (with `text`, a filter on the topic and the title) and `GET /api/wiki/{slug}`: the
-  index, [in the order to read it](catalog.md#the-wiki), and one page with its `markdown`, `problems`
+- `GET /api/wiki` (with `text`, a filter on the topic and the title, and `subject`, `algorithms`
+  when left out) and `GET /api/wiki/{slug}` (a page of any subject): the index of the subject's
+  pages, [in the order to read it](catalog.md#the-wiki), and one page with its `markdown`, `problems`
   (each as the list gives it, status included), `backlinks`, `images` (as a problem's), `visuals` and
   the
   `previous` and `next` page of its topic, null at the topic's ends. `overview` is the topic in one
@@ -159,7 +180,14 @@ at `/api/openapi.json`. What is worth saying beyond it:
   (`true` or `false`) is whether to [hide topics until a problem is solved](catalog.md#hidden-topics);
   `remember_place` (`true` or `false`, `true` until set) is whether each tab opens where you left
   it after a restart. The places themselves are the app's, kept in the browser
-  ([ui.md](ui.md#where-you-left-off)); the server keeps the switch only.
+  ([ui.md](ui.md#where-you-left-off)); the server keeps the switch only. `timer_on_typing` (`true` or
+  `false`, `true` until set) is whether the solve timer starts on the first change to the code
+  ([ui.md](ui.md#the-timer-starts-on-the-first-change-to-the-code)); the timer is the app's, the
+  server keeps the switch only. `folded_sections` (a list of subjects, `[]` until set) is the
+  sidebar's sections that are folded to their name ([ui.md](ui.md#sections-s1)); each is kept once
+  in the order it was folded, a value that is not a list of subjects is 422 `invalid_body`, and a
+  `PATCH` with a list replaces the list. Settings are kept by a reset and travel in a backup, so the
+  fold follows the user's data.
 - `GET /api/agents`: `setup`, how to add MoreCode to Claude Code, OpenCode and any other MCP client
   (each `{agent, name, steps}`, a step `{what, kind, text}` with `kind` `command` or `json`);
   `link`, only when `APPIMAGE` is set in the server's environment, the two commands that link the
@@ -199,9 +227,11 @@ at `/api/openapi.json`. What is worth saying beyond it:
   `total`, `solved`, `right_first_time`, `usual_time_seconds` as the median or `null`, `ranked`).
   A problem that left its pack counts only in the weeks, and an empty history answers zeros.
 - `GET /api/today`: what to do today, [as the core says](core.md#today): `{areas: [{id, name,
-  solved, total, solved_this_week, steps}]}`, with one area, `algorithms`. Each step is tagged by
-  its `kind`, in this order and each left out when there is none: `review` (`problems`, the
-  `today` list of `GET /api/reviews`, and `estimate_seconds`), `continue` (`problem`,
+  solved, total, solved_this_week, cards, cards_known, steps}]}`, an area per subject an installed
+  pack teaches, `algorithms` first and always there (`system-design` has no problems: its counts of
+  them are 0). Each step is tagged by its `kind`, in this order and each left out when there is
+  none: `review` (`problems`, the `today` list of `GET /api/reviews`, in Algorithms' area only;
+  `decks`, the area's decks with cards due in the queue's order; and `estimate_seconds`), `continue` (`problem`,
   `draft_saved_at`, `last_worked_at` in milliseconds, `usual_seconds`) and `next_topic` (`topic`,
   the first of the learning path with problems left, `solved`, `total` and `lesson`, a wiki page
   summary). A field with no value
@@ -216,8 +246,11 @@ at `/api/openapi.json`. What is worth saying beyond it:
   (`null` when none carried a time; the earliest wins a tie). `POST /api/submissions` takes an
   optional `elapsed_seconds`; it is kept only when the verdict is Accepted. A Run never stores one.
   A negative time is 422 `invalid_body`, as is one over a week (604800 seconds).
-- `GET /api/reviews`: the [review queue](core.md#reviews), as `{today, coming, mastered}`, each in
-  order. `today` has at most five, less those done today, and `coming` goes on where it ends: what is
+- `GET /api/reviews`: the [review queue](core.md#reviews), as `{queue, due, today, coming,
+  mastered}`, each in order. `queue` is today's queue, both subjects in one ([S11](core.md#flashcards)):
+  each row tagged by its `kind`, `problem` (a review of `today`, as below) or `deck` (a deck of
+  `GET /api/decks` with cards due, one row however many), the most overdue first; `due` is how many
+  rows it has, a deck counted once, the Review badge (S12). Without decks `queue` is `today`. `today` has at most five, less those done today, and `coming` goes on where it ends: what is
   due and waits for another day, then every later date. `mastered` is the mastered problems, the last
   to be mastered first. A review has its `problem` as the list gives it, its `state` (`unsolved`,
   `coming`, `due`, `finished` (mastered), `never`), the `day` and how many `days` from today that is
@@ -226,7 +259,8 @@ at `/api/openapi.json`. What is worth saying beyond it:
   `{"kind": "mastered"}`; `null` when `step` is), `mastered_on` (a day; `null` unless mastered),
   `by_hand`, `started_at`, and the last solve that counted: `solved_at`, `solve_time_seconds` and why
   it was a struggle, `struggles`. Days are the user's calendar days. `GET /api/today` gives the same
-  reviews in its review step.
+  reviews, and the decks, in its review step. A deck (`DeckState`) has `due_day` and `due_days`: the
+  earliest day of its due cards, which orders it among the problems.
 - `GET /api/reviews/{slug}`: the same of one problem, solved or not, whatever its state. After an
   accepted Submit it says when the problem comes back. `PUT` `{date}` sets that
   [by hand](core.md#a-date-set-by-hand): `3d`, `2027-01-04`, `never` or `auto`. A problem not solved
@@ -243,6 +277,41 @@ at `/api/openapi.json`. What is worth saying beyond it:
   first, without code in the list).
 - `PUT /api/drafts/{slug}`: `keep_current: true` first keeps the draft it replaces, if that was never
   run.
+- <a id="flashcards"></a>The [flashcards](core.md#flashcards) of a topic's deck
+  ([`cards/<topic>.toml`](content.md#cardstopictoml)), addressed by subject and topic slug:
+  - `GET /api/decks` lists every deck, of `subject` or of all (Algorithms first, each in its path's
+    order), each `{subject, topic, name, group, cards, known, due, new, mastered, answered_at,
+    parts}`. `parts` (P5) is each lesson part its cards name, once, with the same counts over the
+    part's cards (`{slug, title, cards, known, due, new, mastered}`), in the lesson's order; a card
+    with no part is counted in the deck only. `due=true` keeps those with a card due: which decks
+    have due cards, and how many, for Today and Review (S11). An unknown `subject` is 404
+    `unknown_subject`.
+  - `GET /api/decks/{subject}/{topic}` is one, `{deck, cards}`: each card `{id, pack, question,
+    answer, part, state, known, day, days, step, if_right, answered_at, answers}`, with `part` its
+    lesson page `{slug, title}` (`title` null when no pack has the page) or null, `state` `new`,
+    `due`, `coming` or `mastered`, `day` and `days` as a review's (a card answered wrong is due on
+    the day of that answer), and `if_right` what a right answer today gives, `{"kind": "days",
+    "days": 3}` or `{"kind": "mastered"}`. 404 `unknown_deck` when no pack has it.
+  - `POST /api/decks/{subject}/{topic}/sessions` (201) starts a session of its due cards, or with
+    `{"every_card": true}` of all of them; `{"part": "<slug>"}` (P5) holds only the cards of one
+    lesson part of the deck, its due cards or every card by the same rule; the body may be left out.
+    With nothing due and not every card asked for it is 422 `nothing_due`; a card never answered is
+    `new`, not due, so a deck's first session asks for every card. A part no card of the deck comes
+    from is 404 `unknown_part`. A session is `{id, subject, deck, part, due, every_card,
+    started_at, cards, left, next, right, wrong, over}`, with `part` the part of the deck it is of
+    (null for a whole deck), `due` how many cards of its part, its deck (or subject) are
+    due now and each card's `topic` and `topic_name` its deck's: `cards` in its order as they stand now, `left` the ids still
+    to answer, `next` the first of them or null, `right` how many cards were last answered right in
+    it, `wrong` how many wrong answers it had, and `over` when nothing is left.
+  - `POST /api/card-sessions` `{subject}` (201) starts a session of every due card of the subject,
+    across its decks, deck by deck in the path's order: its section's "Study the N due" (S9). `deck`
+    is null in it. 422 `nothing_due` when no card is due, 404 `unknown_subject` for one no pack
+    teaches.
+  - `GET /api/card-sessions/{id}` reads one, 404 `unknown_session` when there is none.
+  - `POST /api/card-sessions/{id}/answers` `{card, right}` answers a card: it answers `{card,
+    session}`, the card as it stands now. A wrong card stays in `left`, after the others; a right
+    one leaves it. A card that is not left is 422 `card_not_left`, and an over session 422
+    `session_over`.
 - `POST /api/lint` and `POST /api/format` take `{code}` and run the bundled ruff
   ([judge.md](judge.md#lint-and-format)). Lint answers the diagnostics with UTF-16 spans, which is
   what the editor counts; format answers the formatted code, or 422 `syntax_error`.

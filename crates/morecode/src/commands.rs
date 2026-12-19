@@ -8,7 +8,8 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use morecode::cli::{
-    Case, Command, Config, Draft, Filters, Listing, Mcp, Pack, Review, SetCommand, WikiCommand,
+    Case, Command, Config, Draft, Filters, Listing, Mcp, Pack, QuizCommand, Review, SetCommand,
+    StudyCommand, Verdict, WikiCommand,
 };
 use morecode::client::{self, Client, Judged, Judging, path};
 use morecode::files;
@@ -42,6 +43,22 @@ impl Failure {
         };
         json!({"code": code, "message": self.to_string()})
     }
+}
+
+/// The choices `words` name by their letters, `A` (0) to `F` (5), in any case: one letter each,
+/// in one word or several, with spaces and commas ignored.
+fn choices(words: &[String]) -> Result<Vec<u32>, Failure> {
+    words
+        .iter()
+        .flat_map(|word| word.chars())
+        .filter(|ch| !ch.is_whitespace() && *ch != ',')
+        .map(|ch| match ch.to_ascii_uppercase() {
+            letter @ 'A'..='F' => Ok(u32::from(letter) - u32::from('A')),
+            _ => Err(Failure::Local(format!(
+                "`{ch}` is not a choice: give each by its letter, A to F"
+            ))),
+        })
+        .collect()
 }
 
 /// Writes to stdout exactly `text`. A reader that has gone away, as `head` does, ends the command
@@ -86,6 +103,12 @@ fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_millis() as i64)
+}
+
+/// The subject of a deck a command names: System design when left out, as flashcards are its
+/// practice (S7).
+fn deck_subject(subject: Option<morecode::cli::Subject>) -> &'static str {
+    subject.map_or("system-design", |subject| subject.as_str())
 }
 
 fn print_json(value: &Value) {
@@ -198,9 +221,113 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             session.show(&found, render::sets);
         }
         Command::Set(command) => sets(&session, command)?,
-        Command::Path => {
-            let path = client.get(&path(&["path"]), &[])?;
+        Command::Path { subject } => {
+            let query: Vec<(&str, &str)> = subject
+                .iter()
+                .map(|subject| ("subject", subject.as_str()))
+                .collect();
+            let path = client.get(&path(&["path"]), &query)?;
             session.show(&path, render::path);
+        }
+        Command::Subjects => {
+            let subjects = client.get(&path(&["subjects"]), &[])?;
+            session.show(&subjects, render::subjects);
+        }
+        Command::Decks { subject, due } => {
+            let query: Vec<(&str, &str)> = subject
+                .iter()
+                .map(|subject| ("subject", subject.as_str()))
+                .chain(due.then_some(("due", "true")))
+                .collect();
+            let decks = client.get(&path(&["decks"]), &query)?;
+            session.show(&decks, render::decks);
+        }
+        Command::Deck { topic, subject } => {
+            let deck = client.get(&path(&["decks", deck_subject(subject), &topic]), &[])?;
+            session.show(&deck, render::deck);
+        }
+        Command::Study {
+            command: Some(StudyCommand::Due { subject }),
+            ..
+        } => {
+            let started = client.post(
+                &path(&["card-sessions"]),
+                &json!({"subject": deck_subject(subject)}),
+            )?;
+            session.show(&started, render::card_session);
+        }
+        Command::Study {
+            command: Some(StudyCommand::Show { session: id }),
+            ..
+        } => {
+            let found = client.get(&path(&["card-sessions", &id.to_string()]), &[])?;
+            session.show(&found, render::card_session);
+        }
+        Command::Study {
+            command:
+                Some(StudyCommand::Answer {
+                    session: id,
+                    card,
+                    verdict,
+                }),
+            ..
+        } => {
+            let answer = json!({"card": card, "right": verdict == Verdict::Right});
+            let answered = client.post(
+                &path(&["card-sessions", &id.to_string(), "answers"]),
+                &answer,
+            )?;
+            session.show(&answered, render::card_answered);
+        }
+        Command::Study {
+            topic: Some(topic),
+            subject,
+            all,
+            part,
+            command: None,
+        } => {
+            let route = path(&["decks", deck_subject(subject), &topic, "sessions"]);
+            let mut body = json!({"every_card": all});
+            if let Some(part) = part {
+                body["part"] = Value::String(part);
+            }
+            let started = client.post(&route, &body)?;
+            session.show(&started, render::card_session);
+        }
+        Command::Study {
+            topic: None,
+            command: None,
+            ..
+        } => unreachable!("clap requires a topic or a subcommand"),
+        Command::Quizzes { subject, topic } => {
+            let query: Vec<(&str, &str)> = subject
+                .iter()
+                .map(|it| ("subject", it.as_str()))
+                .chain(topic.iter().map(|it| ("topic", it.as_str())))
+                .collect();
+            let quizzes = client.get(&path(&["quizzes"]), &query)?;
+            session.show(&quizzes, render::quizzes);
+        }
+        Command::Quiz(QuizCommand::Show { slug }) => {
+            let quiz = client.get(&path(&["quizzes", &slug]), &[])?;
+            session.show(&quiz, render::quiz);
+        }
+        Command::Quiz(QuizCommand::Check {
+            slug,
+            number,
+            choice,
+        }) => {
+            let [choice] = choices(&[choice])?[..] else {
+                return Err(Failure::Local("give one letter for the choice".to_owned()));
+            };
+            let body = json!({"number": number, "choice": choice});
+            let checked = client.post(&path(&["quizzes", &slug, "check"]), &body)?;
+            session.show(&checked, render::quiz_check);
+        }
+        Command::Quiz(QuizCommand::Take { slug, answers }) => {
+            let body = json!({"answers": choices(&answers)?});
+            let result = client.post(&path(&["quizzes", &slug, "attempts"]), &body)?;
+            session.show(&result, render::quiz_result);
         }
         Command::Star { slug } => {
             let star = client.put(&path(&["stars", &slug]), None)?;
@@ -237,9 +364,16 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             session.show(&answer, render::lesson_read);
         }
         Command::Wiki {
-            slug: None, text, ..
+            slug: None,
+            text,
+            subject,
+            ..
         } => {
-            let query: Vec<(&str, &str)> = text.iter().map(|it| ("text", it.as_str())).collect();
+            let query: Vec<(&str, &str)> = text
+                .iter()
+                .map(|it| ("text", it.as_str()))
+                .chain(subject.iter().map(|it| ("subject", it.as_str())))
+                .collect();
             let pages = client.get(&path(&["wiki"]), &query)?;
             session.show(&pages, render::wiki);
         }
@@ -812,9 +946,23 @@ fn config(session: &Session, command: Config) -> Result<(), Failure> {
         Config::Set { key, value } => {
             // The server says what is allowed; a theme is a name even when it reads as JSON.
             let value = match (key.as_str(), value.as_str()) {
-                ("blind" | "remember_place", "on") => Value::Bool(true),
-                ("blind" | "remember_place", "off") => Value::Bool(false),
-                ("theme", _) => Value::String(value),
+                ("blind" | "remember_place" | "timer_on_typing", "on") => Value::Bool(true),
+                ("blind" | "remember_place" | "timer_on_typing", "off") => Value::Bool(false),
+                ("theme" | "primary", _) => Value::String(value),
+                // Subjects, as one word or several with commas; `none` unfolds every section.
+                ("folded_sections", "none") => Value::Array(Vec::new()),
+                // Decks, as `<subject>/<topic>`, one or several with commas; `none` folds them all.
+                ("open_decks", "none") => Value::Array(Vec::new()),
+                ("open_decks", list) if !list.starts_with('[') => Value::Array(
+                    list.split(',')
+                        .map(|one| Value::String(one.trim().to_owned()))
+                        .collect(),
+                ),
+                ("folded_sections", list) if !list.starts_with('[') => Value::Array(
+                    list.split(',')
+                        .map(|one| Value::String(one.trim().to_owned()))
+                        .collect(),
+                ),
                 _ => serde_json::from_str(&value).unwrap_or(Value::String(value)),
             };
             let mut change = Map::new();

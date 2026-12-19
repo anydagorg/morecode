@@ -4,19 +4,23 @@
  * gone. `useDataChange` does the whole thing around the request: the drafts stop sending first
  * (a save on its way could land after the change), and once the server has changed, the drafts and
  * their copies in storage, the solve timer, the kept places and the problem as it was left are
- * dropped, the theme, the text sizes and the setting for where you left off are read again, and
- * the sidebar is asked again.
+ * dropped, the theme, the primary colour, the text sizes and the settings for where you left off, for the timer and for
+ * the folded sections are read again, and the sidebar is asked again.
  * Every other screen reads its data when it opens. See docs/architecture/ui.md#changing-all-the-data.
  */
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useReducer } from "react";
 import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
+import { setFoldedSections } from "../foldedSections";
+import { setOpenDecks } from "../openDecks";
 import { customCases } from "../screens/workspace/customCases";
 import { discardDrafts, holdDrafts } from "../screens/workspace/drafts";
 import { forgetPlace } from "../screens/workspace/place";
 import { runSession } from "../screens/workspace/runs";
+import { primaryOf } from "../theme/primary";
 import { sizesOf } from "../theme/sizes";
 import { useTheme } from "../theme/ThemeProvider";
+import { setTimerOnTyping } from "../timerOnTyping";
 import { dropPlaces, setRememberPlace } from "./keptPlaces";
 import { useSolveTimer } from "./SolveTimer";
 
@@ -42,7 +46,7 @@ export function useDataVersion(): number {
 export function useDataChange(): <T>(request: () => Promise<T>) => Promise<T> {
   const api = useApi();
   const timer = useSolveTimer();
-  const { setChoice, setSizes } = useTheme();
+  const { setChoice, setSizes, setPrimary } = useTheme();
   const changed = useContext(Version)?.changed;
 
   return useCallback(
@@ -65,14 +69,18 @@ export function useDataChange(): <T>(request: () => Promise<T>) => Promise<T> {
       try {
         const settings = unwrap(await api.client.GET("/api/settings"));
         setChoice(settings.theme);
+        setPrimary(primaryOf(settings.primary));
         setSizes(sizesOf(settings));
         setRememberPlace(api, settings.remember_place);
+        setTimerOnTyping(api, settings.timer_on_typing);
+        setFoldedSections(api, settings.folded_sections);
+        setOpenDecks(api, settings.open_decks);
       } catch {
         // The settings stay as they are on screen; the change was made all the same.
       }
       changed?.();
       return answer;
     },
-    [api, timer, setChoice, setSizes, changed],
+    [api, timer, setChoice, setSizes, setPrimary, changed],
   );
 }

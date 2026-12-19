@@ -81,7 +81,8 @@ const pills = () =>
   Array.from(document.querySelectorAll(".mc-bar-pills .mc-pill"), (pill) =>
     pill.textContent?.trim(),
   );
-const reading = () => screen.queryByRole("navigation", { name: "Related reading" });
+/** Stuck? Reread names the topic's lesson, so it is not there while the topics are hidden. */
+const stuck = () => screen.queryByRole("button", { name: /^Stuck\? Reread/ });
 const wiki = () => screen.queryByRole("region", { name: "Reading" });
 
 /** The screen beside the sidebar, which is about topics and not about a problem. */
@@ -113,7 +114,7 @@ test.each([
   expect(screen.queryByRole("combobox", { name: "Topic" })).toBeNull();
   expect(screen.queryByRole("button", { name: /^Move/ })).toBeNull();
   expect(screen.getByText("Topics are hidden.")).toBeTruthy();
-  expect(screen.getByRole("status").textContent).toBe("3 problems, easiest first");
+  expect(screen.getByRole("status").textContent).toBe("3 problems · 1 solved · easiest first");
   expect(document.body.textContent).not.toMatch(/blind(?! 75)/i);
   await click(screen.getByRole("link", { name: "Change in Settings" }));
   expect(await screen.findByRole("switch", { name: HIDE })).toBeTruthy();
@@ -129,7 +130,9 @@ test("with the setting off, a list says nothing of it and keeps the path's order
   expect(screen.getByRole("combobox", { name: "Topic" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /^Move/ })).toBeNull();
   expect(screen.queryByText("Topics are hidden.")).toBeNull();
-  expect(screen.getByRole("status").textContent).toBe("3 problems, in learning-path order");
+  expect(screen.getByRole("status").textContent).toBe(
+    "3 problems · 1 solved · by topic, easiest first",
+  );
 });
 
 test("a list whose settings cannot be read still hides what the server says to hide", async () => {
@@ -143,7 +146,7 @@ test("a list whose settings cannot be read still hides what the server says to h
 test("a problem says that its topic is hidden, with no page about it, not even by Alt+W", async () => {
   await openProblem();
   expect(pills()).toEqual(["Medium", "Topic hiddenShow"]);
-  expect(reading()).toBeNull();
+  expect(stuck()).toBeNull();
   // The mock's statement links to a wiki page.
   expect(question().textContent).toContain("[topic hidden]");
   expectNoSecret(question());
@@ -164,9 +167,7 @@ test("Show brings the topics, the reading and Alt+W back for this visit, and no 
   await click(screen.getByRole("button", { name: "Show the topic" }));
   expect(pills()).toEqual(["Medium", "Sliding Window"]);
   expect(document.activeElement?.className).toBe("mc-bar-pills");
-  expect(
-    within(reading() as HTMLElement).getByRole("link", { name: "Sliding window" }),
-  ).toBeTruthy();
+  expect(stuck()?.textContent).toContain("Sliding window");
   expect(question().textContent).not.toContain("[topic hidden]");
   await altW();
   expect(wiki()).toBeTruthy();
@@ -206,7 +207,7 @@ test("an accepted Submit shows the topics at once, on the page and in the list",
   await submit(RIGHT);
   await answered("Accepted");
   expect(pills()).toEqual(["Medium", "Sliding Window"]);
-  expect(reading()).toBeTruthy();
+  expect(stuck()).toBeTruthy();
   expect(reads()).toHaveLength(before);
 
   await go("/problems");
@@ -216,12 +217,12 @@ test("an accepted Submit shows the topics at once, on the page and in the list",
 });
 
 test.each([
-  ["a pack's set with sections", "blind-75", "Blind 75"],
-  ["a pack's set without sections", "every", "Friday"],
-  ["all problems", "", "All problems"],
+  ["a pack's set with sections", "blind-75"],
+  ["a pack's set without sections", "every"],
+  ["all problems", ""],
 ])(
   "%s: the arrows, the count and Next go easiest first, and solving moves none",
-  async (_, set, name) => {
+  async (_, set) => {
     const mock = hidden();
     for (const problem of mock.data.problems) problem.status = "todo";
     const shown = await openProblem(mock, `/problems/two-sum?set=${set}`, TWO);
@@ -244,13 +245,13 @@ test.each([
     const next = (title: string) => screen.queryByRole("button", { name: `Next: ${title}` });
     let solved = 1;
 
-    expect((await row())?.textContent).toBe(`${name}1 of 3`);
+    expect((await row())?.textContent).toBe("1 of 3");
     expect(arrows()).toEqual(["Previous: this is the first problem", `Next: ${LONGEST}`]);
     expectNoSecret((await row()) as Element);
     await solve();
     await click(next(LONGEST) as Element);
     await problemPage(LONGEST);
-    expect((await row())?.textContent).toBe(`${name}2 of 3`);
+    expect((await row())?.textContent).toBe("2 of 3");
     expect(arrows()).toEqual([`Previous: ${TWO}`, `Next: ${MERGE}`]);
     expectNoSecret((await row()) as Element);
     expectNoSecret(question());
@@ -260,14 +261,14 @@ test.each([
       async () => void fireEvent.keyDown(document.body, { key: "n", code: "KeyN", altKey: true }),
     );
     await problemPage(MERGE);
-    expect((await row())?.textContent).toBe(`${name}3 of 3`);
+    expect((await row())?.textContent).toBe("3 of 3");
     expect(arrows()).toEqual([`Previous: ${LONGEST}`, "Next: this is the last problem"]);
     solved = 2;
     await solve();
     expect(next(TWO)).toBeNull();
     await click(next(LONGEST) as Element);
     await problemPage(LONGEST);
-    expect((await row())?.textContent).toBe(`${name}2 of 3`);
+    expect((await row())?.textContent).toBe("2 of 3");
     solved = 3;
     await solve();
     expect(screen.queryByRole("button", { name: /^Next: (?!.*Alt)/ })).toBeNull();
@@ -303,28 +304,31 @@ test("a Submit accepted after the user went back to the list shows the topic the
   await go("/problems?set=blind-75");
   await screen.findByRole("table");
   expect(topicsOf(LONGEST)?.textContent).toBe("");
-  expect(screen.getByText("3 problems · 1 solved")).toBeTruthy();
+  expect(screen.getByText("3 problems · 1 solved · easiest first")).toBeTruthy();
 
   await act(async () => accept());
   await waitFor(() => expect(topicsOf(LONGEST)?.textContent).toBe("Sliding Window"));
-  await screen.findByText("3 problems · 2 solved");
+  await screen.findByText("3 problems · 2 solved · easiest first");
   expect(topicsOf(MERGE)?.textContent).toBe("");
 });
 
-test("the sidebar's learning path is about topics, not about a problem, and hides none", async () => {
-  show("/problems", hidden());
-  const path = within(await screen.findByRole("region", { name: "Learning path" }));
-  expect(path.getByRole("link", { name: /Sliding Window/ })).toBeTruthy();
-  expectNoSecret(main());
-});
-
-const HIDE = "Hide topics until a problem is solved";
-const theSwitch = () => screen.findByRole<HTMLInputElement>("switch", { name: HIDE });
-/** Settings in the sidebar or a problem's bar, then "All settings" in its quick panel, then Advanced. */
+const HIDE = "Hide topics until solved";
+/** The switch once the setting is read: until then it is there, and cannot be pressed. */
+const theSwitch = () =>
+  waitFor(() => {
+    const found = screen.getByRole<HTMLInputElement>("switch", { name: HIDE });
+    expect(found.disabled).toBe(false);
+    return found;
+  });
+/**
+ * The Settings page, where the switch is under Appearance: the sidebar's Settings is a link to it,
+ * and on a problem the bar's button opens the quick panel, whose "All settings" goes there.
+ */
 const openSettings = async () => {
-  await click(screen.getByRole("button", { name: "Settings" }));
+  const bar = screen.queryByRole("button", { name: "Settings" });
+  if (!bar) return click(screen.getByRole("link", { name: "Settings" }));
+  await click(bar);
   await click(screen.getByRole("button", { name: "All settings" }));
-  await click(await screen.findByText("Show advanced settings"));
 };
 
 test("the switch saves at once, and the list opened right after follows it", async () => {
@@ -343,9 +347,8 @@ test("the switch saves at once, and the list opened right after follows it", asy
   await openSettings();
   const control = await theSwitch();
   expect(control.checked).toBe(false);
-  expect(
-    screen.getByRole("heading", { level: 3, name: "Topics and where you start" }),
-  ).toBeTruthy();
+  // Under Appearance, with no Advanced to open.
+  expect(control.closest("section")?.getAttribute("aria-labelledby")).toBe("settings-appearance");
   fireEvent.click(control);
   expect(control.checked).toBe(true);
 
@@ -378,14 +381,10 @@ test("the list follows the switch, both ways", async () => {
   expect(document.querySelector(".mc-section")).toBeNull();
   expectNoSecret(main());
 
-  // The notice leads to the switch, with the focus on its part of the page.
+  // The notice leads to the switch, which takes the focus.
   await click(screen.getByRole("link", { name: "Change in Settings" }));
   const control = await theSwitch();
-  await waitFor(() =>
-    expect(document.activeElement).toBe(
-      screen.getByRole("heading", { level: 3, name: "Topics and where you start" }),
-    ),
-  );
+  await waitFor(() => expect(document.activeElement).toBe(control));
   await click(control);
   await go("/problems?set=blind-75");
   await screen.findByRole("table");
@@ -413,7 +412,7 @@ test("the problem follows the switch, and its code and tab come back", async () 
   await go("/problems/longest-substring?set=blind-75");
   await problemPage(LONGEST);
   await waitFor(() => expect(pills()).toEqual(["Medium", "Topic hiddenShow"]));
-  expect(reading()).toBeNull();
+  expect(stuck()).toBeNull();
   await screen.findByText("3 of 3");
   expectNoSecret(question());
   await waitFor(() => expect(editor().state.doc.toString()).toContain(type));
@@ -448,7 +447,7 @@ test("the problem follows the switch, and its code and tab come back", async () 
 test("the switch goes back and says why when the server does not save it", async () => {
   const mock = createMockApi();
   mock.on("PATCH /api/settings", () => refuse(500, "broken", "The disk is full."));
-  show("/settings?section=practice", mock);
+  show("/settings", mock);
   const control = await theSwitch();
   fireEvent.click(control);
   expect(control.checked).toBe(true);

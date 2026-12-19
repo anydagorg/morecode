@@ -21,7 +21,8 @@ desktop`, into `desktop/out/`):
 - [ ] The ten steps of [the plan's script](plan.md#wave-1-is-done-when-this-passes-it-is-the-end-to-end-test),
       by hand, offline.
 - [ ] Learn opens, and a topic's lesson shows its progress.
-- [ ] A pack's problem set shows its progress.
+- [ ] A set picked on Problems lists its problems with their marks, and `morecode sets` shows its
+      progress (the app no longer draws a set's progress, since #398).
 - [ ] A wiki page opens from a problem.
 - [ ] A design problem can be submitted and is Accepted.
 - [ ] For 0.2.0, the install block of the notes tells 0.1.x users to install it by hand once, as

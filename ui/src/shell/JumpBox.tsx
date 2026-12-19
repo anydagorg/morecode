@@ -1,9 +1,11 @@
 /*
- * The jump box (M11; docs/design/mvp.md, "The jump box"; docs/architecture/ui.md, "The jump box"):
- * a dialog with one combobox that searches problem names, opened by Ctrl K anywhere (the editor
- * included) and by Search problems in the sidebar or its rail. An exact name comes first, then
- * word starts, at most eight; the arrows move, Enter opens `/problems/<slug>`, and Escape or a
- * press outside closes it and gives the focus back.
+ * The jump box (M11, B9; docs/design/mvp.md, "The jump box"; docs/architecture/ui.md, "The jump
+ * box"): a dialog with one combobox that searches names, opened by Ctrl K anywhere (the editor
+ * included) and by Search in the sidebar or its rail. Lessons and their parts come first, under a
+ * Lessons heading, then the problems under Problems, the one left half done first among them when
+ * it matches, then an exact name, then word starts. The arrows move through both as one list, Enter
+ * opens the lesson, the lesson at that part or `/problems/<slug>`, and Escape or a press outside
+ * closes it and gives the focus back.
  */
 import { Search } from "lucide-react";
 import {
@@ -21,17 +23,42 @@ import {
   useState,
 } from "react";
 import { useNavigate } from "react-router";
-import { PROBLEMS } from "../addresses";
+import { ALGORITHMS, PROBLEMS, type SubjectId } from "../addresses";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { blindSettled } from "../blind";
 import { type Status, StatusDot } from "../components/StatusDot";
+import { readPath } from "../screens/learn/path";
 import { DIFFICULTIES } from "../screens/problems/filters";
-import { cachedProblems, isJumpKey, jumpResults, rememberProblems } from "./jump";
+import { isHalfDone, useLastOpened } from "../screens/problems/lastOpened";
+import {
+  cachedProblems,
+  cachedSections,
+  cachedTopics,
+  isJumpKey,
+  jumpLessons,
+  jumpPractice,
+  jumpResults,
+  jumpSectionLessons,
+  type LessonHit,
+  type PracticeHit,
+  rememberProblems,
+  rememberSections,
+  rememberTopics,
+  type SectionsRead,
+} from "./jump";
 import { listenKeys } from "./shortcuts";
+import { useSubjects } from "./subjects";
 import "./JumpBox.css";
 
 type Problem = Schemas["ProblemSummary"];
+type Topic = Schemas["PathItem"];
+
+/** A row of the list: a lesson or one of its parts, or a problem. */
+type Row =
+  | { readonly key: string; readonly kind: "lesson" | "part"; readonly hit: LessonHit }
+  | { readonly key: string; readonly kind: "practice"; readonly hit: PracticeHit }
+  | { readonly key: string; readonly kind: "problem"; readonly problem: Problem };
 
 interface JumpBoxControl {
   /** Opens the dialog; `from` is what gets the focus back when it closes. */
@@ -54,6 +81,44 @@ const STATUS: Readonly<Record<Schemas["Status"], Status>> = {
 
 /** A problem's path in the list, built from the address constant. */
 const problemPath = (slug: string) => `${PROBLEMS}/${encodeURIComponent(slug)}`;
+
+/**
+ * What a lesson row says beside its name: its read time; a part says whose it is. With sections
+ * (S15) each says its section too: "System design · lesson · 12 min", "Caching · System design ·
+ * part".
+ */
+const aside = (hit: LessonHit) => {
+  if (hit.section !== undefined) {
+    if (hit.kind === "part") return `${hit.topic} · ${hit.section} · part`;
+    return `${hit.section} · lesson${hit.minutes > 0 ? ` · ${hit.minutes} min` : ""}`;
+  }
+  return hit.kind === "part"
+    ? `${hit.topic} · part`
+    : hit.minutes > 0
+      ? `Lesson · ${hit.minutes} min`
+      : "Lesson";
+};
+
+/** Reads what the other sections give (S15): their paths, the decks and the quizzes. */
+async function readSections(
+  api: ReturnType<typeof useApi>,
+  subjects: readonly { readonly id: SubjectId; readonly name: string }[],
+  signal: AbortSignal,
+): Promise<SectionsRead> {
+  const others = subjects.filter((subject) => subject.id !== ALGORITHMS);
+  const [paths, decks, quizzes] = await Promise.all([
+    Promise.all(
+      others.map(async (subject) => ({
+        subject: subject.id,
+        name: subject.name,
+        topics: (await readPath(api, signal, subject.id)).topics,
+      })),
+    ),
+    api.client.GET("/api/decks", { signal }).then(unwrap),
+    api.client.GET("/api/quizzes", { signal }).then(unwrap),
+  ]);
+  return { paths, decks, quizzes };
+}
 
 export function JumpBoxProvider({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState<{ readonly from?: HTMLElement } | null>(null);
@@ -104,8 +169,15 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
   const [problems, setProblems] = useState<readonly Problem[] | undefined>(() =>
     cachedProblems(api),
   );
+  // The lessons come from the path, which the sidebar and Learn read too; with no path read, there
+  // are only problems.
+  const [topics, setTopics] = useState<readonly Topic[] | undefined>(() => cachedTopics(api));
   const [failed, setFailed] = useState(false);
-  /** The active row, by slug, so a fresh list coming in keeps it where it was. */
+  // With more than one subject (S15): the other sections' lessons, and the decks and quizzes.
+  const subjects = useSubjects();
+  const sectioned = subjects.length > 1;
+  const [sections, setSections] = useState<SectionsRead | undefined>(() => cachedSections(api));
+  /** The active row, by its key, so a fresh list coming in keeps it where it was. */
   const [active, setActive] = useState<string | undefined>(undefined);
   /** A press that began outside, and has not come in since. */
   const outside = useRef(false);
@@ -138,8 +210,32 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
           if (!controller.signal.aborted && cachedProblems(api) === undefined) setFailed(true);
         },
       );
+    // Behind the problems: a path that cannot be read leaves the lessons out, and nothing else.
+    readPath(api, controller.signal).then(
+      (read) => {
+        if (controller.signal.aborted) return;
+        rememberTopics(api, read.topics);
+        setTopics(read.topics);
+      },
+      () => {},
+    );
     return () => controller.abort();
   }, [api]);
+
+  useEffect(() => {
+    if (!sectioned) return;
+    const controller = new AbortController();
+    // Behind the rest: a section that cannot be read leaves its rows out, and nothing else.
+    readSections(api, subjects, controller.signal).then(
+      (read) => {
+        if (controller.signal.aborted) return;
+        rememberSections(api, read);
+        setSections(read);
+      },
+      () => {},
+    );
+    return () => controller.abort();
+  }, [api, sectioned, subjects]);
 
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
@@ -166,14 +262,49 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose]);
 
-  const results = useMemo(
-    () => (problems === undefined ? [] : jumpResults(problems, query)),
-    [problems, query],
+  const sectionOf = useCallback(
+    (subject: SubjectId) => subjects.find((one) => one.id === subject)?.name ?? subject,
+    [subjects],
   );
-  const found = results.findIndex((problem) => problem.slug === active);
+  const lessons = useMemo(() => {
+    if (!sectioned) return topics === undefined ? [] : jumpLessons(topics, query);
+    const algorithms = {
+      subject: ALGORITHMS,
+      name: sectionOf(ALGORITHMS),
+      topics: topics ?? [],
+    };
+    return jumpSectionLessons([algorithms, ...(sections?.paths ?? [])], query);
+  }, [sectioned, topics, sections, query, sectionOf]);
+  const practice = useMemo(
+    () =>
+      sectioned && sections ? jumpPractice(sections.decks, sections.quizzes, query, sectionOf) : [],
+    [sectioned, sections, query, sectionOf],
+  );
+  // The problem left half done, while the server says it is not solved.
+  const opened = useLastOpened(api);
+  const halfDone = useMemo(
+    () => problems?.find((problem) => isHalfDone(opened, problem))?.slug,
+    [problems, opened],
+  );
+  const shown = useMemo(
+    () => (problems === undefined ? [] : jumpResults(problems, query, halfDone)),
+    [problems, query, halfDone],
+  );
+  // One list for the keys: the lessons, the decks and quizzes, then the problems.
+  const results = useMemo<readonly Row[]>(
+    () => [
+      ...lessons.map((hit): Row => ({ key: hit.key, kind: hit.kind, hit })),
+      ...practice.map((hit): Row => ({ key: hit.key, kind: "practice", hit })),
+      ...shown.map(
+        (problem): Row => ({ key: `problem:${problem.slug}`, kind: "problem", problem }),
+      ),
+    ],
+    [lessons, practice, shown],
+  );
+  const found = results.findIndex((row) => row.key === active);
   const at = results.length === 0 ? -1 : Math.max(found, 0);
   const current = at < 0 ? undefined : results[at];
-  const activeId = current ? `${id}-option-${current.slug}` : undefined;
+  const activeId = at < 0 ? undefined : `${id}-option-${at}`;
 
   // The active option stays in view in the results' own box.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new list of results scrolls it too.
@@ -182,6 +313,11 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
     if (!box || at < 0) return;
     const option = box.querySelector<HTMLElement>('[aria-selected="true"]');
     if (!option) return;
+    // The first row has the first heading above it, which stays in view with it.
+    if (at === 0) {
+      box.scrollTop = 0;
+      return;
+    }
     const top = option.offsetTop;
     const bottom = top + option.offsetHeight;
     if (top < box.scrollTop) box.scrollTop = top;
@@ -189,9 +325,9 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
   }, [at, results]);
 
   const choose = useCallback(
-    (problem: Problem) => {
+    (row: Row) => {
       onClose();
-      void navigate(problemPath(problem.slug));
+      void navigate(row.kind === "problem" ? problemPath(row.problem.slug) : row.hit.to);
     },
     [navigate, onClose],
   );
@@ -202,7 +338,7 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
       event.preventDefault();
       if (results.length === 0 || at < 0) return;
       const step = event.key === "ArrowDown" ? 1 : -1;
-      setActive(results[(at + step + results.length) % results.length]?.slug);
+      setActive(results[(at + step + results.length) % results.length]?.key);
     } else if (event.key === "Enter") {
       event.preventDefault();
       if (current) choose(current);
@@ -215,15 +351,15 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
     ? "Could not load problems."
     : problems === undefined
       ? "Loading problems…"
-      : "No problems match.";
-  const count = results.length === 1 ? "1 problem" : `${results.length} problems`;
+      : "Nothing matches.";
+  const count = results.length === 1 ? "1 result" : `${results.length} results`;
 
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: Escape and the backdrop are the pointer's; the combobox has the keys.
     <dialog
       ref={dialog}
       className="mc-jump"
-      aria-label="Search problems"
+      aria-label="Search"
       tabIndex={-1}
       onCancel={(event) => {
         event.preventDefault();
@@ -248,7 +384,7 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
           className="mc-jump-input"
           type="text"
           role="combobox"
-          aria-label="Search problems"
+          aria-label="Search"
           aria-expanded={results.length > 0}
           aria-haspopup="listbox"
           aria-autocomplete="list"
@@ -256,7 +392,11 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
           aria-activedescendant={activeId}
           autoComplete="off"
           spellCheck={false}
-          placeholder="Type a problem name"
+          placeholder={
+            sectioned
+              ? "Type a lesson, deck, quiz or problem name"
+              : "Type a lesson or problem name"
+          }
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
@@ -270,44 +410,118 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
         id={listId}
         className="mc-jump-list"
         role="listbox"
-        aria-label="Problems"
+        aria-label={sectioned ? "Lessons, cards, quizzes and problems" : "Lessons and problems"}
         hidden={results.length === 0}
       >
-        {results.map((problem, index) => {
-          const [main] = problem.topics;
-          return (
-            // biome-ignore lint/a11y/useFocusableInteractive: the combobox owns the focus through aria-activedescendant.
-            // biome-ignore lint/a11y/useKeyWithClickEvents: the combobox's keys open the active row; a click is the pointer's.
-            <div
-              key={problem.slug}
-              id={`${id}-option-${problem.slug}`}
-              className="mc-jump-option"
-              role="option"
-              aria-selected={index === at}
-              onMouseDown={(event) => event.preventDefault()}
-              onMouseEnter={() => setActive(problem.slug)}
-              onClick={() => choose(problem)}
-            >
-              <StatusDot status={STATUS[problem.status]} />
-              <span className="mc-jump-name" title={problem.title}>
-                {problem.title}
-              </span>
-              <span className="mc-jump-pills">
-                <span className={`mc-jump-pill mc-jump-difficulty-${problem.difficulty}`}>
-                  {DIFFICULTIES[problem.difficulty]}
-                </span>
-                {!problem.topics_hidden && main && (
-                  <span className="mc-jump-pill mc-jump-topic">{main}</span>
-                )}
-              </span>
-            </div>
-          );
-        })}
+        {[
+          { id: "lessons", name: "Lessons", rows: results.slice(0, lessons.length), from: 0 },
+          {
+            id: "practice",
+            name: "Cards & quizzes",
+            rows: results.slice(lessons.length, lessons.length + practice.length),
+            from: lessons.length,
+          },
+          {
+            id: "problems",
+            name: "Problems",
+            rows: results.slice(lessons.length + practice.length),
+            from: lessons.length + practice.length,
+          },
+        ].map(
+          (group) =>
+            group.rows.length > 0 && (
+              // biome-ignore lint/a11y/useSemanticElements: a fieldset is a form's; this names a run of options.
+              <div
+                key={group.id}
+                role="group"
+                className="mc-jump-group"
+                aria-labelledby={`${id}-${group.id}`}
+              >
+                <div id={`${id}-${group.id}`} className="mc-jump-heading">
+                  {group.name}
+                </div>
+                {group.rows.map((row, offset) => {
+                  const index = group.from + offset;
+                  return (
+                    // biome-ignore lint/a11y/useFocusableInteractive: the combobox owns the focus through aria-activedescendant.
+                    // biome-ignore lint/a11y/useKeyWithClickEvents: the combobox's keys open the active row; a click is the pointer's.
+                    <div
+                      key={row.key}
+                      id={`${id}-option-${index}`}
+                      className="mc-jump-option"
+                      role="option"
+                      aria-selected={index === at}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onMouseEnter={() => setActive(row.key)}
+                      onClick={() => choose(row)}
+                    >
+                      {row.kind === "problem" ? (
+                        <ProblemRow problem={row.problem} />
+                      ) : row.kind === "practice" ? (
+                        <PracticeRow hit={row.hit} />
+                      ) : (
+                        <LessonRow hit={row.hit} />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ),
+        )}
       </div>
       {/* Always there, so a screen reader hears it change: the note, or how many match. */}
       <p className={results.length === 0 ? "mc-jump-note" : "mc-sr-only"} role="status">
         {results.length === 0 ? note : count}
       </p>
     </dialog>
+  );
+}
+
+function ProblemRow({ problem }: { problem: Problem }) {
+  const [main] = problem.topics;
+  return (
+    <>
+      <StatusDot status={STATUS[problem.status]} />
+      <span className="mc-jump-name" title={problem.title}>
+        {problem.title}
+      </span>
+      <span className="mc-jump-pills">
+        <span className={`mc-jump-pill mc-jump-difficulty-${problem.difficulty}`}>
+          {DIFFICULTIES[problem.difficulty]}
+        </span>
+        {!problem.topics_hidden && main && (
+          <span className="mc-jump-pill mc-jump-topic">{main}</span>
+        )}
+      </span>
+    </>
+  );
+}
+
+function LessonRow({ hit }: { hit: LessonHit }) {
+  return (
+    <>
+      <StatusDot status={hit.status} />
+      <span className="mc-jump-name" title={hit.title}>
+        {hit.title}
+      </span>
+      <span className="mc-jump-aside" title={aside(hit)}>
+        {aside(hit)}
+      </span>
+    </>
+  );
+}
+
+function PracticeRow({ hit }: { hit: PracticeHit }) {
+  const words = `${hit.section} · ${hit.detail}`;
+  return (
+    <>
+      <StatusDot status={hit.status} />
+      <span className="mc-jump-name" title={hit.title}>
+        {hit.title}
+      </span>
+      <span className="mc-jump-aside" title={words}>
+        {words}
+      </span>
+    </>
   );
 }

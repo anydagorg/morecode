@@ -34,7 +34,7 @@ test("a page that no lesson shows opens by itself, under the learning path", asy
   await heading("On the day");
   expect(at()).toBe("/wiki/interview-day");
   const crumbs = within(screen.getByRole("navigation", { name: "Breadcrumb" }));
-  expect(crumbs.getByRole("link", { name: "Learning path" }).getAttribute("href")).toBe("/learn");
+  expect(crumbs.getByRole("link", { name: "Learn" }).getAttribute("href")).toBe("/learn");
   // Learn is lit in the sidebar: the page is the learning path's.
   const learn = within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", {
     name: "Learn",
@@ -53,17 +53,14 @@ test("says when there is no such page, or no answer", async () => {
   await waitFor(() => expect(document.body.textContent).toContain("Could not open the page"));
 });
 
-test("a problem shows its main topic first, in its topics and in its related pages", async () => {
+test("a problem shows its main topic first, in its topics and in the page Stuck names", async () => {
   const mock = createMockApi();
   for (const problem of mock.data.problems) {
     if (problem.slug === "two-sum") problem.topics = ["Two Pointers", "Arrays & Hashing"];
   }
   open("/workspace/two-sum", mock);
-  const reading = within(await screen.findByRole("navigation", { name: "Related reading" }));
-  expect(reading.getAllByRole("link").map((link) => link.textContent)).toEqual([
-    "Two pointers",
-    "Hash map lookup",
-  ]);
+  const stuck = await screen.findByRole("button", { name: /^Stuck\? Reread/ });
+  expect(stuck.textContent).toContain("Two pointers");
   const pills = Array.from(document.querySelectorAll(".mc-bar-pills .mc-pill"));
   expect(pills.map((pill) => pill.textContent)).toEqual([
     "Easy",
@@ -78,6 +75,20 @@ test("a problem shows its main topic first, in its topics and in its related pag
   }
 });
 
+test("a topic with no drawing has a pill with no icon, and the pill still reads as one", async () => {
+  const mock = createMockApi();
+  for (const problem of mock.data.problems) {
+    if (problem.slug === "two-sum") problem.topics = ["Trees", "A user's own topic"];
+  }
+  open("/workspace/two-sum", mock);
+  await screen.findByRole("button", { name: /^Stuck\? Reread/ });
+  const pills = Array.from(document.querySelectorAll(".mc-bar-pills .mc-pill"));
+  expect(pills.map((pill) => pill.textContent)).toEqual(["Easy", "Trees", "A user's own topic"]);
+  expect(pills[1]?.querySelector("svg.mc-topic-icon")).not.toBeNull();
+  expect(pills[2]?.querySelector("svg")).toBeNull();
+  expect(pills[2]?.children).toHaveLength(0);
+});
+
 test("a problem with no topic has only its difficulty pill", async () => {
   const mock = createMockApi();
   for (const problem of mock.data.problems) {
@@ -89,16 +100,16 @@ test("a problem with no topic has only its difficulty pill", async () => {
   expect(pills.map((pill) => pill.textContent)).toEqual(["Easy"]);
 });
 
-test("a problem lists its related pages, and one click opens one beside it", async () => {
+test("a problem opens a page of its topics beside it, and the full page is the lesson", async () => {
   const { at } = open("/problems/two-sum");
-  const reading = within(await screen.findByRole("navigation", { name: "Related reading" }));
-  expect(reading.getAllByRole("link").map((link) => link.textContent)).toEqual([
-    "Hash map lookup",
-    "Two pointers",
-  ]);
-  await click(reading.getByRole("link", { name: "Two pointers" }));
+  // The statement names no page, so Alt+W opens the problem's first.
+  await screen.findByRole("tablist", { name: "Problem" });
+  await act(async () => fireEvent.keyDown(document.body, { key: "w", code: "KeyW", altKey: true }));
   expect(at()).toBe("/problems/two-sum");
   const panel = within(await screen.findByRole("region", { name: "Reading" }));
+  expect(await panel.findByRole("heading", { level: 1, name: "Hash map lookup" })).toBeTruthy();
+  // The page's own links lead to the lessons, not to the wiki.
+  await click(panel.getByRole("link", { name: "two pointers" }));
   expect(await panel.findByRole("heading", { level: 1, name: "Two pointers" })).toBeTruthy();
 
   // The full page is the topic's lesson.
@@ -107,9 +118,10 @@ test("a problem lists its related pages, and one click opens one beside it", asy
   expect(await heading("Two Pointers")).toBeTruthy();
 });
 
-test("a problem without a page has no related reading", async () => {
+test("a problem without a page has no Stuck and no related reading", async () => {
   open("/problems/merge-k-sorted-lists");
   await heading("Merge k Sorted Lists");
+  expect(screen.queryByRole("button", { name: /^Stuck\?/ })).toBeNull();
   expect(screen.queryByRole("navigation", { name: "Related reading" })).toBeNull();
 });
 

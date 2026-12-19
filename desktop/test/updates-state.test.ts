@@ -1,25 +1,39 @@
 /** The state machine: each row of the design's table, then random sequences of events. */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import type { UpdateState } from "../src/bridge.ts";
+import type { UpdateRelease, UpdateState } from "../src/bridge.ts";
 import { apply, type Event, initial, type Machine } from "../src/updates/state.ts";
 
 const at = "2026-12-11T10:00:00.000Z";
 const later = "2026-12-11T14:00:00.000Z";
 const v = "0.2.1";
+/** The release found: what the card and its notes show, kept from `available` to `error`. */
+const found: UpdateRelease = {
+  version: v,
+  notes: "- Lessons in parts",
+  publishedAt: "2026-12-10T09:00:00Z",
+  size: 91_000_000,
+  page: "https://github.com/anydagorg/morecode/releases/tag/v0.2.1",
+};
 
 const STATES: Record<UpdateState["kind"], UpdateState> = {
   unsupported: { kind: "unsupported", reason: "not an install" },
   disabled: { kind: "disabled" },
   idle: { kind: "idle", checkedAt: at },
   checking: { kind: "checking" },
-  available: { kind: "available", version: v },
-  downloading: { kind: "downloading", version: v, percent: 40 },
-  ready: { kind: "ready", version: v },
-  installing: { kind: "installing", version: v },
-  error: { kind: "error", version: v, stage: "download", message: "no" },
+  available: { kind: "available", ...found },
+  downloading: {
+    kind: "downloading",
+    ...found,
+    percent: 40,
+    transferred: 36_400_000,
+    total: 91_000_000,
+  },
+  ready: { kind: "ready", ...found },
+  installing: { kind: "installing", ...found },
+  error: { kind: "error", ...found, stage: "download", message: "no" },
 };
-const installError: UpdateState = { kind: "error", version: v, stage: "install", message: "no" };
+const installError: UpdateState = { kind: "error", ...found, stage: "install", message: "no" };
 
 const machine = (state: UpdateState): Machine => ({ state, checkedAt: at });
 const reached = (state: UpdateState, ...events: Event[]) =>
@@ -65,7 +79,7 @@ describe("each row of the design's table", () => {
   });
 
   it("checking: no newer version is idle, with the time of the answer", () => {
-    expect(reached(STATES.checking, { type: "checked", at: later, version: null })).toEqual({
+    expect(reached(STATES.checking, { type: "checked", at: later, found: null })).toEqual({
       kind: "idle",
       checkedAt: later,
     });
@@ -78,41 +92,80 @@ describe("each row of the design's table", () => {
     });
   });
 
-  it("checking: a newer version is available", () => {
-    expect(reached(STATES.checking, { type: "checked", at: later, version: v })).toEqual({
+  it("checking: a newer version is available, with its notes, date, size and page", () => {
+    expect(reached(STATES.checking, { type: "checked", at: later, found })).toEqual({
       kind: "available",
-      version: v,
+      ...found,
     });
   });
 
-  it("available: the download starts at once", () => {
-    expect(reached(STATES.available, { type: "download-started" })).toEqual({
+  it("available: it waits, and only Download starts the download", () => {
+    const others: Event[] = [
+      { type: "check" },
+      { type: "checked", at: later, found: null },
+      { type: "check-failed" },
+      { type: "progress", percent: 50, transferred: 1, total: 2 },
+      { type: "downloaded" },
+      { type: "download-failed", message: "no" },
+      { type: "restart" },
+      { type: "retry" },
+    ];
+    for (const event of others) expect(reached(STATES.available, event)).toBe(STATES.available);
+    expect(reached(STATES.available, { type: "download" })).toEqual({
       kind: "downloading",
-      version: v,
+      ...found,
       percent: 0,
+      transferred: 0,
+      total: found.size,
     });
   });
 
-  it("downloading: progress moves the percentage, within 0 to 100", () => {
-    expect(reached(STATES.downloading, { type: "progress", percent: 73 })).toMatchObject({
+  it("available: with no size in the manifest, the total is 0 until the download says", () => {
+    const sizeless: UpdateState = { kind: "available", ...found, size: null };
+    expect(reached(sizeless, { type: "download" })).toMatchObject({ total: 0, size: null });
+  });
+
+  it("available: the toggle turned off is disabled", () => {
+    expect(reached(STATES.available, { type: "toggled", enabled: false })).toEqual({
+      kind: "disabled",
+    });
+  });
+
+  it("a download the cache already has: available, then Download and the file, is ready", () => {
+    // The updater sends `download` itself when electron-updater's cache holds the file.
+    expect(
+      reached(
+        STATES.checking,
+        { type: "checked", at: later, found },
+        { type: "download" },
+        { type: "downloaded" },
+      ),
+    ).toEqual({ kind: "ready", ...found });
+  });
+
+  it("downloading: progress moves the percentage within 0 to 100, and the bytes", () => {
+    const progress = (percent: number, transferred: number, total: number) =>
+      reached(STATES.downloading, { type: "progress", percent, transferred, total });
+    expect(progress(73, 66_430_000, 91_000_000)).toMatchObject({
       percent: 73,
+      transferred: 66_430_000,
+      total: 91_000_000,
     });
-    expect(reached(STATES.downloading, { type: "progress", percent: 140 })).toMatchObject({
-      percent: 100,
-    });
+    expect(progress(140, 120, 100)).toMatchObject({ percent: 100, transferred: 100, total: 100 });
+    expect(progress(-5, -1, -1)).toMatchObject({ percent: 0, transferred: 0, total: 0 });
   });
 
-  it("downloading: the file whole with its sha512 matched is ready", () => {
+  it("downloading: the file whole with its sha512 matched is ready, with its notes", () => {
     expect(reached(STATES.downloading, { type: "downloaded" })).toEqual({
       kind: "ready",
-      version: v,
+      ...found,
     });
   });
 
   it("downloading: a failed download or a wrong sha512 is an error at the download", () => {
     expect(reached(STATES.downloading, { type: "download-failed", message: "damaged" })).toEqual({
       kind: "error",
-      version: v,
+      ...found,
       stage: "download",
       message: "damaged",
     });
@@ -123,7 +176,7 @@ describe("each row of the design's table", () => {
   });
 
   it("ready: Restart to update is installing", () => {
-    expect(reached(STATES.ready, { type: "restart" })).toEqual({ kind: "installing", version: v });
+    expect(reached(STATES.ready, { type: "restart" })).toEqual({ kind: "installing", ...found });
   });
 
   it("installing: a dismissed password dialog is ready again", () => {
@@ -133,7 +186,7 @@ describe("each row of the design's table", () => {
   it("installing: a failed install is an error at the install", () => {
     expect(reached(STATES.installing, { type: "install-failed", message: "apt-get" })).toEqual({
       kind: "error",
-      version: v,
+      ...found,
       stage: "install",
       message: "apt-get",
     });
@@ -148,7 +201,7 @@ describe("each row of the design's table", () => {
     });
     expect(error).toEqual({
       kind: "error",
-      version: v,
+      ...found,
       stage: "install",
       message: "Could not get permission to install",
       releasePage: page,
@@ -186,7 +239,7 @@ const ALLOWED: Record<string, readonly UpdateState["kind"][]> = {
   "idle|check": ["checking"],
   "checking|checked": ["idle", "available"],
   "checking|check-failed": ["idle"],
-  "available|download-started": ["downloading"],
+  "available|download": ["downloading"],
   "downloading|progress": ["downloading"],
   "downloading|downloaded": ["ready"],
   "downloading|download-failed": ["error"],
@@ -201,12 +254,23 @@ const ALLOWED: Record<string, readonly UpdateState["kind"][]> = {
 const events: fc.Arbitrary<Event> = fc.oneof(
   fc.boolean().map((enabled): Event => ({ type: "toggled", enabled })),
   fc.constant<Event>({ type: "check" }),
-  fc
-    .option(fc.constantFrom("0.2.1", "0.3.0-nightly.20261220"), { nil: null })
-    .map((version): Event => ({ type: "checked", at: later, version })),
+  fc.option(fc.constantFrom("0.2.1", "0.3.0-nightly.20261220"), { nil: null }).map(
+    (version): Event => ({
+      type: "checked",
+      at: later,
+      found: version === null ? null : { ...found, version },
+    }),
+  ),
   fc.constant<Event>({ type: "check-failed" }),
-  fc.constant<Event>({ type: "download-started" }),
-  fc.integer({ min: -10, max: 110 }).map((percent): Event => ({ type: "progress", percent })),
+  fc.constant<Event>({ type: "download" }),
+  fc.tuple(fc.integer({ min: -10, max: 110 }), fc.nat(), fc.nat()).map(
+    ([percent, transferred, total]): Event => ({
+      type: "progress",
+      percent,
+      transferred,
+      total,
+    }),
+  ),
   fc.constant<Event>({ type: "downloaded" }),
   fc.constant<Event>({ type: "download-failed", message: "no" }),
   fc.constant<Event>({ type: "restart-busy" }),
@@ -246,6 +310,17 @@ describe("any sequence of events", () => {
             if (next.state.kind === "downloading") {
               expect(next.state.percent).toBeGreaterThanOrEqual(0);
               expect(next.state.percent).toBeLessThanOrEqual(100);
+              expect(next.state.transferred).toBeGreaterThanOrEqual(0);
+              if (next.state.total > 0) {
+                expect(next.state.transferred).toBeLessThanOrEqual(next.state.total);
+              }
+            }
+            // From `available` to `error`, the state keeps the release it was found with.
+            const before = now.state;
+            const after = next.state;
+            if ("notes" in before && "notes" in after && before.kind !== "error") {
+              expect(after.notes).toBe(before.notes);
+              expect(after.page).toBe(before.page);
             }
             now = next;
           }

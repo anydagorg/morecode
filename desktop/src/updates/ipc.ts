@@ -80,6 +80,7 @@ export function serveUpdates(
   const answer = answerer(ipc, contents);
   answer(IPC.state, 0, () => port.state());
   answer(IPC.check, 0, () => port.check());
+  answer(IPC.download, 0, () => port.download());
   answer(IPC.retry, 0, () => port.retry());
   answer(IPC.restart, 0, () => port.restart());
   answer(IPC.settings, 0, () => port.settings());

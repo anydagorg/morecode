@@ -7,11 +7,15 @@ function drawing(topic: string): string {
   return container.querySelector("svg")?.innerHTML ?? "";
 }
 
-test("a topic with no drawing gets the open frame", () => {
-  const frame = drawing("A user's own topic");
-  expect(frame).toBe(drawing("Another pack's topic"));
-  expect(frame).not.toBe(drawing("Trees"));
-  expect(hasTopicIcon("A user's own topic")).toBe(false);
+test("a topic with no drawing renders nothing: no fallback stands in for it", () => {
+  for (const topic of ["A user's own topic", "Foundations", ""]) {
+    const { container, unmount } = render(<TopicIcon topic={topic} />);
+    expect(container.innerHTML).toBe("");
+    expect(hasTopicIcon(topic)).toBe(false);
+    unmount();
+  }
+  expect(drawing("Trees")).not.toBe("");
+  expect(hasTopicIcon("Trees")).toBe(true);
 });
 
 test("the drawing is decoration: hidden from a screen reader, with no label", () => {

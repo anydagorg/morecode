@@ -18,6 +18,10 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../src/store/migrations/0004_solve_times.sql"),
     include_str!("../src/store/migrations/0005_reviews.sql"),
     include_str!("../src/store/migrations/0006_lesson_reads.sql"),
+    include_str!("../src/store/migrations/0007_quiz_attempts.sql"),
+    include_str!("../src/store/migrations/0008_cards.sql"),
+    include_str!("../src/store/migrations/0009_section_card_sessions.sql"),
+    include_str!("../src/store/migrations/0010_part_card_sessions.sql"),
 ];
 
 fn fresh() -> (TempDir, Store) {
@@ -56,12 +60,38 @@ fn data(store: &Store) -> String {
         .map(|slug| store.draft(slug, "python").unwrap().map(|draft| draft.code));
     let sets = sets_of(store);
     format!(
-        "{submissions:?}\n{drafts:?}\n{:?}\n{sets:?}\n{:?}\n{:?}\n{:?}",
+        "{submissions:?}\n{drafts:?}\n{:?}\n{sets:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}",
         store.starred().unwrap(),
         store.settings().unwrap(),
         store.review_history("two-sum").unwrap().dates,
         store.lesson_reads().unwrap(),
+        cards_of(store),
+        store.quiz_records().unwrap(),
+        (1..=4)
+            .map(|id| store.card_session(id).unwrap())
+            .collect::<Vec<_>>(),
     )
+}
+
+/// An answer to a card as values: its session, whether it was right, and when.
+type AnswerValues = (i64, bool, i64);
+
+/// Every card answered, by card, as values: the store keeps them in a session each.
+fn cards_of(store: &Store) -> Vec<(String, Vec<AnswerValues>)> {
+    let mut cards: Vec<_> = store
+        .card_answers()
+        .unwrap()
+        .into_iter()
+        .map(|(card, answers)| {
+            let answers = answers
+                .into_iter()
+                .map(|answer| (answer.session, answer.right, answer.when.at))
+                .collect();
+            (card, answers)
+        })
+        .collect();
+    cards.sort();
+    cards
 }
 
 /// The legacy `sets` and `set_items` rows, read directly: a backup and a restore still carry them.
@@ -124,6 +154,39 @@ fn fill(store: &Store) {
     store.mark_lesson_read("big-o").unwrap();
     // A page that is in no pack keeps its mark too.
     store.mark_lesson_read("a-page-that-left").unwrap();
+    let cards = ["caching-1".to_owned(), "caching-2".to_owned()];
+    let session = store
+        .start_card_session("system-design", Some("caching"), None, true, &cards)
+        .unwrap();
+    store
+        .answer_card(session.id, "caching-1", false, |_, _| true)
+        .unwrap();
+    // A session of every due card of the section, which names no topic (S9).
+    let section = store
+        .start_card_session(
+            "system-design",
+            None,
+            None,
+            false,
+            &["caching-1".to_owned()],
+        )
+        .unwrap();
+    store
+        .answer_card(section.id, "caching-1", true, |_, _| true)
+        .unwrap();
+    // A session of one part of a deck (P5).
+    store
+        .start_card_session(
+            "system-design",
+            Some("caching"),
+            Some("cache-eviction"),
+            false,
+            &["caching-2".to_owned()],
+        )
+        .unwrap();
+    store
+        .record_quiz_attempt("choosing-a-cache", &[0, 1, 0], 2, 3)
+        .unwrap();
 }
 
 fn change(store: &Store) {
@@ -142,6 +205,12 @@ fn change(store: &Store) {
     store.set_review_date("two-sum", DateChoice::Never).unwrap();
     store.unmark_lesson_read("big-o").unwrap();
     store.mark_lesson_read("hashing").unwrap();
+    store
+        .answer_card(1, "caching-1", true, |_, _| true)
+        .unwrap();
+    store
+        .record_quiz_attempt("choosing-a-cache", &[0, 1, 2], 3, 3)
+        .unwrap();
 }
 
 fn no_partials(root: &Path) {
@@ -169,6 +238,9 @@ fn a_restore_puts_everything_back_and_keeps_what_was_there() {
     assert_eq!(restored.rows["submissions"], 1);
     assert_eq!(restored.rows["drafts"], 1);
     assert_eq!(restored.rows["lesson_reads"], 2);
+    assert_eq!(restored.rows["card_sessions"], 3);
+    assert_eq!(restored.rows["card_answers"], 2);
+    assert_eq!(restored.rows["quiz_attempts"], 1);
     assert!(
         restored
             .before_restore
@@ -389,4 +461,35 @@ fn a_row_that_refers_to_nothing_rolls_the_whole_restore_back() {
         before,
         "no copy is left of a restore that failed"
     );
+}
+
+/// A backup from before a section's sessions (version 8) keeps its deck's sessions and answers,
+/// with their ids, and a session of the section can be started after it.
+#[test]
+fn a_backup_from_before_section_sessions_keeps_its_card_sessions() {
+    let (tmp, store) = fresh();
+    let path = tmp.path().join("v8.db");
+    let conn = Connection::open(&path).unwrap();
+    for sql in &MIGRATIONS[..8] {
+        conn.execute_batch(sql).unwrap();
+    }
+    conn.pragma_update(None, "user_version", 8).unwrap();
+    conn.execute_batch(
+        "INSERT INTO card_sessions (id, subject, topic, every_card, cards, started_at) VALUES
+             (4, 'system-design', 'caching', 1, '[\"lru\"]', 10);
+         INSERT INTO card_answers (id, session, card, right, at) VALUES (7, 4, 'lru', 1, 11);",
+    )
+    .unwrap();
+    drop(conn);
+    let restored = store.restore_backup(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(restored.from_version, 8);
+    let session = store.card_session(4).unwrap().unwrap();
+    assert_eq!(session.topic.as_deref(), Some("caching"));
+    assert_eq!(session.cards, ["lru"]);
+    assert_eq!(store.card_session_answers(4).unwrap().len(), 1);
+    let section = store
+        .start_card_session("system-design", None, None, false, &["lru".to_owned()])
+        .unwrap();
+    assert_eq!(section.id, 5);
+    assert_eq!(store.card_session(5).unwrap().unwrap().topic, None);
 }

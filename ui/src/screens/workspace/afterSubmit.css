@@ -1,4 +1,4 @@
-/* After an accepted Submit: the topic and the streak, then Next and Back to Today. */
+/* After an accepted Submit: the topic and the streak, then Next and the problem's one back, "Back to <origin>". */
 
 .mc-after {
   display: flex;
@@ -30,4 +30,10 @@
 .mc-after-actions .mc-button {
   display: inline-flex;
   align-items: center;
+}
+
+.mc-after-back .lucide {
+  width: calc(16px * var(--mc-text-scale));
+  height: calc(16px * var(--mc-text-scale));
+  margin-left: -4px;
 }

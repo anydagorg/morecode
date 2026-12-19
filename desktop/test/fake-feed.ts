@@ -54,7 +54,16 @@ export interface ReleaseOptions {
   readonly noManifests?: boolean;
   /** A folder of built packages (scripts/update-smoke.sh): those in it are served as they are. */
   readonly from?: string;
+  /** The release's notes as GitHub gives them; by default `NOTES` of its version. */
+  readonly body?: string;
 }
+
+/** When the fake feed's releases were published. */
+export const PUBLISHED_AT = "2026-12-19T03:43:00Z";
+
+/** A release's notes, then an Install block as `scripts/release.py` writes one. */
+export const NOTES = (version: string) =>
+  `### Features\n\n- the notes of ${version}\n\n## Install\n\nDownload \`MoreCode-${version}-amd64.deb\`.\n`;
 
 export interface FakeFeed {
   /** `http://127.0.0.1:<port>`, for `MORECODE_UPDATE_FEED`. */
@@ -68,7 +77,13 @@ export interface FakeFeed {
 }
 
 export async function fakeFeed(dir: string): Promise<FakeFeed> {
-  const releases: { tag: string; prerelease: boolean; draft: boolean; assets: string[] }[] = [];
+  const releases: {
+    tag: string;
+    prerelease: boolean;
+    draft: boolean;
+    assets: string[];
+    body: string;
+  }[] = [];
   const requests: string[] = [];
   let listStatus: number | null = null;
 
@@ -81,11 +96,13 @@ export async function fakeFeed(dir: string): Promise<FakeFeed> {
         res.end('{"message":"no"}');
         return;
       }
-      const body = releases.map(({ tag, prerelease, draft, assets }) => ({
+      const body = releases.map(({ tag, prerelease, draft, assets, body }) => ({
         tag_name: tag,
         prerelease,
         draft,
         assets: assets.map((name) => ({ name })),
+        body,
+        published_at: PUBLISHED_AT,
       }));
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify(body));
@@ -146,6 +163,7 @@ export async function fakeFeed(dir: string): Promise<FakeFeed> {
         prerelease: options.prerelease ?? version.includes("-"),
         draft: options.draft ?? false,
         assets,
+        body: options.body ?? NOTES(version),
       });
       return { tag, version, appImage };
     },

@@ -1,0 +1,21 @@
+title = "System design foundations"
+description = "A few topics to build and test the System design subject with."
+
+[[topics]]
+name = "Requirements"
+group = "Foundations"
+
+[[topics]]
+name = "Load balancing"
+after = ["Requirements"]
+group = "Building blocks"
+
+[[topics]]
+name = "Caching"
+after = ["Requirements"]
+group = "Building blocks"
+
+[[topics]]
+name = "Partitioning data"
+after = ["Caching"]
+group = "Building blocks"

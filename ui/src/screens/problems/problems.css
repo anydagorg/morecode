@@ -221,6 +221,21 @@
   text-decoration: none;
 }
 
+/* The problem left half done: its row tinted in the chrome's colour, and the Open mark (an
+ * `ActionPill`). */
+.mc-row.mc-row-open td {
+  background: var(--mc-color-paper100);
+}
+
+/* A long title gives way, so that the mark after it stays in view. */
+.mc-row-open .mc-title {
+  display: inline-block;
+  max-width: calc(100% - 64px * var(--mc-text-scale));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+
 .mc-star {
   display: inline-flex;
   align-items: center;

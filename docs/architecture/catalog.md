@@ -17,14 +17,19 @@ the [store](core.md#the-store) for the index and the user's progress. It has no 
 
 ### Where packs come from
 
-`PackDirs { bundled, user }` names the directories; `PackDirs::resolve(&data_dir)` fills it for a
-real process and tests build their own.
+`PackDirs { bundled, dev, user }` names the directories; `PackDirs::resolve(&data_dir)` fills it
+for a real process and tests build their own.
 
 - **Bundled packs** are every directory under one packs directory, found like the bundled runtime:
   `$MORECODE_PACKS` if set (strict: a value with no `starter/pack.toml` is an error; empty counts as
   unset), else `packs/` next to the binary, else, in a debug build only, `packs/` of the checkout.
   A place counts only if it holds `starter/pack.toml`. The AppImage, the .deb and the Docker image
   ship all of the checkout's `packs/`.
+- **Development packs** are every directory under `testdata/dev-packs/` of the checkout, in a debug
+  build only and only while `$MORECODE_PACKS` is unset (`Locations::dev_packs`): the
+  [sample System design pack](content.md#the-sample-pack). A release build has no checkout
+  (`Locations::checkout` is `None`), so `dev` is always `None` there; a unit test holds the rule.
+  They are read and checked in full, like user packs.
 - **User packs** are every directory under `<data dir>/packs/` (`packs/local/`, …). The directory
   need not exist.
 
@@ -32,10 +37,11 @@ In both, hidden entries and plain files are ignored.
 
 ### What loads
 
-- Packs load in this order: `starter`, the other bundled packs by directory name, then user packs
-  by directory name.
-- An invalid problem is left out; the rest of its pack loads. A pack with an unusable `pack.toml`
-  or no readable `problems/` is left out whole.
+- Packs load in this order: `starter`, the other bundled packs by directory name, the development
+  packs by directory name, then user packs by directory name.
+- An invalid problem is left out; the rest of its pack loads. A pack with an unusable `pack.toml`,
+  a `problems/` that cannot be read, or neither a problem nor a wiki page is left out whole; one
+  without `problems/` that has wiki pages teaches from them alone, as the sample pack does.
 - Of a **bundled** pack's problems, only what the index needs is read and checked:
   `meta.toml`, `problem.md`, `hints.md` and `solution.md` (`pack::load_index`), so that
   [start-up](#start-up) does not grow with the cases. Their code, checker, images and cases are read
@@ -50,10 +56,30 @@ In both, hidden entries and plain files are ignored.
   the reason; so is every [wiki reference](#the-wiki) to what no pack has. None of it is an error;
   only the store can make `load` or `reload` fail.
 
+### Subjects
+
+Each pack teaches a subject, `pack.toml`'s [`subject`](content.md#packtoml): `algorithms` unless it
+says `system-design`. `Catalog::subjects(&store)` (`src/catalog/subjects.rs`) lists those some
+loaded pack teaches, in `Subject::ALL`'s order (Algorithms first), each with its packs in load order
+and its counts: the topics on its [learning path](#the-learning-path) and how many are done, its
+wiki pages and how many are read, its problems and how many are solved. A subject no loaded pack
+teaches is not listed, so with the starter pack alone there is Algorithms alone (S2); the shipped
+`system-design-core` pack adds System design, and a debug build also loads the sample pack.
+`Catalog::has_subject` says whether one is loaded.
+
+- **A wiki page and a path file are of their pack's subject**, and a [problem](#reading-a-problem)
+  too. A topic is a topic of one subject: Caching of System design and a Caching of Algorithms are
+  two topics, each with its own overview, lesson, problems and state.
+- **The doors answer for Algorithms when no subject is given**: `GET /api/path` and `GET /api/wiki`
+  take `subject`, and `morecode path`, `morecode wiki`, `get_path` and `list_wiki_pages` pass it on.
+  One no loaded pack teaches is 404 `unknown_subject`. `GET /api/wiki/{slug}` reads a page of any
+  subject, which it names. `GET /api/subjects`, `morecode subjects` and `list_subjects` list them.
+- Today's next topic is the Algorithms path's until Today holds both subjects (S11).
+
 ### Reload and the index
 
 `Catalog::reload` hashes what a load reads of each pack: `pack.toml` and the `problems/`, `wiki/`,
-`sets/` and `roadmaps/` trees (hidden entries apart); of a bundled pack's `problems/`, the names
+`sets/`, `roadmaps/`, `cards/` and `quizzes/` trees (hidden entries apart); of a bundled pack's `problems/`, the names
 there and each one's four index files. It reads again only the packs that are new or whose hash
 changed, and forgets those that are gone. The index
 tables are rewritten, in one transaction, only when they differ from what the packs now give, so a
@@ -93,12 +119,14 @@ pattern. `src/catalog/wiki.rs` lists them and resolves what they name.
   a `wiki:<slug>` link to no page (in a page, or in a problem's `problem.md`, `hints.md` or
   `solution.md`) stays in the Markdown as written. Both are diagnostics, and nothing else: the page
   and the problem are listed all the same.
-- **`Catalog::wiki(&store, text)`** is the index: each page's slug, pack, title, topics and, on an
-  [overview](content.md#wiki-pages), its topic in one line. `text` filters by the same rules as the
+- **`Catalog::wiki(&store, text, subject)`** is the index: each page's slug, pack, subject, title,
+  topics and, on an [overview](content.md#wiki-pages), its topic in one line; only the pages of
+  `subject` when one is given. `text` filters by the same rules as the
   problem search's `text` ([below](#search)), over the page's topic and title together, so a topic's
   name finds all its pages; a property test holds the two to the same answers.
 - **The index's order** is the order to read the pages in, and the same in the app, the API, the CLI
-  and MCP. It is worked out after every pack has loaded, so it does not matter which pack has what:
+  and MCP. It is worked out after every pack has loaded, so it does not matter which pack has what.
+  It is subject by subject (Algorithms first), and within a subject:
   1. the pages about no topic;
   2. the topics of the packs' [path files](#path-files), in the order the files are listed, a topic
      counting in the first that has it. A file's topics come in its order, which its check holds
@@ -109,25 +137,26 @@ pattern. `src/catalog/wiki.rs` lists them and resolves what they name.
 
   Within a topic, its overview, then the other pages that belong to it: pack by pack in load order, and in a pack by `order`, those without one after, then by
   title ignoring case and slug. A pack's `order` so never moves a page in among another pack's.
-- **A topic has one overview**: the first pack's, then the first slug's. Another is a diagnostic and
+- **A topic has one overview** in its subject: the first pack's, then the first slug's. Another is a diagnostic and
   is listed as an ordinary page without an `order`. A topic may have none (a pack made for 0.2.0).
 - **`Catalog::wiki_page(&store, slug)`** is one page: those, its Markdown, the problems it names
   with the user's progress (in the order written) and its backlinks, the other pages that link to
   it, and `previous` and `next`, its neighbours among the pages of the topic it belongs to (or
-  among those about no topic). It reads the page's file at the time of the call, as `get` does a problem's; a page that no
+  among those about no topic), in its subject. It reads the page's file at the time of the call, as `get` does a problem's; a page that no
   longer loads is `CatalogError::UnloadablePage`. Its `visuals` has each
   [visual](content.md#visuals) the Markdown shows, by the path as written, or why it cannot be
   shown: a wrong visual never takes the page away. The problems, the backlinks, the
   neighbours and which page is the overview follow the last load.
-- **A problem's `wiki`** (in `ProblemDetail`) is the pages whose `topics` include one of the
-  problem's, named exactly, or whose `problems` name it: those that belong to its [main
+- **A problem's `wiki`** (in `ProblemDetail`) is the pages of its subject whose `topics` include one
+  of the problem's, named exactly, or the pages whose `problems` name it: those that belong to its [main
   topic](content.md#topics) first, starting with the overview, then those that explain it too, then
   the others, each group in the index's order.
 
 ### Path files
 
 A pack's [`roadmaps/`](content.md#roadmaps) are graphs of topics, each after the ones it builds on,
-in the order to learn them; the first one the packs have is [the learning path](#the-learning-path).
+in the order to learn them; the first one the packs of a subject have is that subject's [learning
+path](#the-learning-path).
 The valid ones load with the pack and are kept in memory; the index holds nothing of them. An id is
 unique across packs, like a slug: the first pack to have it wins, and the other is a diagnostic. So
 is a file that is broken (a cycle, an unknown prerequisite, a repeated name, a topic listed before
@@ -139,16 +168,19 @@ directory keeps its name, so a pack made for an earlier version loads as it did.
 
 ### The learning path
 
-`Catalog::path(&store)` (`src/catalog/path.rs`) is the first [path file](#path-files) the packs
-have, as a path to walk: its topics **in the file's order**, which the file's check holds to be an
-order where none comes before one it builds on, each with the `group` the file gives it. It answers
-`GET /api/path`, `morecode path` and `get_path`, and Today's next topic. With no path file it is
-empty.
+`Catalog::path(&store, subject)` (`src/catalog/path.rs`) is the first [path file](#path-files) the
+packs of `subject` have, as a path to walk: its topics **in the file's order**, which the file's
+check holds to be an order where none comes before one it builds on, each with the `group` the file
+gives it. It answers `GET /api/path`, `morecode path` and `get_path` (Algorithms unless a subject is
+given), and Today's next topic (Algorithms). With no path file of the subject it is empty.
+**Everything on it is of its subject**: a topic's lesson is the subject's pages, its problems the
+subject's packs' problems, and so its state and the current topic are computed per subject.
 
 - **A topic** has its `number` (from 1, its place in the file), a `slug` made from its name
   (`Heap / Priority Queue` is `heap-priority-queue`, `Math & Geometry` is `math-and-geometry`; a
   repeat gets `-2`), its `group`, `builds_on` (the topics it comes after, with their number and
-  slug), its lesson, its problems and a state.
+  slug), its lesson, its problems, its [deck](#decks)'s counts (`cards`, `known`, `due`) and a
+  state.
 - **Its lesson** is the wiki pages that belong to it ([the first of their `topics`](content.md#wiki-pages)):
   the overview, then the others by their `order`, the same order the wiki's index has. Each page is
   a part with the day it was marked read ([lesson read marks](core.md#lesson-read-marks)) and its
@@ -157,22 +189,29 @@ empty.
   counted at load, as what has a letter or a digit in it in the page's Markdown, code included. **The
   lesson is read when it has a page and every page is marked read.** A topic with no page has no read
   time (0), and is not read.
-- **Its problems** are every loaded problem, of any pack, whose [main topic](content.md#topics)
+- **Its problems** are every loaded problem, of any pack of the subject, whose [main topic](content.md#topics)
   (the first of its `topics`) it is, named exactly, in pack order, with the user's status. A
   problem is therefore under one topic at most, and solving it moves one count; one whose main topic
   is not on the path is on no topic. The [topic filter](#search) is wider: it finds a problem under
   any of its topics. A topic with a lesson only (Big-O) has none. Nothing is locked: a topic is open
   whatever it builds on.
-- **Its state** (`TopicState::of`) is `done` when the topic has a lesson or a problem, every page is
-  read and every problem solved: a topic with no lesson has nothing to read, one with no problem
-  nothing to solve, and one with neither is never done. It is `in_progress` when it is not done and
-  a page is read or a problem attempted or solved; otherwise `not_started`. A property test holds
-  the state to its counts.
-- **The current topic** is the first in progress, else the first not started; none when every
-  topic is done. Nothing is locked: it is a suggestion, and an earlier topic left not started is
-  passed over once a later one is started.
-- **`sort=path`** (`Sort::Path`) lists problems in the path's order: topic by topic as the file has
-  them, a topic's problems in pack order, and the problems of no topic of the path last, all by a
+- **Its state** (`TopicState::of`, over `TopicCounts`) is `done` when the topic has a lesson, a
+  problem or a card, every page is read, every problem solved and every card known (its last answer
+  right, S6): a topic with no lesson has nothing to read, one with no problem nothing to solve, one
+  with no deck nothing to answer, and one with none of them is never done. It is `in_progress` when
+  it is not done and a page is read, a problem attempted or solved, or a card answered; otherwise
+  `not_started`. A property test holds the state to its counts.
+- **The current topic** (`current_topic`, B14) is the topic in progress that was **worked on last**,
+  else the first not started in the path's order; none when every topic is done. Each topic has its
+  `worked_at`: the latest of a part of its lesson marked read, a Run, a Submit or a draft saved
+  of one of its problems, and an answer to one of its cards ([core.md](core.md#the-current-topic) says which work counts). Of topics in
+  progress worked on at the same moment the first on the path wins, and one in progress whose work
+  is all gone (a history cleared) comes after those with a time. Nothing is locked: it is a
+  suggestion, so starting Trees while Two Pointers is half done makes Trees current, and reading a
+  part of Two Pointers afterwards makes it current again. A property test holds that whenever a
+  topic is in progress the current one is in progress and no topic in progress was worked on later.
+- **`sort=path`** (`Sort::Path`) lists problems in the path's order, each on its subject's path:
+  topic by topic as the file has them, a topic's problems in pack order, and the problems of no topic of the path last, all by a
   stable sort over the search's result ([`Catalog::search`](#search); the store alone gives pack
   order). It is not hidden by [the `blind` setting](#hidden-topics) when asked for, like `pack`.
   The path sends every topic and every problem whatever the setting says, like a search, and each
@@ -243,6 +282,41 @@ slug no pack has is left out. Both are diagnostics, never errors; a section left
 | `view` | one set: its sections in order, each problem with its title, difficulty, status, star and `position`; the counts (total, solved, attempted, and total and solved per difficulty) |
 
 `tests/sets.rs` covers the packs' sets.
+
+### Decks
+
+A pack's [decks](content.md#cardstopictoml) load with it, and are gathered after every pack has
+(`src/catalog/decks.rs`): `Catalog::decks()` lists them, `Catalog::deck(subject, slug)` finds one.
+**A deck is a topic's, of one subject**, keyed by the topic as a slug, the same slug its lesson has
+on the path; decks of the same topic in two packs of a subject are one, the first pack's cards
+first. **A card's id is unique across packs**, as the answers are kept by it: the first pack to have
+it keeps it, and the other card is skipped with a diagnostic. A deck a pack got wrong is left out
+whole, with the pack's diagnostic.
+
+Where the user is in a deck is [core's](core.md#flashcards) (`morecode_core::cards`): `decks` lists
+every deck with its counts, in its subject's path order (`Catalog::topic_on_path` gives a topic's
+place and group), the decks of topics off the path after; `deck` gives one with its cards, and a
+card's part with its title (`Catalog::page_title`).
+
+### Quizzes
+
+A pack's [quizzes](content.md#quizzes) (`quizzes/<slug>.toml`) load with their pack, each checked
+on its own by `pack::validate`, and are resolved after every pack has (`src/catalog/quizzes.rs`),
+since what a quiz names may be in another pack:
+
+- **Its topic is a topic of a path of its subject**: one of the topics of a `roadmaps/` file of a
+  pack of the same subject. A quiz on any other topic is skipped (`skipped: topic `Message queues` is
+  on no learning path of System design; …`). A topic of the other subject does not count.
+- **Its slug is unique across packs**: the first pack to have it wins, as with sets.
+- **A `part` names a wiki page some pack has**, of either subject (S15: lessons may link across
+  sections). One no pack has is left out of its question, which stays (`question 3: left out the
+  link to `x`: no pack has that wiki page`).
+
+All three are diagnostics, after the packs' own and before the sets'. The catalog holds each quiz
+whole (`PackQuiz`), as they are small: `Catalog::pack_quizzes()` lists them in load order,
+`Catalog::quiz(slug)` finds one, and `Catalog::quizzes(store, subject, topic)` lists them with the
+user's attempts, subject by subject and topic by topic in the path's order, a topic named in any
+case. Scoring and the best score are [core's](core.md#quizzes). `tests/quizzes.rs` covers them.
 
 ### Reading a problem
 

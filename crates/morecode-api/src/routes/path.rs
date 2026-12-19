@@ -1,22 +1,24 @@
-//! The learning path: the pack's topics in order and in groups, each with its lesson, its
+//! The learning path of a subject: its topics in order and in groups, each with its lesson, its
 //! problems and the user's progress.
 
 use axum::Json;
 use axum::extract::State;
 use morecode_core::catalog::{
     LearningPath, Lesson as CoreLesson, Part as CorePart, PathTopic, TopicRef as CoreRef,
-    TopicState as CoreState, current_topic,
+    TopicState as CoreState,
 };
-use serde::Serialize;
-use utoipa::ToSchema;
+use serde::{Deserialize, Serialize};
+use utoipa::{IntoParams, ToSchema};
 
 use super::problems::{Difficulty, Status};
-use crate::error::{ApiError, Failures};
+use super::subjects::{Subject, chosen};
+use crate::error::{ApiError, ApiQuery, Failures};
 use crate::state::AppState;
 
 /// How far the user is on a topic. A topic is `done` when its lesson is read (every page of it
-/// marked read) and every problem is solved; `in_progress` when it is not done and a page is read
-/// or a problem is started; `not_started` otherwise.
+/// marked read), every problem is solved and every card of its deck is known (its last answer was
+/// right); `in_progress` when it is not done and a page is read, a problem is started or a card
+/// was answered; `not_started` otherwise.
 #[derive(Debug, Clone, Copy, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum TopicState {
@@ -145,6 +147,12 @@ pub(crate) struct PathItem {
     solved: usize,
     /// How many problems there are: the length of `problems`.
     total: usize,
+    /// How many cards the topic's deck has (`GET /api/decks/{subject}/{topic}`); 0 without one.
+    cards: usize,
+    /// How many of them are known: their last answer was right ("6 of 14 known").
+    known: usize,
+    /// How many of them are due: their day has come, or their last answer was wrong.
+    due: usize,
     state: TopicState,
 }
 
@@ -175,19 +183,28 @@ impl From<PathTopic> for PathItem {
                 .collect(),
             solved: of.solved,
             total,
+            cards: of.cards,
+            known: of.known,
+            due: of.due,
             state: of.state.into(),
         }
     }
 }
 
-/// The learning path.
+/// The learning path of a subject.
 #[derive(Serialize, ToSchema)]
 pub(crate) struct Path {
-    /// The topics in the order to learn them, as the pack lists them. Empty when no pack has a
-    /// path.
+    /// The subject whose path it is: its topics, their lessons (its wiki pages) and their problems
+    /// (its packs') are all of it.
+    subject: Subject,
+    /// The topics in the order to learn them, as the pack lists them. Empty when no pack of the
+    /// subject has a path.
     topics: Vec<PathItem>,
-    /// The `slug` of the current topic: the first topic in progress, else the first not started;
-    /// null when every topic is done, or there is none.
+    /// The `slug` of the current topic: the topic in progress that was worked on last, else the
+    /// first not started in the path's order; null when every topic is done, or there is none.
+    /// A topic is worked on when a part of its lesson is marked read, one of its `problems` is
+    /// run or submitted or has its draft saved, or a card of its deck is answered; the first on
+    /// the path wins a tie.
     #[schema(required = true)]
     current: Option<String>,
     /// How many topics are done.
@@ -198,11 +215,15 @@ pub(crate) struct Path {
 
 impl From<LearningPath> for Path {
     fn from(of: LearningPath) -> Self {
-        let states: Vec<CoreState> = of.topics.iter().map(|t| t.state).collect();
-        let current = current_topic(&states).map(|at| of.topics[at].slug.clone());
-        let done = states.iter().filter(|s| **s == CoreState::Done).count();
+        let current = of.current.map(|at| of.topics[at].slug.clone());
+        let done = of
+            .topics
+            .iter()
+            .filter(|t| t.state == CoreState::Done)
+            .count();
         let total = of.topics.len();
         Self {
+            subject: of.subject.into(),
             topics: of.topics.into_iter().map(Into::into).collect(),
             current,
             done,
@@ -211,16 +232,30 @@ impl From<LearningPath> for Path {
     }
 }
 
+#[derive(Debug, Default, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct PathQuery {
+    /// The subject whose path to see; `algorithms` when left out. One no installed pack teaches is
+    /// 404 `unknown_subject`.
+    subject: Option<Subject>,
+}
+
 #[utoipa::path(
     get, path = "/api/path", operation_id = "getPath", tag = "path",
-    summary = "See the learning path: its topics in order, with each lesson, its problems and your progress",
+    summary = "See the learning path of a subject: its topics in order, with each lesson, its problems and your progress",
+    params(PathQuery),
     responses((status = 200, description = "The learning path", body = Path), Failures),
 )]
-pub(crate) async fn get_path(State(state): State<AppState>) -> Result<Json<Path>, ApiError> {
+pub(crate) async fn get_path(
+    State(state): State<AppState>,
+    ApiQuery(query): ApiQuery<PathQuery>,
+) -> Result<Json<Path>, ApiError> {
     let path = state
-        .blocking(|app| {
+        .blocking(move |app| {
             let catalog = app.catalog();
-            app.store(|store| catalog.path(store))
+            let subject = chosen(&catalog, query.subject)?;
+            app.store(|store| catalog.path(store, subject))
         })
         .await?;
     Ok(Json(path.into()))

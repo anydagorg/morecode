@@ -1,0 +1,104 @@
+/* Cards & quizzes (S9) and a lesson's deck and quizzes. Theme variables only. */
+
+.mc-cards-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mc-ui-space-3);
+}
+
+.mc-cards-study {
+  display: inline-flex;
+  align-items: center;
+  min-height: calc(32px * var(--mc-text-scale));
+  text-decoration: none;
+}
+
+.mc-cards-line {
+  margin: var(--mc-ui-space-2) 0 0;
+}
+
+.mc-cards-scroll {
+  overflow-x: auto;
+}
+
+/* The state dot sits in a narrow first column. */
+.mc-rv-table .mc-cards-dot {
+  width: 1%;
+  padding-right: 0;
+}
+
+.mc-cards-dot .mc-dot {
+  display: flex;
+}
+
+.mc-cards-empty {
+  margin: 0;
+  padding: 22px var(--mc-ui-space-2);
+  border-top: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+  color: var(--mc-color-slate);
+}
+
+/* A deck folds open into its parts (P5): the chevron before its name and the parts' count after it. */
+.mc-cards-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(20px * var(--mc-text-scale));
+  height: calc(20px * var(--mc-text-scale));
+  margin-right: 6px;
+  padding: 0;
+  border: none;
+  border-radius: var(--mc-ui-radius-control);
+  background: none;
+  color: var(--mc-color-muted);
+  vertical-align: -4px;
+  cursor: pointer;
+}
+
+.mc-cards-chevron:hover {
+  background: var(--mc-color-paper200);
+  color: var(--mc-color-ink);
+}
+
+.mc-cards-chevron .lucide {
+  width: calc(14px * var(--mc-text-scale));
+  height: calc(14px * var(--mc-text-scale));
+}
+
+/* "10 parts", in the muted 13 px after the deck's name. */
+.mc-cards-parts {
+  margin-left: 8px;
+  color: var(--mc-color-muted);
+  font-size: calc(13px * var(--mc-text-scale));
+}
+
+/* A part's name, indented under its deck's. */
+tr.mc-cards-part .mc-rv-name {
+  padding-left: calc(52px * var(--mc-text-scale));
+  color: var(--mc-color-ink);
+}
+
+/* "3 due", in the action's colours as the Continue pill is. */
+.mc-cards-due,
+.mc-cards-passed {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-size: calc(12.5px * var(--mc-text-scale));
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.mc-cards-due {
+  background: var(--mc-color-action-fill);
+  color: var(--mc-color-action-text);
+}
+
+.mc-cards-passed {
+  margin-left: 8px;
+  background: var(--mc-color-successSoft);
+  color: var(--mc-color-successText);
+}

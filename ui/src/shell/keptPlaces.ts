@@ -1,24 +1,28 @@
 /*
- * Open where you left off (#364). With the setting `remember_place` on, the place Problems in the
- * sidebar remembers (the list's address and scroll, and the open problem) is also written to
- * `localStorage`, as the split sizes and the theme are, and after a restart the sidebar leads to it
- * again (the app itself opens on Today). With it off nothing is written and what was kept is
- * cleared. The setting is the server's (the CLI and MCP change it too); the place is the
- * browser's. Version 1 kept one place for the Problems tab and one for the Roadmap tab (#382), and
- * version 2 one for Practice's two views under `#/practice` (#390 removed the Roadmap view); both
- * are converted when they are read. See docs/architecture/ui.md#where-you-left-off.
+ * Open where you left off (#364). With the setting `remember_place` on, the list's place (its
+ * address and scroll) and the problem last opened beside it are also written to `localStorage`, as
+ * the split sizes and the theme are: after a restart Problems in the sidebar opens the list there
+ * again, and the problem left half done is still found on the list, in Ctrl K and on Today (the app
+ * itself opens on Today). With it off nothing is written and what was kept is cleared. The setting
+ * is the server's (the CLI and MCP change it too); the place is the browser's. Only this shape,
+ * version 3, is read. See docs/architecture/ui.md#where-you-left-off.
  */
 import type { Api } from "../api/client";
 import { unwrap } from "../api/client";
 import { onPlaceChange, placeChanged } from "../screens/placeChange";
-import { listKey, problemsAddress, problemsParams, withoutView } from "../screens/practice/address";
+import {
+  listKey,
+  PROBLEM_PATH,
+  problemsAddress,
+  problemsParams,
+} from "../screens/practice/address";
 import {
   forgetPractice,
   type PracticePlace,
   practicePlace,
   setPracticePlace,
 } from "../screens/practice/place";
-import { NO_FILTERS, parseFilters } from "../screens/problems/filters";
+import { NO_FILTERS } from "../screens/problems/filters";
 import {
   forgetOpened,
   lastOpened,
@@ -145,109 +149,30 @@ const scroll = (value: unknown): value is number =>
 type Fields = Partial<Record<string, unknown>>;
 
 /** A problem as `lastOpened` holds it, or none when what is there is not one. */
-function readOpened(found: unknown, was: string): OpenedProblem | undefined {
+function readOpened(found: unknown): OpenedProblem | undefined {
   const open = found as Fields | undefined;
   if (
     open &&
     text(open.slug) &&
     text(open.pathname) &&
-    new RegExp(`^/${was}/[^/]+/?$`).test(open.pathname) &&
+    PROBLEM_PATH.test(open.pathname) &&
     text(open.search) &&
-    (open.title === undefined || text(open.title)) &&
-    (open.up === undefined || typeof open.up === "boolean")
+    (open.title === undefined || text(open.title))
   ) {
     return {
       slug: open.slug,
-      pathname: open.pathname.replace(`/${was}/`, "/problems/"),
+      pathname: open.pathname,
       search: open.search,
       ...(open.title !== undefined && { title: open.title }),
-      ...(open.up === true && { up: true as const }),
     };
   }
   return undefined;
 }
 
 /**
- * A version 1 place as the list's: its address and scroll. The roadmap's topic, which was a
- * selection on the Roadmap tab, is kept as the list's topic when the list was never touched (no
- * set, no filter, at the top), as then the roadmap was the last place you were at.
- */
-function convertV1(kept: Fields): Kept | null {
-  const list = kept.list as Fields | undefined;
-  if (list?.pathname !== "/problems" || !text(list.search) || !scroll(list.scrollTop)) return null;
-  const roadmap = kept.roadmap as Fields | undefined;
-  if (
-    !roadmap ||
-    !scroll(roadmap.scrollTop) ||
-    !scroll(roadmap.scrollLeft) ||
-    (roadmap.id !== undefined && !text(roadmap.id)) ||
-    (roadmap.topic !== undefined && !text(roadmap.topic))
-  ) {
-    return null;
-  }
-  const topic = roadmap.topic as string | undefined;
-  const listUntouched = list.search === "" && list.scrollTop === 0;
-  const onTopic = listUntouched && topic !== undefined;
-  const filters = parseFilters(new URLSearchParams(list.search));
-  const search = problemsAddress(
-    problemsParams(onTopic ? { ...NO_FILTERS, topic } : filters),
-  ).search;
-  const opened = readOpened(kept.opened, "problems");
-  return {
-    v: VERSION,
-    ...(opened && { opened }),
-    practice: { search, list: { key: listKey(search), scrollTop: list.scrollTop } },
-  };
-}
-
-/**
- * A version 2 place, Practice's under `#/practice`, as the list's: its query without the view and
- * the roadmap. The list's scroll is kept when it was the list's own; the graph's goes.
- */
-function convertV2(kept: Fields): Kept | null {
-  const read = readPlace(kept, "practice");
-  if (!read) return null;
-  const { practice, opened } = read;
-  const search = problemsAddress(withoutView(practice.search)).search;
-  const wasList = new URLSearchParams(practice.search).get("view") !== "roadmap";
-  return {
-    v: VERSION,
-    ...(opened && { opened }),
-    practice: {
-      search,
-      list: {
-        key: listKey(search),
-        scrollTop: wasList && practice.list.key === listKey(search) ? practice.list.scrollTop : 0,
-      },
-    },
-  };
-}
-
-/** A place as versions 2 and 3 write it; the open problem's address under `/<was>/`. */
-function readPlace(
-  kept: Fields,
-  was: string,
-): { practice: PracticePlace; opened: OpenedProblem | undefined } | null {
-  const practice = kept.practice as Fields | undefined;
-  const list = practice?.list as Fields | undefined;
-  if (!practice || !text(practice.search) || !list || !text(list.key) || !scroll(list.scrollTop)) {
-    return null;
-  }
-  return {
-    practice: { search: practice.search, list: { key: list.key, scrollTop: list.scrollTop } },
-    opened: readOpened(kept.opened, was),
-  };
-}
-
-function readPractice(kept: Fields): Kept | null {
-  const read = readPlace(kept, "problems");
-  if (!read) return null;
-  return { v: VERSION, ...(read.opened && { opened: read.opened }), practice: read.practice };
-}
-
-/**
  * What storage holds as the list's place, or null for nothing or anything that is not a place of
- * this or an earlier version (which is converted, `convertV1` and `convertV2`).
+ * this version. An older one (only the nightlies of 16 and 17 December wrote them) is dropped, not
+ * converted; the `up` an earlier version wrote beside the problem is not read.
  */
 export function readKept(): Kept | null {
   let found: unknown;
@@ -257,11 +182,18 @@ export function readKept(): Kept | null {
     return null;
   }
   const kept = found as Fields | null;
-  if (!kept || typeof kept !== "object") return null;
-  if (kept.v === VERSION) return readPractice(kept);
-  if (kept.v === 2) return convertV2(kept);
-  if (kept.v === 1) return convertV1(kept);
-  return null;
+  if (!kept || typeof kept !== "object" || kept.v !== VERSION) return null;
+  const practice = kept.practice as Fields | undefined;
+  const list = practice?.list as Fields | undefined;
+  if (!practice || !text(practice.search) || !list || !text(list.key) || !scroll(list.scrollTop)) {
+    return null;
+  }
+  const opened = readOpened(kept.opened);
+  return {
+    v: VERSION,
+    ...(opened && { opened }),
+    practice: { search: practice.search, list: { key: list.key, scrollTop: list.scrollTop } },
+  };
 }
 
 export async function readRememberPlace(api: Api, signal?: AbortSignal): Promise<boolean> {

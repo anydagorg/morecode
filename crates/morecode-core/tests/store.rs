@@ -131,6 +131,9 @@ fn fill(store: &Store) -> i64 {
     store.set_setting("theme", "\"paper-dark\"").unwrap();
     store.mark_lesson_read("big-o").unwrap();
     store
+        .record_quiz_attempt("choosing-a-cache", &[1, 0], 2, 2)
+        .unwrap();
+    store
         .replace_index(&[problem(
             "two-sum",
             "Two Sum",
@@ -151,6 +154,7 @@ struct UserData {
     custom: Vec<morecode_core::store::CustomCase>,
     settings: Vec<(String, String)>,
     lesson_reads: std::collections::BTreeMap<String, i64>,
+    quizzes: std::collections::BTreeMap<String, morecode_core::store::QuizRecord>,
 }
 
 fn user_data(store: &Store) -> UserData {
@@ -167,6 +171,7 @@ fn user_data(store: &Store) -> UserData {
         custom: store.custom_cases("two-sum").unwrap(),
         settings: store.settings().unwrap(),
         lesson_reads: store.lesson_reads().unwrap(),
+        quizzes: store.quiz_records().unwrap(),
     }
 }
 
@@ -592,6 +597,72 @@ fn the_app_opens_where_you_left_off_unless_told_not_to() {
             .set_setting(morecode_core::store::REMEMBER_PLACE_SETTING, value)
             .unwrap();
         assert_eq!(store.remember_place().unwrap(), on, "{value}");
+    }
+}
+
+#[test]
+fn the_timer_starts_when_you_type_unless_told_not_to() {
+    let (_tmp, _clock, store) = fresh();
+    assert!(store.timer_on_typing().unwrap(), "on by default");
+    for (value, on) in [
+        ("false", false),
+        ("true", true),
+        ("false", false),
+        // Not a switch: back to the default, not an error.
+        ("\"off\"", true),
+        ("0", true),
+    ] {
+        store
+            .set_setting(morecode_core::store::TIMER_ON_TYPING_SETTING, value)
+            .unwrap();
+        assert_eq!(store.timer_on_typing().unwrap(), on, "{value}");
+    }
+}
+
+#[test]
+fn no_section_is_folded_unless_told_so() {
+    let (_tmp, _clock, store) = fresh();
+    assert!(
+        store.folded_sections().unwrap().is_empty(),
+        "none by default"
+    );
+    for (value, folded) in [
+        (r#"["system-design"]"#, vec!["system-design"]),
+        (
+            r#"["algorithms","system-design"]"#,
+            vec!["algorithms", "system-design"],
+        ),
+        ("[]", vec![]),
+        // Not a list of names: back to none, not an error.
+        (r#""system-design""#, vec![]),
+        ("true", vec![]),
+        ("[1, 2]", vec![]),
+    ] {
+        store
+            .set_setting(morecode_core::store::FOLDED_SECTIONS_SETTING, value)
+            .unwrap();
+        assert_eq!(store.folded_sections().unwrap(), folded, "{value}");
+    }
+}
+
+#[test]
+fn no_deck_is_open_unless_told_so() {
+    let (_tmp, _clock, store) = fresh();
+    assert!(store.open_decks().unwrap().is_empty(), "none by default");
+    for (value, open) in [
+        (
+            r#"["system-design/foundations"]"#,
+            vec!["system-design/foundations"],
+        ),
+        ("[]", vec![]),
+        // Not a list of names: back to none, not an error.
+        (r#""system-design/foundations""#, vec![]),
+        ("[1]", vec![]),
+    ] {
+        store
+            .set_setting(morecode_core::store::OPEN_DECKS_SETTING, value)
+            .unwrap();
+        assert_eq!(store.open_decks().unwrap(), open, "{value}");
     }
 }
 

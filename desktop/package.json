@@ -3,7 +3,7 @@
   "productName": "MoreCode",
   "desktopName": "morecode-desktop.desktop",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.8.0",
   "description": "The Electron shell of MoreCode",
   "homepage": "https://github.com/anydagorg/morecode",
   "author": "AnyDag",

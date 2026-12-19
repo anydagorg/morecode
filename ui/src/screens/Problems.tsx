@@ -1,9 +1,11 @@
 import { EyeOff, List, Search, Star } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useLocation, useNavigate } from "react-router";
+import { ALGORITHMS } from "../addresses";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { blindSettled, onBlindChange, orderHidden } from "../blind";
+import { SectionLabel } from "../components/SectionLabel";
 import { SandboxNotice } from "../shell/SandboxNotice";
 import { SettingsLink } from "../shell/SettingsLink";
 import { listenKeys } from "../shell/shortcuts";
@@ -11,6 +13,7 @@ import { EmptyState, ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
 import { listKey } from "./practice/address";
 import { listScroll, rememberPractice } from "./practice/place";
+import { countLine } from "./problems/count";
 import {
   DIFFICULTIES,
   type Difficulty,
@@ -21,6 +24,7 @@ import {
   type StatusFilter,
   search,
 } from "./problems/filters";
+import { isHalfDone, useLastOpened } from "./problems/lastOpened";
 import { ProblemTable, problemPath, type TableHandle } from "./problems/ProblemTable";
 import { fetchSets, type SetSummary } from "./problems/sets";
 import { useSet } from "./problems/useSet";
@@ -83,12 +87,6 @@ export function Problems() {
   const { problems, sets, blind } = result.data;
   return <ProblemsScreen loaded={problems} listed={sets} blind={blind} onStale={refresh} />;
 }
-
-/** What the list says under it while topics are hidden: their order would give them away. */
-const EASIEST_FIRST = "easiest first";
-
-/** "1 problem", "12 problems". */
-const problemsCount = (n: number) => `${n} ${n === 1 ? "problem" : "problems"}`;
 
 function ProblemsScreen({
   loaded,
@@ -163,7 +161,19 @@ function ProblemsScreen({
     if (filters.topic) names.add(filters.topic);
     return [...names].sort((a, b) => a.localeCompare(b));
   }, [loaded, filters.topic]);
-  const solved = useMemo(() => loaded.filter((one) => one.status === "solved").length, [loaded]);
+  // The one count, above the list (B6): what is shown, how many of the set or the path are solved,
+  // and the order the list keeps.
+  const solved = useMemo(
+    () => shown.filter((one) => one.problem.status === "solved").length,
+    [shown],
+  );
+  const count = countLine(found.length, shown.length, solved, filters.starred, blind);
+  // The problem left half done, marked Open: the last one opened, while it is not solved.
+  const opened = useLastOpened(api);
+  const openSlug = useMemo(
+    () => loaded.find((one) => isHalfDone(opened, one))?.slug,
+    [loaded, opened],
+  );
 
   const openFound = useCallback(
     (slug: string) => void navigate(problemPath(slug, filters.set)),
@@ -190,9 +200,12 @@ function ProblemsScreen({
       <SandboxNotice />
       <div className="mc-problems-inner">
         <div className="mc-problems-head">
-          <h1 className="mc-page-title">Problems</h1>
-          <p className="mc-problems-sub">
-            {problemsCount(loaded.length)} · {solved} solved
+          <div>
+            <SectionLabel subject={ALGORITHMS} />
+            <h1 className="mc-page-title">Problems</h1>
+          </div>
+          <p className="mc-problems-sub" role="status">
+            {count}
           </p>
         </div>
         <div className="mc-filters">
@@ -301,7 +314,7 @@ function ProblemsScreen({
           <p className="mc-topics-hidden">
             <EyeOff aria-hidden="true" />
             Topics are hidden.
-            <SettingsLink section="practice">Change in Settings</SettingsLink>
+            <SettingsLink section="blind">Change in Settings</SettingsLink>
           </p>
         )}
         {error && (
@@ -335,6 +348,7 @@ function ProblemsScreen({
               restoreScroll={restoreScroll}
               onScrollTop={remember}
               onStar={toggle}
+              openSlug={openSlug}
             />
             {found.length === 0 &&
               (noStars ? (
@@ -349,11 +363,6 @@ function ProblemsScreen({
                   </button>
                 </div>
               ))}
-            <p className="mc-count" role="status">
-              {filters.starred
-                ? `${found.length} starred`
-                : `${found.length === shown.length ? problemsCount(found.length) : `${found.length} of ${problemsCount(shown.length)}`}, ${blind ? EASIEST_FIRST : "in learning-path order"}`}
-            </p>
           </>
         )}
       </div>

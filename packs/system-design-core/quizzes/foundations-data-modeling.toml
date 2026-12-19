@@ -1,0 +1,57 @@
+title = "Data modeling"
+topic = "Foundations"
+
+[[questions]]
+question = "When is a document store a better fit than a relational database?"
+choices = [
+  { text = "When queries need joins across many entities and strict ACID transactions" },
+  { text = "When the workload is write-heavy telemetry keyed by partition and timestamp" },
+  { text = "When schemas change rapidly or records are deeply nested with very different shapes", right = true },
+  { text = "When data is mostly cache entries fetched by exact key" },
+]
+why = "Document stores hold JSON-like documents with flexible schemas and embed related data. They fit rapidly evolving schemas, deeply nested data or records with very different shapes."
+part = "data-modeling"
+
+[[questions]]
+question = "What role do key-value stores usually play in a system design?"
+choices = [
+  { text = "A cache for sessions, flags or hot rows in front of the main database", right = true },
+  { text = "The primary store for complex reporting joins" },
+  { text = "A graph store for multi-hop relationship traversal" },
+  { text = "A write-heavy event store keyed by partition and timestamp for telemetry data" },
+]
+why = "A key-value store fetches a value only by exact key, with no joins or range scans, so it mostly acts as a cache in front of a durable main database, with data copied under several keys for different lookups."
+part = "data-modeling"
+
+[[questions]]
+question = "Which features most clearly require strong consistency in one ACID database?"
+choices = [
+  { text = "Feeds and like counts" },
+  { text = "Analytics dashboards and event logs" },
+  { text = "User profile bios and avatar URLs" },
+  { text = "Payments and inventory", right = true },
+]
+why = "Payments and inventory need strong consistency, so related rows stay in one ACID database. Feeds and like counts can be eventually consistent and live on separate systems."
+part = "data-modeling"
+
+[[questions]]
+question = "A post feed copies `username` onto every post row. What write-side cost does this create?"
+choices = [
+  { text = "The username can no longer be stored in the users table" },
+  { text = "Renaming a user means updating every post, or rows disagree", right = true },
+  { text = "Reading a post now needs a join back to the users table for the name" },
+  { text = "The posts table can no longer have an index on user_id" },
+]
+why = "Denormalization duplicates data to make reads cheap, moving the cost to writes. When a user renames themselves, every post they ever wrote must be updated, and one missed row leaves inconsistent data."
+part = "data-modeling"
+
+[[questions]]
+question = "Why is time-range sharding a poor fit for a write-heavy system?"
+choices = [
+  { text = "Old records can no longer be archived or deleted by time range" },
+  { text = "Queries can no longer scan a range of timestamps" },
+  { text = "All new writes land on the latest range and heat one shard", right = true },
+  { text = "Timestamps cannot be indexed inside each shard" },
+]
+why = "With time-range sharding, new writes all go to the newest range, putting the write load on one shard. It suits archival and analytics far better than write-heavy systems."
+part = "data-modeling"

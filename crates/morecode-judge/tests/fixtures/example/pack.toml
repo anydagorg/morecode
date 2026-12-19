@@ -2,6 +2,7 @@ format = 1
 name = "example"
 version = "0.1.0"
 licence = "MIT"
+subject = "algorithms"
 problems = ["two-sum"]
 
 [[sources]]

@@ -29,6 +29,7 @@ const METHODS = Object.keys({
   state: 0,
   onState: 0,
   check: 0,
+  download: 0,
   retry: 0,
   restart: 0,
   settings: 0,
@@ -70,7 +71,7 @@ describe("the preload", () => {
     expect(Object.keys(bridge.updates).sort()).toEqual([...METHODS].sort());
     for (const method of Object.values(bridge.updates)) expect(typeof method).toBe("function");
     expect(Object.keys(bridge.data).sort()).toEqual([...DATA_METHODS].sort());
-    expect(bridge.version).toBe(3);
+    expect(bridge.version).toBe(4);
     expect(bridge.appVersion).toBe("9.8.7");
   });
 

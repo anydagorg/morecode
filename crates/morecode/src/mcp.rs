@@ -179,6 +179,14 @@ enum Sort {
     Path,
 }
 
+/// What a pack teaches, as `list_subjects` names it.
+#[derive(Deserialize, Serialize, JsonSchema, Clone, Copy)]
+#[serde(rename_all = "kebab-case")]
+enum Subject {
+    Algorithms,
+    SystemDesign,
+}
+
 /// An enum above as the query writes it.
 fn word(value: impl Serialize) -> String {
     match serde_json::to_value(value) {
@@ -271,6 +279,80 @@ fn borrowed<'a>(query: &'a [(&'a str, String)]) -> Vec<(&'a str, &'a str)> {
 struct WikiFilter {
     /// Words of the topic and the title, or part of the slug.
     text: Option<String>,
+    /// The subject whose pages to list; `algorithms` when left out.
+    subject: Option<Subject>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct PathOf {
+    /// The subject whose path to see; `algorithms` when left out.
+    subject: Option<Subject>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct DecksOf {
+    /// Only this subject's decks; every subject's when left out.
+    subject: Option<Subject>,
+    /// Only the decks with a card due.
+    #[serde(default)]
+    due: bool,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct DeckOf {
+    /// The topic as a slug, as `list_decks` gives it, such as `caching`.
+    topic: String,
+    /// The deck's subject; `system-design` when left out.
+    subject: Option<Subject>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct StudyDeck {
+    /// The topic as a slug, as `list_decks` gives it, such as `caching`.
+    topic: String,
+    /// The deck's subject; `system-design` when left out.
+    subject: Option<Subject>,
+    /// Every card of the deck (or of `part`); only the due ones when left out (refused with
+    /// `nothing_due` when none is).
+    #[serde(default)]
+    every_card: bool,
+    /// Only the cards of this lesson part, a wiki page's slug as the deck's `parts` give it, such
+    /// as `networking`; the whole deck when left out.
+    part: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct StudyDue {
+    /// The section's subject; `system-design` when left out.
+    subject: Option<Subject>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct CardSessionId {
+    /// The session's `id`, as `start_card_session` gives it.
+    session: i64,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct CardAnswer {
+    /// The session's `id`, as `start_card_session` gives it.
+    session: i64,
+    /// The card's `id`: one the session has `left`, usually its `next`.
+    card: String,
+    /// Whether the user got it right, as they say: never judge it for them.
+    right: bool,
+}
+
+/// A deck's subject: System design when left out, as flashcards are its practice.
+fn deck_subject(subject: Option<Subject>) -> String {
+    subject.map_or_else(|| "system-design".to_owned(), word)
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -287,6 +369,42 @@ struct MarkRead {
     slug: String,
     /// `false` takes the page's read mark away; `true` when left out.
     read: Option<bool>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct QuizFilter {
+    /// Only this subject's quizzes; every subject's when left out.
+    subject: Option<Subject>,
+    /// Only the quizzes on this topic, named in any case, such as `Caching`.
+    topic: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Quiz {
+    /// The quiz, such as `choosing-a-cache`.
+    slug: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct QuizAnswer {
+    /// The quiz, such as `choosing-a-cache`.
+    slug: String,
+    /// The question, from 1.
+    number: u32,
+    /// The choice picked: its index in the question's `choices`, from 0.
+    choice: u32,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct QuizAttempt {
+    /// The quiz, such as `choosing-a-cache`.
+    slug: String,
+    /// One per question, in order: the index of the choice picked in its `choices`, from 0.
+    answers: Vec<u32>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -423,6 +541,10 @@ struct SettingsUpdate {
     /// `system`, or the name of a theme.
     #[serde(skip_serializing_if = "Option::is_none")]
     theme: Option<String>,
+    /// The colour of the main buttons, progress and the open tab: `green`, `blue`, `purple`,
+    /// `rose` or `graphite`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    primary: Option<String>,
     /// The size of the text in the code editor, in pixels: from 10 to 28.
     #[serde(skip_serializing_if = "Option::is_none")]
     code_size_px: Option<u32>,
@@ -437,6 +559,18 @@ struct SettingsUpdate {
     /// lesson and the open problem. Off, it keeps none and opens on the list.
     #[serde(skip_serializing_if = "Option::is_none")]
     remember_place: Option<bool>,
+    /// Start the solve timer on the first change to the code of a problem, when it is not already
+    /// running or paused. Off, it starts only from its button.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    timer_on_typing: Option<bool>,
+    /// The sidebar's sections to keep folded to their name, as the subjects they are, replacing
+    /// the list; `[]` unfolds every one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    folded_sections: Option<Vec<Subject>>,
+    /// The decks of Cards & quizzes to keep open into their lesson parts, each as `<subject>/<topic
+    /// slug>` (`system-design/foundations`), replacing the list; `[]` folds every one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    open_decks: Option<Vec<String>>,
 }
 
 #[derive(Deserialize, Serialize, JsonSchema)]
@@ -573,19 +707,25 @@ impl Server {
     }
 
     #[tool(
-        description = "List the wiki's pages of notes on patterns and topics, in the order to \
-                       read them: topic by topic, each with its overview first. Each has its \
-                       slug, title and the topics it explains, the one it belongs to first; \
-                       `overview` is the topic in one line, null on any other page. \
+        description = "List the wiki's pages of notes on patterns and topics, of one subject \
+                       (`algorithms` unless `subject` says another, see `list_subjects`), in the \
+                       order to read them: topic by topic, each with its overview first. Each has \
+                       its slug, subject, title and the topics it explains, the one it belongs to \
+                       first; `overview` is the topic in one line, null on any other page. \
                        `get_problem` names a problem's pages in `wiki`.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_wiki_pages(
         &self,
-        Parameters(WikiFilter { text }): Parameters<WikiFilter>,
+        Parameters(WikiFilter { text, subject }): Parameters<WikiFilter>,
     ) -> CallToolResult {
         call(move |client| {
-            let query: Vec<(&str, &str)> = text.iter().map(|it| ("text", it.as_str())).collect();
+            let subject = subject.map(word);
+            let query: Vec<(&str, &str)> = text
+                .iter()
+                .map(|it| ("text", it.as_str()))
+                .chain(subject.iter().map(|it| ("subject", it.as_str())))
+                .collect();
             client.get(&path(&["wiki"]), &query)
         })
         .await
@@ -813,7 +953,11 @@ impl Server {
 
     #[tool(
         description = "See when solved problems come back for review: on day 1, 3, 7 and 30, \
-                       then they are mastered. `today` is what to review today in order (at most \
+                       then they are mastered. `queue` is today's queue in order, both subjects \
+                       in one: each row's `kind` is `problem` (a review, as in `today`) or `deck` \
+                       (a deck of flashcards with `due` cards, one row however many: study it \
+                       with `start_card_session`), the most overdue first; `due` counts its rows. \
+                       `today` is the problems to review today in order (at most \
                        five a day), `coming` every other date, soonest first, and `mastered` the \
                        mastered problems, the last to be mastered first. Each has its `problem`, \
                        `day`, `days` from today (negative when late), `step` (0 to 3: Day 1, \
@@ -955,9 +1099,11 @@ impl Server {
     }
 
     #[tool(
-        description = "See what to work on today, for each area (until subjects ship there is one, \
-                       Algorithms), as a list of steps in the order to do them, each left out when \
-                       there is none: `review`, the problems due today with the time they take; \
+        description = "See what to work on today, for each area (one per subject: Algorithms, and \
+                       System design when a pack teaches it), with `cards` and `cards_known` (its \
+                       flashcards, and how many are known), as a list of steps in the order to do \
+                       them, each left out when there is none: `review`, the problems due today \
+                       with the time they take and the area's `decks` with cards due; \
                        `continue`, the unsolved problem last worked on, with its draft and usual \
                        time; `next_topic`, the first topic of the learning path with problems left, with \
                        its first lesson (a wiki page to read first). Also solved of the total and \
@@ -996,22 +1142,275 @@ impl Server {
     }
 
     #[tool(
-        description = "See the learning path: the pack's topics in the order to learn them, in \
+        description = "See the learning path of a subject (`algorithms` unless `subject` says \
+                       another, see `list_subjects`): its topics in the order to learn them, in \
                        groups (`group`, null when the pack has none). For each topic: its `number`, \
                        `slug`, `name`, `builds_on` (the topics it comes after), its lesson (the \
                        wiki pages as `parts`, the overview first, each with its slug, `read` and \
                        `read_at`; `minutes` to read all of it; `read` once every page is read), \
                        its `problems` in order with `status`, `solved` and `topics_hidden` (do \
                        not tell the user which topic such a problem is on, unless asked), the \
-                       `solved` and `total` counts and its `state`: `done` (lesson read and \
-                       every problem solved), `in_progress` (either started) or `not_started`. `current` is the \
-                       slug of the first topic in progress, else the first not started; null when \
-                       all are done. A page is marked read with `mark_read`. `list_problems` \
-                       with `sort` `path` lists the problems in this order.",
+                       `solved` and `total` counts, its deck's `cards`, `known` and `due` \
+                       counts (`get_deck`), and its `state`: `done` (lesson read, every problem \
+                       solved and every card known), `in_progress` (any of them started) or \
+                       `not_started`. \
+                       `current` is the slug of the topic in progress worked on last, else the \
+                       first not started; null when all are done. A page is marked read with \
+                       `mark_read`. `list_problems` with `sort` `path` lists the problems in this \
+                       order.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
-    async fn get_path(&self) -> CallToolResult {
-        call(|client| client.get(&path(&["path"]), &[])).await
+    async fn get_path(&self, Parameters(PathOf { subject }): Parameters<PathOf>) -> CallToolResult {
+        call(move |client| {
+            let subject = subject.map(word);
+            let query: Vec<(&str, &str)> =
+                subject.iter().map(|it| ("subject", it.as_str())).collect();
+            client.get(&path(&["path"]), &query)
+        })
+        .await
+    }
+
+    #[tool(
+        description = "List the subjects the installed packs teach: `algorithms` (problems and \
+                       their lessons), and `system-design` when a pack teaches it. Each has its \
+                       `id` (the `subject` of `get_path` and `list_wiki_pages`), `name`, `packs`, \
+                       and its counts: `topics` and `topics_done` on its path, `pages` and \
+                       `pages_read` of its wiki, `problems` and `solved`.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn list_subjects(&self) -> CallToolResult {
+        call(|client| client.get(&path(&["subjects"]), &[])).await
+    }
+
+    #[tool(
+        description = "List the decks of flashcards, one per topic, of one subject or of every \
+                       subject, in their learning path's order. Each has its `subject`, `topic` (a \
+                       slug, what `get_deck` and `start_card_session` take), `name`, `group`, and \
+                       its counts: `cards`, `known` (last answer right), `due` (their day has come, \
+                       or the last answer was wrong), `new` (never answered) and `mastered`. With \
+                       `due`, only the decks with a card due: what to study today. Each deck's \
+                       `parts` are its lesson parts in the lesson's order, with the same counts \
+                       over the cards that come from each: `start_card_session` with `part` \
+                       studies one.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn list_decks(
+        &self,
+        Parameters(DecksOf { subject, due }): Parameters<DecksOf>,
+    ) -> CallToolResult {
+        call(move |client| {
+            let subject = subject.map(word);
+            let query: Vec<(&str, &str)> = subject
+                .iter()
+                .map(|it| ("subject", it.as_str()))
+                .chain(due.then_some(("due", "true")))
+                .collect();
+            client.get(&path(&["decks"]), &query)
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Read a topic's deck: its counts in `deck` with its lesson `parts` (each with \
+                       its `slug`, `title` and counts), and every card in `cards` with its \
+                       `id`, `question` and `answer` (Markdown), the lesson `part` it comes from, \
+                       its `state` (`new`, `due`, `coming` or `mastered`), `known`, the `day` it \
+                       comes back and `if_right`, what a right answer today gives.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn get_deck(
+        &self,
+        Parameters(DeckOf { topic, subject }): Parameters<DeckOf>,
+    ) -> CallToolResult {
+        call(move |client| client.get(&path(&["decks", &deck_subject(subject), &topic]), &[])).await
+    }
+
+    #[tool(
+        description = "Start a flashcard session of a topic's deck, or with `part` of the cards of \
+                       one of its lesson parts (a slug from the deck's `parts`; `unknown_part` if \
+                       none of its cards comes from it): its due cards, or every card with \
+                       `every_card`. A card never answered is `new`, not due, so a deck's \
+                       first session needs `every_card`. A part's session says its `part`, and \
+                       each card keeps its own days as in the deck's. To study with the user, show the `next` card's question, \
+                       wait for their answer, show the card's answer, and ask whether they got it \
+                       right; then `answer_card`. A card answered wrong comes back before the \
+                       session ends and starts its days again; a right one comes back on day 1, 3, \
+                       7 and 30. The session is `over` when every card's last answer is right.",
+        annotations(
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
+    )]
+    async fn start_card_session(
+        &self,
+        Parameters(StudyDeck {
+            topic,
+            subject,
+            every_card,
+            part,
+        }): Parameters<StudyDeck>,
+    ) -> CallToolResult {
+        call(move |client| {
+            let route = path(&["decks", &deck_subject(subject), &topic, "sessions"]);
+            let mut body = serde_json::json!({ "every_card": every_card });
+            if let Some(part) = part {
+                body["part"] = serde_json::Value::String(part);
+            }
+            client.post(&route, &body)
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Start a flashcard session of every due card of a subject, across its decks: \
+                       its section's own review (\"Study the N due\"). Deck by deck in the \
+                       learning path's order; `deck` is null and each card names its `topic` and \
+                       `topic_name`. Refused with `nothing_due` when no card is due. Study it as a \
+                       deck's session, with `answer_card`: each card keeps its own days, and one \
+                       answered wrong comes back before the session ends.",
+        annotations(
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
+    )]
+    async fn start_due_card_session(
+        &self,
+        Parameters(StudyDue { subject }): Parameters<StudyDue>,
+    ) -> CallToolResult {
+        call(move |client| {
+            client.post(
+                &path(&["card-sessions"]),
+                &serde_json::json!({ "subject": deck_subject(subject) }),
+            )
+        })
+        .await
+    }
+
+    #[tool(
+        description = "See a flashcard session: its `cards`, the ids it has `left` in the order to \
+                       show them, the `next` one, how many are `right`, how many `wrong` answers \
+                       were given, and whether it is `over`.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn get_card_session(
+        &self,
+        Parameters(CardSessionId { session }): Parameters<CardSessionId>,
+    ) -> CallToolResult {
+        call(move |client| client.get(&path(&["card-sessions", &session.to_string()]), &[])).await
+    }
+
+    #[tool(
+        description = "Answer a card of a flashcard session, as the user says they did: `right` \
+                       true or false. Gives the card as it stands now and the session, with its \
+                       `next` card. Only a card the session has `left` can be answered.",
+        annotations(
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
+    )]
+    async fn answer_card(
+        &self,
+        Parameters(CardAnswer {
+            session,
+            card,
+            right,
+        }): Parameters<CardAnswer>,
+    ) -> CallToolResult {
+        call(move |client| {
+            client.post(
+                &path(&["card-sessions", &session.to_string(), "answers"]),
+                &serde_json::json!({ "card": card, "right": right }),
+            )
+        })
+        .await
+    }
+
+    #[tool(
+        description = "List the quizzes, of one subject or all (see `list_subjects`), and of one \
+                       topic or all, in the learning path's order. Each has its slug, title, \
+                       topic, `question_count`, `attempts`, the `best` attempt (`score` of \
+                       `questions`, `passed`, `taken_at`; null when never taken) and `passed`: \
+                       80 % right or more, 8 of 10. A quiz changes no topic's state and is not \
+                       reviewed.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn list_quizzes(
+        &self,
+        Parameters(QuizFilter { subject, topic }): Parameters<QuizFilter>,
+    ) -> CallToolResult {
+        call(move |client| {
+            let subject = subject.map(word);
+            let query: Vec<(&str, &str)> = subject
+                .iter()
+                .map(|it| ("subject", it.as_str()))
+                .chain(topic.iter().map(|it| ("topic", it.as_str())))
+                .collect();
+            client.get(&path(&["quizzes"]), &query)
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Read a quiz to take: its questions, each with its `number` (from 1) and \
+                       its `choices` (an answer names one by its index, from 0), without the \
+                       answers, and the best score so far. Ask the user each question; \
+                       `check_quiz_answer` checks one at once, and `submit_quiz` scores them all.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn get_quiz(&self, Parameters(Quiz { slug }): Parameters<Quiz>) -> CallToolResult {
+        call(move |client| client.get(&path(&["quizzes", &slug]), &[])).await
+    }
+
+    #[tool(
+        description = "Check one answer of a quiz at once, as the app does after each question: \
+                       whether it is `right`, the right choice (`answer`, from 0), `why`, and the \
+                       lesson `part` to read (a wiki page's slug for `get_wiki_page`, with an \
+                       optional `#section`). Nothing is kept: `submit_quiz` records an attempt.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn check_quiz_answer(
+        &self,
+        Parameters(QuizAnswer {
+            slug,
+            number,
+            choice,
+        }): Parameters<QuizAnswer>,
+    ) -> CallToolResult {
+        call(move |client| {
+            client.post(
+                &path(&["quizzes", &slug, "check"]),
+                &json!({"number": number, "choice": choice}),
+            )
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Submit an attempt at a quiz: the choice picked for every question, in \
+                       order. It is scored and kept: the answer has the `attempt` (`score` of \
+                       `questions`, `passed` at 8 of 10), `new_best`, the quiz with its best \
+                       score, and each question checked (`right`, `answer`, `why`, `part`). \
+                       Submit only the user's own answers.",
+        annotations(
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
+    )]
+    async fn submit_quiz(
+        &self,
+        Parameters(QuizAttempt { slug, answers }): Parameters<QuizAttempt>,
+    ) -> CallToolResult {
+        call(move |client| {
+            client.post(
+                &path(&["quizzes", &slug, "attempts"]),
+                &json!({"answers": answers}),
+            )
+        })
+        .await
     }
 
     #[tool(
@@ -1067,9 +1466,12 @@ impl Server {
     }
 
     #[tool(
-        description = "Read the settings: the theme, the text sizes, `blind`, whether a problem's \
-                       topics are hidden until it is solved, and `remember_place`, whether the app \
-                       opens where the user left off.",
+        description = "Read the settings: the theme, `primary`, the colour of the main buttons, the text sizes, `blind`, whether a problem's \
+                       topics are hidden until it is solved, `remember_place`, whether the app \
+                       opens where the user left off, `timer_on_typing`, whether the solve timer \
+                       starts on the first change to the code, `folded_sections`, the \
+                       sidebar's sections folded to their name, and `open_decks`, the decks of \
+                       Cards & quizzes open into their lesson parts.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_settings(&self) -> CallToolResult {
@@ -1187,8 +1589,8 @@ impl Server {
 
     #[tool(
         description = "Clear ALL the user's progress: every solution, submission, draft, review \
-                       and date, star, case of their own, timer and read mark, as on a first \
-                       start with the same packs. Their settings and own sets stay. Do it only \
+                       and date, star, case of their own, timer, read mark and card answered, as \
+                       on a first start with the same packs. Their settings and own sets stay. Do it only \
                        when the user asks, and pass `confirm: \"RESET\"`. Their data as it was is \
                        copied first to a backup that `restore_backup` takes; the answer says \
                        where. Refused without the confirmation, and while a run or a submit is \

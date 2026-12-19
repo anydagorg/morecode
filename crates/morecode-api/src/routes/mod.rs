@@ -4,6 +4,7 @@
 
 mod activity;
 pub(crate) mod agents;
+mod cards;
 mod cases;
 mod data;
 mod history;
@@ -12,11 +13,13 @@ mod meta;
 mod path;
 mod problems;
 mod progress;
+mod quizzes;
 mod reviews;
 mod runs;
 mod sets;
 mod settings;
 mod solving;
+mod subjects;
 mod today;
 mod visuals;
 mod wiki;
@@ -81,6 +84,17 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(sets::list))
         .routes(routes!(sets::get_one))
         .routes(routes!(path::get_path))
+        .routes(routes!(subjects::list))
+        .routes(routes!(cards::list))
+        .routes(routes!(cards::get_one))
+        .routes(routes!(cards::start))
+        .routes(routes!(cards::start_due))
+        .routes(routes!(cards::get_session))
+        .routes(routes!(cards::answer))
+        .routes(routes!(quizzes::list))
+        .routes(routes!(quizzes::get_one))
+        .routes(routes!(quizzes::check))
+        .routes(routes!(quizzes::attempt))
         .routes(routes!(settings::get_settings, settings::patch))
         .routes(routes!(machine::get_machine))
         .routes(routes!(agents::get_agents))

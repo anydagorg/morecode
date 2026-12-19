@@ -63,7 +63,7 @@ async fn a_backup_restores_over_changes_and_search_still_works() {
         .request(
             Method::PATCH,
             "/api/settings",
-            Some(json!({"theme": "paper"})),
+            Some(json!({"theme": "paper", "primary": "rose"})),
         )
         .await;
     let at_backup = seen(&server).await;
@@ -78,7 +78,7 @@ async fn a_backup_restores_over_changes_and_search_still_works() {
         .request(
             Method::PATCH,
             "/api/settings",
-            Some(json!({"theme": "paper-dark"})),
+            Some(json!({"theme": "paper-dark", "primary": "blue"})),
         )
         .await;
     assert_ne!(seen(&server).await, at_backup);
@@ -197,7 +197,7 @@ async fn a_reset_clears_the_progress_keeps_the_settings_and_its_copy_restores() 
         .request(
             Method::PATCH,
             "/api/settings",
-            Some(json!({"theme": "paper"})),
+            Some(json!({"theme": "paper", "primary": "purple"})),
         )
         .await;
     server.post("/api/sets", json!({"title": "Mine"})).await;

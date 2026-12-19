@@ -26,7 +26,7 @@ test("opens on Today, beside the sidebar", () => {
   expect(heading()).toBe("Today");
   expect(router.state.location.pathname).toBe("/today");
   const current = screen.getByRole("link", { current: "page" });
-  expect(current.textContent).toBe("Home");
+  expect(current.textContent).toBe("Today");
 });
 
 test("the sidebar leads to every screen, and Settings is at its foot", () => {
@@ -36,15 +36,18 @@ test("the sidebar leads to every screen, and Settings is at its foot", () => {
     .getAllByRole("link")
     .map((link) => link.textContent)
     .slice(0, 5);
-  expect(places).toEqual(["MoreCode", "Home", "Review", "Problems", "Learn"]);
-  expect(within(nav).getByRole("button", { name: "Search problems" })).toBeTruthy();
-  expect(within(nav).getByRole("button", { name: "Settings" })).toBeTruthy();
+  expect(places).toEqual(["MoreCode", "Today", "Review", "Problems", "Learn"]);
+  expect(within(nav).getByRole("button", { name: "Search" })).toBeTruthy();
+  // Settings is a link to the page, last in the sidebar; the panel is the problem's bar's.
+  expect(within(nav).getAllByRole("link").at(-1)?.textContent).toBe("Settings");
+  expect(within(nav).queryByRole("button", { name: "Settings" })).toBeNull();
   expect(screen.queryByRole("link", { name: "Progress" })).toBeNull();
   for (const [name, path, title] of [
     ["Review", "/review", "Review"],
-    ["Learn", "/learn", "Learning path"],
+    ["Learn", "/learn", "Learn"],
     ["Problems", "/problems", "Problems"],
-    ["Home", "/today", "Today"],
+    ["Today", "/today", "Today"],
+    ["Settings", "/settings", "Settings"],
   ] as const) {
     fireEvent.click(within(nav).getByRole("link", { name }));
     expect(router.state.location.pathname).toBe(path);
@@ -53,11 +56,11 @@ test("the sidebar leads to every screen, and Settings is at its foot", () => {
   }
 });
 
-test("Search problems opens the jump box, and stays on the screen behind it", async () => {
+test("Search opens the jump box, and stays on the screen behind it", async () => {
   const { router } = open("/review");
-  fireEvent.click(screen.getByRole("button", { name: "Search problems" }));
-  const dialog = await screen.findByRole("dialog", { name: "Search problems" });
-  const input = within(dialog).getByRole("combobox", { name: "Search problems" });
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  const dialog = await screen.findByRole("dialog", { name: "Search" });
+  const input = within(dialog).getByRole("combobox", { name: "Search" });
   await waitFor(() => expect(document.activeElement).toBe(input));
   expect(router.state.location.pathname).toBe("/review");
 });
@@ -75,20 +78,11 @@ test("a problem has its own bar, which leads back to the problems", async () => 
   expect(heading()).toBe("No such screen");
 });
 
-/* Every old address lands on its new place, with its filters or problem, in place of itself. */
+/* Every address of 0.4.0 lands on its new place, with its filters or problem, in place of itself. */
 test.each([
-  ["/home", "/today", ""],
-  ["/home?x=1", "/today", ""],
   ["/progress", "/today", ""],
-  ["/practice", "/problems", ""],
-  [
-    "/practice?set=blind-75&view=roadmap&roadmap=neetcode&difficulty=hard&topic=Stack",
-    "/problems",
-    "?set=blind-75&difficulty=hard&topic=Stack",
-  ],
-  ["/practice?text=sum&starred=true", "/problems", "?text=sum&starred=true"],
-  ["/practice/two-sum?set=blind-75", "/problems/two-sum", "?set=blind-75"],
   ["/workspace/two-sum", "/problems/two-sum", ""],
+  ["/workspace/two-sum?set=blind-75", "/problems/two-sum", "?set=blind-75"],
   ["/workspace", "/problems", ""],
   ["/roadmap", "/learn", ""],
   // The Roadmap's panel of a topic is now its lesson.
@@ -105,12 +99,21 @@ test.each([
   expect(router.state.historyAction).toBe("REPLACE");
 });
 
+/* The nightlies' `#/home` and `#/practice` were never in a release: they are no screen now. */
+test.each(["/home", "/practice", "/practice/two-sum"])("%s is no screen", (from) => {
+  const { router } = open(from);
+  expect(router.state.location.pathname).toBe(from);
+  expect(heading()).toBe("No such screen");
+});
+
 test("a wiki page's section is kept on the way to its lesson, and Learn is lit there", async () => {
   const { router } = open("/wiki/two-pointers#traps");
   expect(await screen.findByRole("heading", { level: 1, name: "Two Pointers" })).toBeTruthy();
   expect(router.state.location.pathname).toBe("/learn/two-pointers");
   expect(router.state.location.hash).toBe("#traps");
-  expect(screen.getByRole("link", { name: "Learn" }).getAttribute("aria-current")).toBe("page");
+  // The lesson's breadcrumb says Learn too, so the sidebar's link is the one in the main navigation.
+  const side = within(screen.getByRole("navigation", { name: "Main" }));
+  expect(side.getByRole("link", { name: "Learn" }).getAttribute("aria-current")).toBe("page");
 });
 
 test("shows the theme saved in the mock server's settings", async () => {

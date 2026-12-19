@@ -11,8 +11,10 @@ import {
   type InstallFacts,
   installKind,
   manifestFor,
+  NIGHTLY_HEADING,
   type Release,
   relaunchEnv,
+  releaseNotes,
   releasesFrom,
   versionOf,
 } from "../src/updates/releases.ts";
@@ -25,6 +27,8 @@ const release = (tag: string, extra: Partial<Release> = {}): Release => ({
   draft: false,
   prerelease: tag.includes("-"),
   assets: [`MoreCode-${tag}-x86_64.AppImage`, MANIFEST, "latest-linux-arm64.yml"],
+  body: "",
+  publishedAt: null,
   ...extra,
 });
 
@@ -224,18 +228,101 @@ describe("the manifest", () => {
   });
 });
 
+/** The block `scripts/release.py` (`install_notes`) puts under every release's notes, shortened. */
+const INSTALL = `## Install
+
+**Ubuntu, Debian and other systems with \`apt\`**: download \`MoreCode-0.8.0-amd64.deb\` and run
+
+\`\`\`sh
+sudo apt install ./MoreCode-0.8.0-amd64.deb
+\`\`\`
+
+[Install guide: the \`morecode\` command, no FUSE and updates](https://github.com/anydagorg/morecode#install)
+`;
+
+describe("the release notes", () => {
+  it("are a release's changelog section, cut before the Install block", () => {
+    const section =
+      "### Features\n\n- **ui:** the update card (#482)\n- **content:** lessons in parts";
+    expect(releaseNotes(`${section}\n\n${INSTALL}`)).toBe(section);
+    expect(releaseNotes(`${section}\r\n\r\n${INSTALL.replaceAll("\n", "\r\n")}`)).toBe(section);
+    expect(releaseNotes(section)).toBe(section);
+    expect(releaseNotes(INSTALL)).toBe("");
+    expect(releaseNotes("")).toBe("");
+  });
+
+  it("end only at the Install heading itself", () => {
+    const body = "- Install the AppImage once\n- ## Install is not a line of its own here";
+    expect(releaseNotes(body)).toBe(body);
+    expect(releaseNotes(`### Installing\n\n- one\n\n${INSTALL}`)).toBe("### Installing\n\n- one");
+  });
+
+  it("of a nightly are its commits, under their heading", () => {
+    const sha = "0123456789abcdef0123456789abcdef01234567";
+    const body = `A build of \`develop\` at \`${sha}\`. Not a release.\n\n- fix: late (#4)\n- chore: tidy (#3)\n\n${INSTALL}`;
+    expect(releaseNotes(body)).toBe(
+      `### ${NIGHTLY_HEADING}\n\n- fix: late (#4)\n- chore: tidy (#3)`,
+    );
+    expect(NIGHTLY_HEADING).toBe("Changes since the last nightly");
+    // The first nightly after a release with nothing new, or a body with no commits.
+    expect(releaseNotes(`A build of \`develop\` at \`${sha}\`. Not a release.\n\n${INSTALL}`)).toBe(
+      "",
+    );
+  });
+
+  it("are chosen with their release", () => {
+    const releases = [
+      release("v0.8.0", { body: `- new\n\n${INSTALL}`, publishedAt: "2026-12-19T03:43:00Z" }),
+      release("v0.7.0", { body: "- old" }),
+    ];
+    expect(choose(releases, { running: "0.7.0", channel: "stable", manifest: MANIFEST })).toEqual({
+      tag: "v0.8.0",
+      version: "0.8.0",
+      notes: "- new",
+      publishedAt: "2026-12-19T03:43:00Z",
+    });
+  });
+});
+
 describe("the release list", () => {
   it("reads GitHub's answer and leaves out what is not a release", () => {
     const body = [
-      { tag_name: "v0.2.0", draft: false, prerelease: false, assets: [{ name: MANIFEST }, {}] },
+      {
+        tag_name: "v0.2.0",
+        draft: false,
+        prerelease: false,
+        assets: [{ name: MANIFEST }, {}],
+        body: "### Features\n\n- one",
+        published_at: "2026-12-19T03:43:00Z",
+      },
       { tag_name: 7, assets: [] },
       null,
       { tag_name: "v0.1.0" },
-      { tag_name: "0.3.0-nightly.20261220", prerelease: true, assets: [{ name: 1 }] },
+      {
+        tag_name: "0.3.0-nightly.20261220",
+        prerelease: true,
+        assets: [{ name: 1 }],
+        body: null,
+        published_at: "yesterday",
+      },
     ];
     expect(releasesFrom(body)).toEqual([
-      { tag: "v0.2.0", draft: false, prerelease: false, assets: [MANIFEST] },
-      { tag: "0.3.0-nightly.20261220", draft: false, prerelease: true, assets: [] },
+      {
+        tag: "v0.2.0",
+        draft: false,
+        prerelease: false,
+        assets: [MANIFEST],
+        body: "### Features\n\n- one",
+        publishedAt: "2026-12-19T03:43:00Z",
+      },
+      {
+        tag: "0.3.0-nightly.20261220",
+        draft: false,
+        prerelease: true,
+        assets: [],
+        body: "",
+        publishedAt: null,
+      },
     ]);
     expect(() => releasesFrom({ message: "API rate limit exceeded" })).toThrow("not a list");
   });
@@ -342,6 +429,8 @@ describe("the channel rule, for any release list", () => {
       // A version with a `-` is always marked a prerelease; a plain one may be marked too.
       prerelease: version.includes("-") || marked,
       assets: manifest ? [manifest] : [],
+      body: "",
+      publishedAt: null,
     }));
 
   const allowed = (r: Release, channel: Channel) => {

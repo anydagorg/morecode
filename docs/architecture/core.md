@@ -62,10 +62,13 @@ Times are milliseconds since the Unix epoch (UTC). Durations carry their unit in
 | `attempt_events` | user | `id`, `slug`, `what` (`review_started`/`hint`/`solution`/`submission`: what was started or opened), `made_at` (only with `submission`: when the code that was opened was recorded), `at` |
 | `not_run` | user | `id` (only grows), `slug`, `language`, `code`, `created_at`: code that was in the editor and [never run](#code-that-was-never-run) |
 | `lesson_reads` | user | `id` (only grows), `slug`, `read_at`: one row each time a wiki page is [marked read](#lesson-read-marks); no foreign key, and no index table is read to write it |
+| `quiz_attempts` | user | `id` (only grows), `quiz` (the quiz's slug), `answers` (a JSON array: the choice picked for each question, from 0), `score` (how many were right, at most `questions`), `questions` (how many the quiz had then, at least 1), `taken_at`: one row each time a [quiz](#quizzes) is taken to the end; no foreign key |
+| `card_sessions` | user | `id` (only grows), `subject`, `topic` (the deck's topic as a slug; NULL for a session of every due card of the subject), `part` (the wiki page's slug its cards come from; NULL for a whole deck or subject, and then `topic` must be NULL or the cards whole), `every_card` (0 or 1; always 0 with no topic), `cards` (the ids it started with, a JSON array in the order to show them), `started_at`: a [flashcard session](#flashcards) |
+| `card_answers` | user | `id` (only grows), `session` (deleted with it), `card` (the card's id; no foreign key), `right` (0 or 1), `at`: each answer to a card, one row each |
 | `problems` | index | `slug`, `pack`, `position` (display order in the pack), `title`, `title_folded` (lowercase, for search and sorting), `topic_list` (the topics as a JSON array, in the pack's order, the main one first, so listing needs no query per problem), `difficulty` (`easy`/`medium`/`hard`), `limits` (JSON), `hash` |
 | `problem_topics` | index | `slug`, `topic`, for the topic filter; it has no order |
 | `problems_fts` | index | FTS5 over `title`, kept in step with `problems` by triggers |
-| `wiki_pages` | index | FTS5 over the wiki pages' `name` (the topic and the title), with `name_folded`, `slug`, `pack`, `title`, `topic_list` and `overview` kept unindexed beside it; `rowid` is a page's place in the index ([the wiki](catalog.md#the-wiki)) |
+| `wiki_pages` | index | FTS5 over the wiki pages' `name` (the topic and the title), with `name_folded`, `slug`, `pack`, `subject`, `title`, `topic_list` and `overview` kept unindexed beside it; `rowid` is a page's place in the index ([the wiki](catalog.md#the-wiki)) |
 
 **No user table refers to an index table**, so the index can be dropped and rebuilt at any time
 without touching user data. Verdicts are stored as the judge names them; the store interprets none
@@ -122,7 +125,11 @@ adds `submissions.solve_time_seconds`, which
 stays `NULL` for a submission recorded before it and for every submission that is not an accepted
 Submit; version 5 adds `review_dates`, `attempt_events` and `not_run`, and the index
 `submits_by_slug`, which holds all the [review queue](#reviews) reads of a Submit; version 6 adds
-`lesson_reads`, empty for a store that had none.
+`lesson_reads`, empty for a store that had none; version 7 adds `quiz_attempts`, likewise; version 8
+adds `card_sessions` and `card_answers` ([flashcards](#flashcards)), likewise; version 9 lets a
+session name no topic (a section's, S9), making both tables again with every row, its id and each
+table's high-water mark of ids kept, sessions still before answers; version 10 lets a session name
+one lesson part of a deck (P5), adding `card_sessions.part` at the end, so every row stays.
 
 Foreign keys are off while migrations run because SQLite cannot turn them off inside a
 transaction, and with them on, its recipe for changing a table (create `t_new`, copy the rows,
@@ -215,7 +222,7 @@ order, and in one write transaction, like a restore's last step:
 1. The data as it is now is copied to `backups/morecode-before-reset-<UTC date>-<HHMMSS>.db`, the
    way a restore's is (taken again if another connection wrote before the lock). It is a backup
    like any other: `Store::restore_backup` takes it, so a reset can be undone whole.
-2. Every user table is emptied but those in `reset::KEPT`: `settings` (the theme, text sizes,
+2. Every user table is emptied but those in `reset::KEPT`: `settings` (the theme, the primary colour, text sizes,
    updates and the last use by an agent), and `sets` and `set_items` (a set is something the
    person made, not progress). The tables are read from the migrations, as a restore's are, so a
    table added later is **cleared** with no change here, unless it is named in `KEPT`.
@@ -224,7 +231,9 @@ order, and in one write transaction, like a restore's last step:
 
 What goes: submissions and their cases, solves and their times, stars (`progress`), drafts, the code
 that was [never run](#code-that-was-never-run), custom cases, review dates and the record of what
-was opened (`review_dates`, `attempt_events`), and the wiki's read marks (`lesson_reads`). The ids
+was opened (`review_dates`, `attempt_events`), the wiki's read marks (`lesson_reads`), the quiz
+attempts with their best scores (`quiz_attempts`), and the flashcard sessions and answers
+(`card_sessions`, `card_answers`). The ids
 that only grow are **not** reset, so a number is never given to something else after a reset. The
 index tables are not touched: the same packs are there, so the app is as on a first start with them.
 
@@ -319,23 +328,30 @@ problems with 10,000 submissions.
 ### Today
 
 Module `morecode_core::today`: `today(store, catalog)` is what `GET /api/today` answers, a list of
-areas. Until subjects ship (#355) there is one, **Algorithms** (`algorithms`), made of every
-installed problem; a second needs no new route. An area has its `solved` and `total`, the problems
-`solved_this_week` (first solves since Monday, as the [stats](#stats)' last week counts `new`; a
-review is not one) and its `steps`, in this order, each **left out when there is none**:
+areas, **one per subject** an installed pack teaches (S11), in `Subject::ALL`'s order:
+**Algorithms** (`algorithms`) always, first, then **System design** (`system-design`) when a pack
+teaches it. Every problem is Algorithms', the section with Problems; another subject's area has its
+decks and no problems (its `solved`, `total` and `solved_this_week` are 0). An area has its `solved`
+and `total`, the problems `solved_this_week` (first solves since Monday, as the [stats](#stats)'
+last week counts `new`; a review is not one), `cards` and `cards_known` (its decks' cards, and how
+many are [known](#when-a-card-comes-back): "32 of 160 cards known", S13), and its `steps`, in this
+order, each **left out when there is none**:
 
 1. **Review**: the problems of `reviews::queue`'s `today` list, in its order, so exactly those
-   `GET /api/reviews` says are due. `estimate_seconds` adds, for each, the usual time of its
-   difficulty, and is left out unless every difficulty among them has one.
-2. **Continue**: of the problems not solved, the one with the latest draft (`drafts.updated_at`) or
+   `GET /api/reviews` says are due (Algorithms' area only), and `decks`, the area's decks with cards
+   due in the queue's order (`Queue::decks` of its subject); there is a step when either has one.
+   `estimate_seconds` adds, for each problem, the usual time of its difficulty, and is left out
+   unless every difficulty among them has one.
+2. **Continue** (Algorithms' area): of the problems not solved, the one with the latest draft (`drafts.updated_at`) or
    Run or Submit (`Store::worked_on`; a tie goes to the first slug). It gives the problem, when
    its draft was saved (left out when it has none), `last_worked_at` and `usual_seconds`. Solved, it
    goes, and the one before it comes back.
-3. **Next topic**: the first topic of the [learning path](catalog.md#the-learning-path)
-   (`Catalog::path`), in its order, that has problems left (`solved` fewer than its problems, so a
+3. **Next topic** (Algorithms' area): the first topic of the Algorithms [learning path](catalog.md#the-learning-path)
+   (`Catalog::path(store, Subject::Algorithms)`), in its order, that has problems left (`solved` fewer than its problems, so a
    topic with no problem is passed over), with its counts and its **first lesson**: the first page
-   of the topic in the wiki's order, its overview and then its pages by `order`. Finishing a topic
-   moves on to the next one. With no path there is no step.
+   of the topic in the Algorithms wiki's order, its overview and then its pages by `order`. Finishing a topic
+   moves on to the next one. With no path there is no step. This is not the path's
+   [current topic](#the-current-topic): the UI's Pick up reads that from `GET /api/path`.
 
 The **usual time** of a difficulty is the median of the timed accepted Submits of its problems
 (`progress::usual_times`, pure like `count_stats`, over the stats' rows); a difficulty with none
@@ -393,6 +409,67 @@ a page is marked, with its `slug` and `read_at` (milliseconds, from the store's 
 
 #357's case studies build on this table, and so does the activity of Home.
 
+### Quizzes
+
+A quiz (S8) is multiple-choice questions on one topic, from a pack's `quizzes/`
+([content](content.md#quizzes)). The catalog holds every quiz whole, as quizzes are small, once
+their topics and parts are resolved ([catalog](catalog.md#quizzes)); `quiz_attempts` (module
+`store::quiz_attempts`) keeps what the user did with them.
+
+- **An attempt answers every question once**, in order, each with the index of a choice from 0.
+  `Catalog::take_quiz(store, slug, answers)` checks the answers against the quiz (an answer per
+  question, each naming one of its choices: `AnswerError` otherwise, and nothing is recorded),
+  scores them, records the attempt (`Store::record_quiz_attempt`) and gives `Taken`: the attempt,
+  each question checked (`Checked`: the choice, the right one, `why` and the lesson `part`), the
+  quiz with its record, and `new_best`.
+- **One answer can be checked at once** with `Catalog::check_answer(slug, number, choice)`, the
+  question numbered from 1: the right choice and why, as the quiz screen shows after each question.
+  It records nothing; only a whole attempt counts.
+- **The best score is worked out, never stored**: `QuizRecord::of(attempts)` gives the number of
+  attempts, the last, and the best, the attempt with the most right for its number of questions
+  (`QuizAttempt::beats` compares by cross-multiplying, so a quiz whose length changed still
+  compares), the first of equals. An attempt keeps `questions`, so its score keeps its meaning if
+  the quiz changes. `Store::quiz_records()` gives each quiz's record, by slug.
+- **8 of 10 passes**: `passes(score, questions)` is true at `PASS_PERCENT` (80) or more right, and a
+  quiz is passed when its best attempt is. A property test holds the rule to the 80 % line, and
+  another holds the best to beat no attempt.
+- **A quiz is practice only.** It changes no topic's state (S6: a System design topic is done on
+  its lesson and its cards) and never comes back in Review (S8): neither [the path](#the-current-topic)
+  nor [the review queue](#reviews) reads `quiz_attempts`, and an attempt is not work on a topic for
+  the current topic. `tests/quizzes.rs` checks both with the sample pack's quiz.
+- Like `lesson_reads`, **the slug refers to no table**: a quiz that leaves every pack keeps its
+  attempts and has its best score again when it comes back. It is a user table, so backups carry it,
+  and a reset clears it.
+
+### The current topic
+
+The [learning path](catalog.md#the-learning-path)'s current topic (`LearningPath::current`, what
+`GET /api/path` gives as `current`; B14) is the topic in progress that was worked on last, else the
+first not started, else none. **Each subject has its own**, over its own path: reading a part of a
+System design lesson moves System design's current topic and never Algorithms', and a topic's state
+counts only its subject's pages, problems and cards. `TopicState::of(TopicCounts)` is the rule (S6):
+a topic is **done** when it has something to do and every part of its lesson is read, every problem
+solved and every card [known](#flashcards) (its last answer right); **in progress** when a part is
+read, a problem started or a card answered; else not started. So a System design topic, with no
+problems yet, is done exactly when its lesson is read and every card's last answer is right, and a
+wrong answer takes it back to in progress. `Catalog::path(store, subject)` gives each topic its
+`worked_at`, the latest of:
+
+- **a part of its lesson marked read**: the part's `read_at` ([lesson read marks](#lesson-read-marks)),
+  so marking a part that is marked already changes nothing, and unmarking it takes its time away;
+- **a Run or a Submit of one of its problems**: the problem's latest `submissions.created_at`;
+- **a draft of one of its problems saved**: its `drafts.updated_at`, in the editor's language
+  (`progress::LANGUAGE`);
+- **a card of its deck answered**: the card's latest `card_answers.at`.
+
+The last two are `Store::worked_on`, the same reading [Today's Continue](#today) makes. A problem
+in several topics counts for its **main topic only** (the first of its `topics`), the one whose
+problems it is listed under and whose state it moves ([catalog.md](catalog.md#the-learning-path)):
+a draft of 3Sum (Two Pointers, then Arrays & Hashing) works on Two Pointers. Done topics are never
+current however late they were worked on, and a tie goes to the first on the path.
+`current_topic(&[(state, worked_at)])` is the rule, pure, with a property test; the route reads
+`current` from the core and does not count it again.
+
 ### Test cases
 
 A custom case is checked against the problem's signature when it is added
@@ -441,9 +518,13 @@ answers "unknown problem" itself (`Catalog::contains`) where the function takes 
 | `cases` | `custom_cases`, `add_case`, `keep_case`, `delete_case` |
 | `progress` | `of`, `Store::all_progress` (not started ones: `Catalog::search`) |
 | `stats` | `stats` (`count_stats` over `Store::stats_input`) |
-| `today` | `today::today` (reviews, `Store::worked_on`, `Catalog::reading_order`, `progress::usual_times`) |
+| `today` | `today::today` (reviews, `Store::worked_on`, `Catalog::path` of Algorithms, `progress::usual_times`) |
+| `path`, `subjects` | `Catalog::path(store, subject)`, `Catalog::subjects` (with `Catalog::has_subject` for `unknown_subject`) |
+| `quizzes`, `quiz`, `quiz-check`, `quiz-attempt` | `Catalog::quizzes(store, subject, topic)`, `Catalog::quiz` with `Catalog::quiz_summary`, `Catalog::check_answer`, `Catalog::take_quiz` ([quizzes](#quizzes)) |
 | `activity` | `activity::activity` (`reviews::rule::solves`, `Store::lesson_read_days`) |
 | `stars` | `set_star`, `starred` (and `Catalog::search` with `starred`) |
+| `decks`, `deck` | `cards::decks` (with `due_only`, which decks have due cards and how many), `cards::deck` |
+| `card-session`, `answer-card` | `cards::start`, `cards::session`, `cards::answer` |
 
 and those in [`reviews`](#reviews): `queue`, `of`, `set_date`, `start` and `note_opened` for the
 `reviews` feature, `replace_draft` for `draft`, and `not_run` and `Store::not_run` for `history` and
@@ -544,6 +625,88 @@ once.
 
 `reviews::note_opened` writes that a hint, the solution or some code was opened, once a day in an
 attempt, as a second time would change nothing. Whether it counts is the rule's to say.
+
+## Flashcards
+
+A System design topic is practised with its deck (S7): a card's question, then its answer, which the
+user grades **I got it wrong** or **I got it right**. Module `morecode_core::cards`; the decks are the
+catalog's ([catalog.md](catalog.md#decks)), the answers the store's (`store/cards.rs`). Like a
+problem's review, **when a card comes back is worked out from its answers each time**, never stored:
+`cards::rule::review(answers, today)` is a pure function, and `rule::pending` says what a session has
+left.
+
+### When a card comes back
+
+The days are the problems' ([the steps](#the-steps), M4), and the code that moves a step is the same
+(`reviews::rule::next_step` and `day_after`):
+
+| | Right | Wrong |
+|---|---|---|
+| A new card, or one whose last answer was wrong | back on day 1 | due now: back in this session |
+| Answered on or after its day, at Day 1, 3 or 7 | the next step: back in 3, 7 or 30 days | due now: its days start again |
+| Answered on or after its day, at Day 30 | **mastered** | due now: its days start again |
+| Answered before its day | the same step again, from today | due now: its days start again |
+
+So right answers go 1, 3, 7, 30, mastered, and a wrong answer at any time sends the next right one
+back to day 1. A card is **known** while its last answer is right, mastered ones included; that is
+what a topic's [state](#the-current-topic) counts. What `review` says of a card (`CardReview`):
+`standing` (`New`, `Coming`, `Due`, `Mastered`), `day` and `days` (when it comes back; a wrong one
+on the day of that answer), `step`, `known`, `if_right` (what a right answer today gives: `Days(n)`
+or `Mastered`), `last` and `answers`. Days are those [where the user is](#time). A property test
+walks random answer sequences over random days and checks each step against this table.
+
+### Sessions
+
+`cards::start(store, catalog, subject, topic, every_card)` starts a session of a deck: its **due**
+cards (their day come, or their last answer wrong), or with `every_card` all of them, in the deck's
+order. A card never answered is **new**, not due, as a problem never solved is not: a deck is
+started the first time with `every_card`, and a new deck is not among those with cards due. Asking for the due ones when none is refused (`CardError::NothingDue`),
+so a session always has a card. The session keeps that list (`card_sessions.cards`): cards added to
+the deck later are not in it, and one that leaves every pack is left out of it as it is read.
+
+`cards::start(…, part)` starts a session of **one lesson part** of the deck (P5): only the cards that
+name that part, by the same rule as a deck's (the due ones, or with `every_card` every card of the
+part). The part must be one the deck has (`CardError::UnknownPart`), and asking for its due cards
+when none is is refused (`CardError::NothingDueInPart`). The session keeps the part's slug
+(`card_sessions.part`), its view says it (`Session::part`), and each answer counts for the card and
+its deck as any answer does.
+
+`cards::start_due(store, catalog, subject)` is the section's own review (S9, "Study the N due"): one
+session of **every due card of the subject**, across its decks, deck by deck in the order `decks`
+lists them (the path's), each deck's in its order. Its row names no topic; `Session::deck` is `None`
+and each card says its topic (`CardState::topic`, `topic_name`). Nothing due is refused
+(`CardError::NothingDueIn`). It is studied as a deck's session: the same `left`, the same answers,
+and each card keeps its own days. `Session::due` counts the cards due now of what the session is of,
+its part, its deck or its subject.
+
+What it has **left** (`Session::left`, the first is the next) is `rule::pending`: the cards it never
+answered, in its order, then those whose last answer in it was wrong, in the order of those answers.
+So a wrong card comes back after the others, and again until it is answered right; a property test
+checks that over random answers. The session is **over** when nothing is left.
+
+`cards::answer(store, catalog, session, card, right)` records an answer. The card must be one the
+session has left (`CardError::NotLeft`, which lists them): a card answered right in it is done, and
+an over session takes none (`SessionOver`). The check is made **in the write transaction**
+(`Store::answer_card`), so of two clients that answer the same card at once, the second is refused.
+An answer counts for the card wherever it was given: its days follow every answer, of every session.
+
+`cards::decks(store, catalog, subject, due_only)` gives each deck with its counts (`cards`, `known`,
+`due`, `new`, `mastered`), when it was last answered and `due_day` and `due_days` (the earliest day
+of its due cards, and how many days from today that is: how overdue the deck is; `None` with none
+due), and its **parts** (P5): each lesson part its cards name, once, with the same counts over the
+part's cards only, in the lesson's order (a part not in the lesson after those); a card with no part
+is counted in the deck only, so the parts' `cards` add up to the deck's cards that have a part. The
+decks are in their subject's path order; with `due_only`, only those with a card due.
+
+**In the review queue** (S11, S12). `cards::due_decks(store, catalog)` is those decks, of every
+subject, the most overdue first (`due_days`, a tie keeping the path's order): `reviews::queue` gives
+them as `Queue::decks`. `Queue::due()` is **today's queue**, both subjects in one: `today` and `decks`
+merged by how overdue each row is (a problem's `days`, a deck's `due_days`), the most first, a
+problem before a deck on the same day, each list keeping its own order. A deck is one row however
+many cards it has due, and there is no limit of five on decks. `GET /api/reviews` answers it as
+`queue` (each row tagged `kind`: `problem` or `deck`) with `due`, its length, which the Review badge
+shows; without decks `queue` is `today`. `GET /api/today` puts each area's decks in its Review step.
+A quiz is never in it (S8).
 
 ## Resources and the scheduler
 

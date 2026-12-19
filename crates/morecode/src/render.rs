@@ -8,7 +8,7 @@ use morecode::client::Judged;
 use morecode::position::line_column;
 use morecode::topics;
 use morecode::visuals::page_markdown;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 /// A value longer than this is cut where it is shown in a line.
 const SHOWN: usize = 80;
@@ -569,6 +569,260 @@ fn short_date(iso: &str) -> String {
 
 /// The learning path: the topics in order, under their group's heading, with a `✓` on a topic
 /// that is done and a `▶` on the current one.
+/// A subject's name, as `GET /api/subjects` gives it, from its id.
+fn subject_name(id: &str) -> &str {
+    match id {
+        "algorithms" => "Algorithms",
+        "system-design" => "System design",
+        other => other,
+    }
+}
+
+/// The subjects, each with its id (what `--subject` takes), its packs and its counts.
+pub fn subjects(found: &Value) -> String {
+    let rows: Vec<_> = items(found)
+        .map(|subject| {
+            let count = |key: &str| subject[key].as_u64().unwrap_or(0);
+            let mut done = vec![format!(
+                "{} of {} topics done",
+                count("topics_done"),
+                count("topics")
+            )];
+            done.push(format!(
+                "{} of {} pages read",
+                count("pages_read"),
+                count("pages")
+            ));
+            if count("problems") > 0 {
+                done.push(format!(
+                    "{} of {} problems solved",
+                    count("solved"),
+                    count("problems")
+                ));
+            }
+            let packs: Vec<&str> = items(&subject["packs"]).map(text).collect();
+            vec![
+                text(&subject["name"]).to_owned(),
+                text(&subject["id"]).to_owned(),
+                done.join(", "),
+                format!("packs: {}", packs.join(", ")),
+            ]
+        })
+        .collect();
+    if rows.is_empty() {
+        "  no subjects: no pack is installed".to_owned()
+    } else {
+        table(&rows)
+    }
+}
+
+/// The decks, one row each: the topic and its slug, the subject, the cards, how many are known and
+/// how many are due.
+pub fn decks(found: &Value) -> String {
+    let rows: Vec<_> = items(found)
+        .map(|deck| {
+            vec![
+                text(&deck["name"]).to_owned(),
+                text(&deck["topic"]).to_owned(),
+                subject_name(text(&deck["subject"])).to_owned(),
+                cards_count(deck),
+                known_of(deck),
+                due_of(deck),
+            ]
+        })
+        .collect();
+    if rows.is_empty() {
+        "  no decks: no installed pack has flashcards, or none is due".to_owned()
+    } else {
+        table(&rows)
+    }
+}
+
+fn cards_count(deck: &Value) -> String {
+    match deck["cards"].as_u64() {
+        Some(1) => "1 card".to_owned(),
+        count => format!("{} cards", count.unwrap_or(0)),
+    }
+}
+
+/// "6 of 14 known", or "new" for a deck never studied.
+fn known_of(deck: &Value) -> String {
+    if deck["new"] == deck["cards"] {
+        "new".to_owned()
+    } else {
+        format!("{} of {} known", deck["known"], deck["cards"])
+    }
+}
+
+fn due_of(deck: &Value) -> String {
+    match deck["due"].as_u64() {
+        Some(0) | None => String::new(),
+        Some(due) => format!("{due} due"),
+    }
+}
+
+/// When a card comes back, as a list says it.
+fn card_day(card: &Value) -> String {
+    match text(&card["state"]) {
+        "new" => "new".to_owned(),
+        "mastered" => "mastered".to_owned(),
+        "due" if card["known"] == false => "due: answered wrong last".to_owned(),
+        "due" if card["days"] == 0 => "due today".to_owned(),
+        "due" => format!("due, {}", review_day(card)),
+        _ if card["days"] == 1 => "back tomorrow".to_owned(),
+        _ => format!("back on {}", review_day(card)),
+    }
+}
+
+/// What a right answer gives a card: "back tomorrow", "back in 3 days", or "mastered".
+fn if_right(card: &Value) -> String {
+    let next = &card["if_right"];
+    match (text(&next["kind"]), next["days"].as_u64()) {
+        ("mastered", _) => "mastered".to_owned(),
+        (_, Some(1)) => "back tomorrow".to_owned(),
+        (_, days) => format!("back in {} days", days.unwrap_or(1)),
+    }
+}
+
+/// A card as a deck or a session shows it: its question, its answer under it, and where it stands.
+fn card(card: &Value, number: usize) -> String {
+    let mut shown = format!(
+        "{number}. {}  ({})",
+        text(&card["question"]).trim(),
+        text(&card["id"])
+    );
+    for line in text(&card["answer"]).trim().lines() {
+        let _ = write!(shown, "\n   {line}");
+    }
+    let mut facts = vec![card_day(card)];
+    if let Some(part) = card["part"].as_object() {
+        let title = part["title"]
+            .as_str()
+            .unwrap_or_else(|| text(&part["slug"]));
+        facts.push(format!("from {title}"));
+    }
+    let _ = write!(shown, "\n   {}", facts.join(" · "));
+    shown
+}
+
+/// A deck's lesson parts, one row each in the lesson's order: the part and its slug (what `morecode
+/// study --part` takes), its cards, how many are known and how many are due.
+fn deck_parts(deck: &Value) -> String {
+    let rows: Vec<_> = items(&deck["parts"])
+        .map(|part| {
+            vec![
+                part["title"]
+                    .as_str()
+                    .unwrap_or_else(|| text(&part["slug"]))
+                    .to_owned(),
+                text(&part["slug"]).to_owned(),
+                cards_count(part),
+                known_of(part),
+                due_of(part),
+            ]
+        })
+        .collect();
+    table(&rows)
+}
+
+/// A deck: its counts, its lesson parts when its cards come from two or more, then every card.
+pub fn deck(found: &Value) -> String {
+    let deck = &found["deck"];
+    let mut facts = vec![
+        subject_name(text(&deck["subject"])).to_owned(),
+        cards_count(deck),
+        known_of(deck),
+    ];
+    facts.extend(Some(due_of(deck)).filter(|due| !due.is_empty()));
+    let mut shown = format!(
+        "{} ({}) · {}",
+        text(&deck["name"]),
+        text(&deck["topic"]),
+        facts.join(" · ")
+    );
+    if items(&deck["parts"]).count() >= 2 {
+        let _ = write!(shown, "\n\nParts\n{}", deck_parts(deck));
+    }
+    for (at, found) in items(&found["cards"]).enumerate() {
+        let _ = write!(shown, "\n\n{}", card(found, at + 1));
+    }
+    shown
+}
+
+/// A session: how far it is, then its next card and how to answer it, or that it is over.
+pub fn card_session(session: &Value) -> String {
+    let id = session["id"].as_i64().unwrap_or(0);
+    // A session of every due card of a subject has no deck: its cards say their topic.
+    let section = session["deck"].is_null();
+    let name = if section {
+        format!(
+            "the due cards of {}",
+            subject_name(text(&session["subject"]))
+        )
+    } else if let Some(part) = session["part"].as_object() {
+        let title = part["title"]
+            .as_str()
+            .unwrap_or_else(|| text(&part["slug"]));
+        format!("{} · {title}", text(&session["deck"]["name"]))
+    } else {
+        text(&session["deck"]["name"]).to_owned()
+    };
+    let total = items(&session["cards"]).count();
+    let left = items(&session["left"]).count();
+    let wrong = match session["wrong"].as_u64() {
+        Some(1) => "1 wrong answer".to_owned(),
+        count => format!("{} wrong answers", count.unwrap_or(0)),
+    };
+    if session["over"] == true {
+        let mut over = format!(
+            "Session {id} of {name} is over: {} of {total} right, {wrong}.",
+            session["right"]
+        );
+        if !section {
+            // A part's session says how far the part is; a deck's, the deck.
+            let of = if session["part"].is_object() {
+                &session["part"]
+            } else {
+                &session["deck"]
+            };
+            let _ = write!(over, " {} of {} cards known.", of["known"], of["cards"]);
+        }
+        return over;
+    }
+    let mut shown = format!(
+        "Session {id} of {name}: {} of {total} right, {left} left, {wrong}",
+        session["right"]
+    );
+    let next = text(&session["next"]);
+    if let Some((at, found)) = items(&session["cards"])
+        .enumerate()
+        .find(|(_, card)| text(&card["id"]) == next)
+    {
+        if section {
+            let _ = write!(shown, "\n\n{}", text(&found["topic_name"]));
+        }
+        let _ = write!(
+            shown,
+            "\n\n{}\n\nRight: {}. Wrong: again before the session ends.\n  morecode study answer {id} {next} right|wrong",
+            card(found, at + 1),
+            if_right(found),
+        );
+    }
+    shown
+}
+
+/// A card just answered, then its session.
+pub fn card_answered(answered: &Value) -> String {
+    let found = &answered["card"];
+    let id = text(&found["id"]);
+    let said = if found["known"] == true {
+        format!("{id}: right, {}", card_day(found))
+    } else {
+        format!("{id}: wrong, it comes back before the session ends")
+    };
+    format!("{said}\n{}", card_session(&answered["session"]))
+}
+
 pub fn path(path: &Value) -> String {
     let current = path["current"].as_str();
     let rows: Vec<_> = items(&path["topics"])
@@ -601,9 +855,14 @@ pub fn path(path: &Value) -> String {
             } else {
                 format!("{} min", lesson["minutes"])
             };
-            let problems = match topic["total"].as_u64() {
-                Some(0) | None => "no problems".to_owned(),
-                Some(total) => format!("{}/{total} solved", topic["solved"]),
+            let problems = match (topic["total"].as_u64(), topic["cards"].as_u64()) {
+                (Some(0) | None, Some(1..)) => String::new(),
+                (Some(0) | None, _) => "no problems".to_owned(),
+                (Some(total), _) => format!("{}/{total} solved", topic["solved"]),
+            };
+            let cards = match topic["cards"].as_u64() {
+                Some(0) | None => String::new(),
+                Some(cards) => format!("{}/{cards} known", topic["known"]),
             };
             vec![
                 mark.to_owned(),
@@ -611,13 +870,25 @@ pub fn path(path: &Value) -> String {
                 state.to_owned(),
                 lesson_state,
                 minutes,
-                problems,
+                [problems, cards]
+                    .into_iter()
+                    .filter(|it| !it.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(", "),
             ]
         })
         .collect();
+    // Algorithms, the subject left out, is not named; another is.
+    let of = match text(&path["subject"]) {
+        "" | "algorithms" => String::new(),
+        subject => format!(" of {}", subject_name(subject)),
+    };
     let mut shown = match path["total"].as_u64() {
-        Some(0) | None => return "  there is no learning path: no pack has one".to_owned(),
-        Some(total) => format!("  Learning path: {} of {total} topics done", path["done"]),
+        Some(0) | None => return format!("  there is no learning path{of}: no pack has one"),
+        Some(total) => format!(
+            "  Learning path{of}: {} of {total} topics done",
+            path["done"]
+        ),
     };
     if let Some(current) = items(&path["topics"]).find(|t| Some(text(&t["slug"])) == current) {
         let _ = write!(
@@ -820,6 +1091,153 @@ pub fn wiki_page(page: &Value, now: i64) -> String {
         .collect();
     if !beside.is_empty() {
         let _ = write!(shown, "\n\n{}", beside.join("\n"));
+    }
+    shown
+}
+
+/// The letter of choice `index` (from 0): `A`, `B`, …
+fn letter(index: &Value) -> String {
+    let index = index.as_u64().unwrap_or(0);
+    u8::try_from(index)
+        .ok()
+        .and_then(|i| b'A'.checked_add(i))
+        .map_or_else(|| index.to_string(), |b| char::from(b).to_string())
+}
+
+/// A quiz's best score and whether it is passed: "best 8 of 10, passed", or "not taken".
+fn quiz_standing(quiz: &Value) -> String {
+    let best = &quiz["best"];
+    if !best.is_object() {
+        return "not taken".to_owned();
+    }
+    let mut standing = format!(
+        "best {} of {}",
+        best["score"].as_u64().unwrap_or(0),
+        best["questions"].as_u64().unwrap_or(0)
+    );
+    if quiz["passed"] == true {
+        standing.push_str(", passed");
+    }
+    standing
+}
+
+/// How many right answers pass a quiz of `questions` at `percent`.
+fn pass_line(questions: u64, percent: u64) -> u64 {
+    (questions * percent).div_ceil(100)
+}
+
+/// The quizzes, each with its topic, its questions and the best score.
+pub fn quizzes(found: &Value) -> String {
+    let rows: Vec<_> = items(found)
+        .map(|quiz| {
+            vec![
+                text(&quiz["slug"]).to_owned(),
+                text(&quiz["title"]).to_owned(),
+                format!(
+                    "{} · {}",
+                    text(&quiz["topic"]),
+                    subject_name(text(&quiz["subject"]))
+                ),
+                format!("{} questions", quiz["question_count"].as_u64().unwrap_or(0)),
+                quiz_standing(quiz),
+            ]
+        })
+        .collect();
+    if rows.is_empty() {
+        "  no quiz matches".to_owned()
+    } else {
+        table(&rows)
+    }
+}
+
+/// A quiz's questions, each with its choices by letter, and how to answer them.
+pub fn quiz(quiz: &Value) -> String {
+    let slug = text(&quiz["slug"]);
+    let questions = quiz["questions"].as_array().map_or(0, Vec::len) as u64;
+    let percent = quiz["pass_percent"].as_u64().unwrap_or(80);
+    let mut shown = format!(
+        "{} ({slug})\n{} · {questions} questions · {} · passed at {} of {questions}",
+        text(&quiz["title"]),
+        text(&quiz["topic"]),
+        quiz_standing(quiz),
+        pass_line(questions, percent),
+    );
+    for question in items(&quiz["questions"]) {
+        let _ = write!(
+            shown,
+            "\n\n{}. {}",
+            question["number"].as_u64().unwrap_or(0),
+            text(&question["question"])
+        );
+        for (at, choice) in items(&question["choices"]).enumerate() {
+            let _ = write!(shown, "\n   {}. {}", letter(&at.into()), text(choice));
+        }
+    }
+    let _ = write!(
+        shown,
+        "\n\nAnswer them all with `morecode quiz take {slug} <a letter each>`, or check one with \
+         `morecode quiz check {slug} <number> <letter>`."
+    );
+    shown
+}
+
+/// Why the right choice is right, and the lesson part to read.
+fn why(checked: &Value) -> String {
+    let mut shown = text(&checked["why"]).to_owned();
+    if let Some(part) = checked["part"].as_str() {
+        let page = part.split_once('#').map_or(part, |(page, _)| page);
+        let _ = write!(shown, "\nRead more: morecode wiki {page}");
+    }
+    shown
+}
+
+/// One answer, checked.
+pub fn quiz_check(checked: &Value) -> String {
+    let verdict = if checked["right"] == true {
+        "Right.".to_owned()
+    } else {
+        format!("Not quite: the answer is {}.", letter(&checked["answer"]))
+    };
+    format!("{verdict}\n{}", why(checked))
+}
+
+/// An attempt: its score, the best, and each question.
+pub fn quiz_result(result: &Value) -> String {
+    let attempt = &result["attempt"];
+    let quiz = &result["quiz"];
+    let mut shown = format!(
+        "{} of {}, {}",
+        attempt["score"].as_u64().unwrap_or(0),
+        attempt["questions"].as_u64().unwrap_or(0),
+        if attempt["passed"] == true {
+            "passed"
+        } else {
+            "not passed"
+        },
+    );
+    let _ = write!(
+        shown,
+        ". {}{}.",
+        capitalised(&quiz_standing(quiz)),
+        if result["new_best"] == true {
+            " (a new best)"
+        } else {
+            ""
+        }
+    );
+    for checked in items(&result["results"]) {
+        let number = checked["number"].as_u64().unwrap_or(0);
+        if checked["right"] == true {
+            let _ = write!(shown, "\n\n✓ {number}. {}", letter(&checked["answer"]));
+        } else {
+            let _ = write!(
+                shown,
+                "\n\n✕ {number}. {}, but the answer is {}",
+                letter(&checked["choice"]),
+                letter(&checked["answer"])
+            );
+        }
+        shown.push_str(&indented(&why(checked)));
     }
     shown
 }
@@ -1060,6 +1478,36 @@ fn review_row(review: &Value) -> Vec<String> {
     ]
 }
 
+/// A deck with cards due, as a row of the review queue: its topic, how many cards are due, how
+/// many are known, how late its earliest due card is, and what a pass gives, which is each card's
+/// own.
+fn deck_row(deck: &Value) -> Vec<String> {
+    let due = match deck["due"].as_u64() {
+        Some(1) => "1 card".to_owned(),
+        count => format!("{} cards", count.unwrap_or(0)),
+    };
+    let when = json!({"day": deck["due_day"], "days": deck["due_days"]});
+    vec![
+        text(&deck["topic"]).to_owned(),
+        due,
+        format!("{} of {} known", deck["known"], deck["cards"]),
+        review_day(&when),
+        format!(
+            "{}: each card on its own",
+            subject_name(text(&deck["subject"]))
+        ),
+    ]
+}
+
+/// A row of today's queue: a problem or a deck.
+fn queue_row(row: &Value) -> Vec<String> {
+    if row["kind"] == "deck" {
+        deck_row(row)
+    } else {
+        review_row(row)
+    }
+}
+
 /// The day a problem was mastered, as in a date: "17 December 2026".
 fn mastered_row(review: &Value) -> Vec<String> {
     let problem = &review["problem"];
@@ -1076,7 +1524,12 @@ fn mastered_row(review: &Value) -> Vec<String> {
 
 /// What to review today, then every coming date, then what is mastered.
 pub fn reviews(found: &Value) -> String {
-    let today: Vec<_> = items(&found["today"]).map(review_row).collect();
+    // The queue has the decks with cards due among the problems; a server before it had `today`.
+    let today: Vec<_> = if found["queue"].is_array() {
+        items(&found["queue"]).map(queue_row).collect()
+    } else {
+        items(&found["today"]).map(review_row).collect()
+    };
     let coming: Vec<_> = items(&found["coming"]).map(review_row).collect();
     let mastered: Vec<_> = items(&found["mastered"]).map(mastered_row).collect();
     if today.is_empty() && coming.is_empty() && mastered.is_empty() {
@@ -1195,13 +1648,29 @@ pub fn activity(found: &Value) -> String {
 pub fn today(found: &Value, now: i64) -> String {
     let areas: Vec<String> = items(&found["areas"])
         .map(|area| {
-            let mut shown = format!(
-                "{}: {} of {} solved, {} this week",
-                text(&area["name"]),
-                area["solved"].as_u64().unwrap_or(0),
-                area["total"].as_u64().unwrap_or(0),
-                area["solved_this_week"].as_u64().unwrap_or(0),
-            );
+            let count = |key: &str| area[key].as_u64().unwrap_or(0);
+            // An area with no problems of its own (System design's) says only its cards.
+            let problems = area["id"].as_str().is_none_or(|id| id == "algorithms");
+            let mut shown = if problems || count("total") > 0 {
+                format!(
+                    "{}: {} of {} solved, {} this week",
+                    text(&area["name"]),
+                    count("solved"),
+                    count("total"),
+                    count("solved_this_week"),
+                )
+            } else {
+                text(&area["name"]).to_owned()
+            };
+            if count("cards") > 0 {
+                let _ = write!(
+                    shown,
+                    "{}{} of {} cards known",
+                    if shown.contains(':') { ", " } else { ": " },
+                    count("cards_known"),
+                    count("cards"),
+                );
+            }
             let steps: Vec<&Value> = items(&area["steps"]).collect();
             if steps.is_empty() {
                 shown.push_str("\n  nothing to do today");
@@ -1218,7 +1687,10 @@ pub fn today(found: &Value, now: i64) -> String {
 fn today_step(step: &Value, now: i64) -> String {
     match text(&step["kind"]) {
         "review" => {
-            let due: Vec<_> = items(&step["problems"]).map(review_row).collect();
+            let due: Vec<_> = items(&step["problems"])
+                .map(review_row)
+                .chain(items(&step["decks"]).map(deck_row))
+                .collect();
             let mut shown = format!("Review: {} due", due.len());
             if let Some(seconds) = step["estimate_seconds"].as_u64() {
                 let _ = write!(shown, ", {}", about(seconds));
@@ -1682,6 +2154,55 @@ mod tests {
     }
 
     #[test]
+    fn the_queue_has_the_decks_with_cards_due_among_the_problems() {
+        let mut problem = back("two-sum", "easy", "2026-12-16", 0);
+        problem["kind"] = json!("problem");
+        problem["step"] = json!(1);
+        problem["if_passed"] = json!({"kind": "next_step", "days": 7});
+        let deck = json!({
+            "kind": "deck", "subject": "system-design", "topic": "caching", "name": "Caching",
+            "cards": 14, "known": 6, "due": 3, "due_day": "2026-12-14", "due_days": -2,
+        });
+        let shown = reviews(&json!({
+            "queue": [deck, problem.clone()],
+            "today": [problem],
+            "coming": [],
+            "mastered": [],
+        }));
+        assert_eq!(
+            shown,
+            "To review today\n  \
+             caching  3 cards  6 of 14 known  2 days late  System design: each card on its own\n  \
+             two-sum  Easy     Day 3          today        if you pass: back in 7 days"
+        );
+    }
+
+    #[test]
+    fn today_names_the_cards_known_and_the_decks_due() {
+        let shown = today(
+            &json!({"areas": [
+                {"id": "algorithms", "name": "Algorithms", "solved": 2, "total": 9,
+                 "solved_this_week": 1, "cards": 0, "cards_known": 0, "steps": []},
+                {"id": "system-design", "name": "System design", "solved": 0, "total": 0,
+                 "solved_this_week": 0, "cards": 17, "cards_known": 4, "steps": [
+                    {"kind": "review", "problems": [], "decks": [
+                        {"subject": "system-design", "topic": "caching", "cards": 5,
+                         "known": 2, "due": 1, "due_day": "2026-12-16", "due_days": 0},
+                    ]},
+                ]},
+            ]}),
+            0,
+        );
+        assert_eq!(
+            shown,
+            "Algorithms: 2 of 9 solved, 1 this week\n  nothing to do today\n\n\
+             System design: 4 of 17 cards known\n  \
+             1. Review: 1 due\n       \
+             caching  1 card  2 of 5 known  today  System design: each card on its own"
+        );
+    }
+
+    #[test]
     fn dates_have_their_name_and_weekday() {
         for (day, name, weekday) in [
             ("2026-12-14", "14 December 2026", "Monday"),
@@ -1772,6 +2293,41 @@ mod tests {
             path(&json!({"topics": [], "current": null, "done": 0, "total": 0})),
             "  there is no learning path: no pack has one"
         );
+    }
+
+    #[test]
+    fn a_subject_other_than_algorithms_is_named_and_subjects_read_one_a_line() {
+        let found = json!({"subject": "system-design", "done": 0, "total": 0, "topics": [],
+                           "current": null});
+        assert_eq!(
+            path(&found),
+            "  there is no learning path of System design: no pack has one"
+        );
+        let found = json!([
+            {"id": "algorithms", "name": "Algorithms", "packs": ["starter", "neetcode-150"],
+             "topics": 20, "topics_done": 2, "pages": 74, "pages_read": 9, "problems": 150,
+             "solved": 12},
+            {"id": "system-design", "name": "System design", "packs": ["system-design"],
+             "topics": 4, "topics_done": 0, "pages": 11, "pages_read": 1, "problems": 0,
+             "solved": 0},
+        ]);
+        let shown = subjects(&found);
+        let lines: Vec<&str> = shown.lines().collect();
+        assert_eq!(lines.len(), 2, "{shown}");
+        assert!(
+            lines[0].starts_with(
+                "  Algorithms     algorithms     2 of 20 topics done, 9 of 74 pages read, 12 of \
+                 150 problems solved  packs: starter, neetcode-150"
+            ),
+            "{shown}"
+        );
+        assert!(
+            lines[1].starts_with(
+                "  System design  system-design  0 of 4 topics done, 1 of 11 pages read  "
+            ),
+            "{shown}"
+        );
+        assert!(lines[1].ends_with("  packs: system-design"), "{shown}");
     }
 
     /// The plan's `morecode run longest-substring sol.py`.

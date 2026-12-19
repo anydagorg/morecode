@@ -1,4 +1,7 @@
-/* The status dot and the review step (docs/design/mvp.md, "Two indicators"). Theme variables only. */
+/*
+ * The status dot, the review step (docs/design/mvp.md, "Two indicators") and the action pill.
+ * Theme variables only.
+ */
 
 .mc-dot {
   display: inline-grid;
@@ -24,26 +27,16 @@
   border: 1.5px solid var(--mc-color-externalBorder);
 }
 
+/* The svg fills the dot and draws on a 16-unit grid: an inner box of 75% sat on half pixels at
+ * 112% and 125% text, which blurred the tick and moved its ink off the dot's centre. */
 .mc-dot-tick {
-  width: 75%;
-  height: 75%;
+  width: 100%;
+  height: 100%;
   fill: none;
   stroke: currentColor;
-  stroke-width: 4;
+  stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-
-.mc-dot-numbered {
-  width: calc(22px * var(--mc-text-scale));
-  height: calc(22px * var(--mc-text-scale));
-}
-
-.mc-dot-number {
-  font-size: calc(11px * var(--mc-text-scale));
-  font-weight: 700;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
 }
 
 .mc-step {
@@ -76,4 +69,19 @@
 .mc-step-name {
   color: var(--mc-color-slate);
   font-size: calc(13px * var(--mc-text-scale));
+}
+
+/* The pill after a name: the half-done problem's Open, the current topic's Continue. */
+.mc-action-pill {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: var(--mc-color-action-fill);
+  color: var(--mc-color-action-text);
+  font-size: calc(12.5px * var(--mc-text-scale));
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  vertical-align: middle;
 }

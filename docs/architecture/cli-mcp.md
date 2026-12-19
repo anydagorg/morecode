@@ -57,18 +57,25 @@ their answers into text. `--help` on any command lists its arguments.
 | `today` | `GET /api/today` |
 | `activity [--weeks N]` | `GET /api/activity` |
 | `sets`, `set show <id> [--topics]` | `GET /api/sets`, `GET /api/sets/{id}` |
-| `path` | `GET /api/path` |
+| `path [--subject S]` | `GET /api/path` |
+| `subjects` | `GET /api/subjects` |
+| `decks [--subject S] [--due]`, `deck <topic> [--subject S]` | `GET /api/decks`, `GET /api/decks/{subject}/{topic}` |
+| `study <topic> [--subject S] [--all]`, `study show <session>` | `POST /api/decks/{subject}/{topic}/sessions`, `GET /api/card-sessions/{id}` |
+| `study due [--subject S]` | `POST /api/card-sessions` |
+| `study answer <session> <card> right\|wrong` | `POST /api/card-sessions/{id}/answers` |
+| `quizzes [--subject S] [--topic T]`, `quiz show <slug>` | `GET /api/quizzes`, `GET /api/quizzes/{slug}` |
+| `quiz check <slug> <number> <letter>`, `quiz take <slug> <letters>…` | `POST /api/quizzes/{slug}/check`, `POST /api/quizzes/{slug}/attempts` |
 | `config get [key]`, `config set <key> <value>` | `/api/settings` |
 | `machine` | `GET /api/machine` |
 | `backup [file] [--force]`, `restore <file> [--yes]` | `GET /api/backup`, `POST /api/restore` |
 | `reset [--yes]` | `POST /api/reset` |
 | `new <slug> [--title] [--difficulty] [--topic]`, `pack check <dir>` | `POST /api/problems`, `POST /api/packs/check` |
-| `wiki [--text T]`, `wiki <slug>` | `GET /api/wiki`, `GET /api/wiki/{slug}` |
+| `wiki [--text T] [--subject S]`, `wiki <slug>` | `GET /api/wiki`, `GET /api/wiki/{slug}` |
 | `wiki read <slug> [--undo]` | `PUT /api/wiki/{slug}/read`, `DELETE /api/wiki/{slug}/read` |
 | `mcp setup [--agent claude-code\|opencode\|other]` | `GET /api/agents` |
 
 `serve`, `doctor` and `mcp` (which serves MCP) are not features, nor are the parents `draft`, `case`, `set`,
-`config` and `pack`: `doctor` reads the sandbox itself, with no server.
+`config`, `pack` and `quiz`: `doctor` reads the sandbox itself, with no server.
 
 - A `<file>` of `-` is standard input.
 - `show` ends with the problem's wiki pages (`Wiki: two-pointers`), when it has any; `wiki <slug>`
@@ -82,10 +89,37 @@ their answers into text. `--help` on any command lists its arguments.
 - `path` prints the [learning path](catalog.md#the-learning-path): a line with how many topics are
   done and the current one, then the topics in their groups, each as `✓` (done), `▶` (the current
   topic) or `·`, its number and name, its state, its lesson (`lesson read`, `lesson 1/3 read`,
-  `lesson not read` or `no lesson`) with its read time, and `2/5 solved` or `no problems`. With no
-  group in the path the topics are one list. A problem counts under its main topic, the first that
+  `lesson not read` or `no lesson`) with its read time, `2/5 solved` or `no problems`, and for a
+  topic with a [deck](core.md#flashcards) `3/5 known` (in place of `no problems` when it has none).
+  With no group in the path the topics are one list. A problem counts under its main topic, the first that
   `show` prints; `problems --topic` finds it under any. `--json` has the route's answer. `problems --sort
   path` lists the problems in the path's order.
+- `subjects` prints one line a [subject](catalog.md#subjects): its name, its id (what `--subject`
+  takes: `algorithms`, `system-design`), its topics done, pages read and, when it has problems,
+  problems solved, and its packs. `path --subject` and `wiki --subject` (and `get_path` and
+  `list_wiki_pages` with `subject`) give that subject's; left out, they are Algorithms', and a
+  subject no installed pack teaches is refused with `unknown_subject`. `path` names a subject other
+  than Algorithms in its first line (`Learning path of System design: …`).
+- `decks` lists the decks of [flashcards](core.md#flashcards), of every subject unless `--subject`
+  says: each with its topic's name and slug, its subject, its cards and how many are known and
+  due; `--due` keeps those with a card due. `deck <topic>` prints each card's question and answer,
+  the lesson part it comes from and when it comes back. `study <topic>` starts a session of the
+  deck's due cards (every card with `--all`) and prints its id, how far it is and the next card,
+  with what a right answer gives and the command that answers it; `study answer <session> <card>
+  right` (or `wrong`) answers that card and prints the next, until the session is over, and `study
+  show <session>` prints where one is. A card answered wrong comes back before the session ends.
+  `deck` and `study` take System design's decks unless `--subject` says otherwise. Since `show` and
+  `answer` are subcommands, no deck can be studied with `study <topic>` when its slug is `show` or
+  `answer`.
+- `quizzes` lists the [quizzes](core.md#quizzes), one a line: slug, title, topic and subject,
+  `10 questions`, and `best 8 of 10, passed` or `not taken`; of every subject unless `--subject`
+  names one. `quiz show <slug>` prints its questions with their choices lettered `A.`, `B.`, … and
+  no answer. A choice is given by its letter, in any case: `quiz check <slug> 3 B` says `Right.` or
+  `Not quite: the answer is C.`, then why and `Read more: morecode wiki <page>`, and keeps nothing;
+  `quiz take <slug> ABCA…` (one letter a question, in one word or several) is an attempt: its score,
+  whether it passed, the best score (`(a new best)`), and each question as `✓` or `✕` with why. A
+  letter past `F`, or answers that do not fit the quiz, are refused. The API and MCP name a choice
+  by its index from 0, and a question by its number from 1.
 - `pick` prints the title, difficulty and slug of a problem that is not solved, at random; with none
   left it says so and exits 1.
 - `backup` writes `morecode-backup-YYYY-MM-DD.db` in the working directory, the name the server
@@ -99,9 +133,17 @@ their answers into text. `--help` on any command lists its arguments.
 - `reset` clears all your progress ([what goes](core.md#resetting-all-progress)): on a terminal it
   asks you to type `RESET`, and otherwise needs `--yes`. It sends `{"confirm": "RESET"}`, and
   prints what was removed and the copy it took first, which `morecode restore` takes.
+- `config set theme paper-dark` chooses Paper, Paper dark or follows the system with `system`,
+  and `config set primary blue` chooses the primary colour (`green`, `blue`, `purple`, `rose` or
+  `graphite`; [the themes](ui.md#themes)).
 - `config set blind on` (`off`, `true` and `false` too) [hides topics until a problem is
   solved](#hidden-topics). `config set remember_place off` (`on`, `true` and `false` too) stops
   each tab opening where you left it ([ui.md](ui.md#where-you-left-off)); it is on until set.
+  `config set timer_on_typing off` (`on`, `true` and `false` too) stops the solve timer starting on
+  the first change to the code ([ui.md](ui.md#the-timer-starts-on-the-first-change-to-the-code)); it
+  is on until set.
+  `config set folded_sections system-design` (subjects, one or several with commas, or `none`)
+  folds the sidebar's sections ([ui.md](ui.md#sections-s1)); none is folded until set.
 - A run's cases are numbered from 1, as `case keep <slug> <number>` takes them (the API's `index`
   is from 0). `case keep` uses the newest run of the problem unless `--submission` names one.
 - A set's problems are numbered from 1 too (the API's `position` is from 0).
@@ -125,7 +167,9 @@ their answers into text. `--help` on any command lists its arguments.
   `3 days late`, `today`, `tomorrow`, a day of the coming week, or the date, and `if you pass: back
   in 3 days` (or `mastered`); a mastered problem has `mastered 17 December 2026`. `review <slug>`
   says when one problem comes back and why, with its step and what a pass gives, or that it is
-  mastered since a day. The `<date>` of `review set` is `3d`, `2027-01-04`, `never` or
+  mastered since a day. What to review today is the route's `queue`: a deck of flashcards with
+  cards due is a row among the problems, `caching  3 cards  6 of 14 known  2 days late  System
+  design: each card on its own` (S11), studied with `morecode study <topic>`. The `<date>` of `review set` is `3d`, `2027-01-04`, `never` or
   `auto`.
 - `show --hints`, `show --solution`, `history --id` and `history --not-run` also send `POST
   /api/reviews/{slug}/opened`, with `--json` too: what you read here counts [as it does in the
@@ -136,8 +180,10 @@ their answers into text. `--help` on any command lists its arguments.
   `Not ranked yet (under three solved):`. Before the first solve it prints `Nothing solved yet.`
   (`docs/architecture/core.md`, "Stats" has what each number means). `--json` prints the route's
   answer.
-- `today` prints each area's counts, then its steps numbered in the order to do them: the reviews
-  due (with the time they take and a row for each), the problem to continue (with when its draft
+- `today` prints each area's counts (an area per subject; `System design: 4 of 17 cards known`, and
+  `N of M cards known` after the solved counts of an area with cards), then its steps numbered in
+  the order to do them: the reviews due (with the time they take and a row for each problem and
+  each deck with cards due), the problem to continue (with when its draft
   was saved and its usual time) and the next topic with the lesson to read first
   (`morecode wiki <slug>`). With no step it says `nothing to do today`. `--json` prints the
   route's answer.
@@ -274,16 +320,23 @@ another.
 | `get_stats` | | `GET /api/stats` |
 | `get_today` | | `GET /api/today` |
 | `get_activity` | [`weeks`] | `GET /api/activity` |
-| `get_path` | | `GET /api/path` |
+| `get_path` | [`subject`] | `GET /api/path` |
+| `list_subjects` | | `GET /api/subjects` |
+| `list_decks`, `get_deck` | [`subject`, `due`]; `topic` [`subject`] | `GET /api/decks`, `GET /api/decks/{subject}/{topic}` |
+| `start_card_session`, `get_card_session` | `topic` [`subject`, `every_card`]; `session` | `POST /api/decks/{subject}/{topic}/sessions`, `GET /api/card-sessions/{id}` |
+| `start_due_card_session` | [`subject`] | `POST /api/card-sessions` |
+| `answer_card` | `session`, `card`, `right` | `POST /api/card-sessions/{id}/answers` |
+| `list_quizzes`, `get_quiz` | [`subject`, `topic`]; `slug` | `GET /api/quizzes`, `GET /api/quizzes/{slug}` |
+| `check_quiz_answer`, `submit_quiz` | `slug`, `number`, `choice`; `slug`, `answers[]` | `POST /api/quizzes/{slug}/check`, `POST /api/quizzes/{slug}/attempts` |
 | `star_problem`, `unstar_problem` | `slug` | `/api/stars/{slug}` |
 | `list_sets`, `get_set` | ; `id` [`show_topics`] | `GET /api/sets`, `GET /api/sets/{id}` |
-| `get_settings`, `update_settings` | [`theme`, `code_size_px`, `app_text_percent`, `blind`, `remember_place`] to update | `/api/settings` |
+| `get_settings`, `update_settings` | [`theme`, `primary`, `code_size_px`, `app_text_percent`, `blind`, `remember_place`, `timer_on_typing`, `folded_sections`] to update | `/api/settings` |
 | `get_machine` | | `GET /api/machine` |
 | `create_problem` | `slug`, [`title`, `difficulty`, `topics[]`] | `POST /api/problems` |
 | `check_pack` | `path` | `POST /api/packs/check` |
 | `create_backup`, `restore_backup` | `path` | `GET /api/backup`, `POST /api/restore` |
 | `reset_progress` | `confirm` (`"RESET"`) | `POST /api/reset` |
-| `list_wiki_pages`, `get_wiki_page` | [`text`]; `slug` | `GET /api/wiki`, `GET /api/wiki/{slug}` |
+| `list_wiki_pages`, `get_wiki_page` | [`text`, `subject`]; `slug` | `GET /api/wiki`, `GET /api/wiki/{slug}` |
 | `mark_read` | `slug`, [`read`] | `PUT /api/wiki/{slug}/read`, or `DELETE` when `read` is false |
 
 ### The last use by an agent

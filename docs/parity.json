@@ -102,7 +102,7 @@
     },
     {
       "id": "reviews",
-      "what": "See which solved problems come back today and later (day 1, 3, 7 and 30, then mastered) and which are mastered, with each one's step and what a pass gives, change a date, and start a review with an empty editor",
+      "what": "See which solved problems come back today and later (day 1, 3, 7 and 30, then mastered) and which are mastered, with each one's step and what a pass gives, and today's queue with the decks of flashcards that have cards due among the problems, a deck counted once in the badge; change a date, and start a review with an empty editor",
       "status": "done",
       "rest": [
         "GET /api/reviews",
@@ -144,7 +144,7 @@
     },
     {
       "id": "today",
-      "what": "See what to do today in each area: the reviews due, the problem to continue and the next topic with its first lesson",
+      "what": "See what to do today in each subject's area: the reviews and the decks with cards due, the problem to continue and the next topic with its first lesson, and how many cards are known",
       "status": "done",
       "rest": ["GET /api/today"],
       "cli": ["today"],
@@ -160,11 +160,59 @@
     },
     {
       "id": "path",
-      "what": "See the learning path: the topics in order and in groups, with each lesson, its problems and your progress",
+      "what": "See the learning path of a subject (Algorithms unless one is named): the topics in order and in groups, with each lesson, its problems and your progress; the app's jump box finds a lesson or one of its parts by name from it",
       "status": "done",
       "rest": ["GET /api/path"],
       "cli": ["path"],
       "mcp": ["get_path"]
+    },
+    {
+      "id": "subjects",
+      "what": "List the subjects the installed packs teach (Algorithms, and System design when a pack teaches it), each with its packs, its topics and pages and how many are done and read, and its problems and how many are solved",
+      "status": "done",
+      "rest": ["GET /api/subjects"],
+      "cli": ["subjects"],
+      "mcp": ["list_subjects"]
+    },
+    {
+      "id": "decks",
+      "what": "List the decks of flashcards, one per topic, with how many cards each has, knows, has due and has never answered; or only the decks with a card due, for Today and Review",
+      "status": "done",
+      "rest": ["GET /api/decks"],
+      "cli": ["decks"],
+      "mcp": ["list_decks"]
+    },
+    {
+      "id": "deck",
+      "what": "Read a topic's deck: its lesson parts in the lesson's order with their counts, and every card with its question, its answer, the lesson part it comes from and when it comes back",
+      "status": "done",
+      "rest": ["GET /api/decks/{subject}/{topic}"],
+      "cli": ["deck"],
+      "mcp": ["get_deck"]
+    },
+    {
+      "id": "card-session",
+      "what": "Start a session of a deck's cards, or of one lesson part's (the due ones, or all), and see it: its part, the cards it has left and the next one",
+      "status": "done",
+      "rest": ["POST /api/decks/{subject}/{topic}/sessions", "GET /api/card-sessions/{id}"],
+      "cli": ["study", "study show"],
+      "mcp": ["start_card_session", "get_card_session"]
+    },
+    {
+      "id": "study-due",
+      "what": "Study the N due: one session of every due card of a section, across its decks, in the learning path's order; each card keeps its own days and a wrong one comes back before the session ends",
+      "status": "done",
+      "rest": ["POST /api/card-sessions"],
+      "cli": ["study due"],
+      "mcp": ["start_due_card_session"]
+    },
+    {
+      "id": "answer-card",
+      "what": "Answer a card right or wrong: a wrong one comes back before the session ends and starts its days again, a right one comes back on day 1, 3, 7 and 30",
+      "status": "done",
+      "rest": ["POST /api/card-sessions/{id}/answers"],
+      "cli": ["study answer"],
+      "mcp": ["answer_card"]
     },
     {
       "id": "stars",
@@ -184,7 +232,7 @@
     },
     {
       "id": "settings",
-      "what": "Read and change the theme, the text sizes, whether topics are hidden until a problem is solved and whether the app opens where you left off",
+      "what": "Read and change the theme, the primary colour, the text sizes, whether topics are hidden until a problem is solved, whether the app opens where you left off, whether the timer starts when you type, which sidebar sections are folded and which decks are open into their parts",
       "status": "done",
       "rest": ["GET /api/settings", "PATCH /api/settings"],
       "cli": ["config get", "config set"],
@@ -240,7 +288,7 @@
     },
     {
       "id": "wiki",
-      "what": "List the wiki's pages topic by topic in order, and search them by topic and title",
+      "what": "List a subject's wiki pages topic by topic in order (Algorithms unless one is named), and search them by topic and title",
       "status": "done",
       "rest": ["GET /api/wiki"],
       "cli": ["wiki"],
@@ -261,6 +309,38 @@
       "rest": ["PUT /api/wiki/{slug}/read", "DELETE /api/wiki/{slug}/read"],
       "cli": ["wiki read"],
       "mcp": ["mark_read"]
+    },
+    {
+      "id": "quizzes",
+      "what": "List the quizzes, by subject and topic, with the best score on each and whether it is passed (8 of 10 or more)",
+      "status": "done",
+      "rest": ["GET /api/quizzes"],
+      "cli": ["quizzes"],
+      "mcp": ["list_quizzes"]
+    },
+    {
+      "id": "quiz",
+      "what": "Read a quiz's questions and their choices, without the answers",
+      "status": "done",
+      "rest": ["GET /api/quizzes/{slug}"],
+      "cli": ["quiz show"],
+      "mcp": ["get_quiz"]
+    },
+    {
+      "id": "quiz-check",
+      "what": "Check one answer of a quiz at once: right or not, the right choice, why and the lesson part to read; nothing is kept",
+      "status": "done",
+      "rest": ["POST /api/quizzes/{slug}/check"],
+      "cli": ["quiz check"],
+      "mcp": ["check_quiz_answer"]
+    },
+    {
+      "id": "quiz-attempt",
+      "what": "Answer every question of a quiz to be scored: the attempt is kept, with each question checked and the best score. A quiz changes no topic's state and is not reviewed",
+      "status": "done",
+      "rest": ["POST /api/quizzes/{slug}/attempts"],
+      "cli": ["quiz take"],
+      "mcp": ["submit_quiz"]
     }
   ],
   "no_mcp": [

@@ -120,34 +120,25 @@
   margin-left: auto;
 }
 
-/* Due for review: a table with no box, a rule above and between rows. */
+/* Due for review: a title, its topic and Review in a table with no box, a rule above and between rows. */
 .mc-today-table {
   width: 100%;
   border-collapse: collapse;
 }
 
-.mc-today-table th {
-  color: var(--mc-color-muted);
-  font-size: calc(12px * var(--mc-text-scale));
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-align: left;
-}
-
-.mc-today-table th,
 .mc-today-table td {
   height: calc(40px * var(--mc-text-scale));
   padding: 0 var(--mc-ui-space-2);
   border-top: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
 }
 
-.mc-today-table th:first-child,
 .mc-today-table td:first-child {
+  width: 40%;
   padding-left: 0;
 }
 
-.mc-today-table th:last-child,
 .mc-today-table td:last-child {
+  width: 1%;
   padding-right: 0;
 }
 
@@ -163,11 +154,6 @@
 
 .mc-today-problem:hover {
   text-decoration: underline;
-}
-
-.mc-today-when {
-  color: var(--mc-color-muted);
-  white-space: nowrap;
 }
 
 .mc-today-action {
@@ -193,21 +179,6 @@
 .mc-today-pill-topic {
   background: var(--mc-color-accentSoft);
   color: var(--mc-color-accent);
-}
-
-.mc-today-pill-easy {
-  background: var(--mc-color-successSoft);
-  color: var(--mc-color-successText);
-}
-
-.mc-today-pill-medium {
-  background: var(--mc-color-difficulty-medium);
-  color: var(--mc-color-warningText);
-}
-
-.mc-today-pill-hard {
-  background: var(--mc-color-dangerSoft);
-  color: var(--mc-color-dangerText);
 }
 
 .mc-today-empty {
@@ -305,60 +276,6 @@
   margin-top: 6px;
 }
 
-/* Progress by topic beside This week. */
-.mc-today-columns {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0 calc(40px * var(--mc-text-scale));
-  align-items: start;
-}
-
-.mc-today-columns > .mc-state {
-  min-height: 0;
-}
-
-.mc-today-topics {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--mc-ui-space-3) calc(28px * var(--mc-text-scale));
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.mc-today-topic {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    "name count"
-    "bar bar";
-  gap: 6px var(--mc-ui-space-2);
-}
-
-.mc-today-topic-name {
-  grid-area: name;
-  overflow: hidden;
-  color: var(--mc-color-ink);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mc-today-topic-count {
-  grid-area: count;
-  color: var(--mc-color-muted);
-  font-size: calc(13px * var(--mc-text-scale));
-  font-variant-numeric: tabular-nums;
-}
-
-.mc-today-topic .mc-today-bar {
-  grid-area: bar;
-}
-
-.mc-today-quiet {
-  margin: 0;
-  color: var(--mc-color-muted);
-}
-
 /* This week: seven squares, Monday to Sunday. */
 .mc-today-week {
   display: flex;
@@ -411,23 +328,15 @@
   font-weight: 600;
 }
 
-/* A narrow main column: the two parts take turns, and the table drops its quieter columns. */
-@container (max-width: 700px) {
-  .mc-today-columns {
-    grid-template-columns: minmax(0, 1fr);
-    gap: calc(28px * var(--mc-text-scale)) 0;
+/* A narrow main column: the table drops its Topic. */
+@container (max-width: 560px) {
+  .mc-today-table td:nth-child(2) {
+    display: none;
   }
 }
 
-@container (max-width: 560px) {
-  .mc-today-topics {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .mc-today-table th:nth-child(2),
-  .mc-today-table td:nth-child(2),
-  .mc-today-table th:nth-child(5),
-  .mc-today-table td:nth-child(5) {
-    display: none;
-  }
+/* Pick up with a card per section (S13): the second under the first, 8px apart. */
+.mc-today-pick-list {
+  display: grid;
+  gap: 8px;
 }

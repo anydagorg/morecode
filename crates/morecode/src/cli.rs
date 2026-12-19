@@ -112,8 +112,9 @@ pub enum Command {
         #[arg(long)]
         limit: Option<u32>,
     },
-    /// See what to review today (day 1, 3, 7 and 30 after a solve), what comes next and what is
-    /// mastered, or when one problem comes back.
+    /// See what to review today (day 1, 3, 7 and 30 after a solve) with the decks of flashcards
+    /// that have cards due among the problems, what comes next and what is mastered, or when one
+    /// problem comes back.
     #[command(args_conflicts_with_subcommands = true)]
     Review {
         /// Only this problem.
@@ -129,8 +130,8 @@ pub enum Command {
     /// See your progress by week and by topic: solved, new, reviewed, right first time and usual
     /// time.
     Stats,
-    /// See what to do today, in order: the reviews due, the problem to continue and the next topic
-    /// with the lesson to read first.
+    /// See what to do today in each subject, in order: the reviews and decks due, the problem to
+    /// continue and the next topic with the lesson to read first, and how many cards are known.
     Today,
     /// See what you did on each of the last weeks as a heat map, and your streak: problems
     /// solved, reviews done and lessons read.
@@ -146,7 +147,63 @@ pub enum Command {
     Set(SetCommand),
     /// See the learning path: the topics in order, in their groups, each with its state, whether its
     /// lesson is read and how many of its problems are solved. The current topic is marked.
-    Path,
+    Path {
+        /// The subject whose path to see; Algorithms when left out (`morecode subjects`).
+        #[arg(long, ignore_case = true)]
+        subject: Option<Subject>,
+    },
+    /// List the subjects the installed packs teach, with their packs and how far you are in each.
+    Subjects,
+    /// List the decks of flashcards, one per topic, with how many cards are known and due.
+    Decks {
+        /// Only this subject's; every subject's when left out.
+        #[arg(long, ignore_case = true)]
+        subject: Option<Subject>,
+        /// Only the decks with a card due.
+        #[arg(long)]
+        due: bool,
+    },
+    /// Read a topic's deck: its lesson parts with their counts, then every card, its question and
+    /// answer, and when it comes back.
+    Deck {
+        /// The topic as a slug, as `morecode decks` prints it (`caching`).
+        topic: String,
+        /// The deck's subject; System design when left out.
+        #[arg(long, ignore_case = true)]
+        subject: Option<Subject>,
+    },
+    /// Study a topic's cards, or with `--part` those of one lesson part: start a session of the due
+    /// ones (or `--all`) and show the first. A card answered wrong comes back before the session
+    /// ends; one answered right comes back on day 1, 3, 7 and 30.
+    #[command(args_conflicts_with_subcommands = true, subcommand_negates_reqs = true)]
+    Study {
+        /// The topic as a slug, as `morecode decks` prints it.
+        #[arg(required = true)]
+        topic: Option<String>,
+        /// The deck's subject; System design when left out.
+        #[arg(long, ignore_case = true)]
+        subject: Option<Subject>,
+        /// Every card of the deck (or of the part), not only the due ones.
+        #[arg(long)]
+        all: bool,
+        /// Only the cards of this lesson part, as `morecode deck` lists its parts (`networking`).
+        #[arg(long)]
+        part: Option<String>,
+        #[command(subcommand)]
+        command: Option<StudyCommand>,
+    },
+    /// List the quizzes, with your best score on each and whether it is passed (8 of 10).
+    Quizzes {
+        /// Only this subject's; every subject's when left out (`morecode subjects`).
+        #[arg(long, ignore_case = true)]
+        subject: Option<Subject>,
+        /// Only the quizzes on this topic, named in any case.
+        #[arg(long)]
+        topic: Option<String>,
+    },
+    /// Take a quiz: read its questions, check one answer, or answer them all to be scored.
+    #[command(subcommand)]
+    Quiz(QuizCommand),
     /// Star a problem.
     Star { slug: String },
     /// Unstar a problem.
@@ -155,7 +212,8 @@ pub enum Command {
     #[command(subcommand)]
     Config(Config),
     /// Save a backup of all your data: progress, history, drafts, stars, your cases, review
-    /// dates and settings. The server goes on working while it is taken.
+    /// dates, read marks, cards answered and settings. The server goes on working while it is
+    /// taken.
     Backup {
         /// The file, or `-` for standard output; `morecode-backup-YYYY-MM-DD.db` in this
         /// directory when left out.
@@ -175,8 +233,9 @@ pub enum Command {
         yes: bool,
     },
     /// Clear all your progress: every solution, submission, draft, review and date, star, case of
-    /// your own, timer and read mark. Settings and your own sets stay. Your data as it was is
-    /// copied to `backups/` in the data directory first, and `morecode restore` puts it back.
+    /// your own, timer, read mark and card answered. Settings and your own sets stay. Your data as
+    /// it was is copied to `backups/` in the data directory first, and `morecode restore` puts it
+    /// back.
     Reset {
         /// Do not ask first. Needed when standard input is not a terminal.
         #[arg(long)]
@@ -209,9 +268,45 @@ pub enum Command {
         /// List only the pages with these words in the topic and title, or this part of the slug.
         #[arg(long, conflicts_with = "slug")]
         text: Option<String>,
+        /// List the pages of this subject; Algorithms when left out (`morecode subjects`).
+        #[arg(long, ignore_case = true, conflicts_with = "slug")]
+        subject: Option<Subject>,
         #[command(subcommand)]
         command: Option<WikiCommand>,
     },
+}
+
+#[derive(Subcommand)]
+pub enum StudyCommand {
+    /// Study every due card of a section, across its decks, in the learning path's order: the
+    /// section's own review ("Study the N due" on Cards & quizzes).
+    Due {
+        /// The section's subject; System design when left out.
+        #[arg(long, ignore_case = true)]
+        subject: Option<Subject>,
+    },
+    /// See a session: how far it is, and the next card.
+    Show {
+        /// The id `morecode study` printed.
+        session: i64,
+    },
+    /// Answer a card of a session: `right` or `wrong`. Then shows the next card.
+    Answer {
+        /// The id `morecode study` printed.
+        session: i64,
+        /// The card's id, as the session shows it.
+        card: String,
+        verdict: Verdict,
+    },
+}
+
+/// How a card was answered.
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum Verdict {
+    /// I got it right.
+    Right,
+    /// I got it wrong.
+    Wrong,
 }
 
 #[derive(Subcommand)]
@@ -222,6 +317,28 @@ pub enum WikiCommand {
         /// Take the mark away.
         #[arg(long)]
         undo: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum QuizCommand {
+    /// Read a quiz's questions and their choices, lettered A, B, C…, without the answers.
+    Show { slug: String },
+    /// Check one answer at once: whether it is right, the right one and why. Nothing is kept.
+    Check {
+        slug: String,
+        /// The question, from 1.
+        number: u32,
+        /// The choice, by its letter.
+        choice: String,
+    },
+    /// Answer every question, in order, to be scored: one letter each (`ABCA…` or `A B C A …`).
+    /// The attempt is kept, and so is your best score.
+    Take {
+        slug: String,
+        /// A letter per question, in one word or several.
+        #[arg(required = true)]
+        answers: Vec<String>,
     },
 }
 
@@ -257,6 +374,22 @@ pub struct Listing {
     /// Show the topics, even the hidden ones.
     #[arg(long)]
     pub topics: bool,
+}
+
+/// What a pack teaches, as `GET /api/subjects` names it.
+#[derive(Clone, Copy, ValueEnum)]
+pub enum Subject {
+    Algorithms,
+    SystemDesign,
+}
+
+impl Subject {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Algorithms => "algorithms",
+            Self::SystemDesign => "system-design",
+        }
+    }
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -393,9 +526,13 @@ pub enum Case {
 pub enum Config {
     /// Print every setting, or one.
     Get { key: Option<String> },
-    /// Change a setting: `theme`, `code_size_px`, `app_text_percent`, `blind` (`on` or `off`),
-    /// which hides a problem's topics until you solve it, or `remember_place` (`on` or `off`),
-    /// whether the app opens where you left off.
+    /// Change a setting: `theme`, `primary` (`green`, `blue`, `purple`, `rose` or `graphite`), `code_size_px`, `app_text_percent`, `blind` (`on` or `off`),
+    /// which hides a problem's topics until you solve it, `remember_place` (`on` or `off`),
+    /// whether the app opens where you left off, `timer_on_typing` (`on` or `off`), whether the
+    /// solve timer starts on the first change to the code, `folded_sections` (subjects such as
+    /// `system-design`, comma-separated, or `none`), the sidebar's sections folded to their name,
+    /// or `open_decks` (decks as `system-design/foundations`, comma-separated, or `none`), the
+    /// decks of Cards & quizzes open into their lesson parts.
     Set { key: String, value: String },
 }
 

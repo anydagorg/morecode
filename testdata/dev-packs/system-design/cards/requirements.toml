@@ -1,0 +1,28 @@
+# The deck of Requirements: one card per thing to remember, each from the lesson part it comes
+# from (docs/architecture/content.md, "cards/<topic>.toml").
+
+[[cards]]
+id = "requirements-first"
+part = "requirements"
+question = "What do you agree on before drawing anything?"
+answer = "What the system must do (the few things a user does with it) and how much it must take."
+
+[[cards]]
+id = "requirements-shaping"
+part = "requirements"
+question = "Which requirements shape the design?"
+answer = """
+How fast an answer must come, how often it may be down, and whether an answer a little out of date
+is acceptable."""
+
+[[cards]]
+id = "seconds-a-day"
+part = "estimates"
+question = "About how many seconds are there in a day, for an estimate?"
+answer = "About **100,000**, so a million requests a day is about 10 a second."
+
+[[cards]]
+id = "billion-a-day"
+part = "estimates"
+question = "A billion requests a day is about how many a second?"
+answer = "About **10,000** a second."

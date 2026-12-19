@@ -3,16 +3,13 @@
  * `#/problems?set=…&text=…&difficulty=…&topic=…&status=…&starred=true`. A problem is
  * `#/problems/<slug>`, with its own `?set=` or origin (`problems/origin.ts`).
  *
- * This file is the one place that writes and reads the list's, and the old addresses (`#/practice`,
- * `#/roadmap/<id>`, `#/workspace/<slug>`, …) are turned into them by `redirects.tsx`.
+ * This file is the one place that writes and reads the list's, and 0.4.0's `#/workspace/<slug>` is
+ * turned into a problem's by `redirects.tsx`.
  */
 import { PROBLEMS } from "../../addresses";
 import { type Filters, filterParams } from "../problems/filters";
 
 export { PROBLEMS };
-
-/** What the list's addresses once held and no longer do: the List | Roadmap switch (#390). */
-const GONE = ["view", "roadmap"] as const;
 
 /** The query of a list address: the set first, then the other filters. */
 export function problemsParams(filters: Filters): URLSearchParams {
@@ -34,15 +31,8 @@ export function problemsAddress(search: string | URLSearchParams): {
   return { pathname: PROBLEMS, search: text ? `?${text}` : "" };
 }
 
-/** A query without what the list no longer reads (the view and the roadmap), the rest in order. */
-export function withoutView(search: string | URLSearchParams): URLSearchParams {
-  const params = new URLSearchParams(search);
-  for (const name of GONE) params.delete(name);
-  return params;
-}
-
 /** What identifies a list to scroll back to: its query, as it is written. */
-export const listKey = (search: string): string => withoutView(search).toString();
+export const listKey = (search: string): string => new URLSearchParams(search).toString();
 
 /** A problem's pathname; the slug is the first group. */
 export const PROBLEM_PATH = /^\/problems\/([^/]+)\/?$/;

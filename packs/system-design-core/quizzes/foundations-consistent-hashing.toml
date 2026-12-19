@@ -1,0 +1,57 @@
+title = "Consistent hashing"
+topic = "Foundations"
+
+[[questions]]
+question = "On a consistent hashing ring, which server owns a key?"
+choices = [
+  { text = "The server with the smallest hash value" },
+  { text = "The server whose hash is numerically closest to the key" },
+  { text = "The first server clockwise from the key's position", right = true },
+  { text = "The server chosen by `hash(key) % server_count`" },
+]
+why = "Servers and keys are hashed into the same fixed ring. A key belongs to the first server reached moving clockwise from its position, wrapping around at the top."
+part = "consistent-hashing-basics"
+
+[[questions]]
+question = "Why does modulo hashing remap most keys when one server is added?"
+choices = [
+  { text = "The divisor changes from the old server count to the new one", right = true },
+  { text = "Hash collisions increase as servers are added" },
+  { text = "The ring shrinks by one position" },
+  { text = "Keys are rehashed with a new hash algorithm" },
+]
+why = "With `hash(key) % N`, adding a server changes N to N+1, so almost every key maps to a different shard and the data has to move."
+part = "consistent-hashing-basics"
+
+[[questions]]
+question = "A 100-point ring has databases at 0, 25, 50 and 75. What happens when a database is added at 90?"
+choices = [
+  { text = "About 60% of all keys on the ring move to the new database" },
+  { text = "Only keys between 0 and 25 move, from database 1 to database 2" },
+  { text = "Every key moves because the ring rebalances" },
+  { text = "Only keys between 75 and 90 move, to the new database", right = true },
+]
+why = "A new node takes only the range between its predecessor and itself. Keys from 75 to 90 move from database 1 to the new node, and every other key stays put."
+part = "consistent-hashing-basics"
+
+[[questions]]
+question = "What problem do virtual nodes solve?"
+choices = [
+  { text = "Uneven traffic caused by one hot key" },
+  { text = "Uneven ring ranges between physical servers", right = true },
+  { text = "The cost of moving data off a node when it fails" },
+  { text = "Hash collisions between keys on the ring" },
+]
+why = "Virtual nodes place each server at many ring positions so its ranges interleave with others and ranges pass to multiple neighbors on failure. They fix uneven key distribution, not uneven traffic."
+part = "consistent-hashing-basics"
+
+[[questions]]
+question = "A concert event on a ticketing platform draws 100 times the normal reads for one key. What is the most common fix?"
+choices = [
+  { text = "Increase the number of virtual nodes on every server in the ring" },
+  { text = "Switch from consistent hashing to modulo hashing" },
+  { text = "Replicate the hot key and spread reads across the copies", right = true },
+  { text = "Reduce the replication factor to free capacity" },
+]
+why = "Hot spots come from demand, not key placement. Read replicas copy the hot key to several nodes and balance reads among them; key-space salting and adaptive rebalancing are the other fixes."
+part = "consistent-hashing-basics"

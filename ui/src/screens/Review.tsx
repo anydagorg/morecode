@@ -1,7 +1,7 @@
-import { Play } from "lucide-react";
+import { ChevronRight, Play } from "lucide-react";
 import { type KeyboardEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
-import { PROBLEMS } from "../addresses";
+import { PROBLEMS, SYSTEM_DESIGN } from "../addresses";
 import { useApi } from "../api/context";
 import { blindSettled, onBlindChange } from "../blind";
 import { ReviewStep, reviewStepOf } from "../components/ReviewStep";
@@ -13,22 +13,28 @@ import {
   readReviews,
 } from "../reviews";
 import { ErrorState, Loading } from "../shell/states";
+import { useSubjects } from "../shell/subjects";
 import { useLoad } from "../shell/useLoad";
 import { DIFFICULTIES } from "./problems/filters";
 import { problemPath } from "./problems/ProblemTable";
 import {
-  comingUp,
+  DECK_IF_PASSED,
+  type DeckRow as DeckOf,
+  dueCards,
+  firstReviewDone,
   ifPassedLabel,
   inTab,
+  knownWords,
+  lastDoneLabel,
   lastSolvedLabel,
-  problemCount,
+  type QueueRow,
+  rowAddress,
+  rowKey,
+  SUBJECT_NAMES,
   TABS,
   type Tab,
 } from "./review/queue";
 import "./review/review.css";
-
-/** How many days "Coming up" lists. */
-const COMING_DAYS = 5;
 
 /** The problem's main topic, or none while topics are hidden until a problem is solved. */
 function TopicPill({ review }: { review: ReviewOf }) {
@@ -99,11 +105,44 @@ function Row({ review, tab }: { review: ReviewOf; tab: Tab }) {
   );
 }
 
+/**
+ * A deck with cards due, as a row of Due today (S11): its topic, its subject as the Topic pill, how
+ * many cards are due where a problem has its difficulty, how many are known where it has its step,
+ * when it was last studied, and that each card keeps its own days.
+ */
+function DeckRow({ deck }: { deck: DeckOf }) {
+  const to = rowAddress(deck);
+  return (
+    <tr>
+      <td className="mc-rv-name">
+        <Link className="mc-rv-link" to={to}>
+          {deck.name}
+        </Link>
+      </td>
+      <td>
+        <span className="mc-rv-pill mc-rv-topic">{SUBJECT_NAMES[deck.subject]}</span>
+      </td>
+      <td className="mc-rv-cards">{dueCards(deck)}</td>
+      <td className="mc-rv-muted">{knownWords(deck)}</td>
+      <td className="mc-rv-muted">{lastDoneLabel(deck)}</td>
+      <td>{DECK_IF_PASSED}</td>
+      <td className="mc-rv-end">
+        <Link className="mc-button mc-rv-review" to={to} aria-label={`Review ${deck.name}`}>
+          Review
+        </Link>
+      </td>
+    </tr>
+  );
+}
+
 const HEADS: Readonly<Record<Tab, readonly string[]>> = {
   due: ["Problem", "Topic", "Difficulty", "Step", "Last solved", "If you pass", ""],
   upcoming: ["Problem", "Topic", "Difficulty", "Step", "Comes back"],
   mastered: ["Problem", "Topic", "Difficulty", "Mastered on"],
 };
+
+/** Due today's heads once a deck is among the problems: a row is not always a problem. */
+const DUE_WITH_DECKS = ["To review", "Topic", "Difficulty", "Step", "Last done", "If you pass", ""];
 
 /** What a tab with no problems says: Today's words for the first. */
 function Empty({ tab }: { tab: Tab }) {
@@ -128,21 +167,27 @@ function Empty({ tab }: { tab: Tab }) {
   );
 }
 
+function Heads({ names }: { names: readonly string[] }) {
+  return (
+    <thead>
+      <tr>
+        {names.map((name, at) => (
+          // The heads of one table never move.
+          // biome-ignore lint/suspicious/noArrayIndexKey: a fixed row
+          <th key={at} scope="col" className={name === "" ? "mc-rv-end" : undefined}>
+            {name === "" ? <span className="mc-sr-only">Review</span> : name}
+          </th>
+        ))}
+      </tr>
+    </thead>
+  );
+}
+
 function Table({ reviews, tab }: { reviews: readonly ReviewOf[]; tab: Tab }) {
   if (reviews.length === 0) return <Empty tab={tab} />;
   return (
     <table className="mc-rv-table">
-      <thead>
-        <tr>
-          {HEADS[tab].map((name, at) => (
-            // The heads of one table never move.
-            // biome-ignore lint/suspicious/noArrayIndexKey: a fixed row
-            <th key={at} scope="col" className={name === "" ? "mc-rv-end" : undefined}>
-              {name === "" ? <span className="mc-sr-only">Review</span> : name}
-            </th>
-          ))}
-        </tr>
-      </thead>
+      <Heads names={HEADS[tab]} />
       <tbody>
         {reviews.map((review) => (
           <Row key={review.problem.slug} review={review} tab={tab} />
@@ -152,54 +197,98 @@ function Table({ reviews, tab }: { reviews: readonly ReviewOf[]; tab: Tab }) {
   );
 }
 
-const STAGES = ["Solved", "Day 1", "Day 3", "Day 7", "Day 30"] as const;
-
-/** "Solved → Day 1 → Day 3 → Day 7 → Day 30 → Mastered". */
-function HowItWorks() {
+/** Due today: the queue, problems and decks with cards due in one (S11). */
+function DueTable({ rows }: { rows: readonly QueueRow[] }) {
+  if (rows.length === 0) return <Empty tab="due" />;
+  const decks = rows.some((row) => row.kind === "deck");
   return (
-    <section className="mc-rv-how" aria-labelledby="mc-rv-how">
-      <h2 id="mc-rv-how">How it works</h2>
-      <ol className="mc-rv-stages">
-        {STAGES.map((stage) => (
-          <li key={stage}>
-            <span className="mc-rv-stage">{stage}</span>
-            <span className="mc-rv-arrow" aria-hidden="true">
-              →
-            </span>
-          </li>
-        ))}
-        <li>
-          <span className="mc-rv-stage mc-rv-stage-done">Mastered</span>
-        </li>
-      </ol>
-    </section>
+    <table className="mc-rv-table">
+      <Heads names={decks ? DUE_WITH_DECKS : HEADS.due} />
+      <tbody>
+        {rows.map((row) =>
+          row.kind === "deck" ? (
+            <DeckRow key={rowKey(row)} deck={row} />
+          ) : (
+            <Row key={rowKey(row)} review={row} tab="due" />
+          ),
+        )}
+      </tbody>
+    </table>
   );
 }
 
-function ComingUp({ coming }: { coming: readonly ReviewOf[] }) {
-  const days = comingUp(coming, COMING_DAYS);
-  if (days.length === 0) return null;
+const STAGES = ["Solved", "Day 1", "Day 3", "Day 7", "Day 30"] as const;
+
+/**
+ * What a review is, behind "How it works": the rule in words, then "Solved → Day 1 → Day 3 → Day 7 →
+ * Day 30 → Mastered". It is open until a first review is done, as it is read once, and folds after.
+ */
+function HowItWorks({
+  open,
+  cards,
+  onToggle,
+}: {
+  open: boolean;
+  /** A pack with flashcards is installed: the rule says what a card does too. */
+  cards: boolean;
+  onToggle: () => void;
+}) {
+  const id = useId();
   return (
-    <section className="mc-rv-coming" aria-labelledby="mc-rv-coming">
-      <h2 id="mc-rv-coming">Coming up</h2>
-      <ul>
-        {days.map(({ day, days: away, problems }) => (
-          <li key={day}>
-            <span>{dayLabel(away, day)}</span>
-            <span className="mc-rv-muted">{problemCount(problems)}</span>
-          </li>
-        ))}
-      </ul>
+    <section className="mc-rv-how">
+      <button
+        type="button"
+        className="mc-rv-how-toggle"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={onToggle}
+      >
+        How it works
+        <ChevronRight className="lucide" aria-hidden="true" />
+      </button>
+      {open && (
+        <div id={id}>
+          {cards ? (
+            <p className="mc-rv-intro">
+              Solve each problem again without looking at your old answer, and go through each due
+              card again. A problem moves one step at a time; each card keeps its own day.
+            </p>
+          ) : (
+            <p className="mc-rv-intro">
+              Solve each problem again without looking at your old code. Pass and it moves to the
+              next step. Miss and it starts again from day 1. Your old code stays hidden until you
+              submit.
+            </p>
+          )}
+          <ol className="mc-rv-stages" aria-label="The steps">
+            {STAGES.map((stage) => (
+              <li key={stage}>
+                <span className="mc-rv-stage">{stage}</span>
+                <span className="mc-rv-arrow" aria-hidden="true">
+                  →
+                </span>
+              </li>
+            ))}
+            <li>
+              <span className="mc-rv-stage mc-rv-stage-done">Mastered</span>
+            </li>
+          </ol>
+        </div>
+      )}
     </section>
   );
 }
 
 function Queue({ reviews }: { reviews: Reviews }) {
   const [tab, setTab] = useState<Tab>("due");
+  // Open for a first visit; folded once a review is done. The reader's own choice is kept after.
+  const [how, setHow] = useState(() => !firstReviewDone(reviews));
   const id = useId();
   const tabs = useRef<HTMLDivElement>(null);
-  const due = reviews.today;
+  // Today's queue: a deck with cards due is one row among the problems (S11, S12).
+  const due = reviews.queue;
   const first = due[0];
+  const cards = useSubjects().some((subject) => subject.id === SYSTEM_DESIGN);
 
   const move = (event: KeyboardEvent) => {
     const at = TABS.findIndex(({ id: one }) => one === tab);
@@ -222,20 +311,13 @@ function Queue({ reviews }: { reviews: Reviews }) {
       <header className="mc-rv-head">
         <h1 className="mc-page-title">Review</h1>
         {first && (
-          <Link
-            className="mc-button mc-button-primary mc-rv-start"
-            to={problemPath(first.problem.slug, { from: "review" })}
-          >
+          <Link className="mc-button mc-button-primary mc-rv-start" to={rowAddress(first)}>
             <Play aria-hidden="true" />
             Start review · {due.length}
           </Link>
         )}
       </header>
-      <p className="mc-rv-intro">
-        Solve each problem again without looking at your old code. Pass and it moves to the next
-        step. Miss and it starts again from day 1. Your old code stays hidden until you submit.
-      </p>
-      <HowItWorks />
+      <HowItWorks open={how} cards={cards} onToggle={() => setHow((was) => !was)} />
       <div className="mc-rv-tabs" role="tablist" aria-label="Reviews" ref={tabs} onKeyDown={move}>
         {TABS.map(({ id: one, label }) => (
           <button
@@ -249,7 +331,10 @@ function Queue({ reviews }: { reviews: Reviews }) {
             tabIndex={tab === one ? 0 : -1}
             onClick={() => setTab(one)}
           >
-            {label} <span className="mc-rv-count">{inTab(reviews, one).length}</span>
+            {label}{" "}
+            <span className="mc-rv-count">
+              {one === "due" ? due.length : inTab(reviews, one).length}
+            </span>
           </button>
         ))}
       </div>
@@ -259,9 +344,12 @@ function Queue({ reviews }: { reviews: Reviews }) {
         aria-labelledby={`${id}-${tab}`}
         className="mc-rv-panel"
       >
-        <Table reviews={inTab(reviews, tab)} tab={tab} />
+        {tab === "due" ? (
+          <DueTable rows={due} />
+        ) : (
+          <Table reviews={inTab(reviews, tab)} tab={tab} />
+        )}
       </div>
-      <ComingUp coming={reviews.coming} />
     </>
   );
 }

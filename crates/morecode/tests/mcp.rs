@@ -853,11 +853,45 @@ fn drafts_stars_settings_the_machine_and_packs() {
 
     let settings = mcp.ok("get_settings", json!({}));
     assert_eq!(settings["theme"], "system");
+    assert_eq!(settings["primary"], "green");
+    let blue = mcp.ok("update_settings", json!({"primary": "blue"}));
+    assert_eq!(blue["primary"], "blue");
+    assert_eq!(blue["theme"], "system");
+    assert_eq!(mcp.ok("get_settings", json!({}))["primary"], "blue");
+    assert_eq!(
+        mcp.refused("update_settings", json!({"primary": "teal"}))["code"],
+        "invalid_primary"
+    );
+    assert_eq!(mcp.ok("get_settings", json!({}))["primary"], "blue");
     assert_eq!(settings["remember_place"], true);
     let off = mcp.ok("update_settings", json!({"remember_place": false}));
     assert_eq!(off["remember_place"], false);
     assert_eq!(off["theme"], "system");
     assert_eq!(mcp.ok("get_settings", json!({}))["remember_place"], false);
+    assert_eq!(settings["timer_on_typing"], true);
+    let timer = mcp.ok("update_settings", json!({"timer_on_typing": false}));
+    assert_eq!(timer["timer_on_typing"], false);
+    assert_eq!(timer["remember_place"], false);
+    assert_eq!(mcp.ok("get_settings", json!({}))["timer_on_typing"], false);
+    assert_eq!(settings["folded_sections"], json!([]));
+    let folded = mcp.ok(
+        "update_settings",
+        json!({"folded_sections": ["system-design"]}),
+    );
+    assert_eq!(folded["folded_sections"], json!(["system-design"]));
+    assert_eq!(folded["timer_on_typing"], false);
+    assert_eq!(
+        mcp.ok("get_settings", json!({}))["folded_sections"],
+        json!(["system-design"])
+    );
+    let unfolded = mcp.ok("update_settings", json!({"folded_sections": []}));
+    assert_eq!(unfolded["folded_sections"], json!([]));
+    assert_eq!(settings["open_decks"], json!([]));
+    let open = mcp.ok(
+        "update_settings",
+        json!({"open_decks": ["system-design/foundations"]}),
+    );
+    assert_eq!(open["open_decks"], json!(["system-design/foundations"]));
     let sizes = json!({"code_size_px": 18, "app_text_percent": 125});
     let changed = mcp.ok("update_settings", sizes);
     assert_eq!(changed["code_size_px"], 18);
@@ -1364,5 +1398,225 @@ fn an_agent_resets_the_progress_only_with_the_confirmation() {
 
     mcp.ok("restore_backup", json!({"path": copy}));
     assert_eq!(starred(&mut mcp), ["two-sum"]);
+    mcp.close();
+}
+
+#[test]
+fn an_agent_studies_a_deck_with_the_user_and_a_wrong_card_comes_back() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let sample =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/dev-packs/system-design");
+    copy_dir(&sample, &home.path().join("packs/system-design"));
+    let (mut mcp, _) = Mcp::start(&home);
+    let decks = mcp.ok("list_decks", json!({}));
+    assert_eq!(decks.as_array().unwrap().len(), 4);
+    assert_eq!(decks[2]["topic"], "caching");
+    assert_eq!(mcp.ok("list_decks", json!({"due": true})), json!([]));
+    let deck = mcp.ok("get_deck", json!({"topic": "caching"}));
+    assert_eq!(deck["deck"]["cards"], 5);
+    assert_eq!(deck["cards"][0]["id"], "when-to-cache");
+    let refused = mcp.refused("start_card_session", json!({"topic": "caching"}));
+    assert_eq!(refused["code"], "nothing_due");
+    // Its lesson parts, in the lesson's order, and a session of one of them.
+    let parts: Vec<&str> = deck["deck"]["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|part| part["slug"].as_str().unwrap())
+        .collect();
+    assert_eq!(parts, ["caching", "cache-invalidation", "cache-eviction"]);
+    let refused = mcp.refused(
+        "start_card_session",
+        json!({"topic": "caching", "part": "sharding", "every_card": true}),
+    );
+    assert_eq!(refused["code"], "unknown_part");
+    let part = mcp.ok(
+        "start_card_session",
+        json!({"topic": "caching", "part": "cache-invalidation", "every_card": true}),
+    );
+    assert_eq!(part["part"]["slug"], "cache-invalidation");
+    assert_eq!(part["left"], json!(["time-to-live", "write-through"]));
+
+    let session = mcp.ok(
+        "start_card_session",
+        json!({"topic": "requirements", "every_card": true}),
+    );
+    let id = session["id"].as_i64().unwrap();
+    assert_eq!(session["next"], "requirements-first");
+    let wrong = mcp.ok(
+        "answer_card",
+        json!({"session": id, "card": "requirements-first", "right": false}),
+    );
+    assert_eq!(wrong["card"]["state"], "due");
+    assert_eq!(wrong["session"]["left"][3], "requirements-first");
+    let mut next = wrong["session"]["next"].clone();
+    while let Some(card) = next.as_str() {
+        let answered = mcp.ok(
+            "answer_card",
+            json!({"session": id, "card": card, "right": true}),
+        );
+        next = answered["session"]["next"].clone();
+    }
+    let over = mcp.ok("get_card_session", json!({"session": id}));
+    assert_eq!(
+        (&over["over"], &over["right"], &over["wrong"]),
+        (&json!(true), &json!(4), &json!(1))
+    );
+    let refused = mcp.refused(
+        "answer_card",
+        json!({"session": id, "card": "requirements-first", "right": true}),
+    );
+    assert_eq!(refused["code"], "session_over");
+    let path = mcp.ok("get_path", json!({"subject": "system-design"}));
+    assert_eq!(
+        (&path["topics"][0]["known"], &path["topics"][0]["cards"]),
+        (&json!(4), &json!(4))
+    );
+    assert_eq!(path["topics"][0]["state"], "in_progress");
+    mcp.close();
+}
+
+#[test]
+fn an_agent_studies_every_due_card_of_the_section_in_one_session() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let sample =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/dev-packs/system-design");
+    copy_dir(&sample, &home.path().join("packs/system-design"));
+    let (mut mcp, _) = Mcp::start(&home);
+    let refused = mcp.refused("start_due_card_session", json!({}));
+    assert_eq!(refused["code"], "nothing_due");
+    for (topic, card) in [("caching", "lru"), ("requirements", "seconds-a-day")] {
+        let session = mcp.ok(
+            "start_card_session",
+            json!({"topic": topic, "every_card": true}),
+        );
+        mcp.ok(
+            "answer_card",
+            json!({"session": session["id"], "card": card, "right": false}),
+        );
+    }
+    let session = mcp.ok(
+        "start_due_card_session",
+        json!({"subject": "system-design"}),
+    );
+    assert_eq!(session["deck"], Value::Null);
+    assert_eq!(session["left"], json!(["seconds-a-day", "lru"]));
+    assert_eq!(session["cards"][1]["topic_name"], "Caching");
+    let id = session["id"].clone();
+    for card in ["seconds-a-day", "lru"] {
+        mcp.ok(
+            "answer_card",
+            json!({"session": id, "card": card, "right": true}),
+        );
+    }
+    assert_eq!(
+        mcp.ok("get_card_session", json!({"session": id}))["over"],
+        true
+    );
+    assert_eq!(mcp.ok("list_decks", json!({"due": true})), json!([]));
+    mcp.close();
+}
+
+#[test]
+fn subjects_and_the_path_and_wiki_of_one_are_the_routes() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let (mut mcp, _) = Mcp::start(&home);
+    let subjects = mcp.ok("list_subjects", json!({}));
+    assert_eq!(subjects.as_array().unwrap().len(), 1);
+    assert_eq!(subjects[0]["id"], "algorithms");
+    let refused = mcp.refused("get_path", json!({"subject": "system-design"}));
+    assert_eq!(refused["code"], "unknown_subject");
+    mcp.close();
+
+    // The sample pack as a user pack: a pack of System design, wherever it is installed.
+    let home = Home::new();
+    let sample =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/dev-packs/system-design");
+    copy_dir(&sample, &home.path().join("packs/system-design"));
+    let (mut mcp, _) = Mcp::start(&home);
+    let subjects = mcp.ok("list_subjects", json!({}));
+    assert_eq!(subjects[1]["id"], "system-design");
+    assert_eq!(subjects[1]["name"], "System design");
+    assert_eq!(subjects[1]["topics"], 4);
+
+    let path = mcp.ok("get_path", json!({"subject": "system-design"}));
+    assert_eq!(path["subject"], "system-design");
+    assert_eq!(path["current"], "requirements");
+    assert_eq!(mcp.ok("get_path", json!({}))["subject"], "algorithms");
+    let pages = mcp.ok(
+        "list_wiki_pages",
+        json!({"subject": "system-design", "text": "cach"}),
+    );
+    assert_eq!(
+        slugs(&pages),
+        ["caching", "cache-invalidation", "cache-eviction"]
+    );
+    assert_eq!(mcp.ok("list_wiki_pages", json!({})), json!([]));
+    mcp.close();
+}
+
+/// The sample pack's quiz, through MCP: listed, read without its answers, one answer checked,
+/// and two attempts, the second past the pass line. Its right answers are 0 1 2 0 1 2 1 0 2 1.
+#[test]
+fn an_agent_lists_reads_checks_and_submits_a_quiz() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let sample =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/dev-packs/system-design");
+    copy_dir(&sample, &home.path().join("packs/system-design"));
+    let (mut mcp, _) = Mcp::start(&home);
+    let listed = mcp.ok("list_quizzes", json!({"subject": "system-design"}));
+    assert_eq!(listed[0]["slug"], "choosing-a-cache");
+    assert_eq!(listed[0]["best"], Value::Null);
+    assert_eq!(mcp.ok("list_quizzes", json!({"topic": "CACHING"})), listed);
+    assert_eq!(
+        mcp.ok("list_quizzes", json!({"subject": "algorithms"})),
+        json!([])
+    );
+
+    let quiz = mcp.ok("get_quiz", json!({"slug": "choosing-a-cache"}));
+    assert_eq!(quiz["questions"].as_array().unwrap().len(), 10);
+    assert!(quiz["questions"][0].get("why").is_none());
+
+    let checked = mcp.ok(
+        "check_quiz_answer",
+        json!({"slug": "choosing-a-cache", "number": 3, "choice": 2}),
+    );
+    assert_eq!(checked["right"], true);
+    assert_eq!(checked["part"], "requirements#what-it-must-be");
+
+    let seven = mcp.ok(
+        "submit_quiz",
+        json!({"slug": "choosing-a-cache", "answers": [1, 2, 0, 0, 1, 2, 1, 0, 2, 1]}),
+    );
+    assert_eq!(seven["attempt"]["score"], 7);
+    assert_eq!(seven["attempt"]["passed"], false);
+    let eight = mcp.ok(
+        "submit_quiz",
+        json!({"slug": "choosing-a-cache", "answers": [1, 2, 2, 0, 1, 2, 1, 0, 2, 1]}),
+    );
+    assert_eq!(eight["attempt"]["score"], 8);
+    assert_eq!(eight["attempt"]["passed"], true);
+    assert_eq!(eight["new_best"], true);
+    assert_eq!(eight["quiz"]["attempts"], 2);
+
+    let refused = mcp.refused(
+        "submit_quiz",
+        json!({"slug": "choosing-a-cache", "answers": [0]}),
+    );
+    assert_eq!(refused["code"], "invalid_answers");
+    let refused = mcp.refused("get_quiz", json!({"slug": "nope"}));
+    assert_eq!(refused["code"], "unknown_quiz");
     mcp.close();
 }

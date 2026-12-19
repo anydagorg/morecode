@@ -69,6 +69,16 @@ const SOLVED = [
 /** The topics whose lessons are read: with all their problems solved, the first three are Done. */
 const READ = ["Arrays & Hashing", "Two Pointers", "Stack", "Sliding Window", "Binary Search"];
 
+/** The system design parts read, from the start of Foundations. */
+const SD_READ = [
+  "foundations",
+  "networking",
+  "api-design",
+  "data-modeling",
+  "database-indexing",
+  "caching-basics",
+];
+
 const STARRED = ["longest-substring", "lru-cache", "3sum", "trapping-rain-water", "car-fleet"];
 
 /** The problem of the pictures. Its first try forgets that the window's start never goes back. */
@@ -202,6 +212,24 @@ async function seed() {
     for (const topic of cli(["path"]).topics.filter(({ name }) => READ.includes(name))) {
       for (const part of topic.lesson?.parts ?? []) cli(["wiki", "read", part.slug]);
     }
+
+    // System design: six parts of Foundations read, 12 cards known, 3 due, two quizzes passed.
+    for (const slug of SD_READ) cli(["wiki", "read", slug]);
+    const session = cli(["study", "foundations", "--all"]);
+    const wrong = new Set([2, 7, 11]);
+    session.cards.slice(0, 15).forEach((card, at) => {
+      cli(["study", "answer", `${session.id}`, card.id, wrong.has(at) ? "wrong" : "right"]);
+    });
+    for (const [quiz, letters] of [
+      ["foundations-networking", "bcadb"],
+      ["foundations-caching", "acbda"],
+    ]) {
+      const { attempt } = cli(["quiz", "take", quiz, letters]);
+      assert.equal(attempt.score, 5, `${quiz}: ${attempt.score} of 5`);
+    }
+    console.log(
+      "  system design: 6 of 11 parts read, 12 of 50 cards known, 3 due, 2 quizzes passed",
+    );
   } finally {
     await server.stop();
   }
@@ -312,6 +340,33 @@ async function pictures(context, origin) {
     await page.close();
   }
 
+  if (wanted("sd-lesson")) {
+    const page = await open("/sd/learn/foundations/caching-basics");
+    await page.getByRole("navigation", { name: "Parts" }).waitFor();
+    await page.locator(".mc-lesson-body .mc-md").waitFor();
+    await shoot(page, "system-design-lesson");
+    await page.close();
+  }
+
+  if (wanted("sd-cards")) {
+    const page = await open("/cards");
+    await page.getByRole("heading", { level: 1, name: "Cards & quizzes" }).waitFor();
+    await page.locator(".mc-cards-table").waitFor();
+    await page.getByRole("link", { name: "Study Foundations" }).waitFor();
+    await shoot(page, "system-design-cards");
+    await page.close();
+  }
+
+  if (wanted("sd-quiz")) {
+    const page = await open("/quiz/foundations-caching");
+    await page.getByRole("radiogroup", { name: "Choices" }).waitFor();
+    await page.keyboard.press("a");
+    await page.keyboard.press("Enter");
+    await page.getByText(/^Right\.$/).waitFor();
+    await shoot(page, "system-design-quiz");
+    await page.close();
+  }
+
   if (wanted("wiki")) {
     const page = await open("/wiki/variable-window");
     const player = page
@@ -365,13 +420,16 @@ async function solve(open) {
   await page.getByRole("button", { name: "Start the timer" }).click();
   await write(BUGGY);
   await passTo(stuck);
+  // Alt+W opens the problem's first page beside it; the page leads on to the part that fits.
+  await page.keyboard.press("Alt+W");
   await page
-    .getByRole("navigation", { name: "Related reading" })
+    .getByRole("region", { name: "Reading" })
     .getByRole("link", { name: "Variable window" })
+    .first()
     .click();
   await page.getByRole("slider", { name: "Step" }).first().fill("5");
   await shoot(page, "wiki-beside");
-  await page.getByRole("button", { name: "Close the wiki" }).click();
+  await page.getByRole("button", { name: "Close the reading panel" }).click();
   await page.getByRole("tabpanel", { name: "Question" }).evaluate((pane) => pane.scrollTo(0, 0));
 
   await passTo(found);
