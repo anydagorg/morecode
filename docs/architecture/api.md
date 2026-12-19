@@ -226,9 +226,11 @@ at `/api/openapi.json`. What is worth saying beyond it:
   `total`, `solved`, `right_first_time`, `usual_time_seconds` as the median or `null`, `ranked`).
   A problem that left its pack counts only in the weeks, and an empty history answers zeros.
 - `GET /api/today`: what to do today, [as the core says](core.md#today): `{areas: [{id, name,
-  solved, total, solved_this_week, steps}]}`, with one area, `algorithms`. Each step is tagged by
-  its `kind`, in this order and each left out when there is none: `review` (`problems`, the
-  `today` list of `GET /api/reviews`, and `estimate_seconds`), `continue` (`problem`,
+  solved, total, solved_this_week, cards, cards_known, steps}]}`, an area per subject an installed
+  pack teaches, `algorithms` first and always there (`system-design` has no problems: its counts of
+  them are 0). Each step is tagged by its `kind`, in this order and each left out when there is
+  none: `review` (`problems`, the `today` list of `GET /api/reviews`, in Algorithms' area only;
+  `decks`, the area's decks with cards due in the queue's order; and `estimate_seconds`), `continue` (`problem`,
   `draft_saved_at`, `last_worked_at` in milliseconds, `usual_seconds`) and `next_topic` (`topic`,
   the first of the learning path with problems left, `solved`, `total` and `lesson`, a wiki page
   summary). A field with no value
@@ -243,8 +245,11 @@ at `/api/openapi.json`. What is worth saying beyond it:
   (`null` when none carried a time; the earliest wins a tie). `POST /api/submissions` takes an
   optional `elapsed_seconds`; it is kept only when the verdict is Accepted. A Run never stores one.
   A negative time is 422 `invalid_body`, as is one over a week (604800 seconds).
-- `GET /api/reviews`: the [review queue](core.md#reviews), as `{today, coming, mastered}`, each in
-  order. `today` has at most five, less those done today, and `coming` goes on where it ends: what is
+- `GET /api/reviews`: the [review queue](core.md#reviews), as `{queue, due, today, coming,
+  mastered}`, each in order. `queue` is today's queue, both subjects in one ([S11](core.md#flashcards)):
+  each row tagged by its `kind`, `problem` (a review of `today`, as below) or `deck` (a deck of
+  `GET /api/decks` with cards due, one row however many), the most overdue first; `due` is how many
+  rows it has, a deck counted once, the Review badge (S12). Without decks `queue` is `today`. `today` has at most five, less those done today, and `coming` goes on where it ends: what is
   due and waits for another day, then every later date. `mastered` is the mastered problems, the last
   to be mastered first. A review has its `problem` as the list gives it, its `state` (`unsolved`,
   `coming`, `due`, `finished` (mastered), `never`), the `day` and how many `days` from today that is
@@ -253,7 +258,8 @@ at `/api/openapi.json`. What is worth saying beyond it:
   `{"kind": "mastered"}`; `null` when `step` is), `mastered_on` (a day; `null` unless mastered),
   `by_hand`, `started_at`, and the last solve that counted: `solved_at`, `solve_time_seconds` and why
   it was a struggle, `struggles`. Days are the user's calendar days. `GET /api/today` gives the same
-  reviews in its review step.
+  reviews, and the decks, in its review step. A deck (`DeckState`) has `due_day` and `due_days`: the
+  earliest day of its due cards, which orders it among the problems.
 - `GET /api/reviews/{slug}`: the same of one problem, solved or not, whatever its state. After an
   accepted Submit it says when the problem comes back. `PUT` `{date}` sets that
   [by hand](core.md#a-date-set-by-hand): `3d`, `2027-01-04`, `never` or `auto`. A problem not solved

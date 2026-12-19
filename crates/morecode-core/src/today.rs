@@ -2,17 +2,19 @@
 //! next topic of the learning path with the lesson to read first. The steps come in this order, each left
 //! out when there is none. See `docs/architecture/core.md`.
 //!
-//! Until subjects ship there is one area, Algorithms, made of every installed problem; the answer
-//! is a list of areas all the same.
+//! There is an area per subject an installed pack teaches, Algorithms first and always there (S11).
+//! The problems are all Algorithms': it is the section with Problems. Another subject's area has
+//! its decks.
 
 use std::collections::HashMap;
 
+use crate::cards::{self, DeckSummary};
 use crate::catalog::{Catalog, ProblemSummary, SearchQuery, Status, Subject, WikiSummary};
 use crate::progress::{self, LANGUAGE};
 use crate::reviews::{self, ProblemReview, ReviewError};
 use crate::store::Store;
 
-/// The id of the one area there is.
+/// The id of the area of the problems, always the first.
 pub const ALGORITHMS: &str = "algorithms";
 
 /// Every area, with what to do in it today.
@@ -31,6 +33,10 @@ pub struct Area {
     pub total: usize,
     /// Problems solved for the first time since Monday, where the user is.
     pub solved_this_week: usize,
+    /// How many flashcards its decks have, and how many of them are known ("32 of 160 cards
+    /// known", S13).
+    pub cards: usize,
+    pub cards_known: usize,
     /// In this order, each left out when there is none: [`Step::Review`], [`Step::Continue`],
     /// [`Step::NextTopic`].
     pub steps: Vec<Step>,
@@ -44,11 +50,13 @@ pub enum Step {
     NextTopic(NextTopicStep),
 }
 
-/// The problems due today, as `GET /api/reviews` lists them.
+/// The problems due today, as `GET /api/reviews` lists them, and the area's decks with cards due.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReviewStep {
-    /// In the review queue's order; never empty.
+    /// In the review queue's order; only in Algorithms' area. With `decks`, never both empty.
     pub problems: Vec<ProblemReview>,
+    /// The area's decks with a card due, in the review queue's order (S11).
+    pub decks: Vec<DeckSummary>,
     /// How long they take, in seconds: for each, the usual time for its difficulty. Left out when
     /// there is no timed solve yet for one of the difficulties.
     pub estimate_seconds: Option<u64>,
@@ -91,38 +99,56 @@ pub fn today(store: &Store, catalog: &Catalog) -> Result<Today, ReviewError> {
         .filter(|problem| problem.status == Status::Solved)
         .count();
 
-    let mut steps = Vec::new();
-
-    let due = reviews::queue(store, catalog)?.today;
-    if !due.is_empty() {
-        let estimate_seconds = due
-            .iter()
-            .map(|one| usual.of(one.problem.difficulty))
-            .sum::<Option<u64>>();
-        steps.push(Step::Review(ReviewStep {
-            problems: due,
-            estimate_seconds,
-        }));
-    }
-
-    if let Some(step) = to_continue(store, &problems, |problem| usual.of(problem.difficulty))? {
-        steps.push(Step::Continue(step));
-    }
-
-    if let Some(step) = next_topic(store, catalog)? {
-        steps.push(Step::NextTopic(step));
-    }
-
-    Ok(Today {
-        areas: vec![Area {
-            id: ALGORITHMS.to_owned(),
-            name: "Algorithms".to_owned(),
-            solved,
-            total: problems.len(),
-            solved_this_week,
+    let queue = reviews::queue(store, catalog)?;
+    let every_deck = cards::listed(store, catalog, None, false)?;
+    let mut areas = Vec::new();
+    for subject in Subject::ALL {
+        let algorithms = subject == Subject::Algorithms;
+        if !algorithms && !catalog.has_subject(subject) {
+            continue;
+        }
+        let of_subject = |deck: &&DeckSummary| deck.subject == subject;
+        let decks: Vec<DeckSummary> = queue.decks.iter().filter(of_subject).cloned().collect();
+        let due = if algorithms {
+            queue.today.clone()
+        } else {
+            Vec::new()
+        };
+        let mut steps = Vec::new();
+        if !due.is_empty() || !decks.is_empty() {
+            let estimate_seconds = due
+                .iter()
+                .map(|one| usual.of(one.problem.difficulty))
+                .sum::<Option<u64>>();
+            steps.push(Step::Review(ReviewStep {
+                problems: due,
+                decks,
+                estimate_seconds,
+            }));
+        }
+        if algorithms {
+            if let Some(step) =
+                to_continue(store, &problems, |problem| usual.of(problem.difficulty))?
+            {
+                steps.push(Step::Continue(step));
+            }
+            if let Some(step) = next_topic(store, catalog)? {
+                steps.push(Step::NextTopic(step));
+            }
+        }
+        let own: Vec<&DeckSummary> = every_deck.iter().filter(of_subject).collect();
+        areas.push(Area {
+            id: subject.as_str().to_owned(),
+            name: subject.name().to_owned(),
+            solved: if algorithms { solved } else { 0 },
+            total: if algorithms { problems.len() } else { 0 },
+            solved_this_week: if algorithms { solved_this_week } else { 0 },
+            cards: own.iter().map(|deck| deck.cards).sum(),
+            cards_known: own.iter().map(|deck| deck.known).sum(),
             steps,
-        }],
-    })
+        });
+    }
+    Ok(Today { areas })
 }
 
 /// The unsolved problem of `problems` that was worked on last: by its draft or by a Run or Submit.

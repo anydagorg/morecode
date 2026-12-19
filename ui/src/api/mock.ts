@@ -4,6 +4,7 @@
  */
 import { index, inListOrder } from "../screens/problems/filters";
 import type { Fetch, Schemas } from "./client";
+import { type MockDeckProgress, mockDeck } from "./mockDecks";
 import { mockHome } from "./mockHome";
 import { mockQuizzes } from "./mockQuizzes";
 import { type MockReview, mockMastered, mockReview, mockReviews, TODAY } from "./mockReviews";
@@ -534,12 +535,15 @@ const SYSTEM_DESIGN_CARDS: ReadonlyMap<string, number> = new Map([
  * (`known`) and the cards due. The mock answers no card, so a test or the dev server says where the
  * decks stand with `options.cards`.
  */
-export type MockDecks = ReadonlyMap<string, { known: number; due: number }>;
+export type MockDecks = ReadonlyMap<string, MockDeckProgress>;
 
-/** The dev server's decks: Requirements all known with two back, Caching started. */
+/**
+ * The dev server's decks: Requirements all known with two back today, Caching started with three
+ * due since yesterday, so Today and Review show two deck rows among the problems.
+ */
 const SEED_DECKS: MockDecks = new Map([
-  ["Requirements", { known: 4, due: 2 }],
-  ["Caching", { known: 2, due: 3 }],
+  ["Requirements", { known: 4, due: 2, due_days: 0 }],
+  ["Caching", { known: 2, due: 3, due_days: -1 }],
 ]);
 
 const SYSTEM_DESIGN_GROUPS: readonly (readonly [string, string])[] = [
@@ -593,13 +597,8 @@ function learningPath(
     const solved = of.filter(({ status }) => status === "solved").length;
     const started = of.filter(({ status }) => status !== "todo").length;
     const cards = subject === "algorithms" ? 0 : (SYSTEM_DESIGN_CARDS.get(name) ?? 0);
-    const { known, due } =
-      subject === "algorithms"
-        ? { known: 0, due: 0 }
-        : (decks.get(name) ?? {
-            known: 0,
-            due: 0,
-          });
+    const deck = subject === "algorithms" ? undefined : decks.get(name);
+    const { known, due } = deck ?? { known: 0, due: 0 };
     // A card was answered when it is known or due (the mock keeps no more than that).
     const answered = known + due > 0;
     const state: Schemas["TopicState"] =
@@ -614,7 +613,8 @@ function learningPath(
     const times = [
       ...parts.map((part) => part.read_at),
       ...of.map((problem) => workedAt(problem.slug)),
-    ].filter((time) => time !== null);
+      deck?.answered_at ?? null,
+    ].filter((time) => time !== null && time !== undefined);
     worked.set(topicSlug(name), times.length > 0 ? Math.max(...times) : null);
     return {
       number: at + 1,
@@ -1388,7 +1388,17 @@ export function createMockApi(
   const starterOf = (problem: MockProblem) => detail(problem).starter;
   const draftOf = (problem: MockProblem): Schemas["Draft"] =>
     data.drafts.get(problem.slug) ?? { code: starterOf(problem), saved_at: null };
-  const reviews = mockReviews(data, answered, starterOf, now);
+  /** Every deck of the installed subjects, in the path's order. */
+  const decksOf = (): Schemas["DeckState"][] => {
+    if (!subjects.includes("system-design")) return [];
+    const path = learningPath(listed(), data.wiki, workedAt, "system-design", decks);
+    return path.topics
+      .filter((topic) => topic.cards > 0)
+      .map((topic) => mockDeck(topic, decks.get(topic.name), TODAY));
+  };
+  const reviews = mockReviews(data, answered, starterOf, now, () =>
+    decksOf().filter((deck) => deck.due > 0),
+  );
   /** When a problem was last worked on: its draft saved, or its last Run or Submit. */
   const workedAt = (slug: string): number | null => {
     const times = data.submissions.filter((one) => one.slug === slug).map((one) => one.created_at);
@@ -1555,6 +1565,8 @@ export function createMockApi(
     ...reviews.routes,
     ...mockQuizzes(now),
     ...mockHome(data, {
+      subjects,
+      decks: decksOf,
       reviews: () => reviews.queue().today,
       topics: () => learningPath(listed(), data.wiki).topics,
       lesson: (topic) => {
@@ -1603,25 +1615,8 @@ export function createMockApi(
         // The sample pack's decks, as far as `options.cards` says they are studied.
         const query = new URL(request.url).searchParams;
         const asked = query.get("subject");
-        if (!subjects.includes("system-design")) return json([]);
-        if (asked !== null && asked !== "system-design") return json([]);
-        const path = learningPath(listed(), data.wiki, workedAt, "system-design", decks);
-        return json(
-          path.topics
-            .filter((topic) => topic.cards > 0 && (query.get("due") !== "true" || topic.due > 0))
-            .map((topic): Schemas["DeckState"] => ({
-              subject: "system-design",
-              topic: topic.slug,
-              name: topic.name,
-              group: topic.group,
-              cards: topic.cards,
-              known: topic.known,
-              due: topic.due,
-              new: topic.cards - topic.known - topic.due,
-              mastered: 0,
-              answered_at: topic.known + topic.due > 0 ? Date.now() : null,
-            })),
-        );
+        const found = decksOf().filter((deck) => asked === null || deck.subject === asked);
+        return json(query.get("due") === "true" ? found.filter((deck) => deck.due > 0) : found);
       },
     ],
     ["GET /api/problems/{slug}", forProblem((problem) => json(detail(problem)))],

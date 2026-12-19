@@ -50,7 +50,7 @@ them to screens. A link to a place uses the constant, never the string.
 | `#/sd/learn` | [Learn](#learn) of System design, the same screen fed `GET /api/path?subject=system-design` | System design's Learn |
 | `#/sd/learn/<topic>`, `#/sd/learn/<topic>/<part>` | [a lesson](#a-lesson) of System design | System design's Learn |
 | `#/cards` | [Cards & quizzes](#cards--quizzes) of System design: its decks and quizzes ([sidebar](#sections-s1)) | Cards & quizzes |
-| `#/study/<subject>/<topic>`, with `?all=1` for every card; `#/quiz/<slug>` | a card session and a quiz, full screen (`studyAddress`, `quizAddress` in `addresses.ts`); opened from Cards & quizzes with `?from=cards`, from a lesson with `?from=wiki&page=<part>` | none |
+| `#/study/<subject>/<topic>`, with `?all=1` for every card; `#/quiz/<slug>` | a card session and a quiz, full screen (`studyAddress`, `quizAddress` in `addresses.ts`); opened from Cards & quizzes with `?from=cards`, from a lesson with `?from=wiki&page=<part>`, from a deck row of Today or Review with `?from=review` | none |
 | `#/wiki/<slug>#section` | the lesson or part that shows the page ([`learn/redirects.tsx`](#a-lesson)), or the page alone when no lesson does | Learn |
 | `#/settings`, `#/settings?section=agents\|machine\|practice\|text\|timer\|blind` | the [Settings page](#settings), with Advanced open at that part (`blind`: the Hide topics switch, in Appearance) | Settings, at the foot |
 | `#/` | [`StartPlace`](#where-you-left-off), which goes to `#/today` | none |
@@ -162,8 +162,9 @@ Both work **only with the [desktop bridge](desktop.md#the-bridge)** (`useDesktop
   up" or back to a problem. Problems opens the list as it was left ([Problems](#problems)), and
   pressed on the list it does nothing. The lit one has `aria-current="page"`: Learn on `#/learn`, on
   every lesson and on a wiki page in none, Problems on the list, the others on their own address. The badge is
-  `today.length` of `GET /api/reviews` (`useDueCount` in `shell/useDueCount.ts`), with " due today"
-  for a screen reader, and is not drawn at 0.
+  `due` of `GET /api/reviews`, the rows of today's queue, a deck with cards due counted once (S12;
+  `useDueCount` in `shell/useDueCount.ts`); with one subject it is the problems due, as before. It has
+  " due today" for a screen reader, and is not drawn at 0.
 - **At the foot**, the [update button](#the-update-button), then **Settings**, a link to the
   [page](#settings), lit (`aria-current="page"`) on `#/settings`. It opens no panel: the
   [quick panel](#the-quick-panel) is the problem bar's.
@@ -183,9 +184,9 @@ build loads the sample pack of `testdata/dev-packs/system-design` and so has two
   label style (12 px, 600, muted, `letter-spacing: .02em`, padding 0 8 px, 16 px above it) with a
   14 px chevron at its right, and its section is a `role="group"` named after it. `aria-expanded`
   says whether the places are shown; pressing it folds the section to that one line.
-- **Folded**, the label says what is due in it before the chevron ("3 due", from the same
-  `GET /api/reviews` count as the badge, for Algorithms; `dueIn`). System design's is "N decks due",
-  which the issues that build cards fill in: it says nothing until then. Open, the label has no count.
+- **Folded**, the label says what is due in it before the chevron (`dueIn`, from the same read of
+  `GET /api/reviews` as the badge): Algorithms' problems due ("3 due"), and a subject with cards its
+  decks with cards due, the deck rows of `queue` ("2 decks due"). Open, the label has no count.
 - **The fold is a setting**, `folded_sections` (a list of subject ids; [api.md](api.md)), so it follows
   the user's data: a reset leaves it, a backup carries it, and the command line and the MCP tools
   change the same one. `foldedSections.ts` holds what the page last heard from the server, per API
@@ -247,6 +248,16 @@ close it and give the focus back to what had it (the sidebar button, or the edit
 field, a press that began inside does not close it, and Ctrl K again keeps it open with what was typed
 selected.
 
+- **Both sections (S15).** With more than one subject ([sections](#sections-s1)) the dialog also reads
+  each other subject's path (`GET /api/path?subject=…`), `GET /api/decks` and `GET /api/quizzes`, behind
+  the rest and kept for the `Api` client (`cachedSections`, `rememberSections`); one that cannot be
+  read leaves its rows out. The lessons of every path are ranked as one (`jumpSectionLessons`) and
+  each says its section ("System design · lesson · 12 min", "Caching · System design · part");
+  a **Cards & quizzes** group between Lessons and Problems lists the decks, by their topic, and the
+  quizzes, by their title (`jumpPractice`, at most `MAX_PRACTICE`, nothing with nothing typed): "System
+  design · flashcards · 3 due" opens `studyAddress` (the due cards, or `?all=1` when none is due),
+  "System design · quiz · best 7 of 10" opens `quizAddress`. The placeholder names decks and quizzes
+  too. With one subject none of this is read and every row is as before.
 - **The names** come from `GET /api/problems` and `GET /api/path` (no new route, command or tool:
   `docs/parity.json`'s `problems` and `path` entries name the jump box). The problems are in the
   server's own order (easiest first while topics are
@@ -399,34 +410,40 @@ announces a change.
 
 | Route | For |
 |---|---|
-| `GET /api/reviews` | the problems due (`today`), what is in review (`today` and `coming` that are due or coming, not `never`), what is mastered, each problem's last solve |
+| `GET /api/reviews` | today's queue (`queue`: the problems due and the decks with cards due, S11) and its count (`due`), what is in review (`today` and `coming` that are due or coming, not `never`), what is mastered, each problem's last solve |
 | `GET /api/path` | Pick up and Start here (the `current` topic, its group and read time) |
+| `GET /api/path?subject=system-design` | with a System design pack installed, its Pick up card (S13) |
 | `GET /api/problems/<slug>`, `GET /api/drafts/<slug>` | Pick up's problem [left half done](#problems), when there is one |
 | `GET /api/activity?weeks=1` | the seven days of This week, and the streak (`current`, `longest`, `today_done`) |
-| `GET /api/today` | the solved and total counts (summed over its areas) and the time estimate of the review step |
+| `GET /api/today` | the solved and total counts and the cards known (summed over its areas, one per subject) and the time estimate of the review step |
 
 From the top:
 
 - **The date** ("Thursday 17 December", Muted), the title **Today** and **Start review** (primary, a
-  play icon) at the right, which opens the first problem due as a review, `#/problems/<slug>?from=review`,
-  as the [Review screen](#reviews) does: the bar says "‹ Review", and the arrows go along the due problems. No
+  play icon) at the right, which opens the first row of the queue: a problem as a review, `#/problems/<slug>?from=review`,
+  as the [Review screen](#reviews) does (the bar says "‹ Review", and the arrows go along the due
+  problems), or a deck's session of its due cards, `studyAddress` (`#/study/<subject>/<topic>?from=review`). No
   button when nothing is due.
 - **One line of numbers**, a list named "Your numbers", with a rule under it: the flame and "**6-day
   streak**. One review today keeps it." ("Solve a problem today to keep it." with nothing due,
   "Done for today." once something is done, "Start a streak today." at 0), "**3** due today",
   "**13** in review" (every problem with a day, so it is read beside the day's count) and "**23** of
-  150 solved · **6** mastered", the last item in the Easy text colour. While any of the three routes
+  150 solved · **6** mastered" in the Easy text colour, and with a pack that has flashcards "**32** of
+  160 cards known" (`cards_known` and `cards` of `GET /api/today`'s areas; S13). "Due today" is `due`,
+  the rows of the queue, as the badge counts them. While any of the three routes
   loads, or after one fails, the line says so in its place.
 - **Due for review** with its count and "about 25 min" (the server's estimate, left out without one),
-  **View queue** (to `#/review`) and a list of three columns, one row for each problem due: the
+  **View queue** (to `#/review`) and a list of three columns, one row for each row of `queue`
+  (S11). A deck with cards due is its topic's name, the pill "System design · 3 cards" and
+  **Review**, which opens its session (`rowAddress` in `screens/review/queue.ts`). A problem is the
   title (a link), its Topic pill (the main topic, left out while topics are [hidden](#hidden-topics);
   a switch in the quick settings over Today reads the reviews again, as `onBlindChange` asks) and a
   small **Review** button. The step, the difficulty and when it was last solved are the Review
   screen's, not repeated here (B6). The table has its header for a screen reader only. The problem
   and the button open the problem as a review, as Start review does. With nothing due: "Nothing to
   review today. Solve a new problem and it comes back tomorrow." and **Find a problem**, an ordinary
-  button, as Pick up has the action. The table is `today.length` of the reviews, at most five as the
-  server says, as the sidebar's badge counts.
+  button, as Pick up has the action. The table is `queue`: at most five problems as the server says,
+  and every deck with cards due, as the sidebar's badge counts.
 - **Pick up where you left off**, a callout (`today/PickUp.tsx`). With a problem [left half done](#problems)
   (B2; `today/halfDone.ts` reads it, `GET /api/problems/<slug>` and `GET /api/drafts/<slug>`, each
   time Today opens): "Continue <title>", then its difficulty, its main topic (left out while its
@@ -455,6 +472,12 @@ From the top:
     (`firstStart`), nothing read or solved. The card is headed "Start here", says "Foundations · 2 min read" (the topic's `group` and the lesson's `minutes`, each left out when it
     has none) and has one button, a primary **Read <topic>** to its lesson. A topic with no lesson
     gets **Solve <first problem>** in its place.
+  - **System design's card** (S13, `designCard`): with a System design pack installed and its path's
+    current topic in progress, a second card under the first, 8 px apart (`.mc-today-pick-list`):
+    the `layers` tile, "Continue Caching", "System design · 1 of 4 lesson parts read · 6 of 14 cards
+    known", **Open lesson** (`#/sd/learn/<topic>`) and **Study 3 cards** (`studyAddress`; **Study
+    cards**, every card, when none is due). It is left out when nothing there is started, and with one
+    subject it is never read.
   - **One primary button** on the page: Start review while something is due. `Today` passes
     `primary={false}` to the card then, so its Solve or Continue is an ordinary button; with
     nothing due the card's one main button (Read, Solve, Continue, Browse problems) is the primary.
@@ -582,7 +605,8 @@ only show what `GET /api/reviews` says, through `reviews.ts`, and work out no da
 - **The Review screen** (`screens/Review.tsx`, its parts in `screens/review/`), `#/review`
   (docs/design/mvp.md, "Review"), reads `GET /api/reviews` when it opens and again when the hidden
   topics switch (`onBlindChange`), waiting for a save in flight (`blindSettled`), and draws, from
-  the top: the title with **Start review · 4** (primary, a link; none when nothing is due),
+  the top: the title with **Start review · 4** (primary, a link to the queue's first row; none when
+  nothing is due; the count is `queue`'s),
   **How it works ›**, and the tabs. The page scrolls (`.mc-page`).
   - **How it works** is a button (`aria-expanded`) under the title; open, it shows the explanation
     and a callout of the steps (Solved → Day 1 → Day 3 → Day 7 → Day 30 → Mastered, the last in the
@@ -594,8 +618,15 @@ only show what `GET /api/reviews` says, through `reviews.ts`, and work out no da
   - **The tabs** are a `tablist` of **Due today**, **Upcoming** and **Mastered**, each with its
     count in the muted colour, over one `tabpanel` named by the current tab. The arrow keys, Home and
     End move between them (the tab in focus is the one with `tabindex=0`).
-    **Due today** is `today` (at most five, the server's order): Problem, Topic, Difficulty, Step,
-    Last solved ("Today", "Yesterday", "3 days ago"), **If you pass** and a **Review** button.
+    **Due today** is `queue` (at most five problems, and the decks with cards due, the server's
+    order; S11): Problem, Topic, Difficulty, Step, Last solved ("Today", "Yesterday", "3 days ago"),
+    **If you pass** and a **Review** button. A deck (`DeckRow`) is its topic, the pill "System
+    design", "3 cards" where a problem has its difficulty, "6 of 14 known" where it has its step,
+    when it was last studied, "Each card on its own" and **Review**, which opens its session
+    (`studyAddress`, with `?from=review`). With a deck among the rows the heads say **To review** and **Last done**; and
+    with a System design pack installed How it works says what a card does too ("…and go through
+    each due card again. A problem moves one step at a time; each card keeps its own day."). With
+    one subject the tab is as it was.
     **Upcoming** is `coming`: Problem, Topic, Difficulty, Step and Comes back (`dayLabel`: "Tomorrow",
     the weekday within a week, then the date; late ones say "2 days late"). **Mastered** is
     `mastered`: Problem, Topic, Difficulty and Mastered on (`mastered_on`). The Topic pill is the

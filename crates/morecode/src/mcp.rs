@@ -935,7 +935,11 @@ impl Server {
 
     #[tool(
         description = "See when solved problems come back for review: on day 1, 3, 7 and 30, \
-                       then they are mastered. `today` is what to review today in order (at most \
+                       then they are mastered. `queue` is today's queue in order, both subjects \
+                       in one: each row's `kind` is `problem` (a review, as in `today`) or `deck` \
+                       (a deck of flashcards with `due` cards, one row however many: study it \
+                       with `start_card_session`), the most overdue first; `due` counts its rows. \
+                       `today` is the problems to review today in order (at most \
                        five a day), `coming` every other date, soonest first, and `mastered` the \
                        mastered problems, the last to be mastered first. Each has its `problem`, \
                        `day`, `days` from today (negative when late), `step` (0 to 3: Day 1, \
@@ -1077,9 +1081,11 @@ impl Server {
     }
 
     #[tool(
-        description = "See what to work on today, for each area (until subjects ship there is one, \
-                       Algorithms), as a list of steps in the order to do them, each left out when \
-                       there is none: `review`, the problems due today with the time they take; \
+        description = "See what to work on today, for each area (one per subject: Algorithms, and \
+                       System design when a pack teaches it), with `cards` and `cards_known` (its \
+                       flashcards, and how many are known), as a list of steps in the order to do \
+                       them, each left out when there is none: `review`, the problems due today \
+                       with the time they take and the area's `decks` with cards due; \
                        `continue`, the unsolved problem last worked on, with its draft and usual \
                        time; `next_topic`, the first topic of the learning path with problems left, with \
                        its first lesson (a wiki page to read first). Also solved of the total and \

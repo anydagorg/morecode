@@ -37,6 +37,21 @@ async fn without_a_pack_with_cards_there_are_no_decks() {
     let answer = server.get("/api/card-sessions/1").await;
     assert_eq!(answer.status, StatusCode::NOT_FOUND);
     assert_eq!(answer.code(), "unknown_session");
+    // Today and Review are as before: no deck, one area.
+    let reviews = server.read("/api/reviews").await;
+    assert_eq!(
+        (&reviews["queue"], &reviews["due"]),
+        (&json!([]), &json!(0))
+    );
+    let today = server.read("/api/today").await;
+    assert_eq!(today["areas"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        (
+            &today["areas"][0]["cards"],
+            &today["areas"][0]["cards_known"]
+        ),
+        (&json!(0), &json!(0))
+    );
 }
 
 #[tokio::test]
@@ -65,7 +80,7 @@ async fn a_session_of_a_deck_brings_a_wrong_card_back_and_the_path_counts_what_i
         json!({
             "subject": "system-design", "topic": "load-balancing", "name": "Load balancing",
             "group": "Building blocks", "cards": 3, "known": 0, "due": 0, "new": 3,
-            "mastered": 0, "answered_at": null,
+            "mastered": 0, "answered_at": null, "due_day": null, "due_days": null,
         })
     );
     assert_eq!(server.read("/api/decks?subject=system-design").await, decks);
@@ -153,6 +168,31 @@ async fn a_session_of_a_deck_brings_a_wrong_card_back_and_the_path_counts_what_i
         (&due[0]["topic"], &due[0]["due"]),
         (&json!("load-balancing"), &json!(1))
     );
+    assert_eq!(due[0]["due_days"], 0);
+    // The deck is one row of today's queue, and the badge counts it once (S11, S12).
+    let reviews = server.read("/api/reviews").await;
+    assert_eq!(reviews["due"], 1);
+    assert_eq!(reviews["today"], json!([]));
+    assert_eq!(reviews["queue"][0]["kind"], "deck");
+    assert_eq!(reviews["queue"][0]["topic"], "load-balancing");
+    assert_eq!(reviews["queue"][0]["due"], 1);
+    // Today has a System design area with the deck in its review step, and the cards it knows.
+    let today = server.read("/api/today").await;
+    let areas = today["areas"].as_array().unwrap();
+    assert_eq!(areas.len(), 2);
+    assert_eq!(areas[0]["id"], "algorithms");
+    let design = &areas[1];
+    assert_eq!(
+        (&design["id"], &design["name"]),
+        (&json!("system-design"), &json!("System design"))
+    );
+    assert_eq!(
+        (&design["cards"], &design["cards_known"]),
+        (&json!(17), &json!(2))
+    );
+    assert_eq!(design["steps"][0]["kind"], "review");
+    assert_eq!(design["steps"][0]["problems"], json!([]));
+    assert_eq!(design["steps"][0]["decks"][0]["topic"], "load-balancing");
 
     let last = server
         .post(&answers, json!({"card": "load-balancer", "right": true}))

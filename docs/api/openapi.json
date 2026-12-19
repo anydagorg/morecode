@@ -1420,7 +1420,7 @@
         "tags": [
           "reviews"
         ],
-        "summary": "List what to review today, every coming date, and what is mastered",
+        "summary": "List what to review today, the problems and the decks with cards due in one queue, every coming date, and what is mastered",
         "operationId": "listReviews",
         "responses": {
           "200": {
@@ -2055,7 +2055,7 @@
         "tags": [
           "progress"
         ],
-        "summary": "See what to do today in each area: reviews, the problem to continue, the next topic",
+        "summary": "See what to do today in each subject's area: the reviews and decks due, the problem to continue, the next topic",
         "description": "The steps of an area come in the order to do them, each left out when there is none. Days are the user's local days.",
         "operationId": "getToday",
         "responses": {
@@ -2347,9 +2347,21 @@
           "solved",
           "total",
           "solved_this_week",
+          "cards",
+          "cards_known",
           "steps"
         ],
         "properties": {
+          "cards": {
+            "type": "integer",
+            "description": "How many flashcards its decks have.",
+            "minimum": 0
+          },
+          "cards_known": {
+            "type": "integer",
+            "description": "How many of them are known: their last answer was right (\"32 of 160 cards known\").",
+            "minimum": 0
+          },
           "id": {
             "type": "string"
           },
@@ -3018,7 +3030,9 @@
           "due",
           "new",
           "mastered",
-          "answered_at"
+          "answered_at",
+          "due_day",
+          "due_days"
         ],
         "properties": {
           "answered_at": {
@@ -3038,6 +3052,21 @@
             "type": "integer",
             "description": "How many are due: their day has come, or their last answer was wrong.",
             "minimum": 0
+          },
+          "due_day": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The earliest day of its due cards, as `2027-01-04`: how overdue it is, which places it\namong the problems in the review queue. Null when none is due."
+          },
+          "due_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many days from today `due_day` is: 0 or less (negative when late). Null when none is\ndue."
           },
           "group": {
             "type": [
@@ -4808,6 +4837,53 @@
           }
         }
       },
+      "QueueRow": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Review"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "problem"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeckState"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "deck"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "description": "A row of today's queue, tagged by `kind`: a problem to solve again, or a deck of flashcards\nwith cards due, which is one row however many it has (S11)."
+      },
       "QueuedRun": {
         "type": "object",
         "required": [
@@ -5190,11 +5266,19 @@
       },
       "ReviewStep": {
         "type": "object",
-        "description": "The problems to review today, as `GET /api/reviews` lists them in `today`.",
+        "description": "The problems to review today, as `GET /api/reviews` lists them in `today`, and the area's decks\nwith a card due.",
         "required": [
-          "problems"
+          "problems",
+          "decks"
         ],
         "properties": {
+          "decks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeckState"
+            },
+            "description": "The area's decks with a card due, in the review queue's order: the most overdue first."
+          },
           "estimate_seconds": {
             "type": [
               "integer",
@@ -5209,7 +5293,7 @@
             "items": {
               "$ref": "#/components/schemas/Review"
             },
-            "description": "In the review queue's order. Never empty."
+            "description": "In the review queue's order; only Algorithms' area has problems. Never empty together with\n`decks`."
           }
         }
       },
@@ -5217,6 +5301,8 @@
         "type": "object",
         "description": "Every problem that has a date, and the mastered ones. `today` and `coming` go by day, the longest\noverdue first, then by difficulty and title, and `coming` goes on where `today` ends.",
         "required": [
+          "queue",
+          "due",
           "today",
           "coming",
           "mastered"
@@ -5229,12 +5315,24 @@
             },
             "description": "Every other one. Those that are due and wait for another day are first."
           },
+          "due": {
+            "type": "integer",
+            "description": "How many rows `queue` has, a deck counted once: the Review badge (S12).",
+            "minimum": 0
+          },
           "mastered": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Review"
             },
             "description": "The mastered problems, which have no date: the last to be mastered first, then by title.\nEach has `mastered_on`."
+          },
+          "queue": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueueRow"
+            },
+            "description": "Today's queue, both subjects in one (S11): the problems of `today` and the decks with a\ncard due, the most overdue first (a deck by its earliest due card), a problem before a\ndeck on the same day. Without decks it is `today`, in its order."
           },
           "today": {
             "type": "array",
@@ -6584,7 +6682,7 @@
             "items": {
               "$ref": "#/components/schemas/Area"
             },
-            "description": "Until subjects ship there is one: Algorithms, made of every installed problem."
+            "description": "One per subject an installed pack teaches, Algorithms first and always there. Every\nproblem is Algorithms': another subject's area has its decks and no problems."
           }
         }
       },

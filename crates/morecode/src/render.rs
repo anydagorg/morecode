@@ -8,7 +8,7 @@ use morecode::client::Judged;
 use morecode::position::line_column;
 use morecode::topics;
 use morecode::visuals::page_markdown;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 /// A value longer than this is cut where it is shown in a line.
 const SHOWN: usize = 80;
@@ -1428,6 +1428,36 @@ fn review_row(review: &Value) -> Vec<String> {
     ]
 }
 
+/// A deck with cards due, as a row of the review queue: its topic, how many cards are due, how
+/// many are known, how late its earliest due card is, and what a pass gives, which is each card's
+/// own.
+fn deck_row(deck: &Value) -> Vec<String> {
+    let due = match deck["due"].as_u64() {
+        Some(1) => "1 card".to_owned(),
+        count => format!("{} cards", count.unwrap_or(0)),
+    };
+    let when = json!({"day": deck["due_day"], "days": deck["due_days"]});
+    vec![
+        text(&deck["topic"]).to_owned(),
+        due,
+        format!("{} of {} known", deck["known"], deck["cards"]),
+        review_day(&when),
+        format!(
+            "{}: each card on its own",
+            subject_name(text(&deck["subject"]))
+        ),
+    ]
+}
+
+/// A row of today's queue: a problem or a deck.
+fn queue_row(row: &Value) -> Vec<String> {
+    if row["kind"] == "deck" {
+        deck_row(row)
+    } else {
+        review_row(row)
+    }
+}
+
 /// The day a problem was mastered, as in a date: "17 December 2026".
 fn mastered_row(review: &Value) -> Vec<String> {
     let problem = &review["problem"];
@@ -1444,7 +1474,12 @@ fn mastered_row(review: &Value) -> Vec<String> {
 
 /// What to review today, then every coming date, then what is mastered.
 pub fn reviews(found: &Value) -> String {
-    let today: Vec<_> = items(&found["today"]).map(review_row).collect();
+    // The queue has the decks with cards due among the problems; a server before it had `today`.
+    let today: Vec<_> = if found["queue"].is_array() {
+        items(&found["queue"]).map(queue_row).collect()
+    } else {
+        items(&found["today"]).map(review_row).collect()
+    };
     let coming: Vec<_> = items(&found["coming"]).map(review_row).collect();
     let mastered: Vec<_> = items(&found["mastered"]).map(mastered_row).collect();
     if today.is_empty() && coming.is_empty() && mastered.is_empty() {
@@ -1563,13 +1598,29 @@ pub fn activity(found: &Value) -> String {
 pub fn today(found: &Value, now: i64) -> String {
     let areas: Vec<String> = items(&found["areas"])
         .map(|area| {
-            let mut shown = format!(
-                "{}: {} of {} solved, {} this week",
-                text(&area["name"]),
-                area["solved"].as_u64().unwrap_or(0),
-                area["total"].as_u64().unwrap_or(0),
-                area["solved_this_week"].as_u64().unwrap_or(0),
-            );
+            let count = |key: &str| area[key].as_u64().unwrap_or(0);
+            // An area with no problems of its own (System design's) says only its cards.
+            let problems = area["id"].as_str().is_none_or(|id| id == "algorithms");
+            let mut shown = if problems || count("total") > 0 {
+                format!(
+                    "{}: {} of {} solved, {} this week",
+                    text(&area["name"]),
+                    count("solved"),
+                    count("total"),
+                    count("solved_this_week"),
+                )
+            } else {
+                text(&area["name"]).to_owned()
+            };
+            if count("cards") > 0 {
+                let _ = write!(
+                    shown,
+                    "{}{} of {} cards known",
+                    if shown.contains(':') { ", " } else { ": " },
+                    count("cards_known"),
+                    count("cards"),
+                );
+            }
             let steps: Vec<&Value> = items(&area["steps"]).collect();
             if steps.is_empty() {
                 shown.push_str("\n  nothing to do today");
@@ -1586,7 +1637,10 @@ pub fn today(found: &Value, now: i64) -> String {
 fn today_step(step: &Value, now: i64) -> String {
     match text(&step["kind"]) {
         "review" => {
-            let due: Vec<_> = items(&step["problems"]).map(review_row).collect();
+            let due: Vec<_> = items(&step["problems"])
+                .map(review_row)
+                .chain(items(&step["decks"]).map(deck_row))
+                .collect();
             let mut shown = format!("Review: {} due", due.len());
             if let Some(seconds) = step["estimate_seconds"].as_u64() {
                 let _ = write!(shown, ", {}", about(seconds));
@@ -2047,6 +2101,55 @@ mod tests {
         assert_eq!(review_day(&late), "13 days late");
         let none = reviews(&json!({"today": [], "coming": [], "mastered": []}));
         assert!(none.contains("nothing to review yet"), "{none}");
+    }
+
+    #[test]
+    fn the_queue_has_the_decks_with_cards_due_among_the_problems() {
+        let mut problem = back("two-sum", "easy", "2026-12-16", 0);
+        problem["kind"] = json!("problem");
+        problem["step"] = json!(1);
+        problem["if_passed"] = json!({"kind": "next_step", "days": 7});
+        let deck = json!({
+            "kind": "deck", "subject": "system-design", "topic": "caching", "name": "Caching",
+            "cards": 14, "known": 6, "due": 3, "due_day": "2026-12-14", "due_days": -2,
+        });
+        let shown = reviews(&json!({
+            "queue": [deck, problem.clone()],
+            "today": [problem],
+            "coming": [],
+            "mastered": [],
+        }));
+        assert_eq!(
+            shown,
+            "To review today\n  \
+             caching  3 cards  6 of 14 known  2 days late  System design: each card on its own\n  \
+             two-sum  Easy     Day 3          today        if you pass: back in 7 days"
+        );
+    }
+
+    #[test]
+    fn today_names_the_cards_known_and_the_decks_due() {
+        let shown = today(
+            &json!({"areas": [
+                {"id": "algorithms", "name": "Algorithms", "solved": 2, "total": 9,
+                 "solved_this_week": 1, "cards": 0, "cards_known": 0, "steps": []},
+                {"id": "system-design", "name": "System design", "solved": 0, "total": 0,
+                 "solved_this_week": 0, "cards": 17, "cards_known": 4, "steps": [
+                    {"kind": "review", "problems": [], "decks": [
+                        {"subject": "system-design", "topic": "caching", "cards": 5,
+                         "known": 2, "due": 1, "due_day": "2026-12-16", "due_days": 0},
+                    ]},
+                ]},
+            ]}),
+            0,
+        );
+        assert_eq!(
+            shown,
+            "Algorithms: 2 of 9 solved, 1 this week\n  nothing to do today\n\n\
+             System design: 4 of 17 cards known\n  \
+             1. Review: 1 due\n       \
+             caching  1 card  2 of 5 known  today  System design: each card on its own"
+        );
     }
 
     #[test]

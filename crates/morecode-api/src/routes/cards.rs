@@ -152,6 +152,14 @@ pub(crate) struct DeckState {
     /// When one of its cards was last answered, in milliseconds since the Unix epoch.
     #[schema(required = true)]
     answered_at: Option<i64>,
+    /// The earliest day of its due cards, as `2027-01-04`: how overdue it is, which places it
+    /// among the problems in the review queue. Null when none is due.
+    #[schema(required = true)]
+    due_day: Option<String>,
+    /// How many days from today `due_day` is: 0 or less (negative when late). Null when none is
+    /// due.
+    #[schema(required = true)]
+    due_days: Option<i64>,
 }
 
 impl From<DeckSummary> for DeckState {
@@ -167,6 +175,8 @@ impl From<DeckSummary> for DeckState {
             new: of.new,
             mastered: of.mastered,
             answered_at: of.answered_at,
+            due_day: of.due_day.map(|day| day.to_string()),
+            due_days: of.due_days,
         }
     }
 }

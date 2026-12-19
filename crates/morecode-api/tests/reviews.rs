@@ -96,7 +96,7 @@ async fn a_solved_problem_comes_back_is_started_once_and_its_code_is_kept() {
     }
     assert_eq!(
         server.read("/api/reviews").await,
-        json!({"today": [], "coming": [], "mastered": []})
+        json!({"queue": [], "due": 0, "today": [], "coming": [], "mastered": []})
     );
 
     world.submit(TWO_SUM).await;
@@ -122,7 +122,7 @@ async fn a_solved_problem_comes_back_is_started_once_and_its_code_is_kept() {
     let all = server.read("/api/reviews").await;
     assert_eq!(
         all,
-        json!({"today": [], "coming": [solved], "mastered": []})
+        json!({"queue": [], "due": 0, "today": [], "coming": [solved], "mastered": []})
     );
 
     world.draft(json!({"code": "half an idea"})).await;
@@ -137,6 +137,10 @@ async fn a_solved_problem_comes_back_is_started_once_and_its_code_is_kept() {
     let late = server.read("/api/reviews").await;
     assert_eq!(late["today"][0]["state"], "due");
     assert_eq!(late["today"][0]["days"], -1);
+    // With no deck the queue is `today`, each row a problem, and the badge counts them.
+    assert_eq!(late["due"], 1);
+    assert_eq!(late["queue"][0]["kind"], "problem");
+    assert_eq!(late["queue"][0]["problem"], late["today"][0]["problem"]);
     let started = world.start().await;
     assert_eq!(started["started"], true);
     assert!(started["draft"]["saved_at"].is_null());
