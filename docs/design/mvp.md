@@ -220,10 +220,15 @@ At most 760px wide.
   line per part (14px, Secondary) on a 1px Chrome line at the left, a tick in Action before each
   part read, the open part in Ink, 600, with a 2px Action line at the left; under the list "2 of 4
   read" (12px, Muted). The list is 192px wide, 40px right of the text, and stays in view while the
-  page scrolls; the lesson column and the list are centred together. Under about 1250px of window,
-  and in a problem's Lesson tab, the parts are a row of underlined tabs under the facts instead:
-  plain text (15px, 500, Muted), the open one Ink, 600, underlined 2px in Action, a tick before
-  each part read, on a 1px Chrome line across the column.
+  page scrolls; the lesson column and the list are centred together. The list is beside the text from
+  1000px of window. Narrower, and in a problem's Lesson tab, the same list is folded to one line
+  under the facts (P1): a rounded box on the callout fill and a 1px Chrome line, one button across
+  the column with "In this lesson" (13px, 600, Muted), the open part numbered and in 600 ("2.
+  Networking"), "1 of 11 read" (13px, Muted) at the right, and a chevron (down folded, up open).
+  Pressing the line opens the list under it: every part numbered, in two columns (one column when
+  the box is under about 480px, as beside a problem), the open part in Ink, 600, with a 2px Action
+  line at the left, a tick after each part read. It is folded again on the part picked, and Escape
+  folds it. No lesson has a row of tabs.
 - The page's Markdown, with the wiki's visuals where they are now. A paragraph that starts
   "**Key idea.**" is shown as a Callout with an amber lightbulb.
 - **A part ends with the way on** (B5):

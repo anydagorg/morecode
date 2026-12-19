@@ -426,11 +426,9 @@ test("a problem's Lesson tab shows its topic's lesson, with its parts and Read",
     "/learn/sliding-window",
   );
   expect(await panel.findByText("Keep a window over the input and slide it.")).toBeTruthy();
+  await click(panel.getByRole("button", { name: /^In this lesson/ }));
   const parts = within(panel.getByRole("group", { name: "Parts" }));
   await click(parts.getByRole("button", { name: "Fixed window" }));
-  expect(parts.getByRole("button", { name: "Fixed window" }).getAttribute("aria-pressed")).toBe(
-    "true",
-  );
   expect(await panel.findByText("Move a window of one width along the row.")).toBeTruthy();
   expect(panel.getByRole("link", { name: "Open the lesson" }).getAttribute("href")).toBe(
     "/learn/sliding-window/fixed-window",
@@ -475,7 +473,7 @@ test("another part or topic starts at its top", async () => {
 /** The window is as wide as asked: a test's jsdom has no `matchMedia`, and so is narrow. */
 const windowIs = (wide: boolean) =>
   vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: wide && query === "(min-width: 1250px)",
+    matches: wide && query === "(min-width: 1000px)",
     addEventListener: () => {},
     removeEventListener: () => {},
   }));
@@ -489,16 +487,16 @@ async function withOneRead() {
   return mock;
 }
 
-test("in a wide window a lesson's parts are a contents list beside the text, with ticks and the count (S14)", async () => {
+test("from 1000 px a lesson's parts are a contents list beside the text, with ticks and the count (S14)", async () => {
   windowIs(true);
   const { at } = open("/learn/sliding-window/fixed-window", await withOneRead());
   await heading("Sliding Window");
   // A part is its own page, so the list is drawn again after a link is followed.
   const contents = () => within(main().getByRole("navigation", { name: "Parts" }));
   expect(contents().getByText("In this lesson")).toBeTruthy();
-  // Beside the text, in a column of its own, and not the row of tabs under the title.
+  // Beside the text, in a column of its own, and not the folded line under the facts.
   expect(document.querySelector(".mc-lesson-aside .mc-lesson-contents")).toBeTruthy();
-  expect(document.querySelector(".mc-lesson-parts")).toBeNull();
+  expect(document.querySelector(".mc-lesson-folded")).toBeNull();
   expect(document.querySelector(".mc-lesson-inner-beside")).toBeTruthy();
   expect(
     contents()
@@ -524,52 +522,126 @@ test("in a wide window a lesson's parts are a contents list beside the text, wit
   expect(document.querySelectorAll(".mc-lesson-contents .mc-lesson-part-tick")).toHaveLength(3);
 });
 
-test("in a narrow window a lesson's parts are underlined tabs over the text, with the same ticks and no list", async () => {
+test("in a narrow window a lesson's parts are folded to one line that names the open part and the count (P1)", async () => {
   windowIs(false);
-  open("/learn/sliding-window", await withOneRead());
+  open("/learn/sliding-window/variable-window", await withOneRead());
   await heading("Sliding Window");
-  const tabs = within(main().getByRole("navigation", { name: "Parts" }));
-  expect(tabs.getAllByRole("link").map((one) => one.textContent)).toEqual([
-    "Overview",
-    "Variable window, read",
-    "Fixed window",
-  ]);
-  expect(document.querySelectorAll(".mc-lesson-parts .mc-lesson-part-tick")).toHaveLength(1);
-  expect(tabs.getByRole("link", { current: "page" }).textContent).toBe("Overview");
-  // The tabs have no title and no count: those belong to the list beside the text.
-  expect(main().queryByText("In this lesson")).toBeNull();
-  expect(main().queryByText(/ of 3 read$/)).toBeNull();
+  const bar = main().getByRole("button", { name: /^In this lesson/ });
+  expect(bar.textContent).toBe("In this lesson2. Variable window1 of 3 read");
+  expect(bar.getAttribute("aria-expanded")).toBe("false");
+  // Folded, no part is listed, and no row of tabs is drawn anywhere.
+  expect(main().queryByRole("navigation", { name: "Parts" })).toBeNull();
+  expect(document.querySelector(".mc-lesson-parts, .mc-lesson-tab")).toBeNull();
   expect(document.querySelector(".mc-lesson-aside")).toBeNull();
   expect(document.querySelector(".mc-lesson-inner-beside")).toBeNull();
 });
 
-test("a problem's Lesson tab has tabs with ticks, whatever the width of the window", async () => {
+test("the folded line opens the list: every part in order, the open one marked, the read one ticked", async () => {
+  windowIs(false);
+  open("/learn/sliding-window/fixed-window", await withOneRead());
+  await heading("Sliding Window");
+  const bar = main().getByRole("button", { name: /^In this lesson/ });
+  await click(bar);
+  expect(bar.getAttribute("aria-expanded")).toBe("true");
+  const list = within(main().getByRole("navigation", { name: "Parts" }));
+  expect(bar.getAttribute("aria-controls")).toBe(
+    list.getByRole("link", { name: "Overview" }).closest("nav")?.id,
+  );
+  const links = list.getAllByRole("link");
+  expect(links.map((one) => one.textContent)).toEqual([
+    "1Overview",
+    "2Variable window, read",
+    "3Fixed window",
+  ]);
+  expect(list.getByRole("link", { current: "page" }).textContent).toBe("3Fixed window");
+  expect(document.querySelectorAll(".mc-lesson-folded .mc-lesson-part-tick")).toHaveLength(1);
+  // Open again, the line folds it.
+  await click(bar);
+  expect(bar.getAttribute("aria-expanded")).toBe("false");
+  expect(main().queryByRole("navigation", { name: "Parts" })).toBeNull();
+});
+
+test("picking a part goes to it and the list is folded again there", async () => {
+  windowIs(false);
+  const { at } = open("/learn/sliding-window/fixed-window", await withOneRead());
+  await heading("Sliding Window");
+  await click(main().getByRole("button", { name: /^In this lesson/ }));
+  await click(
+    within(main().getByRole("navigation", { name: "Parts" })).getByRole("link", {
+      name: "Overview",
+    }),
+  );
+  expect(at()).toBe("/learn/sliding-window");
+  expect(await main().findByText("Keep a window over the input and slide it.")).toBeTruthy();
+  const bar = main().getByRole("button", { name: /^In this lesson/ });
+  expect(bar.textContent).toBe("In this lesson1. Overview1 of 3 read");
+  expect(bar.getAttribute("aria-expanded")).toBe("false");
+  expect(main().queryByRole("navigation", { name: "Parts" })).toBeNull();
+});
+
+test("Escape folds the list, with focus back on the button", async () => {
+  windowIs(false);
+  open("/learn/sliding-window");
+  await heading("Sliding Window");
+  const bar = main().getByRole("button", { name: /^In this lesson/ });
+  await click(bar);
+  const overview = within(main().getByRole("navigation", { name: "Parts" })).getByRole("link", {
+    name: "Overview",
+  });
+  overview.focus();
+  await act(async () => {
+    fireEvent.keyDown(overview, { key: "Escape" });
+  });
+  expect(bar.getAttribute("aria-expanded")).toBe("false");
+  expect(document.activeElement).toBe(bar);
+  // Pressed on the button itself, Escape folds it too.
+  await click(bar);
+  await act(async () => {
+    fireEvent.keyDown(bar, { key: "Escape" });
+  });
+  expect(bar.getAttribute("aria-expanded")).toBe("false");
+});
+
+test("a problem's Lesson tab has the folded contents, never tabs, whatever the width of the window", async () => {
   windowIs(true);
   open("/problems/longest-substring", await withOneRead());
   await heading(LONGEST);
   await click(screen.getByRole("tab", { name: "Lesson" }));
   const panel = within(screen.getByRole("tabpanel"));
-  const tabs = within(await panel.findByRole("group", { name: "Parts" }));
-  expect(tabs.getAllByRole("button").map((one) => one.textContent)).toEqual([
-    "Overview",
-    "Variable window, read",
-    "Fixed window",
+  const bar = await panel.findByRole("button", { name: /^In this lesson/ });
+  expect(bar.textContent).toBe("In this lesson1. Overview1 of 3 read");
+  expect(document.querySelector(".mc-lesson-parts, .mc-lesson-tab")).toBeNull();
+  expect(panel.queryByRole("group", { name: "Parts" })).toBeNull();
+  await click(bar);
+  const list = within(panel.getByRole("group", { name: "Parts" }));
+  expect(list.getAllByRole("button").map((one) => one.textContent)).toEqual([
+    "1Overview",
+    "2Variable window, read",
+    "3Fixed window",
   ]);
-  expect(panel.getByRole("group", { name: "Parts" }).className).toBe("mc-lesson-parts");
-  expect(document.querySelectorAll(".mc-lesson-parts .mc-lesson-part-tick")).toHaveLength(1);
-  expect(panel.queryByText("In this lesson")).toBeNull();
+  expect(list.getByRole("button", { name: "Overview" }).getAttribute("aria-pressed")).toBe("true");
+  expect(document.querySelectorAll(".mc-lesson-folded .mc-lesson-part-tick")).toHaveLength(1);
+  // Picking a part shows it, with no change of address, and folds the list.
+  await click(list.getByRole("button", { name: "Fixed window" }));
+  expect(await panel.findByText("Move a window of one width along the row.")).toBeTruthy();
+  expect(bar.textContent).toBe("In this lesson3. Fixed window1 of 3 read");
+  expect(bar.getAttribute("aria-expanded")).toBe("false");
+  expect(panel.queryByRole("group", { name: "Parts" })).toBeNull();
 });
 
 test.each([
   ["wide", true],
   ["narrow", false],
-])("a lesson of one part has no contents and no tabs in a %s window", async (_name, wide) => {
-  windowIs(wide);
-  open("/learn/big-o");
-  await heading("Big-O");
-  expect(await main().findByRole("navigation", { name: "Lesson" })).toBeTruthy();
-  expect(main().queryByRole("navigation", { name: "Parts" })).toBeNull();
-  expect(main().queryByText("In this lesson")).toBeNull();
-  expect(document.querySelector(".mc-lesson-aside")).toBeNull();
-  expect(document.querySelector(".mc-lesson-inner-beside")).toBeNull();
-});
+])(
+  "a lesson of one part has no contents and no folded line in a %s window",
+  async (_name, wide) => {
+    windowIs(wide);
+    open("/learn/big-o");
+    await heading("Big-O");
+    expect(await main().findByRole("navigation", { name: "Lesson" })).toBeTruthy();
+    expect(main().queryByRole("navigation", { name: "Parts" })).toBeNull();
+    expect(main().queryByText("In this lesson")).toBeNull();
+    expect(document.querySelector(".mc-lesson-aside")).toBeNull();
+    expect(document.querySelector(".mc-lesson-inner-beside")).toBeNull();
+  },
+);

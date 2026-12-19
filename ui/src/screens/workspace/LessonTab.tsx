@@ -1,7 +1,7 @@
 /*
  * The problem's Lesson tab: the lesson of its main topic (`topics[0]`), as Learn has it
- * (docs/architecture/ui.md, "A problem"). Its parts are underlined tabs here, always (the pane is
- * narrow), and buttons, as a part has no address beside a problem; **Open the lesson** goes to the
+ * (docs/architecture/ui.md, "A problem"). Its parts are the folded contents here, always (the pane
+ * is narrow), and buttons, as a part has no address beside a problem; **Open the lesson** goes to the
  * part on its own screen. A `wiki:` link in it opens the panel under the problem, as anywhere on
  * the problem's side. Stuck on the Question tab opens this tab at the part it names.
  */
@@ -62,7 +62,7 @@ function Lesson({
       <Parts
         topic={topic}
         current={part}
-        form="tabs"
+        form="folded"
         onPick={(slug) => {
           setShown(slug);
           // A part starts at its top, as a page does.
