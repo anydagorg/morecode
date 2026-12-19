@@ -155,7 +155,7 @@ test("Today: the decks are rows of the queue, Pick up has a card per section, an
 });
 
 test("Ctrl K finds System design's lesson, deck and quiz, each labelled with its section", async () => {
-  const { where } = open("/today", withDecks());
+  const { where, router } = open("/today", withDecks());
   await sidebar().findByRole("group", { name: "System design" });
   await click(sidebar().getByRole("button", { name: "Search" }));
   const input = screen.getByRole("combobox", { name: "Search" });
@@ -175,7 +175,11 @@ test("Ctrl K finds System design's lesson, deck and quiz, each labelled with its
   await click(await option(practice, "Choosing a cache"));
   expect(where()).toBe("/quiz/choosing-a-cache");
 
-  // An Algorithms lesson says its section too.
+  // An Algorithms lesson says its section too (the quiz is full screen: back to a screen with the sidebar).
+  await act(async () => {
+    await router.navigate("/today");
+  });
+  await sidebar().findByRole("group", { name: "System design" });
   await click(sidebar().getByRole("button", { name: "Search" }));
   const again = screen.getByRole("combobox", { name: "Search" });
   await act(async () => fireEvent.change(again, { target: { value: "sliding window" } }));
