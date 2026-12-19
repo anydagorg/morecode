@@ -43,7 +43,7 @@ import { useJumpBox } from "./JumpBox";
 import { Mark } from "./Mark";
 import { useSubjects } from "./subjects";
 import { UpdateButton } from "./UpdateButton";
-import { useDueCount } from "./useDueCount";
+import { type DueCount, useDueCount } from "./useDueCount";
 import "./Sidebar.css";
 
 /** The brand: the mark alone, as the app icon draws it without its tile, then the name; a link to Today. */
@@ -115,11 +115,15 @@ const onSdLearn = (pathname: string) =>
 const onCards = (pathname: string) => pathname === CARDS || pathname.startsWith(`${CARDS}/`);
 
 /**
- * What is due in a section, said on its label while it is folded: "3 due". System design's is
- * decks with cards due ("2 decks due"), which the cards' issue fills in; none until then.
+ * What is due in a section, said on its label while it is folded: Algorithms' problems ("3 due"),
+ * and the decks with cards due of a subject with cards ("2 decks due").
  */
-function dueIn(subject: SubjectId, reviews: number): string | null {
-  return subject === ALGORITHMS && reviews > 0 ? `${reviews} due` : null;
+function dueIn(subject: SubjectId, due: DueCount): string | null {
+  const decks = due.decks[subject] ?? 0;
+  if (subject !== ALGORITHMS)
+    return decks > 0 ? `${decks} ${decks === 1 ? "deck" : "decks"} due` : null;
+  const all = due.problems + decks;
+  return all > 0 ? `${all} due` : null;
 }
 
 /**
@@ -171,6 +175,7 @@ export function Sidebar() {
   const list = useListAddress(api);
   const onList = pathname === PROBLEMS;
   const due = useDueCount(api, pathname);
+  const badge = due.rows;
   const subjects = useSubjects();
   const folded = useFoldedSections(api) ?? [];
   const sections = subjects.length > 1 ? subjects : null;
@@ -217,9 +222,9 @@ export function Sidebar() {
           icon={<RotateCcw aria-hidden="true" />}
           name="Review"
           badge={
-            due > 0 && (
-              <span className="mc-side-badge" title={`${due} due today`}>
-                {due}
+            badge > 0 && (
+              <span className="mc-side-badge" title={`${badge} due today`}>
+                {badge}
                 <span className="mc-sr-only"> due today</span>
               </span>
             )

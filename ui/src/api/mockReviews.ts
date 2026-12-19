@@ -4,6 +4,7 @@
  */
 import type { Schemas } from "./client";
 import { json, type MockHandler, type MockProblem, refuse } from "./mock";
+import { mockQueue } from "./mockDecks";
 
 export type MockReview = Omit<Schemas["Review"], "problem">;
 
@@ -79,6 +80,8 @@ export function mockReviews(
   answered: (problem: MockProblem) => Schemas["ProblemSummary"],
   starterOf: (problem: MockProblem) => string,
   now: () => number,
+  /** The decks with cards due, in the path's order: rows of today's queue too (S11). */
+  dueDecks: () => readonly Schemas["DeckState"][] = () => [],
 ) {
   /** What was opened since the last solve, by slug. */
   const opened = new Map<string, Set<Schemas["Struggle"]>>();
@@ -154,7 +157,14 @@ export function mockReviews(
       );
     const due = dated.filter((one) => one.state === "due").length;
     const today = Math.max(0, Math.min(due, 5 - doneToday));
-    return { today: dated.slice(0, today), coming: dated.slice(today), mastered };
+    const queue = mockQueue(dated.slice(0, today), dueDecks());
+    return {
+      queue,
+      due: queue.length,
+      today: dated.slice(0, today),
+      coming: dated.slice(today),
+      mastered,
+    };
   };
 
   const routes: [string, MockHandler][] = [

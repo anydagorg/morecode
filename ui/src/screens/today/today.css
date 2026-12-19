@@ -334,3 +334,16 @@
     display: none;
   }
 }
+
+/* Pick up with a card per section (S13): the second under the first, 8px apart. */
+.mc-today-pick-list {
+  display: grid;
+  gap: 8px;
+}
+
+/* System design's tile: the layers of its Cards & quizzes, where a topic has its drawing. */
+.mc-today-tile > .lucide {
+  width: calc(20px * var(--mc-text-scale));
+  height: calc(20px * var(--mc-text-scale));
+  color: var(--mc-color-ink);
+}

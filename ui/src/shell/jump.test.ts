@@ -10,8 +10,11 @@ import {
   cachedTopics,
   isJumpKey,
   jumpLessons,
+  jumpPractice,
   jumpResults,
+  jumpSectionLessons,
   MAX_LESSONS,
+  MAX_PRACTICE,
   MAX_RESULTS,
   rememberProblems,
   rememberTopics,
@@ -394,5 +397,88 @@ describe("the key that opens the jump box", () => {
     expect(isJumpKey(key({ key: "k", ctrlKey: true, altKey: true }))).toBe(false);
     expect(isJumpKey(key({ key: "k", ctrlKey: true, isComposing: true }))).toBe(false);
     expect(isJumpKey(key({ key: "j", ctrlKey: true }))).toBe(false);
+  });
+});
+
+describe("the jump box with sections (S15)", () => {
+  const CACHING = topic("Caching", ["Caching", "Eviction"]);
+  const deck = (name: string, over: Partial<Schemas["DeckState"]> = {}): Schemas["DeckState"] => ({
+    subject: "system-design",
+    topic: name.toLowerCase(),
+    name,
+    group: null,
+    cards: 5,
+    known: 0,
+    due: 0,
+    new: 5,
+    mastered: 0,
+    answered_at: null,
+    due_day: null,
+    due_days: null,
+    ...over,
+  });
+  const quiz = (
+    title: string,
+    over: Partial<Schemas["QuizSummary"]> = {},
+  ): Schemas["QuizSummary"] => ({
+    slug: title.toLowerCase().replaceAll(" ", "-"),
+    title,
+    pack: "system-design",
+    subject: "system-design",
+    topic: "Caching",
+    question_count: 10,
+    pass_percent: 80,
+    attempts: 0,
+    passed: false,
+    best: null,
+    ...over,
+  });
+  const names = (subject: string) => (subject === "algorithms" ? "Algorithms" : "System design");
+
+  test("both paths' lessons are ranked as one, each saying its section and opening in it", () => {
+    const hits = jumpSectionLessons(
+      [
+        { subject: "algorithms", name: "Algorithms", topics: [WINDOW] },
+        { subject: "system-design", name: "System design", topics: [CACHING] },
+      ],
+      "e",
+    );
+    expect(hits.find((hit) => hit.title === "Eviction")).toMatchObject({
+      kind: "part",
+      section: "System design",
+      to: "/sd/learn/caching/eviction",
+    });
+    const caching = jumpSectionLessons(
+      [{ subject: "system-design", name: "System design", topics: [CACHING] }],
+      "caching",
+    );
+    expect(caching.map((hit) => [hit.title, hit.to, hit.section])).toEqual([
+      ["Caching", "/sd/learn/caching", "System design"],
+    ]);
+    // With one subject the rows say no section, as before.
+    expect(jumpLessons([WINDOW], "sliding")[0]?.section).toBeUndefined();
+  });
+
+  test("decks and quizzes match by name: a deck opens its due cards, or every card when none is due", () => {
+    const decks = [deck("Caching", { due: 3, known: 2, new: 0 }), deck("Partitioning")];
+    const quizzes = [
+      quiz("Choosing a cache", {
+        attempts: 1,
+        best: { score: 7, questions: 10, passed: false, taken_at: 0 },
+      }),
+    ];
+    const hits = jumpPractice(decks, quizzes, "cach", names);
+    expect(hits.map((hit) => [hit.kind, hit.title, hit.detail, hit.to, hit.status])).toEqual([
+      ["deck", "Caching", "flashcards · 3 due", "/study/system-design/caching", "progress"],
+      ["quiz", "Choosing a cache", "quiz · best 7 of 10", "/quiz/choosing-a-cache", "progress"],
+    ]);
+    expect(jumpPractice(decks, quizzes, "partition", names)[0]).toMatchObject({
+      detail: "flashcards · 5 cards",
+      to: "/study/system-design/partitioning?all=1",
+      status: "todo",
+    });
+    expect(jumpPractice(decks, quizzes, " ", names)).toEqual([]);
+    const many = Array.from({ length: 9 }, (_, at) => deck(`Cache ${at}`));
+    expect(jumpPractice(many, [], "cache", names)).toHaveLength(MAX_PRACTICE);
   });
 });

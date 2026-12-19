@@ -1,6 +1,6 @@
 /*
  * What Home reads, from the mock's own problems, drafts, submissions and lessons: the activity of
- * each day with the streak (`GET /api/activity`) and the steps of the one area (`GET /api/today`).
+ * each day with the streak (`GET /api/activity`) and the steps of each subject's area (`GET /api/today`).
  * The rules are the server's (`docs/architecture/core.md`) as far as a screen can tell them apart;
  * a test that needs exact numbers sets its own with `on`.
  */
@@ -30,6 +30,10 @@ export interface HomeData {
 }
 
 export interface HomeSources {
+  /** The subjects the installed packs teach: an area for each, Algorithms first. */
+  subjects: readonly Schemas["Subject"][];
+  /** Every deck, in the path's order. */
+  decks: () => readonly Schemas["DeckState"][];
   /** What is due for review today, as `GET /api/reviews` lists it. */
   reviews: () => readonly Schemas["Review"][];
   /** The learning path's topics, in its order. */
@@ -61,6 +65,12 @@ function perDay({ submissions, wiki }: HomeData): Map<number, Counts> {
   for (const { read_at } of wiki) if (read_at) on(dayOf(read_at)).read += 1;
   return days;
 }
+
+/** How many cards the decks have, and how many are known. */
+const cardsOf = (decks: readonly Schemas["DeckState"][]) => ({
+  cards: decks.reduce((all, deck) => all + deck.cards, 0),
+  cards_known: decks.reduce((all, deck) => all + deck.known, 0),
+});
 
 const done = (counts: Counts | undefined) =>
   counts ? counts.solved + counts.reviewed + counts.read : 0;
@@ -106,11 +116,13 @@ export function mockHome(data: HomeData, sources: HomeSources): [string, MockHan
 
     const steps: Schemas["Step"][] = [];
     const due = sources.reviews();
-    if (due.length > 0) {
+    const decks = sources.decks().filter((deck) => deck.subject === "algorithms");
+    if (due.length > 0 || decks.length > 0) {
       steps.push({
         kind: "review",
         problems: [...due],
-        ...(DEV && { estimate_seconds: due.length * 300 }),
+        decks: decks.filter((deck) => deck.due > 0),
+        ...(DEV && due.length > 0 && { estimate_seconds: due.length * 300 }),
       });
     }
     const worked = data.problems
@@ -150,7 +162,25 @@ export function mockHome(data: HomeData, sources: HomeSources): [string, MockHan
       solved: data.problems.filter((problem) => problem.status === "solved").length,
       total: data.problems.length,
       solved_this_week: thisWeek,
+      ...cardsOf(decks),
       steps,
+    };
+  };
+
+  /** System design's area: its decks, and no problems (every problem is Algorithms'). */
+  const designArea = (): Schemas["Area"] => {
+    const decks = sources.decks().filter((deck) => deck.subject === "system-design");
+    const due = [...decks]
+      .filter((deck) => deck.due > 0)
+      .sort((a, b) => (a.due_days ?? 0) - (b.due_days ?? 0));
+    return {
+      id: "system-design",
+      name: "System design",
+      solved: 0,
+      total: 0,
+      solved_this_week: 0,
+      ...cardsOf(decks),
+      steps: due.length > 0 ? [{ kind: "review", problems: [], decks: due }] : [],
     };
   };
 
@@ -166,6 +196,12 @@ export function mockHome(data: HomeData, sources: HomeSources): [string, MockHan
         return json(activity(weeks));
       },
     ],
-    ["GET /api/today", () => json({ areas: [area()] } satisfies Schemas["Today"])],
+    [
+      "GET /api/today",
+      () =>
+        json({
+          areas: sources.subjects.includes("system-design") ? [area(), designArea()] : [area()],
+        } satisfies Schemas["Today"]),
+    ],
   ];
 }

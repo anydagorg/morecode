@@ -75,7 +75,13 @@ const due = (
 const reviews = (
   today: Review[],
   more: { coming?: Review[]; mastered?: Review[] } = {},
-): Schemas["Reviews"] => ({ today, coming: more.coming ?? [], mastered: more.mastered ?? [] });
+): Schemas["Reviews"] => ({
+  queue: today.map((one) => ({ kind: "problem", ...one })),
+  due: today.length,
+  today,
+  coming: more.coming ?? [],
+  mastered: more.mastered ?? [],
+});
 
 const problem = (slug: string, solved: boolean): Topic["problems"][number] => ({
   slug,
@@ -120,6 +126,8 @@ const totals = (over: Partial<Schemas["Area"]> = {}, steps: Schemas["Step"][] = 
         solved: 23,
         total: 150,
         solved_this_week: 3,
+        cards: 0,
+        cards_known: 0,
         steps,
         ...over,
       },

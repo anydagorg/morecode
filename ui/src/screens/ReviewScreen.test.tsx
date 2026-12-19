@@ -286,6 +286,11 @@ test("Hide topics on the Settings page hides them in every tab, and showing them
     }));
   mock.on("GET /api/reviews", () =>
     json({
+      queue: withHidden(initial.today, mock.data.settings.blind).map((one) => ({
+        kind: "problem" as const,
+        ...one,
+      })),
+      due: initial.today.length,
       today: withHidden(initial.today, mock.data.settings.blind),
       coming: withHidden(initial.coming, mock.data.settings.blind),
       mastered: withHidden(initial.mastered, mock.data.settings.blind),
