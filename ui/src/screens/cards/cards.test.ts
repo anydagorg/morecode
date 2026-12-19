@@ -6,10 +6,13 @@ import {
   deckStatus,
   decksOf,
   knownLabel,
+  partLabel,
+  partVerb,
   quizRows,
   quizStatus,
   studyDue,
   studyOf,
+  studyOfPart,
   totalsOf,
 } from "./cards";
 
@@ -23,6 +26,7 @@ const quiz = (title: string, topic: string, over: Partial<Quiz> = {}): Quiz => (
   title,
   topic,
   question_count: 10,
+  part: null,
   attempts: 0,
   passed: false,
   pass_percent: 80,
@@ -51,6 +55,25 @@ test("a deck with cards due opens its due cards; one without opens every card", 
   expect(studyOf("system-design", deck("Load balancing", 11))).toBe(
     "/study/system-design/load-balancing?all=1",
   );
+});
+
+test("a part's session holds the part's due cards, or every card when none is due (P5)", () => {
+  const topic = deck("Caching", 14);
+  expect(studyOfPart("system-design", topic, { slug: "cache-eviction", due: 2 })).toBe(
+    "/study/system-design/caching?part=cache-eviction",
+  );
+  expect(studyOfPart("system-design", topic, { slug: "cache-eviction", due: 0 })).toBe(
+    "/study/system-design/caching?part=cache-eviction&all=1",
+  );
+});
+
+test("a part row's verb follows its cards: Study, Again, Start (P5)", () => {
+  expect(partVerb({ known: 3, cards: 5, due: 1 })).toBe("Study");
+  expect(partVerb({ known: 5, cards: 5, due: 0 })).toBe("Again");
+  expect(partVerb({ known: 0, cards: 5, due: 0 })).toBe("Start");
+  expect(partVerb({ known: 2, cards: 5, due: 0 })).toBe("Study");
+  expect(partLabel({ slug: "networking", title: "Networking" })).toBe("Networking");
+  expect(partLabel({ slug: "networking", title: null })).toBe("networking");
 });
 
 test("Study the N due opens one session of the section, none when nothing is due", () => {

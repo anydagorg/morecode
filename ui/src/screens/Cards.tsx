@@ -6,7 +6,7 @@
  * the first deck with a card due. Everything is `GET /api/path` and `GET /api/quizzes`; a row opens a
  * full-screen session or quiz (#459), which names its back after where it was opened from.
  */
-import { Layers } from "lucide-react";
+import { ChevronDown, ChevronRight, Layers } from "lucide-react";
 import { type KeyboardEvent, useCallback, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { CARDS, quizAddress, SYSTEM_DESIGN } from "../addresses";
@@ -14,20 +14,25 @@ import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { SectionLabel } from "../components/SectionLabel";
 import { StatusDot } from "../components/StatusDot";
+import { openDeck, useOpenDecks } from "../openDecks";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
 import {
   bestLabel,
   type Deck,
+  type DeckPart,
   deckStatus,
   decksOf,
   knownLabel,
+  partLabel,
+  partVerb,
   plural,
   type Quiz,
   quizRows,
   quizStatus,
   studyDue,
   studyOf,
+  studyOfPart,
   totalsOf,
 } from "./cards/cards";
 import { openedFrom } from "./cards/origin";
@@ -48,32 +53,94 @@ function GroupPill({ group }: { group: string | null }) {
   );
 }
 
-function DeckRow({ deck }: { deck: Deck }) {
+/**
+ * A deck's row, and, open, its parts' rows under it (P5). A deck whose cards name two or more parts
+ * folds open with a chevron before its name; its parts are in the lesson's order, each with its own
+ * counts and button, and which decks are open is kept as the `open_decks` setting.
+ */
+function DeckRow({
+  deck,
+  parts,
+  open,
+  onToggle,
+}: {
+  deck: Deck;
+  parts: readonly DeckPart[];
+  open: boolean;
+  onToggle: () => void;
+}) {
   const address = openedFrom(studyOf(SYSTEM_DESIGN, deck), here);
   const due = deck.due > 0;
   // A deck none of whose cards was answered is started, not studied.
   const verb = knownLabel(deck) === "new" ? "Start" : "Study";
+  const folded = parts.length >= 2;
   return (
-    <tr>
+    <>
+      <tr>
+        <td className="mc-cards-dot">
+          <StatusDot status={deckStatus(deck)} />
+        </td>
+        <td className="mc-rv-name">
+          {folded && (
+            <button
+              type="button"
+              className="mc-cards-chevron"
+              aria-expanded={open}
+              aria-label={
+                open ? `Hide the parts of ${deck.name}` : `Show the parts of ${deck.name}`
+              }
+              onClick={onToggle}
+            >
+              {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+            </button>
+          )}
+          <Link className="mc-rv-link" to={address}>
+            {deck.name}
+          </Link>
+          {folded && <span className="mc-cards-parts">{plural(parts.length, "part")}</span>}
+        </td>
+        <td>
+          <GroupPill group={deck.group} />
+        </td>
+        <td className="mc-rv-muted">{plural(deck.cards, "card")}</td>
+        <td className="mc-rv-muted">{knownLabel(deck)}</td>
+        <td>{due && <span className="mc-cards-due">{deck.due} due</span>}</td>
+        <td className="mc-rv-end">
+          <Link
+            className={`mc-button mc-rv-review${due ? " mc-button-primary" : ""}`}
+            to={address}
+            aria-label={`${verb} ${deck.name}`}
+          >
+            {verb}
+          </Link>
+        </td>
+      </tr>
+      {open && parts.map((part) => <PartRow key={part.slug} deck={deck} part={part} />)}
+    </>
+  );
+}
+
+/** A part's row: the same columns as its deck's, over the part's cards only. */
+function PartRow({ deck, part }: { deck: Deck; part: DeckPart }) {
+  const name = partLabel(part);
+  const due = part.due > 0;
+  const verb = partVerb(part);
+  const address = openedFrom(studyOfPart(SYSTEM_DESIGN, deck, part), here);
+  return (
+    <tr className="mc-cards-part">
       <td className="mc-cards-dot">
-        <StatusDot status={deckStatus(deck)} />
+        <StatusDot status={deckStatus(part)} />
       </td>
-      <td className="mc-rv-name">
-        <Link className="mc-rv-link" to={address}>
-          {deck.name}
-        </Link>
-      </td>
-      <td>
-        <GroupPill group={deck.group} />
-      </td>
-      <td className="mc-rv-muted">{plural(deck.cards, "card")}</td>
-      <td className="mc-rv-muted">{knownLabel(deck)}</td>
-      <td>{due && <span className="mc-cards-due">{deck.due} due</span>}</td>
+      <td className="mc-rv-name">{name}</td>
+      <td />
+      <td className="mc-rv-muted">{plural(part.cards, "card")}</td>
+      <td className="mc-rv-muted">{knownLabel(part)}</td>
+      <td>{due && <span className="mc-cards-due">{part.due} due</span>}</td>
       <td className="mc-rv-end">
         <Link
           className={`mc-button mc-rv-review${due ? " mc-button-primary" : ""}`}
           to={address}
-          aria-label={`${verb} ${deck.name}`}
+          aria-label={`${verb} ${name}`}
         >
           {verb}
         </Link>
@@ -82,7 +149,15 @@ function DeckRow({ deck }: { deck: Deck }) {
   );
 }
 
-function Flashcards({ decks }: { decks: readonly Deck[] }) {
+function Flashcards({
+  decks,
+  partsOf,
+}: {
+  decks: readonly Deck[];
+  partsOf: (deck: Deck) => readonly DeckPart[];
+}) {
+  const api = useApi();
+  const open = useOpenDecks(api) ?? [];
   if (decks.length === 0) {
     return (
       <p className="mc-cards-empty">
@@ -109,9 +184,24 @@ function Flashcards({ decks }: { decks: readonly Deck[] }) {
           </tr>
         </thead>
         <tbody>
-          {decks.map((deck) => (
-            <DeckRow key={deck.slug} deck={deck} />
-          ))}
+          {decks.map((deck) => {
+            const parts = partsOf(deck);
+            return (
+              <DeckRow
+                key={deck.slug}
+                deck={deck}
+                parts={parts}
+                open={open.includes(`${SYSTEM_DESIGN}/${deck.slug}`)}
+                onToggle={() =>
+                  void openDeck(
+                    api,
+                    `${SYSTEM_DESIGN}/${deck.slug}`,
+                    !open.includes(`${SYSTEM_DESIGN}/${deck.slug}`),
+                  )
+                }
+              />
+            );
+          })}
         </tbody>
       </table>
     </div>
@@ -196,14 +286,25 @@ const TABS: readonly { id: Tab; label: string }[] = [
   { id: "quizzes", label: "Quizzes" },
 ];
 
-function Section({ path, quizzes }: { path: Path; quizzes: readonly Quiz[] }) {
+function Section({
+  path,
+  quizzes,
+  decks,
+}: {
+  path: Path;
+  quizzes: readonly Quiz[];
+  decks: readonly Schemas["DeckState"][];
+}) {
   const [tab, setTab] = useState<Tab>("flashcards");
   const id = useId();
   const tabs = useRef<HTMLDivElement>(null);
-  const decks = decksOf(path);
-  const totals = totalsOf(decks, quizzes);
-  const study = studyDue(SYSTEM_DESIGN, decks);
-  const counts: Record<Tab, number> = { flashcards: decks.length, quizzes: quizzes.length };
+  const topics = decksOf(path);
+  // A deck row's parts, from `GET /api/decks`, which counts them (P5).
+  const partsOf = (deck: Deck): readonly DeckPart[] =>
+    decks.find((one) => one.topic === deck.slug)?.parts ?? [];
+  const totals = totalsOf(topics, quizzes);
+  const study = studyDue(SYSTEM_DESIGN, topics);
+  const counts: Record<Tab, number> = { flashcards: topics.length, quizzes: quizzes.length };
 
   const move = (event: KeyboardEvent) => {
     const at = TABS.findIndex(({ id: one }) => one === tab);
@@ -265,7 +366,7 @@ function Section({ path, quizzes }: { path: Path; quizzes: readonly Quiz[] }) {
         className="mc-rv-panel"
       >
         {tab === "flashcards" ? (
-          <Flashcards decks={decks} />
+          <Flashcards decks={topics} partsOf={partsOf} />
         ) : (
           <Quizzes path={path} quizzes={quizzes} />
         )}
@@ -278,13 +379,16 @@ export function Cards() {
   const api = useApi();
   const load = useCallback(
     async (signal: AbortSignal) => {
-      const [path, quizzes] = await Promise.all([
+      const [path, quizzes, decks] = await Promise.all([
         readPath(api, signal, SYSTEM_DESIGN),
         api.client
           .GET("/api/quizzes", { params: { query: { subject: SYSTEM_DESIGN } }, signal })
           .then((answer): Schemas["QuizSummary"][] => unwrap(answer)),
+        api.client
+          .GET("/api/decks", { params: { query: { subject: SYSTEM_DESIGN } }, signal })
+          .then((answer): Schemas["DeckState"][] => unwrap(answer)),
       ]);
-      return { path, quizzes };
+      return { path, quizzes, decks };
     },
     [api],
   );
@@ -311,7 +415,11 @@ export function Cards() {
               <p>No system design pack has a learning path to show.</p>
             </EmptyState>
           ) : (
-            <Section path={result.data.path} quizzes={result.data.quizzes} />
+            <Section
+              path={result.data.path}
+              quizzes={result.data.quizzes}
+              decks={result.data.decks}
+            />
           ))}
       </div>
     </div>

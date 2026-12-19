@@ -1,6 +1,8 @@
 /*
  * The quizzes of the mock (`GET /api/quizzes` and the routes under it): the sample System design
- * pack's `choosing-a-cache`, ten questions so that the pass line (8 of 10) can be tried. Scored by
+ * pack's `choosing-a-cache`, ten questions so that the pass line (8 of 10) can be tried, and
+ * `when-the-cache-is-full`, two questions that both link to one lesson part, so that it belongs to
+ * that part (P5). Scored by
  * the server's rules (`docs/architecture/core.md`, "Quizzes"): the best attempt is the most right,
  * the first of equals, and 80 % or more passes. Attempts last as long as the mock.
  */
@@ -157,7 +159,42 @@ function quizzes(): MockQuiz[] {
         ),
       ],
     },
+    {
+      slug: "when-the-cache-is-full",
+      pack: "system-design",
+      subject: "system-design",
+      title: "When the cache is full",
+      topic: "Caching",
+      questions: [
+        q(
+          "Why must a cache evict at all?",
+          [
+            "It has less room than the database",
+            "Its entries go stale",
+            "The database asks it to",
+            "It never needs to",
+          ],
+          0,
+          "A cache is smaller than what it copies, so a new entry needs an old one to go.",
+          "cache-eviction",
+        ),
+        q(
+          "Which entry does least recently used evict?",
+          ["The one written last", "The largest one", "The one read longest ago", "One at random"],
+          2,
+          "Least recently used evicts the entry read longest ago.",
+          "cache-eviction#least-recently-used",
+        ),
+      ],
+    },
   ];
+}
+
+/** The page every question of `quiz` links to (a `#section` aside), or null, as the server says. */
+function partOf(quiz: MockQuiz): string | null {
+  const pages = quiz.questions.map((question) => question.part?.split("#")[0] ?? null);
+  const [first] = pages;
+  return first != null && pages.every((page) => page === first) ? first : null;
 }
 
 /** Whether `score` of `questions` passes: 80 % or more. */
@@ -183,6 +220,7 @@ export function mockQuizzes(now: () => number): [string, MockHandler][] {
       title: quiz.title,
       topic: quiz.topic,
       question_count: quiz.questions.length,
+      part: partOf(quiz),
       attempts: attempts.get(quiz.slug)?.length ?? 0,
       best: top,
       passed: top?.passed ?? false,

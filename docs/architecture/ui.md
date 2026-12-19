@@ -51,7 +51,7 @@ them to screens. A link to a place uses the constant, never the string.
 | `#/sd/learn` | [Learn](#learn) of System design, the same screen fed `GET /api/path?subject=system-design` | System design's Learn |
 | `#/sd/learn/<topic>`, `#/sd/learn/<topic>/<part>` | [a lesson](#a-lesson) of System design | System design's Learn |
 | `#/cards` | [Cards & quizzes](#cards--quizzes) of System design: its decks and quizzes ([sidebar](#sections-s1)) | Cards & quizzes |
-| `#/study/<subject>/<topic>`, with `?all=1` for every card; `#/study/<subject>`, every due card of the section; `#/quiz/<slug>` | a card session and a quiz, full screen (`studyAddress`, `studyDueAddress`, `quizAddress` in `addresses.ts`); opened from Cards & quizzes with `?from=cards`, from a lesson with `?from=wiki&page=<part>`, from a deck row of Today or Review with `?from=review` | none |
+| `#/study/<subject>/<topic>`, with `?all=1` for every card and `?part=<slug>` (P5) for one lesson part's; `#/study/<subject>`, every due card of the section; `#/quiz/<slug>` | a card session and a quiz, full screen (`studyAddress`, `studyDueAddress`, `quizAddress` in `addresses.ts`); opened from Cards & quizzes with `?from=cards`, from a lesson with `?from=wiki&page=<part>`, from a deck row of Today or Review with `?from=review` | none |
 | `#/wiki/<slug>#section` | the lesson or part that shows the page ([`learn/redirects.tsx`](#a-lesson)), or the page alone when no lesson does | Learn |
 | `#/settings`, `#/settings?section=agents\|machine\|practice\|text\|timer\|blind` | the [Settings page](#settings), with Advanced open at that part (`blind`: the Hide topics switch, in Appearance) | Settings, at the foot |
 | `#/` | [`StartPlace`](#where-you-left-off), which goes to `#/today` | none |
@@ -87,8 +87,9 @@ bar's button opens the [quick panel](#the-quick-panel) first, whose **All settin
 
 A **card session and a quiz** have this bar too (`isSessionPath`, S10): the same brand and one back, then
 "/", the screen's name (**Flashcards**, **Quiz: Choosing a cache**) and its pills (the subject, the
-topic), and where the timer, Run and Submit are, the counter ("Card 4 of 14 · 3 due", "Question 3 of
-10 · 2 right so far"). `screens/session/SessionBar.tsx` fills the two slots as the workspace does, and
+topic, and a part's session its part as a third pill, P5), and where the timer, Run and Submit are,
+the counter ("Card 4 of 14 · 3 due", "Question 3 of 10 · 2 right so far"). `screens/session/SessionBar.tsx`
+fills the two slots as the workspace does, and
 the back is the screen's `useBarBack` too. What the back says and where it goes is **where the
 screen was opened from**. A link can say so in the address, as a plain query string, as a problem's
 origin does (`screens/session/opened.ts`, `readOpened`): `?from=cards` (Cards & quizzes), `?from=review`
@@ -1281,9 +1282,10 @@ and the same. **Cards & quizzes** is its section's other place, [below](#cards--
 ## Cards & quizzes
 
 `#/cards`: `screens/Cards.tsx` (S9; `docs/design/mvp.md`, "System design"), System design's
-counterpart of Problems, in one page that scrolls (`.mc-page`). It reads two routes together,
+counterpart of Problems, in one page that scrolls (`.mc-page`). It reads three routes together,
 `GET /api/path?subject=system-design` (each topic's `group`, `cards`, `known` and `due`, in Learn's
-order) and `GET /api/quizzes?subject=system-design` (the best score and `passed`); what the page
+order), `GET /api/decks?subject=system-design` (each deck's `parts`, P5) and
+`GET /api/quizzes?subject=system-design` (the best score and `passed`); what the page
 decides is only which rows to draw and where they lead (`screens/cards/cards.ts`, with unit tests).
 Nothing counts a state: the server does.
 
@@ -1299,12 +1301,25 @@ Nothing counts a state: the server does.
   answered, not started otherwise), the name, its group, "14 cards", "6 of 14 known" (or "new" while
   no card was answered), a "3 due" pill in the action colours when some are due, and **Study**
   (primary while due) or **Start** (a new deck).
+- **A deck folds open into its parts** (P5). A deck whose cards name two or more parts has a chevron
+  before its name (a button, `aria-expanded`, "Show the parts of Foundations") and "10 parts" in
+  muted 13 px after it; one with fewer is a row as above, with no chevron. Open, each part is a row
+  under its deck, its name indented under the deck's, in the lesson's order (a part not in the
+  lesson after those); a card with no part is counted in the deck's row only. A part's row has the
+  same columns over its cards: its dot (the same rules), no group, "5 cards", "new" or "3 of 5
+  known", its due pill, and **Study** with cards due, **Again** when all are known, **Start** when
+  new (`partVerb`, `studyOfPart`); its session holds only the part's cards (`?part=`). The deck's
+  own row and its button are unchanged. Which decks are open is the `open_decks` setting
+  (`screens/openDecks.ts`, as `folded_sections` is kept): a list of `<subject>/<topic>` saved with
+  `PATCH /api/settings`, read at the start and after a reset or restore, so it survives a restart
+  and follows the user's data.
 - **Quizzes**: a row per quiz in the path's topic order (`quizRows`): its dot (done when passed, in
   progress when taken), title, topic, group, "10 questions", "best 7 of 10" or "not taken" with a
   green "passed", and **Take** (primary) or **Retake**.
 - **Where a row leads**: a deck opens `studyAddress` over its due cards, or over every card
   (`?all=1`) when none is due, as the server refuses a session of due cards when there are none
-  (`nothing_due`) and a new deck has none (`studyOf`). A quiz opens `quizAddress`. Both carry
+  (`nothing_due`) and a new deck has none (`studyOf`); a part's row opens the part's session
+  (`studyOfPart`). A quiz opens `quizAddress`. Both carry
   `?from=cards` (`cards/origin.ts`), so the full-screen screen can name its back "Cards & quizzes"
   (S10).
 - **Study the N due** opens the section's session, `studyDueAddress` (`#/study/system-design`,
@@ -1354,6 +1369,14 @@ other part at its own (`partPath`). From the top:
   neighbours are not drawn: the lesson has its own. A `#section` in the address focuses and scrolls
   to that heading (`useSection`, the same as a page in the panel). A topic with no page says "This
   topic has no lesson to read yet."
+- **Practice this part** (P5), on **every part** that has cards or a quiz, above the part's way
+  on: the part's own rows, as the topic's below. The part's deck part, **Flashcards: Networking**
+  with "5 cards · new" ("5 cards · 3 of 5 known" once some are known, "5 cards · 1 due" with some
+  due), and a row per quiz whose every question links to the part (the quiz's `part`, worked out by
+  the server): **Quiz: Networking** with "5 questions · not taken" or "5 questions · best 4 of 5".
+  Each row ends with a button-styled **Study** or **Take** (**Retake** once taken), and the row
+  opens the part's session (`studyOfPart`, `?part=`) or the quiz, with `?from=wiki&page=<part>` as a
+  problem has, so it leads back to this part. A part with no cards and no quiz has no such section.
 - **Practice this topic** with "2 of 5 solved" and, for a topic with a deck, "6 of 14 cards known",
   **on the last part only**: a row per problem of `problems` (a 16 px dot, the name, its difficulty as
   a pill), each to the problem with `?from=wiki&page=<part>`, so the problem leads back to this
@@ -1449,10 +1472,12 @@ problem](#a-problem) and a page in no lesson, all in `screens/wiki/`.
 
 ## A card session
 
-`#/study/<subject>/<topic>` (`?all=1` for every card): `screens/Study.tsx` (S7, S10; `docs/design/mvp.md`,
+`#/study/<subject>/<topic>` (`?all=1` for every card, `?part=<slug>` for one lesson part's, P5):
+`screens/Study.tsx` (S7, S10; `docs/design/mvp.md`,
 "System design"), full screen under [the problem's bar](#the-shell), in a column at most 640 px wide
 whose box (`.mc-session`) scrolls only in a short window. **The server decides every step**: the screen
-starts a session (`POST /api/decks/{subject}/{topic}/sessions`, `every_card` for `?all=1`), shows the
+starts a session (`POST /api/decks/{subject}/{topic}/sessions`, `every_card` for `?all=1`, `part` for
+`?part=`), shows the
 card its `next` names, sends each answer (`POST /api/card-sessions/{id}/answers`, `right: true|false`)
 and draws the session it gets back, so which card comes next (a wrong one comes back before the end,
 after the others) and when the session is `over` are never worked out here.
@@ -1470,11 +1495,13 @@ part is the topic's own page or there is none), and its end has no **Study every
   2**. The keys work only once the answer is shown, and the focus rests on the card, never on a button,
   so that a second Space cannot answer for the reader. A `wiki:` link in a card goes to its lesson.
 - **The numbers**: a 4 px bar in the action colour with "4 of 14" (the cards done, plus the one shown),
-  and in the bar "Card 4 of 14 · 3 due" (the session's `due`: its deck's, or its section's, now),
+  and in the bar "Card 4 of 14 · 3 due" (the session's `due`: its part's, its deck's, or its
+  section's, now),
   then "· 1 wrong so far" once a card has been answered wrong. The right ones are in the card's
   number already. Under the card, only the keys: "Space shows the answer", then "1 wrong · 2 right".
 - **The end** (`over`): "Session complete", the cards right, the wrong answers given, when the next card
-  is due ("Tomorrow"), then **Back to <where it came from>** (primary) and **Study every card again**.
+  is due ("Tomorrow"), then **Back to <where it came from>** (primary) and **Study every card again**,
+  which studies the same part again for a part's session.
 - **A reload carries on**: the session's id is kept for the tab under the history entry's key
   (`sessionStorage`), so a reload, or Back from a lesson, reads the same session
   (`GET /api/card-sessions/{id}`) instead of starting another; one that cannot be read starts afresh.

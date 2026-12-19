@@ -19,12 +19,15 @@ export function SessionBar({
   title,
   subject,
   topic,
+  part,
   count,
 }: {
   title: string;
   subject: SubjectId;
   /** The topic's pill; none for a session of the whole section. */
   topic?: string;
+  /** The part's pill after the topic's (P5); none for a whole deck or section. */
+  part?: string;
   count: string;
 }) {
   return (
@@ -39,6 +42,7 @@ export function SessionBar({
         <span className="mc-bar-pills">
           <span className="mc-pill mc-bar-pill mc-pill-main">{SUBJECT_NAMES[subject]}</span>
           {topic !== undefined && <span className="mc-pill mc-bar-pill">{topic}</span>}
+          {part !== undefined && <span className="mc-pill mc-bar-pill">{part}</span>}
         </span>
       </BarPortal>
       <BarPortal side="actions">

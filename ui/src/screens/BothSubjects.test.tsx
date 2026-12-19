@@ -171,6 +171,7 @@ test("Ctrl K finds System design's lesson, deck and quiz, each labelled with its
   expect(options).toEqual([
     "CachingSystem design · flashcards · 3 due",
     "Choosing a cacheSystem design · quiz · not taken",
+    "When the cache is fullSystem design · quiz · not taken",
   ]);
   await click(await option(practice, "Choosing a cache"));
   expect(where()).toBe("/quiz/choosing-a-cache");

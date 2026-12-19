@@ -409,10 +409,11 @@ pub(crate) async fn get_one(
 
 /// What to study.
 #[derive(Debug, Default, Deserialize, ToSchema)]
-#[serde(default, deny_unknown_fields)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct NewCardSession {
     /// Every card of the deck (or of `part`), in its order; false (or left out) for the due ones
     /// only, which is 422 `nothing_due` when none is.
+    #[serde(default)]
     every_card: bool,
     /// Only the cards that come from this lesson part, a wiki page's slug as the deck's `parts`
     /// give it; the whole deck when left out. One no card of the deck comes from is 404

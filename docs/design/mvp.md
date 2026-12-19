@@ -227,10 +227,15 @@ At most 760px wide.
 - The page's Markdown, with the wiki's visuals where they are now. A paragraph that starts
   "**Key idea.**" is shown as a Callout with an amber lightbulb.
 - **A part ends with the way on** (B5):
+  - Every part that has cards or a quiz ends with **Practice this part** (P5): the part's own
+    flashcards ("Flashcards: Networking", "5 cards · new", or "3 of 5 known", or "· 1 due") and,
+    when a quiz's questions all link to the part, its quiz ("Quiz: Networking", "best 7 of 10" or
+    "not taken"), each a row that opens the part's session or the quiz and leads back to the part.
   - A part that is not the last ends with **← <previous part>** at the left (none on the first) and
     a primary **Next: <part> →** at the right, which opens that part at its top. It has no Practice
     list and no Read.
-  - The last part ends with **Practice this topic**, with "2 of 5 solved": rows of a solved dot, the
+  - The last part ends with **Practice this part**, then **Practice this topic**, with "2 of 5
+    solved": rows of a solved dot, the
     name and its Difficulty, each to the workspace. Under it, **← <previous part>** at the left;
     at the right **Read** (marks the whole lesson read, and shows a tick once read; #375's mark),
     **Next topic: <topic> →** (none after the last topic) and **Solve <next unsolved problem>**
@@ -317,7 +322,8 @@ their title (12px, 600, Muted). System design's Learn is Learn's screen (S5): "1
 first. Start with any one: read its lesson, then study its cards.", groups, plain dots, Continue,
 and "6 of 14 known" with its 60px bar where Algorithms has "2 of 6 solved". A lesson is the lesson
 screen: breadcrumb "System design / Caching", facts "Building blocks · 12 min read · builds on
-Requirements and estimates · 6 of 14 cards known", the parts as above (S14). Its last part's
+Requirements and estimates · 6 of 14 cards known", the parts as above (S14). Every part ends with
+**Practice this part** (P5): the part's flashcards and, when one is its, its quiz. Its last part's
 **Practice this topic** lists the topic's deck ("Flashcards", "14 cards · 3 due") and its quizzes
 ("Quiz: Choosing a cache", "best 7 of 10" or "not taken"), and its primary button is **Study 3
 cards** (or **Study cards** when none is due).
@@ -327,11 +333,16 @@ cards** (or **Study cards** when none is due).
 · 3 of 14 quizzes passed · by topic, easiest first". Tabs (Review's) **Flashcards 14** and
 **Quizzes 14**. Flashcards: a row per topic in the path's order, with its dot, the name, its group
 (pill), "14 cards", "6 of 14 known" (or "new"), an Action "3 due" pill when some are due, and
-**Study** (primary while due) or **Start** (new). Quizzes: a row per quiz with its topic, "10
+**Study** (primary while due) or **Start** (new). A deck whose cards name two or more parts folds
+open into them (P5): a chevron before its name, "10 parts" in muted 13px after it, and, open, a row
+per part under it, indented, in the lesson's order, with the same columns over the part's cards and
+**Study** with cards due, **Again** when all are known, **Start** when new. Which decks are open is
+kept across restarts. Quizzes: a row per quiz with its topic, "10
 questions", "best 7 of 10", "passed" or "not taken", and **Take** or **Retake**.
 
 **A card session (S7, S10).** Full screen, the problem's bar: "‹ Caching · lesson" (or "‹ Review",
-"‹ Cards & quizzes"), "/ Flashcards", pills "System design" and the topic, and "Card 4 of 14 · 3
+"‹ Cards & quizzes"), "/ Flashcards", pills "System design" and the topic (a part's session its
+part as a third pill), and "Card 4 of 14 · 3
 due" at the right where Run and Submit are. In the middle, at most 640px wide: a 4px Action bar
 with "4 of 14", then the card (Callout fill and border, radius 10, padding 28px 32px): its part
 (12px, 600, Muted), the question (20px, 600, Ink) and **Show answer** (Space). Shown, the answer

@@ -20,8 +20,18 @@ import {
 import { type Status, StatusDot } from "../components/StatusDot";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
 import { TopicIcon } from "../topics/TopicIcon";
-import { bestLabel, deckStatus, plural, quizStatus, studyOf } from "./cards/cards";
+import {
+  bestLabel,
+  type DeckPart,
+  deckStatus,
+  partLabel,
+  plural,
+  quizStatus,
+  studyOf,
+  studyOfPart,
+} from "./cards/cards";
 import { openedFrom } from "./cards/origin";
+import { useDeck } from "./cards/useDeck";
 import { useTopicQuizzes } from "./cards/useQuizzes";
 import { LessonPart, Parts, useContentsBeside } from "./learn/LessonParts";
 import { LessonRead } from "./learn/LessonRead";
@@ -139,11 +149,14 @@ function PracticeRow({
   status,
   name,
   meta,
+  action,
 }: {
   to: string;
   status: Status;
   name: string;
   meta: string;
+  /** A button's words at the row's end (P5); the row itself opens it all the same. */
+  action?: string;
 }) {
   return (
     <li>
@@ -151,8 +164,58 @@ function PracticeRow({
         <StatusDot status={status} />
         <span className="mc-lesson-problem-name">{name}</span>
         <span className="mc-lesson-practice-meta">{meta}</span>
+        {action && <span className="mc-button mc-lesson-practice-action">{action}</span>}
       </Link>
     </li>
+  );
+}
+
+/** What a part's flashcards row says of them: "5 cards · new", "5 cards · 3 of 5 known", "5 cards · 1 due". */
+const partMeta = (part: DeckPart): string => {
+  const cards = plural(part.cards, "card");
+  if (part.due > 0) return `${cards} · ${plural(part.due, "due")}`;
+  return part.known === 0 ? `${cards} · new` : `${cards} · ${part.known} of ${part.cards} known`;
+};
+
+/**
+ * The end of every part (P5): the part's own flashcards and its quiz, when one belongs to it, each
+ * a row that opens it, above the part's way on. A quiz belongs to the part when every one of its
+ * questions links to it (the quiz's `part`). None when the part has no cards and no quiz.
+ */
+function PracticePart({ topic, part, subject }: { topic: Topic; part: Part; subject: SubjectId }) {
+  const deck = useDeck(subject, topic.slug);
+  const quizzes = useTopicQuizzes(subject, topic.name);
+  const of = deck?.parts.find((one) => one.slug === part.slug);
+  const own = quizzes.filter((quiz) => quiz.part === part.slug);
+  if (!of && own.length === 0) return null;
+  const opened = (address: string) => openedFrom(address, { from: "wiki", page: part.slug });
+  return (
+    <section className="mc-lesson-practice" aria-labelledby="mc-lesson-practice-part">
+      <div className="mc-lesson-practice-head">
+        <h2 id="mc-lesson-practice-part">Practice this part</h2>
+      </div>
+      <ul>
+        {of && (
+          <PracticeRow
+            to={opened(studyOfPart(subject, topic, of))}
+            status={deckStatus(of)}
+            name={`Flashcards: ${partLabel(of)}`}
+            meta={partMeta(of)}
+            action="Study"
+          />
+        )}
+        {own.map((quiz) => (
+          <PracticeRow
+            key={quiz.slug}
+            to={opened(quizAddress(quiz.slug))}
+            status={quizStatus(quiz)}
+            name={`Quiz: ${quiz.title}`}
+            meta={`${plural(quiz.question_count, "question")} · ${bestLabel(quiz)}`}
+            action={quiz.attempts > 0 ? "Retake" : "Take"}
+          />
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -357,6 +420,7 @@ function LessonScreen({
               ) : (
                 <p className="mc-lesson-none">This topic has no lesson to read yet.</p>
               )}
+              {part && <PracticePart topic={topic} part={part} subject={subject} />}
               {neighbours(topic, part).next === undefined && (
                 <Practice topic={topic} part={part} subject={subject} />
               )}

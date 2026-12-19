@@ -40,6 +40,46 @@
   color: var(--mc-color-slate);
 }
 
+/* A deck folds open into its parts (P5): the chevron before its name and the parts' count after it. */
+.mc-cards-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(20px * var(--mc-text-scale));
+  height: calc(20px * var(--mc-text-scale));
+  margin-right: 6px;
+  padding: 0;
+  border: none;
+  border-radius: var(--mc-ui-radius-control);
+  background: none;
+  color: var(--mc-color-muted);
+  vertical-align: -4px;
+  cursor: pointer;
+}
+
+.mc-cards-chevron:hover {
+  background: var(--mc-color-paper200);
+  color: var(--mc-color-ink);
+}
+
+.mc-cards-chevron .lucide {
+  width: calc(14px * var(--mc-text-scale));
+  height: calc(14px * var(--mc-text-scale));
+}
+
+/* "10 parts", in the muted 13 px after the deck's name. */
+.mc-cards-parts {
+  margin-left: 8px;
+  color: var(--mc-color-muted);
+  font-size: calc(13px * var(--mc-text-scale));
+}
+
+/* A part's name, indented under its deck's. */
+tr.mc-cards-part .mc-rv-name {
+  padding-left: calc(52px * var(--mc-text-scale));
+  color: var(--mc-color-ink);
+}
+
 /* "3 due", in the action's colours as the Continue pill is. */
 .mc-cards-due,
 .mc-cards-passed {

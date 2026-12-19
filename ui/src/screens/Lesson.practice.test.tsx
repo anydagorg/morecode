@@ -68,10 +68,62 @@ test("with no card due it says Study cards and takes every card", async () => {
   expect(deck.querySelector("[role=img]")?.getAttribute("aria-label")).toBe("Done");
 });
 
-test("a part that is not the last has no Practice section and no Study button", async () => {
+test("a part that is not the last has Practice this part, not the topic's, and no Study in its way on", async () => {
   await open("/sd/learn/caching/cache-eviction");
+  const section = within(await main().findByRole("region", { name: "Practice this part" }));
+  expect(section.getByText("Practice this part")).toBeTruthy();
   expect(main().queryByRole("region", { name: "Practice this topic" })).toBeNull();
   expect(main().queryByRole("link", { name: /^Study/ })).toBeNull();
+});
+
+test("Practice this part holds the part's flashcards, with their counts and the way to its session", async () => {
+  await open("/sd/learn/caching/cache-eviction");
+  const section = within(await main().findByRole("region", { name: "Practice this part" }));
+  const deck = section.getByRole("link", { name: /Flashcards: Eviction/ });
+  expect(deck.textContent).toContain("1 card · new");
+  expect(deck.textContent).toContain("Study");
+  // Opened from the part, its session holds the part's cards and comes back to it.
+  expect(deck.getAttribute("href")).toBe(
+    "/study/system-design/caching?part=cache-eviction&all=1&from=wiki&page=cache-eviction",
+  );
+});
+
+test("Practice this part lists the quiz whose questions all link to the part, and no other", async () => {
+  await open("/sd/learn/caching/cache-eviction");
+  const section = within(await main().findByRole("region", { name: "Practice this part" }));
+  const quiz = await section.findByRole("link", { name: /Quiz: When the cache is full/ });
+  expect(quiz.textContent).toContain("2 questions · not taken");
+  expect(quiz.getAttribute("href")).toBe(
+    "/quiz/when-the-cache-is-full?from=wiki&page=cache-eviction",
+  );
+  // Choosing a cache links to two parts, so it is not this part's quiz.
+  expect(section.queryByRole("link", { name: /Quiz: Choosing a cache/ })).toBeNull();
+});
+
+test("the last part shows Practice this part first, then Practice this topic", async () => {
+  await open("/sd/learn/caching/cache-invalidation");
+  const part = await main().findByRole("region", { name: "Practice this part" });
+  const topic = main().getByRole("region", { name: "Practice this topic" });
+  // The part's section comes first on the page.
+  expect(part.compareDocumentPosition(topic) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const section = within(part);
+  const deck = section.getByRole("link", { name: /Flashcards: Invalidation/ });
+  expect(deck.textContent).toContain("2 cards · 2 due");
+  expect(deck.getAttribute("href")).toBe(
+    "/study/system-design/caching?part=cache-invalidation&from=wiki&page=cache-invalidation",
+  );
+  // A quiz that belongs to no single part stays the topic's alone.
+  expect(section.queryByRole("link", { name: /Quiz:/ })).toBeNull();
+});
+
+test("the topic's first part ends with its flashcards too", async () => {
+  await open("/sd/learn/caching");
+  const section = within(await main().findByRole("region", { name: "Practice this part" }));
+  const deck = section.getByRole("link", { name: /Flashcards: Caching/ });
+  expect(deck.textContent).toContain("1 card · 1 due");
+  expect(deck.getAttribute("href")).toBe(
+    "/study/system-design/caching?part=caching&from=wiki&page=caching",
+  );
 });
 
 test("a topic with no deck and no quiz has no Practice section", async () => {

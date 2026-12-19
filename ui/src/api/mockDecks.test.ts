@@ -20,7 +20,11 @@ const problem = (slug: string, days: number): Schemas["Review"] => ({
 });
 
 const deck = (slug: string, days: number) =>
-  mockDeck({ slug, name: slug, group: null, cards: 5 }, { known: 1, due: 2, due_days: days }, 0);
+  mockDeck(
+    { slug, name: slug, group: null, cards: 5, lesson: { parts: [], minutes: 0, read: false } },
+    { known: 1, due: 2, due_days: days },
+    0,
+  );
 
 const keyOf = (row: Schemas["QueueRow"]) =>
   row.kind === "deck" ? `deck ${row.topic}` : row.problem.slug;

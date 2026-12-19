@@ -3942,16 +3942,14 @@
         "properties": {
           "every_card": {
             "type": "boolean",
-            "description": "Every card of the deck (or of `part`), in its order; false (or left out) for the due ones\nonly, which is 422 `nothing_due` when none is.",
-            "default": false
+            "description": "Every card of the deck (or of `part`), in its order; false (or left out) for the due ones\nonly, which is 422 `nothing_due` when none is."
           },
           "part": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Only the cards that come from this lesson part, a wiki page's slug as the deck's `parts`\ngive it; the whole deck when left out. One no card of the deck comes from is 404\n`unknown_part`.",
-            "default": null
+            "description": "Only the cards that come from this lesson part, a wiki page's slug as the deck's `parts`\ngive it; the whole deck when left out. One no card of the deck comes from is 404\n`unknown_part`."
           }
         },
         "additionalProperties": false

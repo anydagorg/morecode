@@ -22,15 +22,74 @@ export interface MockDeckProgress {
 
 const DAY = 86_400_000;
 
+/** Where a card stands, as far as a deck's counts go. */
+export interface CardCount {
+  readonly known: boolean;
+  readonly due: boolean;
+  readonly new: boolean;
+  readonly mastered: boolean;
+}
+
+/**
+ * Where each card of a deck stands at the start, from where the deck stands (`options.cards`): its
+ * first `known` cards answered right, its first `due` cards back now, and the others never answered.
+ * `mockCards` seeds its answers the same way.
+ */
+export function seededCards(
+  texts: readonly CardText[],
+  progress: Pick<MockDeckProgress, "known" | "due"> | undefined,
+): CardCount[] {
+  const known = progress?.known ?? 0;
+  const due = progress?.due ?? 0;
+  return texts.map((_, index) => ({
+    known: index < known,
+    due: index < due,
+    new: index >= Math.max(known, due),
+    mastered: false,
+  }));
+}
+
+/**
+ * A deck's lesson parts (`DeckState.parts`), as the server gives them: each part its cards come
+ * from once, in the lesson's order (`lesson`, its parts' slugs), then the others in the order of
+ * their first card. A card with no part is counted in the deck only.
+ */
+export function mockParts(
+  texts: readonly CardText[],
+  counts: readonly CardCount[],
+  lesson: readonly string[],
+  title: (slug: string) => string | null,
+): Schemas["DeckPart"][] {
+  const named = [...new Set(texts.flatMap((text) => (text.part === null ? [] : [text.part])))];
+  const ordered = [
+    ...lesson.filter((slug) => named.includes(slug)),
+    ...named.filter((slug) => !lesson.includes(slug)),
+  ];
+  return ordered.map((slug) => {
+    const of = counts.filter((_, index) => texts[index]?.part === slug);
+    return {
+      slug,
+      title: title(slug),
+      cards: of.length,
+      known: of.filter((one) => one.known).length,
+      due: of.filter((one) => one.due).length,
+      new: of.filter((one) => one.new).length,
+      mastered: of.filter((one) => one.mastered).length,
+    };
+  });
+}
+
 /** A topic's deck as `GET /api/decks` gives it, from the path's topic and where the user is in it. */
 export function mockDeck(
-  topic: Pick<Schemas["PathItem"], "slug" | "name" | "group" | "cards">,
+  topic: Pick<Schemas["PathItem"], "slug" | "name" | "group" | "cards" | "lesson">,
   progress: MockDeckProgress | undefined,
   today: number,
 ): Schemas["DeckState"] {
   const known = Math.min(progress?.known ?? 0, topic.cards);
   const due = Math.min(progress?.due ?? 0, topic.cards);
   const days = due > 0 ? Math.min(0, progress?.due_days ?? 0) : null;
+  const texts = SYSTEM_DESIGN_DECKS.get(topic.name) ?? [];
+  const lesson = topic.lesson.parts;
   return {
     subject: "system-design",
     topic: topic.slug,
@@ -45,6 +104,12 @@ export function mockDeck(
     answered_at: progress?.answered_at ?? (known + due > 0 ? today : null),
     due_day: days === null ? null : new Date(today + days * DAY).toISOString().slice(0, 10),
     due_days: days,
+    parts: mockParts(
+      texts,
+      seededCards(texts, progress),
+      lesson.map((part) => part.slug),
+      (slug) => lesson.find((part) => part.slug === slug)?.title ?? null,
+    ),
   };
 }
 
