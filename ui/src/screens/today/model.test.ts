@@ -141,7 +141,7 @@ const review = (slug: string, over: Partial<Review> = {}): Review => ({
 });
 
 test("the problems in review are those with a day: due or coming, not mastered or never", () => {
-  const reviews: Reviews = {
+  const reviews: Pick<Reviews, "today" | "coming" | "mastered"> = {
     today: [review("a", { state: "due" })],
     coming: [review("b", { state: "due" }), review("c"), review("d", { state: "never" })],
     mastered: [review("e", { state: "finished" })],

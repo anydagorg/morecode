@@ -83,7 +83,7 @@ export function streakWords(
 }
 
 /** The problems in review: they have a day, and are not mastered or told never to come back. */
-export const inReview = (reviews: Reviews): number =>
+export const inReview = (reviews: Pick<Reviews, "today" | "coming">): number =>
   [...reviews.today, ...reviews.coming].filter(
     (one) => one.state === "due" || one.state === "coming",
   ).length;

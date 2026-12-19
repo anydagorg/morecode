@@ -23,7 +23,7 @@ import {
   useState,
 } from "react";
 import { useNavigate } from "react-router";
-import { PROBLEMS } from "../addresses";
+import { ALGORITHMS, PROBLEMS, type SubjectId } from "../addresses";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { blindSettled } from "../blind";
@@ -33,15 +33,22 @@ import { DIFFICULTIES } from "../screens/problems/filters";
 import { isHalfDone, useLastOpened } from "../screens/problems/lastOpened";
 import {
   cachedProblems,
+  cachedSections,
   cachedTopics,
   isJumpKey,
   jumpLessons,
+  jumpPractice,
   jumpResults,
+  jumpSectionLessons,
   type LessonHit,
+  type PracticeHit,
   rememberProblems,
+  rememberSections,
   rememberTopics,
+  type SectionsRead,
 } from "./jump";
 import { listenKeys } from "./shortcuts";
+import { useSubjects } from "./subjects";
 import "./JumpBox.css";
 
 type Problem = Schemas["ProblemSummary"];
@@ -50,6 +57,7 @@ type Topic = Schemas["PathItem"];
 /** A row of the list: a lesson or one of its parts, or a problem. */
 type Row =
   | { readonly key: string; readonly kind: "lesson" | "part"; readonly hit: LessonHit }
+  | { readonly key: string; readonly kind: "practice"; readonly hit: PracticeHit }
   | { readonly key: string; readonly kind: "problem"; readonly problem: Problem };
 
 interface JumpBoxControl {
@@ -74,13 +82,43 @@ const STATUS: Readonly<Record<Schemas["Status"], Status>> = {
 /** A problem's path in the list, built from the address constant. */
 const problemPath = (slug: string) => `${PROBLEMS}/${encodeURIComponent(slug)}`;
 
-/** What a lesson row says beside its name: its read time; a part says whose it is. */
-const aside = (hit: LessonHit) =>
-  hit.kind === "part"
+/**
+ * What a lesson row says beside its name: its read time; a part says whose it is. With sections
+ * (S15) each says its section too: "System design · lesson · 12 min", "Caching · System design ·
+ * part".
+ */
+const aside = (hit: LessonHit) => {
+  if (hit.section !== undefined) {
+    if (hit.kind === "part") return `${hit.topic} · ${hit.section} · part`;
+    return `${hit.section} · lesson${hit.minutes > 0 ? ` · ${hit.minutes} min` : ""}`;
+  }
+  return hit.kind === "part"
     ? `${hit.topic} · part`
     : hit.minutes > 0
       ? `Lesson · ${hit.minutes} min`
       : "Lesson";
+};
+
+/** Reads what the other sections give (S15): their paths, the decks and the quizzes. */
+async function readSections(
+  api: ReturnType<typeof useApi>,
+  subjects: readonly { readonly id: SubjectId; readonly name: string }[],
+  signal: AbortSignal,
+): Promise<SectionsRead> {
+  const others = subjects.filter((subject) => subject.id !== ALGORITHMS);
+  const [paths, decks, quizzes] = await Promise.all([
+    Promise.all(
+      others.map(async (subject) => ({
+        subject: subject.id,
+        name: subject.name,
+        topics: (await readPath(api, signal, subject.id)).topics,
+      })),
+    ),
+    api.client.GET("/api/decks", { signal }).then(unwrap),
+    api.client.GET("/api/quizzes", { signal }).then(unwrap),
+  ]);
+  return { paths, decks, quizzes };
+}
 
 export function JumpBoxProvider({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState<{ readonly from?: HTMLElement } | null>(null);
@@ -135,6 +173,10 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
   // are only problems.
   const [topics, setTopics] = useState<readonly Topic[] | undefined>(() => cachedTopics(api));
   const [failed, setFailed] = useState(false);
+  // With more than one subject (S15): the other sections' lessons, and the decks and quizzes.
+  const subjects = useSubjects();
+  const sectioned = subjects.length > 1;
+  const [sections, setSections] = useState<SectionsRead | undefined>(() => cachedSections(api));
   /** The active row, by its key, so a fresh list coming in keeps it where it was. */
   const [active, setActive] = useState<string | undefined>(undefined);
   /** A press that began outside, and has not come in since. */
@@ -181,6 +223,21 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
   }, [api]);
 
   useEffect(() => {
+    if (!sectioned) return;
+    const controller = new AbortController();
+    // Behind the rest: a section that cannot be read leaves its rows out, and nothing else.
+    readSections(api, subjects, controller.signal).then(
+      (read) => {
+        if (controller.signal.aborted) return;
+        rememberSections(api, read);
+        setSections(read);
+      },
+      () => {},
+    );
+    return () => controller.abort();
+  }, [api, sectioned, subjects]);
+
+  useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
       if (event.isComposing) return;
       if (isJumpKey(event)) {
@@ -205,9 +262,23 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose]);
 
-  const lessons = useMemo(
-    () => (topics === undefined ? [] : jumpLessons(topics, query)),
-    [topics, query],
+  const sectionOf = useCallback(
+    (subject: SubjectId) => subjects.find((one) => one.id === subject)?.name ?? subject,
+    [subjects],
+  );
+  const lessons = useMemo(() => {
+    if (!sectioned) return topics === undefined ? [] : jumpLessons(topics, query);
+    const algorithms = {
+      subject: ALGORITHMS,
+      name: sectionOf(ALGORITHMS),
+      topics: topics ?? [],
+    };
+    return jumpSectionLessons([algorithms, ...(sections?.paths ?? [])], query);
+  }, [sectioned, topics, sections, query, sectionOf]);
+  const practice = useMemo(
+    () =>
+      sectioned && sections ? jumpPractice(sections.decks, sections.quizzes, query, sectionOf) : [],
+    [sectioned, sections, query, sectionOf],
   );
   // The problem left half done, while the server says it is not solved.
   const opened = useLastOpened(api);
@@ -219,15 +290,16 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
     () => (problems === undefined ? [] : jumpResults(problems, query, halfDone)),
     [problems, query, halfDone],
   );
-  // One list for the keys: the lessons, then the problems.
+  // One list for the keys: the lessons, the decks and quizzes, then the problems.
   const results = useMemo<readonly Row[]>(
     () => [
       ...lessons.map((hit): Row => ({ key: hit.key, kind: hit.kind, hit })),
+      ...practice.map((hit): Row => ({ key: hit.key, kind: "practice", hit })),
       ...shown.map(
         (problem): Row => ({ key: `problem:${problem.slug}`, kind: "problem", problem }),
       ),
     ],
-    [lessons, shown],
+    [lessons, practice, shown],
   );
   const found = results.findIndex((row) => row.key === active);
   const at = results.length === 0 ? -1 : Math.max(found, 0);
@@ -320,7 +392,11 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
           aria-activedescendant={activeId}
           autoComplete="off"
           spellCheck={false}
-          placeholder="Type a lesson or problem name"
+          placeholder={
+            sectioned
+              ? "Type a lesson, deck, quiz or problem name"
+              : "Type a lesson or problem name"
+          }
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
@@ -334,23 +410,34 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
         id={listId}
         className="mc-jump-list"
         role="listbox"
-        aria-label="Lessons and problems"
+        aria-label={sectioned ? "Lessons, cards, quizzes and problems" : "Lessons and problems"}
         hidden={results.length === 0}
       >
         {[
-          { name: "Lessons", rows: results.slice(0, lessons.length), from: 0 },
-          { name: "Problems", rows: results.slice(lessons.length), from: lessons.length },
+          { id: "lessons", name: "Lessons", rows: results.slice(0, lessons.length), from: 0 },
+          {
+            id: "practice",
+            name: "Cards & quizzes",
+            rows: results.slice(lessons.length, lessons.length + practice.length),
+            from: lessons.length,
+          },
+          {
+            id: "problems",
+            name: "Problems",
+            rows: results.slice(lessons.length + practice.length),
+            from: lessons.length + practice.length,
+          },
         ].map(
           (group) =>
             group.rows.length > 0 && (
               // biome-ignore lint/a11y/useSemanticElements: a fieldset is a form's; this names a run of options.
               <div
-                key={group.name}
+                key={group.id}
                 role="group"
                 className="mc-jump-group"
-                aria-labelledby={`${id}-${group.name}`}
+                aria-labelledby={`${id}-${group.id}`}
               >
-                <div id={`${id}-${group.name}`} className="mc-jump-heading">
+                <div id={`${id}-${group.id}`} className="mc-jump-heading">
                   {group.name}
                 </div>
                 {group.rows.map((row, offset) => {
@@ -370,6 +457,8 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
                     >
                       {row.kind === "problem" ? (
                         <ProblemRow problem={row.problem} />
+                      ) : row.kind === "practice" ? (
+                        <PracticeRow hit={row.hit} />
                       ) : (
                         <LessonRow hit={row.hit} />
                       )}
@@ -417,6 +506,21 @@ function LessonRow({ hit }: { hit: LessonHit }) {
       </span>
       <span className="mc-jump-aside" title={aside(hit)}>
         {aside(hit)}
+      </span>
+    </>
+  );
+}
+
+function PracticeRow({ hit }: { hit: PracticeHit }) {
+  const words = `${hit.section} · ${hit.detail}`;
+  return (
+    <>
+      <StatusDot status={hit.status} />
+      <span className="mc-jump-name" title={hit.title}>
+        {hit.title}
+      </span>
+      <span className="mc-jump-aside" title={words}>
+        {words}
       </span>
     </>
   );

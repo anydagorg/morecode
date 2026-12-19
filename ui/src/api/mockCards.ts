@@ -1,5 +1,5 @@
 /*
- * The decks of the mock (`GET /api/decks` and the routes under it, `GET /api/card-sessions/{id}`):
+ * The decks of the mock (the routes under `GET /api/decks`, `GET /api/card-sessions/{id}`):
  * the sample System design pack's cards, answered by the rules of `docs/architecture/core.md`,
  * "Cards" (`cards/rule.rs`) as far as a screen can tell them apart: right answers go back on day 1,
  * 3, 7 and 30 and then master the card, a wrong one is due now and starts its days again, and a
@@ -157,6 +157,11 @@ export function mockCards(
   const deckState = (topic: PathTopic): Deck => {
     const own = cardsOf(topic).map((text) => ({ text, one: at(text.id) }));
     const stamps = own.flatMap(({ one }) => (one.answeredAt === null ? [] : [one.answeredAt]));
+    // The day of the deck's most overdue card: today or before, and none when no card is due.
+    const late = own.flatMap(({ one }) =>
+      standingOf(one) === "due" ? [Math.min(0, one.due)] : [],
+    );
+    const days = late.length > 0 ? Math.min(...late) : null;
     return {
       subject: "system-design",
       topic: topic.slug,
@@ -168,6 +173,8 @@ export function mockCards(
       new: own.filter(({ one }) => one.answers === 0).length,
       mastered: own.filter(({ one }) => one.mastered).length,
       answered_at: stamps.length > 0 ? Math.max(...stamps) : null,
+      due_day: days === null ? null : onDay(days),
+      due_days: days,
     };
   };
 
@@ -211,19 +218,6 @@ export function mockCards(
     refuse(404, "unknown_deck", `there is no deck for \`${slug}\` in \`${subject}\``);
 
   return [
-    [
-      "GET /api/decks",
-      (request) => {
-        const query = new URL(request.url).searchParams;
-        const asked = query.get("subject");
-        if (!subjects.includes("system-design")) return json([]);
-        if (asked !== null && asked !== "system-design") return json([]);
-        const decks = topics()
-          .map(deckState)
-          .filter((deck) => deck.cards > 0);
-        return json(query.get("due") === "true" ? decks.filter((deck) => deck.due > 0) : decks);
-      },
-    ],
     [
       "GET /api/decks/{subject}/{topic}",
       (_request, { subject = "", topic = "" }) => {

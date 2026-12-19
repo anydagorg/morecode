@@ -112,8 +112,9 @@ pub enum Command {
         #[arg(long)]
         limit: Option<u32>,
     },
-    /// See what to review today (day 1, 3, 7 and 30 after a solve), what comes next and what is
-    /// mastered, or when one problem comes back.
+    /// See what to review today (day 1, 3, 7 and 30 after a solve) with the decks of flashcards
+    /// that have cards due among the problems, what comes next and what is mastered, or when one
+    /// problem comes back.
     #[command(args_conflicts_with_subcommands = true)]
     Review {
         /// Only this problem.
@@ -129,8 +130,8 @@ pub enum Command {
     /// See your progress by week and by topic: solved, new, reviewed, right first time and usual
     /// time.
     Stats,
-    /// See what to do today, in order: the reviews due, the problem to continue and the next topic
-    /// with the lesson to read first.
+    /// See what to do today in each subject, in order: the reviews and decks due, the problem to
+    /// continue and the next topic with the lesson to read first, and how many cards are known.
     Today,
     /// See what you did on each of the last weeks as a heat map, and your streak: problems
     /// solved, reviews done and lessons read.

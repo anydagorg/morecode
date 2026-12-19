@@ -6,7 +6,7 @@
  * then the titles that only hold the text. The problems are at most eight; the lessons, with their
  * parts, at most five, and only once something is typed.
  */
-import { lessonPath } from "../addresses";
+import { ALGORITHMS, quizAddress, type SubjectId, studyAddress } from "../addresses";
 import type { Api, Schemas } from "../api/client";
 import { onBlindChange } from "../blind";
 import { STATUS_OF } from "../components/StatusDot";
@@ -15,6 +15,8 @@ import { nameOf } from "../screens/problems/filters";
 
 type Problem = Schemas["ProblemSummary"];
 type Topic = Schemas["PathItem"];
+type Deck = Schemas["DeckState"];
+type Quiz = Schemas["QuizSummary"];
 
 /** Ctrl K, or Cmd K: the key that opens the jump box. */
 export const isJumpKey = (event: KeyboardEvent): boolean =>
@@ -28,6 +30,8 @@ export const isJumpKey = (event: KeyboardEvent): boolean =>
 export const MAX_RESULTS = 8;
 /** How many lessons and parts of lessons it shows above them. */
 export const MAX_LESSONS = 5;
+/** How many decks and quizzes it shows, between the lessons and the problems (S15). */
+export const MAX_PRACTICE = 5;
 
 /**
  * The items whose title matches `wanted` (already trimmed, and not empty): an exact name first,
@@ -88,6 +92,48 @@ export interface LessonHit {
   readonly to: string;
   /** The topic's state, or for a part whether it is read: the dot on the row. */
   readonly status: "todo" | "progress" | "done";
+  /** Its section's name, with more than one subject (S15); none with one, as before. */
+  readonly section?: string;
+}
+
+/** A subject's path, as the jump box searches it: with sections, each lesson says its own. */
+export interface PathSection {
+  readonly subject: SubjectId;
+  /** The section's name, said on each of its rows; null with one subject. */
+  readonly name: string | null;
+  readonly topics: readonly Topic[];
+}
+
+/** A topic's lesson and its parts as rows, in that order; none for a topic with no page. */
+function lessonHits(topic: Topic, subject: SubjectId, section: string | null): LessonHit[] {
+  if (topic.lesson.parts.length === 0) return [];
+  const named = section === null ? {} : { section };
+  const key = subject === ALGORITHMS ? topic.slug : `${subject}/${topic.slug}`;
+  const lesson: LessonHit = {
+    kind: "lesson",
+    key: `lesson:${key}`,
+    title: topic.name,
+    topic: topic.name,
+    minutes: topic.lesson.minutes,
+    to: partPath(topic, topic.lesson.parts[0]?.slug ?? "", subject),
+    status: STATUS_OF[topic.state],
+    ...named,
+  };
+  const parts = topic.lesson.parts
+    .filter((part) => !part.overview)
+    .map(
+      (part): LessonHit => ({
+        kind: "part",
+        key: `part:${key}/${part.slug}`,
+        title: part.title,
+        topic: topic.name,
+        minutes: part.minutes,
+        to: partPath(topic, part.slug, subject),
+        status: part.read ? "done" : "todo",
+        ...named,
+      }),
+    );
+  return [lesson, ...parts];
 }
 
 /**
@@ -97,35 +143,83 @@ export interface LessonHit {
  * own row. Nothing typed gives none, so that the first row stays the first problem.
  */
 export function jumpLessons(topics: readonly Topic[], query: string): LessonHit[] {
+  return jumpSectionLessons([{ subject: ALGORITHMS, name: null, topics }], query);
+}
+
+/**
+ * The lessons and parts of every section's path that match `query` (S15), ranked together as
+ * `jumpLessons` ranks one path's, the sections in their order; each row says its section.
+ */
+export function jumpSectionLessons(sections: readonly PathSection[], query: string): LessonHit[] {
   const wanted = typed(query);
   if (wanted === "") return [];
-  const hits = topics.flatMap((topic): LessonHit[] => {
-    if (topic.lesson.parts.length === 0) return [];
-    const lesson: LessonHit = {
-      kind: "lesson",
-      key: `lesson:${topic.slug}`,
-      title: topic.name,
-      topic: topic.name,
-      minutes: topic.lesson.minutes,
-      to: lessonPath(topic.slug),
-      status: STATUS_OF[topic.state],
-    };
-    const parts = topic.lesson.parts
-      .filter((part) => !part.overview)
-      .map(
-        (part): LessonHit => ({
-          kind: "part",
-          key: `part:${topic.slug}/${part.slug}`,
-          title: part.title,
-          topic: topic.name,
-          minutes: part.minutes,
-          to: partPath(topic, part.slug),
-          status: part.read ? "done" : "todo",
-        }),
-      );
-    return [lesson, ...parts];
-  });
+  const hits = sections.flatMap(({ subject, name, topics }) =>
+    topics.flatMap((topic) => lessonHits(topic, subject, name)),
+  );
   return rankedAll(hits, wanted, (hit) => hit.title).slice(0, MAX_LESSONS);
+}
+
+/** A deck of flashcards or a quiz, as a row of the jump box (S15). */
+export interface PracticeHit {
+  readonly kind: "deck" | "quiz";
+  readonly key: string;
+  /** The deck's topic, or the quiz's title. */
+  readonly title: string;
+  /** Its section's name. */
+  readonly section: string;
+  /** What the row says after its section: "flashcards · 3 due", "quiz · best 7 of 10". */
+  readonly detail: string;
+  /** Where Enter goes: a session of the deck, or the quiz. */
+  readonly to: string;
+  readonly status: "todo" | "progress" | "done";
+}
+
+/**
+ * The decks and quizzes whose names match `query`: the decks in their order, then the quizzes,
+ * ranked as the problems are, at most `MAX_PRACTICE`. A deck opens a session of its due cards, or
+ * of every card when none is due. Nothing typed gives none. `sectionOf` names a subject's section.
+ */
+export function jumpPractice(
+  decks: readonly Deck[],
+  quizzes: readonly Quiz[],
+  query: string,
+  sectionOf: (subject: SubjectId) => string,
+): PracticeHit[] {
+  const wanted = typed(query);
+  if (wanted === "") return [];
+  const deckHits = decks.map(
+    (deck): PracticeHit => ({
+      kind: "deck",
+      key: `deck:${deck.subject}/${deck.topic}`,
+      title: deck.name,
+      section: sectionOf(deck.subject),
+      detail:
+        deck.due > 0
+          ? `flashcards · ${deck.due} due`
+          : `flashcards · ${deck.cards} ${deck.cards === 1 ? "card" : "cards"}`,
+      to: studyAddress(deck.subject, deck.topic, deck.due > 0 ? undefined : { all: true }),
+      status:
+        deck.cards > 0 && deck.known === deck.cards
+          ? "done"
+          : deck.new < deck.cards
+            ? "progress"
+            : "todo",
+    }),
+  );
+  const quizHits = quizzes.map(
+    (quiz): PracticeHit => ({
+      kind: "quiz",
+      key: `quiz:${quiz.slug}`,
+      title: quiz.title,
+      section: sectionOf(quiz.subject),
+      detail: quiz.best
+        ? `quiz · best ${quiz.best.score} of ${quiz.best.questions}`
+        : "quiz · not taken",
+      to: quizAddress(quiz.slug),
+      status: quiz.passed ? "done" : quiz.attempts > 0 ? "progress" : "todo",
+    }),
+  );
+  return rankedAll([...deckHits, ...quizHits], wanted, (hit) => hit.title).slice(0, MAX_PRACTICE);
 }
 
 /*
@@ -157,4 +251,21 @@ export function cachedTopics(api: Api): readonly Topic[] | undefined {
 
 export function rememberTopics(api: Api, topics: readonly Topic[]): void {
   knownTopics.set(api, topics);
+}
+
+/** What the other sections give the jump box (S15): their paths, the decks and the quizzes. */
+export interface SectionsRead {
+  readonly paths: readonly PathSection[];
+  readonly decks: readonly Deck[];
+  readonly quizzes: readonly Quiz[];
+}
+
+const knownSections = new WeakMap<Api, SectionsRead>();
+
+export function cachedSections(api: Api): SectionsRead | undefined {
+  return knownSections.get(api);
+}
+
+export function rememberSections(api: Api, read: SectionsRead): void {
+  knownSections.set(api, read);
 }

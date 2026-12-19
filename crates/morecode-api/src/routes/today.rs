@@ -6,6 +6,7 @@ use morecode_core::today::{self, Area as CoreArea, Step as CoreStep, Today as Co
 use serde::Serialize;
 use utoipa::ToSchema;
 
+use super::cards::DeckState;
 use super::problems::ProblemSummary;
 use super::reviews::Review;
 use super::wiki::{Reads, WikiPageSummary};
@@ -15,7 +16,8 @@ use crate::state::AppState;
 /// What to do today in every area.
 #[derive(Serialize, ToSchema)]
 pub(crate) struct Today {
-    /// Until subjects ship there is one: Algorithms, made of every installed problem.
+    /// One per subject an installed pack teaches, Algorithms first and always there. Every
+    /// problem is Algorithms': another subject's area has its decks and no problems.
     areas: Vec<Area>,
 }
 
@@ -29,6 +31,10 @@ pub(crate) struct Area {
     total: usize,
     /// Problems solved for the first time since Monday, where the user is. A review is not one.
     solved_this_week: usize,
+    /// How many flashcards its decks have.
+    cards: usize,
+    /// How many of them are known: their last answer was right ("32 of 160 cards known").
+    cards_known: usize,
     /// In this order, each left out when there is none: `review`, `continue`, `next_topic`.
     steps: Vec<Step>,
 }
@@ -42,11 +48,15 @@ pub(crate) enum Step {
     NextTopic(NextTopicStep),
 }
 
-/// The problems to review today, as `GET /api/reviews` lists them in `today`.
+/// The problems to review today, as `GET /api/reviews` lists them in `today`, and the area's decks
+/// with a card due.
 #[derive(Serialize, ToSchema)]
 pub(crate) struct ReviewStep {
-    /// In the review queue's order. Never empty.
+    /// In the review queue's order; only Algorithms' area has problems. Never empty together with
+    /// `decks`.
     problems: Vec<Review>,
+    /// The area's decks with a card due, in the review queue's order: the most overdue first.
+    decks: Vec<DeckState>,
     /// How long they take, in seconds: for each, the usual time of a solve at its difficulty.
     /// Left out until every difficulty among them has a timed solve.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -88,6 +98,7 @@ impl Step {
         match of {
             CoreStep::Review(step) => Self::Review(ReviewStep {
                 problems: step.problems.into_iter().map(Into::into).collect(),
+                decks: step.decks.into_iter().map(Into::into).collect(),
                 estimate_seconds: step.estimate_seconds,
             }),
             CoreStep::Continue(step) => Self::Continue(ContinueStep {
@@ -114,6 +125,8 @@ impl Area {
             solved: of.solved,
             total: of.total,
             solved_this_week: of.solved_this_week,
+            cards: of.cards,
+            cards_known: of.cards_known,
             steps: of
                 .steps
                 .into_iter()
@@ -137,7 +150,7 @@ impl Today {
 
 #[utoipa::path(
     get, path = "/api/today", operation_id = "getToday", tag = "progress",
-    summary = "See what to do today in each area: reviews, the problem to continue, the next topic",
+    summary = "See what to do today in each subject's area: the reviews and decks due, the problem to continue, the next topic",
     description = "The steps of an area come in the order to do them, each left out when there is \
                    none. Days are the user's local days.",
     responses((status = 200, description = "Today's steps", body = Today), Failures),
