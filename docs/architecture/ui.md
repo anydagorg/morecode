@@ -91,14 +91,17 @@ A **card session and a quiz** have this bar too (`isSessionPath`, S10): the same
 topic), and where the timer, Run and Submit are, the counter ("Card 4 of 14 · 3 due", "Question 3 of
 10 · 2 right so far"). `screens/session/SessionBar.tsx` fills the two slots as the workspace does, and
 the back is the screen's `useBarBack` too. What the back says and where it goes is **where the
-screen was opened from**, which no address carries (the other screens link to `studyAddress` and
-`quizAddress` alone): `shell/referrer.tsx` (`ReferrerProvider` in `Shell`, a `Referrer` that sees each
-location once, in its own render) keeps the place that came before the screen, and
-`screens/session/back.ts` names it: "‹ Cards & quizzes", "‹ Review", "‹ Today", "‹ Learn", or for a
-lesson "‹ Eviction · lesson" (the part's title, read from the path). With none (the first screen of the
-window, a reload, a place with no name) the back is **Cards & quizzes** at `#/cards`. A quiz's link to a
-lesson part and Back from it are a trip, not a new way in: the screen keeps its origin when it comes
-back from where it went (`Referrer.test`).
+screen was opened from**. A link can say so in the address, as a plain query string, as a problem's
+origin does (`screens/session/opened.ts`, `readOpened`): `?from=cards` (Cards & quizzes), `?from=review`
+(Review) and `?from=wiki&page=<part slug>` (a lesson's part), after `?all=1` when that is there too.
+Without one, the shell knows the place that came before the screen: `shell/referrer.tsx`
+(`ReferrerProvider` in `Shell`, a `Referrer` that sees each location once, in its own render), named
+by `screens/session/back.ts`. Either way the back says "‹ Cards & quizzes", "‹ Review", "‹ Today",
+"‹ Learn", or for a lesson "‹ Eviction · lesson" (the part's title, read from the path, and the lesson
+that shows it is where the back goes). With neither (the first screen of the window, a reload, a place
+with no name, an origin it does not know) the back is **Cards & quizzes** at `#/cards`. A quiz's link
+to a lesson part and Back from it are a trip, not a new way in: the screen keeps its origin when it
+comes back from where it went (`Referrer.test`).
 
 A screen is a component in `src/screens/` with an entry in `src/routes.tsx`. It renders inside the
 shell, under an error boundary that clears on navigation and a `Suspense` boundary for lazy screens.

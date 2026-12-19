@@ -196,3 +196,17 @@ test("opened from Review or a lesson, the back is named after it and goes there"
   const back = await bar().findByRole("link", { name: /Caching.*lesson/ });
   expect(back.getAttribute("href")).toBe("/sd/learn/caching");
 });
+
+test("an address that says where it was opened from names the back and picks where it goes", async () => {
+  await open(["/today", `${QUIZ}?from=cards`]);
+  await screen.findByRole("radiogroup", { name: "Choices" });
+  expect(bar().getByRole("link", { name: "Cards & quizzes" }).getAttribute("href")).toBe("/cards");
+  cleanup();
+  await open(["/cards", `${QUIZ}?from=review`]);
+  await screen.findByRole("radiogroup", { name: "Choices" });
+  expect(bar().getByRole("link", { name: "Review" }).getAttribute("href")).toBe("/review");
+  cleanup();
+  await open([`${QUIZ}?from=wiki&page=cache-eviction`]);
+  const back = await bar().findByRole("link", { name: /Eviction.*lesson/ });
+  expect(back.getAttribute("href")).toBe("/sd/learn/caching/cache-eviction");
+});

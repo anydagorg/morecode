@@ -148,6 +148,34 @@ test("opened from a lesson, the back names its part and goes back to it", async 
   expect(back.getAttribute("href")).toBe("/sd/learn/caching/cache-eviction");
 });
 
+test.each([
+  ["?all=1&from=cards", "Cards & quizzes", "/cards"],
+  ["?all=1&from=review", "Review", "/review"],
+  ["?from=cards&all=1", "Cards & quizzes", "/cards"],
+])("an address that says %s names its back %s, whatever came before", async (query, name, href) => {
+  await open(["/today", `/study/system-design/caching${query}`]);
+  await screen.findByRole("button", { name: /Show answer/ });
+  const back = bar().getByRole("link", { name: new RegExp(`^${name}$`) });
+  expect(back.getAttribute("href")).toBe(href);
+});
+
+test("an address from a lesson's part names the part and goes to its lesson", async () => {
+  await open([`${STUDY}&from=wiki&page=cache-eviction`]);
+  await screen.findByRole("button", { name: /Show answer/ });
+  const back = await bar().findByRole("link", { name: /Eviction.*lesson/ });
+  expect(back.getAttribute("href")).toBe("/sd/learn/caching/cache-eviction");
+});
+
+test("an address with an origin it does not know, or a part it lacks, is as if it had none", async () => {
+  await open(["/review", "/study/system-design/caching?all=1&from=nowhere"]);
+  await screen.findByRole("button", { name: /Show answer/ });
+  expect(bar().getByRole("link", { name: "Review" }).getAttribute("href")).toBe("/review");
+  cleanup();
+  await open(["/study/system-design/caching?all=1&from=wiki"]);
+  await screen.findByRole("button", { name: /Show answer/ });
+  expect(bar().getByRole("link", { name: "Cards & quizzes" }).getAttribute("href")).toBe("/cards");
+});
+
 test("with nowhere it came from, the back is Cards & quizzes", async () => {
   await open([STUDY]);
   await screen.findByRole("button", { name: /Show answer/ });

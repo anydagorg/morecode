@@ -223,6 +223,7 @@ const SECTIONED = [
     "a quiz's answer, with why",
     QUIZ,
     async (page) => {
+      await page.getByRole("radiogroup", { name: "Choices" }).waitFor();
       await page.keyboard.press("a");
       await page.keyboard.press("Enter");
       await page.getByText(/^(Right|Not quite)\.$/).waitFor();
