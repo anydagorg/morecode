@@ -9,10 +9,20 @@
 import { FileQuestion } from "lucide-react";
 import { Fragment, type ReactNode, useCallback } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router";
-import { ALGORITHMS, learnPath, lessonPath, type SubjectId, SYSTEM_DESIGN } from "../addresses";
-import { StatusDot } from "../components/StatusDot";
+import {
+  ALGORITHMS,
+  learnPath,
+  lessonPath,
+  quizAddress,
+  type SubjectId,
+  SYSTEM_DESIGN,
+} from "../addresses";
+import { type Status, StatusDot } from "../components/StatusDot";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
 import { TopicIcon } from "../topics/TopicIcon";
+import { bestLabel, deckStatus, plural, quizStatus, studyOf } from "./cards/cards";
+import { openedFrom } from "./cards/origin";
+import { useTopicQuizzes } from "./cards/useQuizzes";
 import { LessonPart, Parts, useContentsBeside } from "./learn/LessonParts";
 import { LessonRead } from "./learn/LessonRead";
 import {
@@ -42,7 +52,7 @@ import "./learn/learn.css";
 type Problem = Topic["problems"][number];
 
 /** A problem opened from the lesson comes back to the part it was opened from. */
-const opened = (problem: Problem, part: Part | undefined) =>
+const problemOpened = (problem: Problem, part: Part | undefined) =>
   problemPath(problem.slug, part ? { from: "wiki", page: part.slug } : undefined);
 
 export function Difficulty({ of }: { of: Problem["difficulty"] }) {
@@ -123,22 +133,63 @@ function Facts({ topic, subject }: { topic: Topic; subject: SubjectId }) {
   );
 }
 
-function Practice({ topic, part }: { topic: Topic; part: Part | undefined }) {
-  if (topic.total === 0) return null;
+/** A row of Practice that is not a problem: the topic's deck or one of its quizzes (S9). */
+function PracticeRow({
+  to,
+  status,
+  name,
+  meta,
+}: {
+  to: string;
+  status: Status;
+  name: string;
+  meta: string;
+}) {
+  return (
+    <li>
+      <Link className="mc-lesson-problem" to={to}>
+        <StatusDot status={status} />
+        <span className="mc-lesson-problem-name">{name}</span>
+        <span className="mc-lesson-practice-meta">{meta}</span>
+      </Link>
+    </li>
+  );
+}
+
+/**
+ * The end of a lesson's last part: what to practise next (S9). The topic's problems, its deck
+ * (**Flashcards**, with how many are due) and its quizzes (with the best score), each a row that
+ * opens it. A session or quiz opened from here comes back to the part.
+ */
+function Practice({
+  topic,
+  part,
+  subject,
+}: {
+  topic: Topic;
+  part: Part | undefined;
+  subject: SubjectId;
+}) {
+  const quizzes = useTopicQuizzes(subject, topic.name);
+  if (topic.total === 0 && topic.cards === 0 && quizzes.length === 0) return null;
   const shown = shownProblems(topic);
   const hidden = topic.total - shown.length;
+  const opened = (address: string) =>
+    openedFrom(address, part ? { from: "wiki", page: part.slug } : { from: "cards" });
+  const counts = [
+    ...(topic.total > 0 ? [`${topic.solved} of ${topic.total} solved`] : []),
+    ...(topic.cards > 0 ? [`${topic.known} of ${topic.cards} cards known`] : []),
+  ];
   return (
     <section className="mc-lesson-practice" aria-labelledby="mc-lesson-practice">
       <div className="mc-lesson-practice-head">
         <h2 id="mc-lesson-practice">Practice this topic</h2>
-        <span>
-          {topic.solved} of {topic.total} solved
-        </span>
+        <span>{counts.join(" · ")}</span>
       </div>
       <ul>
         {shown.map((problem) => (
           <li key={problem.slug}>
-            <Link className="mc-lesson-problem" to={opened(problem, part)}>
+            <Link className="mc-lesson-problem" to={problemOpened(problem, part)}>
               <StatusDot
                 status={
                   problem.solved ? "done" : problem.status === "attempted" ? "progress" : "todo"
@@ -148,6 +199,23 @@ function Practice({ topic, part }: { topic: Topic; part: Part | undefined }) {
               <Difficulty of={problem.difficulty} />
             </Link>
           </li>
+        ))}
+        {topic.cards > 0 && (
+          <PracticeRow
+            to={opened(studyOf(subject, topic))}
+            status={deckStatus(topic)}
+            name="Flashcards"
+            meta={`${plural(topic.cards, "card")}${topic.due > 0 ? ` · ${topic.due} due` : ""}`}
+          />
+        )}
+        {quizzes.map((quiz) => (
+          <PracticeRow
+            key={quiz.slug}
+            to={opened(quizAddress(quiz.slug))}
+            status={quizStatus(quiz)}
+            name={`Quiz: ${quiz.title}`}
+            meta={bestLabel(quiz)}
+          />
         ))}
       </ul>
       {hidden > 0 && (
@@ -215,8 +283,20 @@ function End({
               </Link>
             )}
             {next && (
-              <Link className="mc-button mc-button-primary" to={opened(next, part)}>
+              <Link className="mc-button mc-button-primary" to={problemOpened(next, part)}>
                 Solve {next.title}
+              </Link>
+            )}
+            {/* The topic's cards: the due ones, or all of them when none is due (S9). */}
+            {topic.cards > 0 && (
+              <Link
+                className="mc-button mc-button-primary"
+                to={openedFrom(
+                  studyOf(subject, topic),
+                  part ? { from: "wiki", page: part.slug } : { from: "cards" },
+                )}
+              >
+                {topic.due > 0 ? `Study ${plural(topic.due, "card")}` : "Study cards"}
               </Link>
             )}
           </>
@@ -277,7 +357,9 @@ function LessonScreen({
               ) : (
                 <p className="mc-lesson-none">This topic has no lesson to read yet.</p>
               )}
-              {neighbours(topic, part).next === undefined && <Practice topic={topic} part={part} />}
+              {neighbours(topic, part).next === undefined && (
+                <Practice topic={topic} part={part} subject={subject} />
+              )}
               <End path={path} topic={topic} part={part} subject={subject} onChange={onChange} />
             </div>
             {part && beside && (

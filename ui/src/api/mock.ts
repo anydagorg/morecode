@@ -528,6 +528,19 @@ const SYSTEM_DESIGN_CARDS: ReadonlyMap<string, number> = new Map(
   [...SYSTEM_DESIGN_DECKS].map(([name, cards]) => [name, cards.length]),
 );
 
+/**
+ * How far the user is in a topic's deck, by topic name: the cards whose last answer was right
+ * (`known`) and the cards due. The mock answers no card, so a test or the dev server says where the
+ * decks stand with `options.cards`.
+ */
+export type MockDecks = ReadonlyMap<string, { known: number; due: number }>;
+
+/** The dev server's decks: Requirements all known with two back, Caching started. */
+const SEED_DECKS: MockDecks = new Map([
+  ["Requirements", { known: 4, due: 2 }],
+  ["Caching", { known: 2, due: 3 }],
+]);
+
 const SYSTEM_DESIGN_GROUPS: readonly (readonly [string, string])[] = [
   ["Requirements", "Foundations"],
   ["Load balancing", "Building blocks"],
@@ -554,6 +567,7 @@ function learningPath(
   wiki: readonly MockPage[],
   workedAt: (slug: string) => number | null = () => null,
   subject: Schemas["Subject"] = "algorithms",
+  decks: MockDecks = new Map(),
 ): Schemas["Path"] {
   const worked = new Map<string, number | null>();
   const spec = subject === "algorithms" ? NEETCODE : SYSTEM_DESIGN_TOPICS;
@@ -578,13 +592,22 @@ function learningPath(
     const solved = of.filter(({ status }) => status === "solved").length;
     const started = of.filter(({ status }) => status !== "todo").length;
     const cards = subject === "algorithms" ? 0 : (SYSTEM_DESIGN_CARDS.get(name) ?? 0);
+    const { known, due } =
+      subject === "algorithms"
+        ? { known: 0, due: 0 }
+        : (decks.get(name) ?? {
+            known: 0,
+            due: 0,
+          });
+    // A card was answered when it is known or due (the mock keeps no more than that).
+    const answered = known + due > 0;
     const state: Schemas["TopicState"] =
       parts.length + of.length + cards > 0 &&
       read === parts.length &&
       solved === of.length &&
-      cards === 0
+      known === cards
         ? "done"
-        : read > 0 || started > 0
+        : read > 0 || started > 0 || answered
           ? "in_progress"
           : "not_started";
     const times = [
@@ -617,10 +640,9 @@ function learningPath(
       })),
       solved,
       total: of.length,
-      // The mock answers no card, so none is known or due.
       cards,
-      known: 0,
-      due: 0,
+      known,
+      due,
       state,
     };
   });
@@ -1225,8 +1247,11 @@ export function createMockApi(
      * in the dev server (`npm run dev:mock`), which has System design too, as a debug build does.
      */
     subjects?: readonly Schemas["Subject"][];
+    /** Where the decks of System design stand; none is answered by default (`SEED_DECKS` in dev). */
+    cards?: MockDecks;
   } = {},
 ) {
+  const decks = options.cards ?? (SEED_HISTORY ? SEED_DECKS : new Map());
   const subjects =
     options.subjects ?? (SEED_HISTORY ? ["algorithms", "system-design"] : ["algorithms"]);
   /* Fresh on every call, and mutable: handlers that write change it. */
@@ -1530,9 +1555,10 @@ export function createMockApi(
     ...mockQuizzes(now),
     ...mockCards(
       now,
-      () => learningPath(listed(), data.wiki, workedAt, "system-design").topics,
+      () => learningPath(listed(), data.wiki, workedAt, "system-design", decks).topics,
       (slug) => data.wiki.find((page) => page.slug === slug)?.title ?? null,
       subjects,
+      decks,
     ),
     ...mockHome(data, {
       reviews: () => reviews.queue().today,
@@ -1552,7 +1578,7 @@ export function createMockApi(
         if (!subjects.includes(asked)) {
           return refuse(404, "unknown_subject", `no installed pack teaches \`${asked}\``);
         }
-        return json(learningPath(listed(), data.wiki, workedAt, asked));
+        return json(learningPath(listed(), data.wiki, workedAt, asked, decks));
       },
     ],
     [
@@ -1560,7 +1586,7 @@ export function createMockApi(
       () =>
         json(
           subjects.map((id): Schemas["SubjectSummary"] => {
-            const path = learningPath(listed(), data.wiki, workedAt, id);
+            const path = learningPath(listed(), data.wiki, workedAt, id, decks);
             const pages = data.wiki.filter((page) => page.subject === id);
             const own = id === "algorithms" ? listed() : [];
             return {

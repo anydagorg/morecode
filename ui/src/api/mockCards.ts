@@ -80,15 +80,33 @@ export interface PathTopic {
 
 /**
  * The deck routes, over the path of the System design topics and the wiki's page titles; `now` stamps
- * an answer. Nothing is answered at first, so no deck is due, as a new install has it.
+ * an answer. Nothing is answered at first unless `seed` says where the decks stand (by topic name),
+ * so no deck is due, as a new install has it.
  */
 export function mockCards(
   now: () => number,
   topics: () => readonly PathTopic[],
   pageTitle: (slug: string) => string | null,
   subjects: readonly Schemas["Subject"][],
+  seed: ReadonlyMap<string, { known: number; due: number }> = new Map(),
 ): [string, MockHandler][] {
   const standing = new Map<string, Standing>();
+  // Where the decks stand at the start (`options.cards`): the first cards of a deck answered right,
+  // and the first of them, or more when more are due, back now.
+  for (const [name, { known, due }] of seed) {
+    (SYSTEM_DESIGN_DECKS.get(name) ?? []).forEach((text, index) => {
+      if (index >= Math.max(known, due)) return;
+      const right = index < known;
+      standing.set(text.id, {
+        step: right ? 0 : null,
+        due: index < due ? 0 : 1,
+        mastered: false,
+        known: right,
+        answers: 1,
+        answeredAt: now(),
+      });
+    });
+  }
   const sessions = new Map<number, MockSession>();
   let next = 1;
 

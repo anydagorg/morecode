@@ -42,17 +42,13 @@ export const STUDY_PATH = /^\/study\/([^/]+)\/([^/]+)\/?$/;
 export const QUIZ_PATH = /^\/quiz\/([^/]+)\/?$/;
 
 /**
- * A topic's card session (S7, S10), full screen: its due cards, or with `all` every card (`?all=1`).
- * Where the user opened it from is what its back names, and where it goes (`shell/referrer.ts`).
+ * A topic's card session, full screen: `/study/<subject>/<topic>`, over the cards that are due, or
+ * with `all` over every card of the deck (`?all=1`).
  */
-export const studyAddress = (
-  subject: string,
-  topic: string,
-  opts: { all?: boolean } = {},
-): string =>
-  `/study/${encodeURIComponent(subject)}/${encodeURIComponent(topic)}${opts.all ? "?all=1" : ""}`;
+export const studyAddress = (subject: string, topic: string, opts?: { all?: boolean }): string =>
+  `/study/${encodeURIComponent(subject)}/${encodeURIComponent(topic)}${opts?.all ? "?all=1" : ""}`;
 
-/** A quiz (S8, S10), full screen, by the slug `GET /api/quizzes` gives. */
+/** A quiz, full screen: `/quiz/<slug>`. */
 export const quizAddress = (slug: string): string => `/quiz/${encodeURIComponent(slug)}`;
 
 /** Whether an address is a card session or a quiz: they have a bar of their own, as a problem has. */

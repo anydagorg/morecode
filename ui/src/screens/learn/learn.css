@@ -552,3 +552,10 @@
     padding: 24px 20px;
   }
 }
+
+/* A deck or a quiz among a lesson's Practice rows: its numbers at the right. */
+.mc-lesson-practice-meta {
+  color: var(--mc-color-muted);
+  font-size: calc(13px * var(--mc-text-scale));
+  white-space: nowrap;
+}
