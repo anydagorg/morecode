@@ -127,11 +127,13 @@ From the top:
   button. The step, the difficulty and when it was last solved are on Review. Empty: "Nothing to
   review today. Solve a new problem and it comes back tomorrow." with a **Find a problem** button
   to `/problems`, an ordinary one: Pick up has the action.
-- **Pick up where you left off**: a Callout row with a 36px white tile holding the topic's own
-  drawing (`topics/TopicIcon.tsx`), not a `{ }`, the current topic (600; B14), "1 of 4 lesson parts
-  read · 2 of 5 problems solved" (no place number, B13), a 4px Action bar of that topic's share solved (none for a topic with no
-  problems), and **Open lesson** and **Solve <next unsolved problem>**. With a problem left half
-  done (B2) it offers that instead: "Continue Sliding Window Maximum" (600), then "Hard · Sliding
+- **Pick up where you left off**: a Callout row with, for a topic that has a drawing
+  (`topics/TopicIcon.tsx`), a 36px white tile holding it, and no tile for a topic without one or
+  while its topic is hidden (P2: no fallback; the text then starts at the card's padding), the
+  current topic (600; B14), "1 of 4 lesson parts read · 2 of 5 problems solved" (no place number,
+  B13), a 4px Action bar of that topic's share solved (none for a topic with no problems), and
+  **Open lesson** and **Solve <next unsolved problem>**. With a problem left half done (B2) it
+  offers that instead: "Continue Sliding Window Maximum" (600), then "Hard · Sliding
   Window · your draft from Tuesday is kept · 12:31 on its clock" (each part left out when there is
   none), no bar, and **Open lesson** (its topic's) beside **Continue**, which opens the problem
   where it was left.
@@ -208,9 +210,9 @@ The List | Roadmap switch, the Roadmap graph and the own-lists menu go.
 
 At most 760px wide.
 - Breadcrumb "Learn / Hash maps" (13px, Muted; the first part a link).
-- A 44px tile (Chrome fill and line, radius 8) holding the topic's own drawing (the same as the
-  sidebar's and the problem's bar), the title (32px, 700), and the facts in **one line** under it
-  (14px, Muted): "Core patterns · 9 min read · builds on Two Pointers · 1 of 6 solved" (no place
+- No icon over the title (P2): the breadcrumb, then the title (32px, 700), and the facts in **one
+  line** under it (14px, Muted): "Core patterns · 9 min read · builds on Two Pointers · 1 of 6
+  solved" (no place
   number, B13), the
   topic before it a link and the count in Easy text. What a topic has not (a group, a topic before
   it) is left out of the line.

@@ -4,7 +4,7 @@ import "./TopicIcon.css";
 /*
  * The approved drawings: a 24 × 24 viewBox, stroked at 1.8. Everything is stroked with the text's
  * colour, except the part filled with the accent (`mc-topic-icon-fill`) and the part stroked with
- * it (`mc-topic-icon-line`). A topic no drawing names gets the open frame.
+ * it (`mc-topic-icon-line`). A topic no drawing names gets nothing: no icon, no stand-in.
  */
 
 const DRAWINGS: ReadonlyMap<string, ReactElement> = new Map([
@@ -180,18 +180,10 @@ const DRAWINGS: ReadonlyMap<string, ReactElement> = new Map([
   ],
 ]);
 
-/** Any topic without a drawing of its own: the open frame. */
-const FRAME: ReactElement = (
-  <>
-    <path d="M13 4H8a4 4 0 0 0-4 4v8a4 4 0 0 0 4 4h8a4 4 0 0 0 4-4v-5" />
-    <circle className="mc-topic-icon-fill" cx="18.5" cy="5.5" r="2.6" />
-  </>
-);
-
 /** The names a drawing is made for, for a test to hold against the bundled learning path. */
 export const TOPIC_ICON_NAMES: readonly string[] = [...DRAWINGS.keys()];
 
-/** Whether a topic has a drawing; anything else, a user's pack included, gets the open frame. */
+/** Whether a topic has a drawing; a screen leaves out the box around an icon a topic does not have. */
 export const hasTopicIcon = (topic: string): boolean => DRAWINGS.has(topic);
 
 /** A drawing in the page grows with the app's text, as the name beside it does. */
@@ -202,7 +194,8 @@ export const grown = (size: number): CSSProperties => ({
 
 /**
  * A topic's drawing, at the size its place asks for, beside the topic's name. It is decoration:
- * the name says it, so it is hidden from a screen reader and never carries a label.
+ * the name says it, so it is hidden from a screen reader and never carries a label. A topic with
+ * no drawing (a user's pack, System design) renders `null`: there is no fallback to stand for it.
  */
 export const TopicIcon = memo(function TopicIcon({
   topic,
@@ -213,6 +206,8 @@ export const TopicIcon = memo(function TopicIcon({
   readonly size?: number;
   readonly className?: string;
 }) {
+  const drawing = DRAWINGS.get(topic);
+  if (drawing === undefined) return null;
   return (
     <svg
       className={className === undefined ? "mc-topic-icon" : `mc-topic-icon ${className}`}
@@ -223,7 +218,7 @@ export const TopicIcon = memo(function TopicIcon({
       aria-hidden="true"
       focusable="false"
     >
-      {DRAWINGS.get(topic) ?? FRAME}
+      {drawing}
     </svg>
   );
 });

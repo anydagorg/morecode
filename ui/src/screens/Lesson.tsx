@@ -19,7 +19,6 @@ import {
 } from "../addresses";
 import { type Status, StatusDot } from "../components/StatusDot";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
-import { TopicIcon } from "../topics/TopicIcon";
 import { bestLabel, deckStatus, plural, quizStatus, studyOf } from "./cards/cards";
 import { openedFrom } from "./cards/origin";
 import { useTopicQuizzes } from "./cards/useQuizzes";
@@ -343,9 +342,6 @@ function LessonScreen({
                 <span aria-current="page">{topic.name}</span>
               </nav>
               <header className="mc-lesson-head">
-                <span className="mc-lesson-tile" aria-hidden="true">
-                  <TopicIcon topic={topic.name} size={24} />
-                </span>
                 <h1 className="mc-lesson-title">{topic.name}</h1>
                 <Facts topic={topic} subject={subject} />
                 {part && !beside && (

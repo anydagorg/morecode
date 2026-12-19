@@ -201,18 +201,6 @@
   gap: 10px;
 }
 
-.mc-lesson-tile {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: calc(44px * var(--mc-text-scale));
-  height: calc(44px * var(--mc-text-scale));
-  border: var(--mc-metric-line-hair) solid var(--mc-color-mutedBorder);
-  border-radius: 8px;
-  background: var(--mc-color-paper100);
-  color: var(--mc-color-ink);
-}
-
 .mc-lesson-title {
   margin: 0;
   color: var(--mc-color-ink);
