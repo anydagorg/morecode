@@ -1470,7 +1470,9 @@ part is the topic's own page or there is none), and its end has no **Study every
   2**. The keys work only once the answer is shown, and the focus rests on the card, never on a button,
   so that a second Space cannot answer for the reader. A `wiki:` link in a card goes to its lesson.
 - **The numbers**: a 4 px bar in the action colour with "4 of 14" (the cards done, plus the one shown),
-  and in the bar "Card 4 of 14 · 3 due" (the session's `due`: its deck's, or its section's, now). Under the card, "right" and "wrong" so far.
+  and in the bar "Card 4 of 14 · 3 due" (the session's `due`: its deck's, or its section's, now),
+  then "· 1 wrong so far" once a card has been answered wrong. The right ones are in the card's
+  number already. Under the card, only the keys: "Space shows the answer", then "1 wrong · 2 right".
 - **The end** (`over`): "Session complete", the cards right, the wrong answers given, when the next card
   is due ("Tomorrow"), then **Back to <where it came from>** (primary) and **Study every card again**.
 - **A reload carries on**: the session's id is kept for the tab under the history entry's key

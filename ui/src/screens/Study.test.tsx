@@ -85,7 +85,9 @@ test("a wrong card comes back before the end, and the session ends with its summ
   const wrong = question();
   key(" ");
   key("1");
-  await screen.findByText(/1 wrong/);
+  // The wrong count is the bar's, apart from the keys' hint under the card.
+  await screen.findByText("Card 1 of 5 · 1 due · 1 wrong so far", { selector: ".mc-bar-count" });
+  expect(document.querySelector(".mc-session-hint")?.textContent).toBe("Space shows the answer");
   // Everything else first.
   const seen: (string | undefined)[] = [];
   for (let at = 0; at < 4; at += 1) {
