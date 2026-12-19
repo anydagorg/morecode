@@ -159,6 +159,9 @@ const topic = (number: number, over: Partial<PathItem> = {}): PathItem => ({
   problems: [],
   solved: 0,
   total: 0,
+  cards: 0,
+  known: 0,
+  due: 0,
   state: "not_started",
   ...over,
 });

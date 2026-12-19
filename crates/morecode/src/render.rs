@@ -616,6 +616,163 @@ pub fn subjects(found: &Value) -> String {
     }
 }
 
+/// The decks, one row each: the topic and its slug, the subject, the cards, how many are known and
+/// how many are due.
+pub fn decks(found: &Value) -> String {
+    let rows: Vec<_> = items(found)
+        .map(|deck| {
+            vec![
+                text(&deck["name"]).to_owned(),
+                text(&deck["topic"]).to_owned(),
+                subject_name(text(&deck["subject"])).to_owned(),
+                cards_count(deck),
+                known_of(deck),
+                due_of(deck),
+            ]
+        })
+        .collect();
+    if rows.is_empty() {
+        "  no decks: no installed pack has flashcards, or none is due".to_owned()
+    } else {
+        table(&rows)
+    }
+}
+
+fn cards_count(deck: &Value) -> String {
+    match deck["cards"].as_u64() {
+        Some(1) => "1 card".to_owned(),
+        count => format!("{} cards", count.unwrap_or(0)),
+    }
+}
+
+/// "6 of 14 known", or "new" for a deck never studied.
+fn known_of(deck: &Value) -> String {
+    if deck["new"] == deck["cards"] {
+        "new".to_owned()
+    } else {
+        format!("{} of {} known", deck["known"], deck["cards"])
+    }
+}
+
+fn due_of(deck: &Value) -> String {
+    match deck["due"].as_u64() {
+        Some(0) | None => String::new(),
+        Some(due) => format!("{due} due"),
+    }
+}
+
+/// When a card comes back, as a list says it.
+fn card_day(card: &Value) -> String {
+    match text(&card["state"]) {
+        "new" => "new".to_owned(),
+        "mastered" => "mastered".to_owned(),
+        "due" if card["known"] == false => "due: answered wrong last".to_owned(),
+        "due" if card["days"] == 0 => "due today".to_owned(),
+        "due" => format!("due, {}", review_day(card)),
+        _ if card["days"] == 1 => "back tomorrow".to_owned(),
+        _ => format!("back on {}", review_day(card)),
+    }
+}
+
+/// What a right answer gives a card: "back tomorrow", "back in 3 days", or "mastered".
+fn if_right(card: &Value) -> String {
+    let next = &card["if_right"];
+    match (text(&next["kind"]), next["days"].as_u64()) {
+        ("mastered", _) => "mastered".to_owned(),
+        (_, Some(1)) => "back tomorrow".to_owned(),
+        (_, days) => format!("back in {} days", days.unwrap_or(1)),
+    }
+}
+
+/// A card as a deck or a session shows it: its question, its answer under it, and where it stands.
+fn card(card: &Value, number: usize) -> String {
+    let mut shown = format!(
+        "{number}. {}  ({})",
+        text(&card["question"]).trim(),
+        text(&card["id"])
+    );
+    for line in text(&card["answer"]).trim().lines() {
+        let _ = write!(shown, "\n   {line}");
+    }
+    let mut facts = vec![card_day(card)];
+    if let Some(part) = card["part"].as_object() {
+        let title = part["title"]
+            .as_str()
+            .unwrap_or_else(|| text(&part["slug"]));
+        facts.push(format!("from {title}"));
+    }
+    let _ = write!(shown, "\n   {}", facts.join(" · "));
+    shown
+}
+
+/// A deck: its counts, then every card.
+pub fn deck(found: &Value) -> String {
+    let deck = &found["deck"];
+    let mut facts = vec![
+        subject_name(text(&deck["subject"])).to_owned(),
+        cards_count(deck),
+        known_of(deck),
+    ];
+    facts.extend(Some(due_of(deck)).filter(|due| !due.is_empty()));
+    let mut shown = format!(
+        "{} ({}) · {}",
+        text(&deck["name"]),
+        text(&deck["topic"]),
+        facts.join(" · ")
+    );
+    for (at, found) in items(&found["cards"]).enumerate() {
+        let _ = write!(shown, "\n\n{}", card(found, at + 1));
+    }
+    shown
+}
+
+/// A session: how far it is, then its next card and how to answer it, or that it is over.
+pub fn card_session(session: &Value) -> String {
+    let id = session["id"].as_i64().unwrap_or(0);
+    let name = text(&session["deck"]["name"]);
+    let total = items(&session["cards"]).count();
+    let left = items(&session["left"]).count();
+    let wrong = match session["wrong"].as_u64() {
+        Some(1) => "1 wrong answer".to_owned(),
+        count => format!("{} wrong answers", count.unwrap_or(0)),
+    };
+    if session["over"] == true {
+        return format!(
+            "Session {id} of {name} is over: {} of {total} right, {wrong}. {} of {} cards known.",
+            session["right"], session["deck"]["known"], session["deck"]["cards"],
+        );
+    }
+    let mut shown = format!(
+        "Session {id} of {name}: {} of {total} right, {left} left, {wrong}",
+        session["right"]
+    );
+    let next = text(&session["next"]);
+    if let Some((at, found)) = items(&session["cards"])
+        .enumerate()
+        .find(|(_, card)| text(&card["id"]) == next)
+    {
+        let _ = write!(
+            shown,
+            "\n\n{}\n\nRight: {}. Wrong: again before the session ends.\n  morecode study answer {id} {next} right|wrong",
+            card(found, at + 1),
+            if_right(found),
+        );
+    }
+    shown
+}
+
+/// A card just answered, then its session.
+pub fn card_answered(answered: &Value) -> String {
+    let found = &answered["card"];
+    let id = text(&found["id"]);
+    let said = if found["known"] == true {
+        format!("{id}: right, {}", card_day(found))
+    } else {
+        format!("{id}: wrong, it comes back before the session ends")
+    };
+    format!("{said}\n{}", card_session(&answered["session"]))
+}
+
 pub fn path(path: &Value) -> String {
     let current = path["current"].as_str();
     let rows: Vec<_> = items(&path["topics"])
@@ -648,9 +805,14 @@ pub fn path(path: &Value) -> String {
             } else {
                 format!("{} min", lesson["minutes"])
             };
-            let problems = match topic["total"].as_u64() {
-                Some(0) | None => "no problems".to_owned(),
-                Some(total) => format!("{}/{total} solved", topic["solved"]),
+            let problems = match (topic["total"].as_u64(), topic["cards"].as_u64()) {
+                (Some(0) | None, Some(1..)) => String::new(),
+                (Some(0) | None, _) => "no problems".to_owned(),
+                (Some(total), _) => format!("{}/{total} solved", topic["solved"]),
+            };
+            let cards = match topic["cards"].as_u64() {
+                Some(0) | None => String::new(),
+                Some(cards) => format!("{}/{cards} known", topic["known"]),
             };
             vec![
                 mark.to_owned(),
@@ -658,7 +820,11 @@ pub fn path(path: &Value) -> String {
                 state.to_owned(),
                 lesson_state,
                 minutes,
-                problems,
+                [problems, cards]
+                    .into_iter()
+                    .filter(|it| !it.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(", "),
             ]
         })
         .collect();

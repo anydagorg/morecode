@@ -92,10 +92,11 @@ function Facts({ topic, subject }: { topic: Topic; subject: SubjectId }) {
           fact:
             known.total > 0 ? (
               <>
-                <strong className="mc-lesson-solved">{known.known}</strong> of {known.total} known
+                <strong className="mc-lesson-solved">{known.known}</strong> of {known.total} cards
+                known
               </>
             ) : (
-              "No lesson yet"
+              "No cards yet"
             ),
         }
       : {

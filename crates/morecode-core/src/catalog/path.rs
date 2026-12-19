@@ -5,11 +5,13 @@
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
+pub use morecode_judge::pack::topic_slug;
 use morecode_judge::pack::{ROADMAPS_DIR, Roadmap, RoadmapFile, Subject};
 
 use super::{Catalog, ProblemSummary, SearchQuery, Status};
+use crate::cards::{self, rule::CardReview};
 use crate::progress::LANGUAGE;
-use crate::store::{Store, StoreError};
+use crate::store::{Date, Store, StoreError};
 
 /// A pack's path the catalog lists.
 #[derive(Debug)]
@@ -29,6 +31,10 @@ impl Listed {
 
     pub(super) fn subject(&self) -> Subject {
         self.subject
+    }
+
+    pub(super) fn path(&self) -> &Roadmap {
+        &self.path
     }
 }
 
@@ -63,32 +69,61 @@ pub(super) fn list(
 /// Words read in a minute: a lesson's read time is its word count over this.
 pub const WORDS_PER_MINUTE: usize = 200;
 
-/// How far the user is on a topic: its lesson and its problems (M10).
+/// How far the user is on a topic: its lesson, its problems (M10) and its cards (S6).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TopicState {
-    /// Neither the lesson nor a problem has been started.
+    /// Nothing has been started: no page read, no problem started, no card answered.
     NotStarted,
     /// Something is started and the topic is not done.
     InProgress,
-    /// The lesson is read and every problem is solved.
+    /// The lesson is read, every problem is solved and every card is known.
     Done,
 }
 
+/// What a topic has, and how much of it the user has done.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TopicCounts {
+    /// Its lesson's pages, and how many of them are marked read.
+    pub parts: usize,
+    pub read: usize,
+    /// Its problems, how many are solved, and how many are not untouched (attempted or solved).
+    pub problems: usize,
+    pub solved: usize,
+    pub started: usize,
+    /// Its deck's cards, how many are known (their last answer was right), and how many were ever
+    /// answered.
+    pub cards: usize,
+    pub known: usize,
+    pub answered: usize,
+}
+
 impl TopicState {
-    /// The state of a topic with `parts` lesson pages, `read` of them marked read, and `problems`
-    /// problems, `solved` of them solved and `started` of them not untouched (attempted or
-    /// solved).
+    /// The state of a topic with these counts.
     ///
-    /// - It is **done** when it has a lesson or a problem, every page is read and every problem is
-    ///   solved. A topic with no lesson has nothing to read, and one with no problem nothing to
-    ///   solve; one with neither is never done.
-    /// - It is **in progress** when it is not done and a page is read or a problem is started.
+    /// - It is **done** when it has a lesson, a problem or a card, every page is read, every
+    ///   problem is solved and every card is known. A topic with no lesson has nothing to read,
+    ///   one with no problem nothing to solve and one with no deck no card to know; one with none
+    ///   of them is never done. So an Algorithms topic is done when its lesson is read and its
+    ///   problems are solved (M10), and a System design topic when its lesson is read and its
+    ///   cards are known (S6).
+    /// - It is **in progress** when it is not done and a page is read, a problem is started or a
+    ///   card was answered.
     /// - Otherwise it is **not started**.
-    pub fn of(parts: usize, read: usize, problems: usize, solved: usize, started: usize) -> Self {
-        let has_something = parts + problems > 0;
-        if has_something && read == parts && solved == problems {
+    pub fn of(counts: TopicCounts) -> Self {
+        let TopicCounts {
+            parts,
+            read,
+            problems,
+            solved,
+            started,
+            cards,
+            known,
+            answered,
+        } = counts;
+        let has_something = parts + problems + cards > 0;
+        if has_something && read == parts && solved == problems && known == cards {
             Self::Done
-        } else if read > 0 || started > 0 {
+        } else if read > 0 || started > 0 || answered > 0 {
             Self::InProgress
         } else {
             Self::NotStarted
@@ -176,10 +211,17 @@ pub struct PathTopic {
     /// Every loaded problem whose main topic this is, in pack order, with the user's status.
     pub problems: Vec<ProblemSummary>,
     pub solved: usize,
+    /// How many cards its deck has ([`Catalog::deck`]); 0 without one.
+    pub cards: usize,
+    /// How many of them are known: their last answer was right.
+    pub known: usize,
+    /// How many of them are due: their day has come, or their last answer was wrong.
+    pub due: usize,
     pub state: TopicState,
     /// When it was last worked on, in milliseconds since the Unix epoch: the latest of a part of its
-    /// lesson marked read, and a Run or Submit of one of `problems` or a draft of one saved. A
-    /// problem counts for its main topic only, as it does in `state`. `None` when nothing was.
+    /// lesson marked read, a Run or Submit of one of `problems` or a draft of one saved, and an
+    /// answer to one of its cards. A problem counts for its main topic only, as it does in
+    /// `state`. `None` when nothing was.
     pub worked_at: Option<i64>,
 }
 
@@ -192,31 +234,6 @@ pub struct LearningPath {
     /// Where the user is, as an index of `topics` ([`current_topic`]): the topic in progress worked
     /// on last, else the first not started; `None` when every topic is done.
     pub current: Option<usize>,
-}
-
-/// `Heap / Priority Queue` as `heap-priority-queue`, `Math & Geometry` as `math-and-geometry`.
-pub fn topic_slug(name: &str) -> String {
-    let mut slug = String::new();
-    let mut gap = false;
-    for ch in name
-        .replace('&', " and ")
-        .chars()
-        .flat_map(char::to_lowercase)
-    {
-        if ch.is_alphanumeric() {
-            if gap && !slug.is_empty() {
-                slug.push('-');
-            }
-            gap = false;
-            slug.push(ch);
-        } else {
-            gap = true;
-        }
-    }
-    if slug.is_empty() {
-        slug.push_str("topic");
-    }
-    slug
 }
 
 /// A topic's slug for each name, each one different: a repeat gets `-2`, `-3`, …
@@ -292,6 +309,12 @@ impl Catalog {
                 by_topic.entry(main).or_default().push(problem);
             }
         }
+        let answers = store.card_answers()?;
+        let today = if answers.is_empty() {
+            None
+        } else {
+            Some(store.local_today()?)
+        };
         let mut topics = Vec::with_capacity(path.topics.len());
         for (at, topic) in path.topics.iter().enumerate() {
             let parts: Vec<Part> = self
@@ -322,12 +345,36 @@ impl Catalog {
                 .filter(|p| p.status == Status::Solved)
                 .count();
             let started = problems.iter().filter(|p| p.status != Status::Todo).count();
-            let state = TopicState::of(lesson.parts.len(), read, problems.len(), solved, started);
+            let deck = self.deck(subject, &topic_slug(&topic.name));
+            let reviews: Vec<CardReview> = deck
+                .into_iter()
+                .flat_map(|deck| &deck.cards)
+                .map(|card| match (answers.get(&card.id), today) {
+                    (Some(answers), Some(today)) => cards::rule::review(answers, today),
+                    // Never answered, and the same whatever the day.
+                    _ => cards::rule::review(&[], Date::from_unix_ms(0)),
+                })
+                .collect();
+            let state = TopicState::of(TopicCounts {
+                parts: lesson.parts.len(),
+                read,
+                problems: problems.len(),
+                solved,
+                started,
+                cards: reviews.len(),
+                known: reviews.iter().filter(|card| card.known).count(),
+                answered: reviews.iter().filter(|card| card.last.is_some()).count(),
+            });
             let worked_at = lesson
                 .parts
                 .iter()
                 .filter_map(|part| part.read_at)
                 .chain(problems.iter().filter_map(|p| worked.get(&p.slug).copied()))
+                .chain(
+                    reviews
+                        .iter()
+                        .filter_map(|card| card.last.map(|when| when.at)),
+                )
                 .max();
             let builds_on = topic
                 .after
@@ -350,6 +397,12 @@ impl Catalog {
                 lesson,
                 problems,
                 solved,
+                cards: reviews.len(),
+                known: reviews.iter().filter(|card| card.known).count(),
+                due: reviews
+                    .iter()
+                    .filter(|card| card.standing == cards::rule::Standing::Due)
+                    .count(),
                 state,
                 worked_at,
             });
@@ -381,21 +434,56 @@ mod tests {
     #[test]
     fn a_topic_is_done_when_its_lesson_is_read_and_every_problem_is_solved() {
         use TopicState::*;
+        let of = |parts, read, problems, solved, started| {
+            TopicState::of(TopicCounts {
+                parts,
+                read,
+                problems,
+                solved,
+                started,
+                ..TopicCounts::default()
+            })
+        };
         // A lesson and problems.
-        assert_eq!(TopicState::of(2, 0, 3, 0, 0), NotStarted);
-        assert_eq!(TopicState::of(2, 1, 3, 0, 0), InProgress);
-        assert_eq!(TopicState::of(2, 0, 3, 0, 1), InProgress);
-        assert_eq!(TopicState::of(2, 2, 3, 2, 3), InProgress);
-        assert_eq!(TopicState::of(2, 2, 3, 3, 3), Done);
-        assert_eq!(TopicState::of(2, 1, 3, 3, 3), InProgress);
+        assert_eq!(of(2, 0, 3, 0, 0), NotStarted);
+        assert_eq!(of(2, 1, 3, 0, 0), InProgress);
+        assert_eq!(of(2, 0, 3, 0, 1), InProgress);
+        assert_eq!(of(2, 2, 3, 2, 3), InProgress);
+        assert_eq!(of(2, 2, 3, 3, 3), Done);
+        assert_eq!(of(2, 1, 3, 3, 3), InProgress);
         // A lesson and no problems (Big-O).
-        assert_eq!(TopicState::of(1, 0, 0, 0, 0), NotStarted);
-        assert_eq!(TopicState::of(1, 1, 0, 0, 0), Done);
+        assert_eq!(of(1, 0, 0, 0, 0), NotStarted);
+        assert_eq!(of(1, 1, 0, 0, 0), Done);
         // Problems and no lesson.
-        assert_eq!(TopicState::of(0, 0, 2, 1, 2), InProgress);
-        assert_eq!(TopicState::of(0, 0, 2, 2, 2), Done);
+        assert_eq!(of(0, 0, 2, 1, 2), InProgress);
+        assert_eq!(of(0, 0, 2, 2, 2), Done);
         // Nothing at all is never done.
-        assert_eq!(TopicState::of(0, 0, 0, 0, 0), NotStarted);
+        assert_eq!(of(0, 0, 0, 0, 0), NotStarted);
+    }
+
+    #[test]
+    fn a_system_design_topic_is_done_when_its_lesson_is_read_and_every_card_is_known() {
+        use TopicState::*;
+        let of = |parts, read, cards, known, answered| {
+            TopicState::of(TopicCounts {
+                parts,
+                read,
+                cards,
+                known,
+                answered,
+                ..TopicCounts::default()
+            })
+        };
+        assert_eq!(of(3, 0, 4, 0, 0), NotStarted);
+        // An answer starts it, even a wrong one.
+        assert_eq!(of(3, 0, 4, 0, 1), InProgress);
+        assert_eq!(of(3, 1, 4, 0, 0), InProgress);
+        assert_eq!(of(3, 3, 4, 3, 4), InProgress);
+        assert_eq!(of(3, 2, 4, 4, 4), InProgress);
+        assert_eq!(of(3, 3, 4, 4, 4), Done);
+        // A deck and no lesson, a lesson and no deck.
+        assert_eq!(of(0, 0, 2, 2, 2), Done);
+        assert_eq!(of(2, 2, 0, 0, 0), Done);
     }
 
     #[test]
@@ -486,18 +574,28 @@ mod tests {
             read in 0_usize..6,
             solved in 0_usize..8,
             extra_started in 0_usize..8,
+            cards in 0_usize..8,
+            known in 0_usize..8,
+            extra_answered in 0_usize..8,
         ) {
             let read = read.min(parts);
             let solved = solved.min(problems);
             let started = (solved + extra_started).min(problems);
-            let state = TopicState::of(parts, read, problems, solved, started);
-            let everything = parts + problems > 0 && read == parts && solved == problems;
+            let known = known.min(cards);
+            let answered = (known + extra_answered).min(cards);
+            let state = TopicState::of(TopicCounts {
+                parts, read, problems, solved, started, cards, known, answered,
+            });
+            let everything = parts + problems + cards > 0
+                && read == parts
+                && solved == problems
+                && known == cards;
             prop_assert_eq!(state == TopicState::Done, everything);
             if state == TopicState::NotStarted {
-                prop_assert!(read == 0 && started == 0);
+                prop_assert!(read == 0 && started == 0 && answered == 0);
             }
             if state == TopicState::InProgress {
-                prop_assert!(!everything && (read > 0 || started > 0));
+                prop_assert!(!everything && (read > 0 || started > 0 || answered > 0));
             }
         }
 

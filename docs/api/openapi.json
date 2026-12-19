@@ -107,6 +107,238 @@
         }
       }
     },
+    "/api/card-sessions/{id}": {
+      "get": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "See a card session: its cards, what it has left and the next card",
+        "operationId": "getCardSession",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardSession"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/card-sessions/{id}/answers": {
+      "post": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Answer a card of a session, right or wrong",
+        "operationId": "answerCard",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The card as it stands now, and the session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardAnswered"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/decks": {
+      "get": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "List the decks of flashcards, one per topic, with how many cards are known and due",
+        "operationId": "listDecks",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "query",
+            "description": "Only the decks of this subject; every subject's when left out. One no installed pack\nteaches is 404 `unknown_subject`.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Subject"
+            }
+          },
+          {
+            "name": "due",
+            "in": "query",
+            "description": "Only the decks with a card due, as Today and Review list them.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Subject by subject, Algorithms first, each in its learning path's order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DeckState"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/decks/{subject}/{topic}": {
+      "get": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Read a topic's deck: every card with its question, its answer and where it stands",
+        "operationId": "getDeck",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "description": "The deck's subject",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Subject"
+            }
+          },
+          {
+            "name": "topic",
+            "in": "path",
+            "description": "The topic as a slug, as `GET /api/decks` and `GET /api/path` give it",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The deck",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deck"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/decks/{subject}/{topic}/sessions": {
+      "post": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Start a session of a deck: its due cards, or every card",
+        "operationId": "startCardSession",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "description": "The deck's subject",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Subject"
+            }
+          },
+          {
+            "name": "topic",
+            "in": "path",
+            "description": "The topic as a slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Left out: the due cards",
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/NewCardSession"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The session, with its first card in `next`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardSession"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/drafts/{slug}": {
       "get": {
         "tags": [
@@ -1113,7 +1345,7 @@
           "data"
         ],
         "summary": "Clear all your progress, after a backup",
-        "description": "Takes a copy of your data to `backups/morecode-before-reset-YYYY-MM-DD-HHMMSS.db` (a backup `POST /api/restore` takes, never deleted automatically), then clears every solution, submission, draft, review and date, star, case of your own, timer and read mark, and the code that was never run, in one transaction: the app is as on a first start with the same packs. Settings and your own sets stay. The body must be `{\"confirm\": \"RESET\"}`: without it (`confirmation_required`) or while a run or a submit is queued or running (`runs_active`), nothing is changed.",
+        "description": "Takes a copy of your data to `backups/morecode-before-reset-YYYY-MM-DD-HHMMSS.db` (a backup `POST /api/restore` takes, never deleted automatically), then clears every solution, submission, draft, review and date, star, case of your own, timer, read mark and card answered, and the code that was never run, in one transaction: the app is as on a first start with the same packs. Settings and your own sets stay. The body must be `{\"confirm\": \"RESET\"}`: without it (`confirmation_required`) or while a run or a submit is queued or running (`runs_active`), nothing is changed.",
         "operationId": "resetProgress",
         "requestBody": {
           "content": {
@@ -2197,6 +2429,238 @@
           }
         }
       },
+      "Card": {
+        "type": "object",
+        "description": "A flashcard, and where it stands. Days are calendar days where the user is.",
+        "required": [
+          "id",
+          "pack",
+          "question",
+          "answer",
+          "part",
+          "state",
+          "known",
+          "day",
+          "days",
+          "step",
+          "if_right",
+          "answered_at",
+          "answers"
+        ],
+        "properties": {
+          "answer": {
+            "type": "string",
+            "description": "Markdown."
+          },
+          "answered_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When it was last answered, in milliseconds since the Unix epoch."
+          },
+          "answers": {
+            "type": "integer",
+            "description": "How many times it was answered.",
+            "minimum": 0
+          },
+          "day": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The day it comes back, as `2027-01-04`; null unless it is `coming` or `due`. A card answered\nwrong is due from the day of that answer."
+          },
+          "days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many days from today `day` is; negative when late."
+          },
+          "id": {
+            "type": "string",
+            "description": "Unique across the installed packs; what `POST /api/card-sessions/{id}/answers` names."
+          },
+          "if_right": {
+            "$ref": "#/components/schemas/IfRight"
+          },
+          "known": {
+            "type": "boolean",
+            "description": "Its last answer was right. A wrong answer takes it away until the next right one."
+          },
+          "pack": {
+            "type": "string",
+            "description": "The pack it comes from."
+          },
+          "part": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CardPart",
+                "description": "The lesson part it comes from; null when the pack names none."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "question": {
+            "type": "string",
+            "description": "Markdown."
+          },
+          "state": {
+            "$ref": "#/components/schemas/CardStanding"
+          },
+          "step": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The step its last right answer put it on, 0 to 3 (day 1, 3, 7 and 30); null when it is new,\nwas answered wrong last, or is mastered.",
+            "minimum": 0
+          }
+        }
+      },
+      "CardAnswer": {
+        "type": "object",
+        "description": "An answer to a card.",
+        "required": [
+          "card",
+          "right"
+        ],
+        "properties": {
+          "card": {
+            "type": "string",
+            "description": "The card's id: one the session has left (422 `card_not_left` if not)."
+          },
+          "right": {
+            "type": "boolean",
+            "description": "The user got it right. A wrong card comes back before the session ends and starts its days\nagain; a right one comes back on day 1, 3, 7 and 30."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CardAnswered": {
+        "type": "object",
+        "description": "A card just answered, and its session.",
+        "required": [
+          "card",
+          "session"
+        ],
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/Card",
+            "description": "The card as it stands now: `due` when it was wrong, `coming` (or `mastered`) when right."
+          },
+          "session": {
+            "$ref": "#/components/schemas/CardSession"
+          }
+        }
+      },
+      "CardPart": {
+        "type": "object",
+        "description": "The lesson part a card comes from: a wiki page of its topic.",
+        "required": [
+          "slug",
+          "title"
+        ],
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "The page's slug: `GET /api/wiki/{slug}` reads it."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its title; null when no installed pack has the page."
+          }
+        }
+      },
+      "CardSession": {
+        "type": "object",
+        "description": "A session of a deck's cards, and what is left of it.",
+        "required": [
+          "id",
+          "deck",
+          "every_card",
+          "started_at",
+          "cards",
+          "left",
+          "next",
+          "right",
+          "wrong",
+          "over"
+        ],
+        "properties": {
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Card"
+            },
+            "description": "Its cards, in the order it started with, as they stand now."
+          },
+          "deck": {
+            "$ref": "#/components/schemas/DeckState",
+            "description": "The deck, as it stands now."
+          },
+          "every_card": {
+            "type": "boolean",
+            "description": "It has every card of the deck; otherwise the cards that were due when it started."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "left": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids of the cards it has left, in the order to show them: those not answered yet, then\nthose answered wrong, so a wrong card comes back before the session ends."
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The id of the card to show next: the first of `left`; null when it is over."
+          },
+          "over": {
+            "type": "boolean",
+            "description": "Every card's last answer in it is right."
+          },
+          "right": {
+            "type": "integer",
+            "description": "How many of its cards are done: their last answer in it was right.",
+            "minimum": 0
+          },
+          "started_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it was started, in milliseconds since the Unix epoch."
+          },
+          "wrong": {
+            "type": "integer",
+            "description": "How many wrong answers were given in it.",
+            "minimum": 0
+          }
+        }
+      },
+      "CardStanding": {
+        "type": "string",
+        "description": "Where a card stands. `new` was never answered; `due` has its day come, or was answered wrong\nlast; `coming` comes back on a later day; `mastered` was answered right on day 30 and does not\ncome back.",
+        "enum": [
+          "new",
+          "due",
+          "coming",
+          "mastered"
+        ]
+      },
       "CaseEvent": {
         "type": "object",
         "description": "One case, judged.",
@@ -2518,6 +2982,95 @@
             "type": "integer",
             "description": "Problems solved: an accepted Submit of a problem not solved before.",
             "minimum": 0
+          }
+        }
+      },
+      "Deck": {
+        "type": "object",
+        "description": "A deck with its cards.",
+        "required": [
+          "deck",
+          "cards"
+        ],
+        "properties": {
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Card"
+            },
+            "description": "In the deck's order."
+          },
+          "deck": {
+            "$ref": "#/components/schemas/DeckState"
+          }
+        }
+      },
+      "DeckState": {
+        "type": "object",
+        "description": "A topic's deck, and how far the user is in it.",
+        "required": [
+          "subject",
+          "topic",
+          "name",
+          "group",
+          "cards",
+          "known",
+          "due",
+          "new",
+          "mastered",
+          "answered_at"
+        ],
+        "properties": {
+          "answered_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When one of its cards was last answered, in milliseconds since the Unix epoch."
+          },
+          "cards": {
+            "type": "integer",
+            "description": "How many cards it has.",
+            "minimum": 0
+          },
+          "due": {
+            "type": "integer",
+            "description": "How many are due: their day has come, or their last answer was wrong.",
+            "minimum": 0
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its group on the subject's learning path (`Building blocks`); null when the path has\nnone or does not have the topic."
+          },
+          "known": {
+            "type": "integer",
+            "description": "How many are known: their last answer was right (\"6 of 14 known\").",
+            "minimum": 0
+          },
+          "mastered": {
+            "type": "integer",
+            "description": "How many are mastered.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "description": "The topic as the pack names it (`Caching`)."
+          },
+          "new": {
+            "type": "integer",
+            "description": "How many were never answered.",
+            "minimum": 0
+          },
+          "subject": {
+            "$ref": "#/components/schemas/Subject"
+          },
+          "topic": {
+            "type": "string",
+            "description": "The topic as a slug: with `subject`, what addresses the deck."
           }
         }
       },
@@ -2930,6 +3483,46 @@
         ],
         "description": "What passing the review a problem is on gives it, tagged by `kind`: `next_step`, which comes\nback after `days`, or `mastered`."
       },
+      "IfRight": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "days",
+              "kind"
+            ],
+            "properties": {
+              "days": {
+                "type": "integer",
+                "format": "int32",
+                "description": "1, 3, 7 or 30.",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "days"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "mastered"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What a right answer today gives a card: it comes back after `days` (1, 3, 7 or 30), or it is\nmastered."
+      },
       "LastUse": {
         "type": "object",
         "description": "The last call of a tool by an agent.",
@@ -3177,6 +3770,18 @@
               "minimum": 0
             },
             "description": "One per question, in the quiz's order: the index of the choice picked, from 0."
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewCardSession": {
+        "type": "object",
+        "description": "What to study.",
+        "properties": {
+          "every_card": {
+            "type": "boolean",
+            "description": "Every card of the deck, in its order; false (or left out) for the due ones only, which is\n422 `nothing_due` when none is.",
+            "default": false
           }
         },
         "additionalProperties": false
@@ -3518,7 +4123,7 @@
               "string",
               "null"
             ],
-            "description": "The `slug` of the current topic: the topic in progress that was worked on last, else the\nfirst not started in the path's order; null when every topic is done, or there is none.\nA topic is worked on when a part of its lesson is marked read, or one of its `problems` is\nrun or submitted or has its draft saved; the first on the path wins a tie."
+            "description": "The `slug` of the current topic: the topic in progress that was worked on last, else the\nfirst not started in the path's order; null when every topic is done, or there is none.\nA topic is worked on when a part of its lesson is marked read, one of its `problems` is\nrun or submitted or has its draft saved, or a card of its deck is answered; the first on\nthe path wins a tie."
           },
           "done": {
             "type": "integer",
@@ -3556,6 +4161,9 @@
           "problems",
           "solved",
           "total",
+          "cards",
+          "known",
+          "due",
           "state"
         ],
         "properties": {
@@ -3566,12 +4174,27 @@
             },
             "description": "The topics it comes after, all of them before it on the path."
           },
+          "cards": {
+            "type": "integer",
+            "description": "How many cards the topic's deck has (`GET /api/decks/{subject}/{topic}`); 0 without one.",
+            "minimum": 0
+          },
+          "due": {
+            "type": "integer",
+            "description": "How many of them are due: their day has come, or their last answer was wrong.",
+            "minimum": 0
+          },
           "group": {
             "type": [
               "string",
               "null"
             ],
             "description": "The heading it is listed under (`Core patterns`); null when the path has no groups.\nThe topics of a group are next to each other."
+          },
+          "known": {
+            "type": "integer",
+            "description": "How many of them are known: their last answer was right (\"6 of 14 known\").",
+            "minimum": 0
           },
           "lesson": {
             "$ref": "#/components/schemas/PathLesson"
@@ -5967,7 +6590,7 @@
       },
       "TopicState": {
         "type": "string",
-        "description": "How far the user is on a topic. A topic is `done` when its lesson is read (every page of it\nmarked read) and every problem is solved; `in_progress` when it is not done and a page is read\nor a problem is started; `not_started` otherwise.",
+        "description": "How far the user is on a topic. A topic is `done` when its lesson is read (every page of it\nmarked read), every problem is solved and every card of its deck is known (its last answer was\nright); `in_progress` when it is not done and a page is read, a problem is started or a card\nwas answered; `not_started` otherwise.",
         "enum": [
           "not_started",
           "in_progress",

@@ -1,0 +1,30 @@
+[[cards]]
+id = "when-to-cache"
+part = "caching"
+question = "When does a cache help?"
+answer = """
+When the same things are read far more often than they change, and an answer a little out of date
+is acceptable."""
+
+[[cards]]
+id = "time-to-live"
+part = "cache-invalidation"
+question = "What are the two ways to keep a cached copy fresh?"
+answer = "Give each entry a time to live, or delete the entry whenever the original is written."
+
+[[cards]]
+id = "write-through"
+part = "cache-invalidation"
+question = "Write through or write around: which keeps reads after a write fresh?"
+answer = "**Write through**: it updates the cache and the database together."
+
+[[cards]]
+id = "lru"
+part = "cache-eviction"
+question = "What does a least recently used cache evict?"
+answer = "The entry read longest ago."
+
+[[cards]]
+id = "cache-room"
+question = "Why must a cache evict at all?"
+answer = "It has less room than the database, so something must go when a new entry comes in."

@@ -25,6 +25,9 @@ const topic = (name: string, solved: readonly boolean[], prefix = name): Topic =
     })),
     solved: solved.filter(Boolean).length,
     total: solved.length,
+    cards: 0,
+    known: 0,
+    due: 0,
     state: "in_progress",
   }) as Topic;
 

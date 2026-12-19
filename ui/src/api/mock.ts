@@ -521,6 +521,14 @@ const SYSTEM_DESIGN_TOPICS: readonly (readonly [string, ...string[]])[] = [
   ["Partitioning data", "Caching"],
 ];
 
+/** How many cards each topic's deck has in the sample pack (`cards/<topic>.toml`). */
+const SYSTEM_DESIGN_CARDS: ReadonlyMap<string, number> = new Map([
+  ["Requirements", 4],
+  ["Load balancing", 3],
+  ["Caching", 5],
+  ["Partitioning data", 5],
+]);
+
 const SYSTEM_DESIGN_GROUPS: readonly (readonly [string, string])[] = [
   ["Requirements", "Foundations"],
   ["Load balancing", "Building blocks"],
@@ -553,7 +561,7 @@ function learningPath(
   const groups = subject === "algorithms" ? groupOf : groupsFor(spec, SYSTEM_DESIGN_GROUPS);
   const numberOf = new Map(spec.map(([name], at) => [name, at + 1]));
   const topics = spec.map(([name, ...before], at): Schemas["PathItem"] => {
-    // System design has no problems: its topics are lessons, and cards to come.
+    // System design has no problems: its topics are lessons and decks of cards, none answered.
     const of =
       subject === "algorithms" ? problems.filter((problem) => problem.topics[0] === name) : [];
     const pages = wiki
@@ -570,8 +578,12 @@ function learningPath(
     const read = parts.filter((part) => part.read).length;
     const solved = of.filter(({ status }) => status === "solved").length;
     const started = of.filter(({ status }) => status !== "todo").length;
+    const cards = subject === "algorithms" ? 0 : (SYSTEM_DESIGN_CARDS.get(name) ?? 0);
     const state: Schemas["TopicState"] =
-      parts.length + of.length > 0 && read === parts.length && solved === of.length
+      parts.length + of.length + cards > 0 &&
+      read === parts.length &&
+      solved === of.length &&
+      cards === 0
         ? "done"
         : read > 0 || started > 0
           ? "in_progress"
@@ -606,6 +618,10 @@ function learningPath(
       })),
       solved,
       total: of.length,
+      // The mock answers no card, so none is known or due.
+      cards,
+      known: 0,
+      due: 0,
       state,
     };
   });
@@ -1555,6 +1571,31 @@ export function createMockApi(
             };
           }),
         ),
+    ],
+    [
+      "GET /api/decks",
+      (request) => {
+        // The sample pack's decks, never studied: none is due.
+        const query = new URL(request.url).searchParams;
+        const asked = query.get("subject");
+        if (query.get("due") === "true" || !subjects.includes("system-design")) return json([]);
+        if (asked !== null && asked !== "system-design") return json([]);
+        const path = learningPath(listed(), data.wiki, workedAt, "system-design");
+        return json(
+          path.topics.map((topic): Schemas["DeckState"] => ({
+            subject: "system-design",
+            topic: topic.slug,
+            name: topic.name,
+            group: topic.group,
+            cards: topic.cards,
+            known: 0,
+            due: 0,
+            new: topic.cards,
+            mastered: 0,
+            answered_at: null,
+          })),
+        );
+      },
     ],
     ["GET /api/problems/{slug}", forProblem((problem) => json(detail(problem)))],
     ["GET /api/drafts/{slug}", forProblem((problem) => json(draftOf(problem)))],

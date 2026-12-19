@@ -1221,8 +1221,9 @@ tests); the server decides every state, and nothing here counts one.
 before), `lessonPath` and `partPath` take the subject for their addresses, and what differs is said in
 one place each: the label "System design" over the title ([sections](#sections-s1)), "…then study its
 cards." in the lede, and **"2 of 6 known"** where Algorithms says "2 of 6 solved" (`knownOf` in
-`learn/path.ts`; "No lesson yet" for a topic with no part). Until cards exist a topic's known count is
-its lesson's parts read; the cards' issue changes `knownOf` and nothing else. The groups, the plain
+`learn/path.ts`; "No cards yet" for a topic with no deck): the cards of its deck whose last answer
+was right, the path's `known` of `cards`; a lesson's facts say "2 of 6 cards known". The mock API
+gives the sample pack's decks, never studied. The groups, the plain
 dots, easiest first and Continue are the server's and the same. The placeholder **Cards & quizzes**
 (`screens/Cards.tsx`, `#/cards`) is its section's other place, until its own issues fill it.
 

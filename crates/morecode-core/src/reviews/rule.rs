@@ -13,13 +13,32 @@ use crate::store::{
 pub const STEPS: [u32; 4] = [1, 3, 7, 30];
 
 /// The first step: where a first solve and a struggle put a problem.
-const FIRST: usize = 0;
+pub(crate) const FIRST: usize = 0;
 /// Past the last step: mastered.
-const MASTERED: usize = STEPS.len();
+pub(crate) const MASTERED: usize = STEPS.len();
 
 /// How many days step `step` (0 to 3) waits, if there is such a step.
 pub fn days_of(step: u32) -> Option<u32> {
     STEPS.get(step as usize).copied()
+}
+
+/// The step after a success at `step`, the one rule of problems and flashcards: one that starts
+/// afresh (a first solve or a struggle; a card's first right answer, or the first after a wrong
+/// one) goes to the first step, a clean one on time (on or after its day) to the next one, up to
+/// [`MASTERED`], and one before its day stays where it is, so the same gap starts again.
+pub(crate) fn next_step(step: usize, fresh: bool, on_time: bool) -> usize {
+    if fresh {
+        FIRST
+    } else if on_time {
+        (step + 1).min(MASTERED)
+    } else {
+        step
+    }
+}
+
+/// The day something done on `day` at `step` comes back; `None` once it is mastered.
+pub(crate) fn day_after(day: Date, step: usize) -> Option<Date> {
+    STEPS.get(step).map(|days| day.plus_days(i64::from(*days)))
 }
 
 /// This many Submits that were not accepted make a solve a struggle.
@@ -159,9 +178,7 @@ struct Walk {
 impl Walk {
     /// The worked-out date, whatever was chosen by hand.
     fn worked_out(&self) -> Option<Date> {
-        let last = self.last.as_ref()?;
-        let days = STEPS.get(self.step)?;
-        Some(last.when.day.plus_days(i64::from(*days)))
+        day_after(self.last.as_ref()?.when.day, self.step)
     }
 
     /// Its date. One set by hand wins; never only hides the worked-out one, which auto brings back.
@@ -228,13 +245,13 @@ impl Walk {
             struggles.push(Struggle::Slow);
         }
         let on_time = self.date().is_some_and(|day| day <= today);
-        self.step = match (&self.last, struggles.is_empty()) {
-            // A first solve starts at the first step, clean or not.
-            (None, _) | (_, false) => FIRST,
-            (Some(_), true) if on_time => (self.step + 1).min(MASTERED),
-            // Before its date: the same gap again, from today.
-            (Some(_), true) => self.step,
-        };
+        // A first solve starts at the first step, clean or not; before its date, the same gap
+        // starts again from today.
+        self.step = next_step(
+            self.step,
+            self.last.is_none() || !struggles.is_empty(),
+            on_time,
+        );
         if self.step < MASTERED {
             self.mastered_on = None;
         } else if self.mastered_on.is_none() {

@@ -9,7 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use morecode::cli::{
     Case, Command, Config, Draft, Filters, Listing, Mcp, Pack, QuizCommand, Review, SetCommand,
-    WikiCommand,
+    StudyCommand, Verdict, WikiCommand,
 };
 use morecode::client::{self, Client, Judged, Judging, path};
 use morecode::files;
@@ -103,6 +103,12 @@ fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_millis() as i64)
+}
+
+/// The subject of a deck a command names: System design when left out, as flashcards are its
+/// practice (S7).
+fn deck_subject(subject: Option<morecode::cli::Subject>) -> &'static str {
+    subject.map_or("system-design", |subject| subject.as_str())
 }
 
 fn print_json(value: &Value) {
@@ -227,6 +233,57 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             let subjects = client.get(&path(&["subjects"]), &[])?;
             session.show(&subjects, render::subjects);
         }
+        Command::Decks { subject, due } => {
+            let query: Vec<(&str, &str)> = subject
+                .iter()
+                .map(|subject| ("subject", subject.as_str()))
+                .chain(due.then_some(("due", "true")))
+                .collect();
+            let decks = client.get(&path(&["decks"]), &query)?;
+            session.show(&decks, render::decks);
+        }
+        Command::Deck { topic, subject } => {
+            let deck = client.get(&path(&["decks", deck_subject(subject), &topic]), &[])?;
+            session.show(&deck, render::deck);
+        }
+        Command::Study {
+            command: Some(StudyCommand::Show { session: id }),
+            ..
+        } => {
+            let found = client.get(&path(&["card-sessions", &id.to_string()]), &[])?;
+            session.show(&found, render::card_session);
+        }
+        Command::Study {
+            command:
+                Some(StudyCommand::Answer {
+                    session: id,
+                    card,
+                    verdict,
+                }),
+            ..
+        } => {
+            let answer = json!({"card": card, "right": verdict == Verdict::Right});
+            let answered = client.post(
+                &path(&["card-sessions", &id.to_string(), "answers"]),
+                &answer,
+            )?;
+            session.show(&answered, render::card_answered);
+        }
+        Command::Study {
+            topic: Some(topic),
+            subject,
+            all,
+            command: None,
+        } => {
+            let route = path(&["decks", deck_subject(subject), &topic, "sessions"]);
+            let started = client.post(&route, &json!({"every_card": all}))?;
+            session.show(&started, render::card_session);
+        }
+        Command::Study {
+            topic: None,
+            command: None,
+            ..
+        } => unreachable!("clap requires a topic or a subcommand"),
         Command::Quizzes { subject, topic } => {
             let query: Vec<(&str, &str)> = subject
                 .iter()

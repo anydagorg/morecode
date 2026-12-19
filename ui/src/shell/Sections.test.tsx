@@ -229,9 +229,9 @@ test("System design's Learn is Learn's screen, with what is known where problems
     "Caching",
     "Partitioning data",
   ]);
-  // Lessons read until cards exist: no part of Caching is read, and it has three.
+  // Cards known: none of Caching's five is answered.
   const caching = rows[2];
-  expect(caching?.querySelector(".mc-learn-solved")?.textContent).toBe("0 of 3 known");
+  expect(caching?.querySelector(".mc-learn-solved")?.textContent).toBe("0 of 5 known");
   expect(caching?.getAttribute("href")).toBe("/sd/learn/caching");
   expect(main().queryByText(/solved/)).toBeNull();
   // Continue is on the first topic not started (B14), and the dots are plain.
@@ -239,11 +239,11 @@ test("System design's Learn is Learn's screen, with what is known where problems
   expect(rows[0]?.querySelector(".mc-action-pill")?.textContent).toBe("Continue");
 });
 
-test("a part read is a topic known a little more, on Learn and in the lesson", async () => {
+test("a part read starts a topic, but only its cards are known", async () => {
   const mock = createMockApi({ subjects: BOTH });
   open("/sd/learn/caching", mock);
   await screen.findByRole("heading", { level: 1, name: "Caching" });
-  expect(main().getByText(/^Building blocks/).textContent).toMatch(/0 of 3 known$/);
+  expect(main().getByText(/^Building blocks/).textContent).toMatch(/0 of 5 cards known$/);
   await act(async () => {
     await mock.fetch(new Request("http://mock/api/wiki/caching/read", { method: "PUT" }));
     await mock.fetch(new Request("http://mock/api/wiki/cache-eviction/read", { method: "PUT" }));
@@ -254,7 +254,7 @@ test("a part read is a topic known a little more, on Learn and in the lesson", a
   const row = main()
     .getAllByRole("link")
     .find((one) => one.getAttribute("href") === "/sd/learn/caching") as HTMLElement;
-  expect(row.querySelector(".mc-learn-solved")?.textContent).toBe("2 of 3 known");
+  expect(row.querySelector(".mc-learn-solved")?.textContent).toBe("0 of 5 known");
   // Worked on last, so the one to continue.
   expect(row.querySelector(".mc-action-pill")?.textContent).toBe("Continue");
 });
@@ -269,7 +269,7 @@ test("a System design lesson names its section, and every address stays in it", 
   );
   // The lesson's facts: its group, read time and what it builds on, and what is known.
   const facts = main().getByText(/^Building blocks/);
-  expect(facts.textContent).toMatch(/builds on Requirements.*0 of 3 known$/);
+  expect(facts.textContent).toMatch(/builds on Requirements.*0 of 5 cards known$/);
   expect(within(facts).getByRole("link", { name: "Requirements" }).getAttribute("href")).toBe(
     "/sd/learn/requirements",
   );

@@ -1,0 +1,19 @@
+[[cards]]
+id = "load-balancer"
+part = "load-balancing"
+question = "What does a load balancer do?"
+answer = """
+It takes every request and passes it to one of several servers that can answer it, so adding a
+server adds capacity."""
+
+[[cards]]
+id = "health-checks"
+part = "load-balancing"
+question = "How does a load balancer stop sending requests to a server that failed?"
+answer = "Health checks: it asks each server every few seconds, and one that does not answer gets no more requests until it does."
+
+[[cards]]
+id = "least-connections"
+part = "balancing-strategies"
+question = "When is least connections better than round robin?"
+answer = "When some requests take much longer than others: it sends the next one to the server with the fewest open."

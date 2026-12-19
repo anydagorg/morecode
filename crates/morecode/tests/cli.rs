@@ -1869,6 +1869,92 @@ fn a_debug_build_teaches_system_design_from_the_sample_pack() {
     );
 }
 
+/// Flashcards: the decks, a deck, and a session studied to its end, a wrong card coming back.
+#[test]
+fn a_deck_is_studied_with_study_and_a_wrong_card_comes_back() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    // The sample pack as a user pack: a pack of System design, wherever it is installed.
+    let sample =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/dev-packs/system-design");
+    copy_dir(&sample, &home.path().join("packs/system-design"));
+
+    contains(
+        &home.ok(&["decks"]),
+        &[
+            "  Requirements       requirements       System design  4 cards  new",
+            "\n  Caching            caching            System design  5 cards  new",
+        ],
+    );
+    assert!(home.ok(&["decks", "--due"]).contains("no decks"));
+    let deck = home.ok(&["deck", "load-balancing"]);
+    contains(
+        &deck,
+        &[
+            "Load balancing (load-balancing) · System design · 3 cards · new",
+            "\n\n3. When is least connections better than round robin?  (least-connections)\n   \
+             When some requests take much longer than others",
+            "\n   new · from Choosing a server",
+        ],
+    );
+    let refused = home.refused(&["study", "load-balancing"]);
+    assert!(
+        refused.contains("no card of `load-balancing` is due"),
+        "{refused}"
+    );
+    assert!(
+        home.refused(&["deck", "sharding"])
+            .contains("there is no deck of `sharding`")
+    );
+
+    let started = home.ok(&["study", "load-balancing", "--all"]);
+    contains(
+        &started,
+        &[
+            "Session 1 of Load balancing: 0 of 3 right, 3 left, 0 wrong answers",
+            "\n\n1. What does a load balancer do?  (load-balancer)",
+            "\n\nRight: back tomorrow. Wrong: again before the session ends.\n  \
+             morecode study answer 1 load-balancer right|wrong",
+        ],
+    );
+    contains(
+        &home.ok(&["study", "answer", "1", "load-balancer", "wrong"]),
+        &[
+            "load-balancer: wrong, it comes back before the session ends\n",
+            "Session 1 of Load balancing: 0 of 3 right, 3 left, 1 wrong answer",
+            "(health-checks)",
+        ],
+    );
+    home.ok(&["study", "answer", "1", "health-checks", "right"]);
+    let right = home.ok(&["study", "answer", "1", "least-connections", "right"]);
+    contains(
+        &right,
+        &[
+            "least-connections: right, back tomorrow\n",
+            "1 left",
+            "(load-balancer)",
+        ],
+    );
+    assert!(
+        home.refused(&["study", "answer", "1", "health-checks", "right"])
+            .contains("is not a card left in session 1")
+    );
+    let over = home.ok(&["study", "answer", "1", "load-balancer", "right"]);
+    contains(
+        &over,
+        &["Session 1 of Load balancing is over: 3 of 3 right, 1 wrong answer. 3 of 3 cards known."],
+    );
+    assert_eq!(home.json(&["study", "show", "1"])["over"], true);
+    let decks = home.json(&["decks", "--subject", "system-design"]);
+    assert_eq!(decks[1]["known"], 3);
+    contains(
+        &home.ok(&["path", "--subject", "system-design"]),
+        &["2. Load balancing     in progress  lesson not read  1 min  3/3 known"],
+    );
+}
+
 /// The sample pack's quiz, from the CLI: listed, read, one answer checked, then taken twice, 7 of
 /// 10 then 8 of 10, the pass line. Its right answers are `ABCABCBACB`.
 #[test]

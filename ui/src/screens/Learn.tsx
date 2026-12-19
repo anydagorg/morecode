@@ -38,7 +38,7 @@ function Count({ topic, subject }: { topic: Topic; subject: SubjectId }) {
         {known} of {total} known
       </>
     ) : (
-      "No lesson yet"
+      "No cards yet"
     );
   }
   const { solved, total } = topic;

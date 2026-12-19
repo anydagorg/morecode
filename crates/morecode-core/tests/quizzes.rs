@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use catalog_common::{World, write};
 use morecode_core::catalog::{AnswerError, Catalog, PackDirs, Subject, TakeError, TopicState};
-use morecode_core::reviews;
+use morecode_core::{cards, reviews};
 
 /// The right choice of each question of the sample pack's `choosing-a-cache`, from 0.
 const RIGHT: [u32; 10] = [0, 1, 2, 0, 1, 2, 1, 0, 2, 1];
@@ -233,13 +233,32 @@ fn a_quiz_changes_no_topic_and_is_not_reviewed() {
     assert!(queue.today.is_empty() && queue.coming.is_empty() && queue.mastered.is_empty());
     assert!(reviews::due(&world.store).unwrap().is_empty());
 
-    // Nor does it once the lesson is read: the topic is done on its lesson alone, passed or not.
+    // Nor does it once the lesson is read and the cards known: the topic is done on those alone,
+    // the quiz passed or not.
     for part in &caching.lesson.parts {
         world.store.mark_lesson_read(&part.slug).unwrap();
     }
     let read = catalog.path(&world.store, Subject::SystemDesign).unwrap();
-    let caching = read.topics.iter().find(|t| t.name == "Caching").unwrap();
-    assert_eq!(caching.state, TopicState::Done);
+    let topic = read.topics.iter().find(|t| t.name == "Caching").unwrap();
+    assert_eq!(
+        topic.state,
+        TopicState::InProgress,
+        "its cards are not known yet"
+    );
+    let session = cards::start(
+        &world.store,
+        &catalog,
+        Subject::SystemDesign,
+        &caching.slug,
+        true,
+    )
+    .unwrap();
+    for card in &session.left {
+        cards::answer(&world.store, &catalog, session.id, card, true).unwrap();
+    }
+    let known = catalog.path(&world.store, Subject::SystemDesign).unwrap();
+    let topic = known.topics.iter().find(|t| t.name == "Caching").unwrap();
+    assert_eq!(topic.state, TopicState::Done);
 }
 
 /// A user pack of System design beside the sample pack, with the quizzes given, by slug.

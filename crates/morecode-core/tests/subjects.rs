@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use catalog_common::{World, spec, write, write_pack};
+use morecode_core::cards;
 use morecode_core::catalog::{Catalog, PackDirs, SearchQuery, Sort, Status, Subject, TopicState};
 use morecode_core::store::ManualClock;
 
@@ -186,13 +187,30 @@ fn a_topics_state_and_the_current_topic_are_counted_in_its_subject() {
     assert_eq!(algorithms.topics[1].state, TopicState::NotStarted);
     assert_eq!(algorithms.current, Some(0));
 
-    // A lesson read whole is a topic done: there is nothing else to do in it yet.
+    // A lesson read whole is not a topic done while a card is not known (S6).
     clock.advance(1_000);
     for part in ["requirements", "estimates"] {
         world.store.mark_lesson_read(part).unwrap();
     }
     let path = design(&catalog);
+    assert_eq!(path.topics[0].state, TopicState::InProgress);
+    assert_eq!((path.topics[0].cards, path.topics[0].known), (4, 0));
+    // Every card answered right makes it done; the last thing done was in Requirements.
+    clock.advance(1_000);
+    let session = cards::start(
+        &world.store,
+        &catalog,
+        Subject::SystemDesign,
+        "requirements",
+        true,
+    )
+    .unwrap();
+    for card in &session.left {
+        cards::answer(&world.store, &catalog, session.id, card, true).unwrap();
+    }
+    let path = design(&catalog);
     assert_eq!(path.topics[0].state, TopicState::Done);
+    assert_eq!((path.topics[0].cards, path.topics[0].known), (4, 4));
     assert_eq!(path.current, Some(2));
     let summary = &catalog.subjects(&world.store).unwrap()[1];
     assert_eq!((summary.topics_done, summary.pages_read), (1, 3));

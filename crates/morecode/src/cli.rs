@@ -153,6 +153,40 @@ pub enum Command {
     },
     /// List the subjects the installed packs teach, with their packs and how far you are in each.
     Subjects,
+    /// List the decks of flashcards, one per topic, with how many cards are known and due.
+    Decks {
+        /// Only this subject's; every subject's when left out.
+        #[arg(long, ignore_case = true)]
+        subject: Option<Subject>,
+        /// Only the decks with a card due.
+        #[arg(long)]
+        due: bool,
+    },
+    /// Read a topic's deck: every card, its question and answer, and when it comes back.
+    Deck {
+        /// The topic as a slug, as `morecode decks` prints it (`caching`).
+        topic: String,
+        /// The deck's subject; System design when left out.
+        #[arg(long, ignore_case = true)]
+        subject: Option<Subject>,
+    },
+    /// Study a topic's cards: start a session of the due ones (or `--all`) and show the first.
+    /// A card answered wrong comes back before the session ends; one answered right comes back on
+    /// day 1, 3, 7 and 30.
+    #[command(args_conflicts_with_subcommands = true, subcommand_negates_reqs = true)]
+    Study {
+        /// The topic as a slug, as `morecode decks` prints it.
+        #[arg(required = true)]
+        topic: Option<String>,
+        /// The deck's subject; System design when left out.
+        #[arg(long, ignore_case = true)]
+        subject: Option<Subject>,
+        /// Every card of the deck, not only the due ones.
+        #[arg(long)]
+        all: bool,
+        #[command(subcommand)]
+        command: Option<StudyCommand>,
+    },
     /// List the quizzes, with your best score on each and whether it is passed (8 of 10).
     Quizzes {
         /// Only this subject's; every subject's when left out (`morecode subjects`).
@@ -173,7 +207,8 @@ pub enum Command {
     #[command(subcommand)]
     Config(Config),
     /// Save a backup of all your data: progress, history, drafts, stars, your cases, review
-    /// dates and settings. The server goes on working while it is taken.
+    /// dates, read marks, cards answered and settings. The server goes on working while it is
+    /// taken.
     Backup {
         /// The file, or `-` for standard output; `morecode-backup-YYYY-MM-DD.db` in this
         /// directory when left out.
@@ -193,8 +228,9 @@ pub enum Command {
         yes: bool,
     },
     /// Clear all your progress: every solution, submission, draft, review and date, star, case of
-    /// your own, timer and read mark. Settings and your own sets stay. Your data as it was is
-    /// copied to `backups/` in the data directory first, and `morecode restore` puts it back.
+    /// your own, timer, read mark and card answered. Settings and your own sets stay. Your data as
+    /// it was is copied to `backups/` in the data directory first, and `morecode restore` puts it
+    /// back.
     Reset {
         /// Do not ask first. Needed when standard input is not a terminal.
         #[arg(long)]
@@ -233,6 +269,32 @@ pub enum Command {
         #[command(subcommand)]
         command: Option<WikiCommand>,
     },
+}
+
+#[derive(Subcommand)]
+pub enum StudyCommand {
+    /// See a session: how far it is, and the next card.
+    Show {
+        /// The id `morecode study` printed.
+        session: i64,
+    },
+    /// Answer a card of a session: `right` or `wrong`. Then shows the next card.
+    Answer {
+        /// The id `morecode study` printed.
+        session: i64,
+        /// The card's id, as the session shows it.
+        card: String,
+        verdict: Verdict,
+    },
+}
+
+/// How a card was answered.
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum Verdict {
+    /// I got it right.
+    Right,
+    /// I got it wrong.
+    Wrong,
 }
 
 #[derive(Subcommand)]

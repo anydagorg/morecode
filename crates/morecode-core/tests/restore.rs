@@ -19,6 +19,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../src/store/migrations/0005_reviews.sql"),
     include_str!("../src/store/migrations/0006_lesson_reads.sql"),
     include_str!("../src/store/migrations/0007_quiz_attempts.sql"),
+    include_str!("../src/store/migrations/0008_cards.sql"),
 ];
 
 fn fresh() -> (TempDir, Store) {
@@ -57,13 +58,35 @@ fn data(store: &Store) -> String {
         .map(|slug| store.draft(slug, "python").unwrap().map(|draft| draft.code));
     let sets = sets_of(store);
     format!(
-        "{submissions:?}\n{drafts:?}\n{:?}\n{sets:?}\n{:?}\n{:?}\n{:?}\n{:?}",
+        "{submissions:?}\n{drafts:?}\n{:?}\n{sets:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}",
         store.starred().unwrap(),
         store.settings().unwrap(),
         store.review_history("two-sum").unwrap().dates,
         store.lesson_reads().unwrap(),
+        cards_of(store),
         store.quiz_records().unwrap(),
     )
+}
+
+/// An answer to a card as values: its session, whether it was right, and when.
+type AnswerValues = (i64, bool, i64);
+
+/// Every card answered, by card, as values: the store keeps them in a session each.
+fn cards_of(store: &Store) -> Vec<(String, Vec<AnswerValues>)> {
+    let mut cards: Vec<_> = store
+        .card_answers()
+        .unwrap()
+        .into_iter()
+        .map(|(card, answers)| {
+            let answers = answers
+                .into_iter()
+                .map(|answer| (answer.session, answer.right, answer.when.at))
+                .collect();
+            (card, answers)
+        })
+        .collect();
+    cards.sort();
+    cards
 }
 
 /// The legacy `sets` and `set_items` rows, read directly: a backup and a restore still carry them.
@@ -126,6 +149,13 @@ fn fill(store: &Store) {
     store.mark_lesson_read("big-o").unwrap();
     // A page that is in no pack keeps its mark too.
     store.mark_lesson_read("a-page-that-left").unwrap();
+    let cards = ["caching-1".to_owned(), "caching-2".to_owned()];
+    let session = store
+        .start_card_session("system-design", "caching", true, &cards)
+        .unwrap();
+    store
+        .answer_card(session.id, "caching-1", false, |_, _| true)
+        .unwrap();
     store
         .record_quiz_attempt("choosing-a-cache", &[0, 1, 0], 2, 3)
         .unwrap();
@@ -147,6 +177,9 @@ fn change(store: &Store) {
     store.set_review_date("two-sum", DateChoice::Never).unwrap();
     store.unmark_lesson_read("big-o").unwrap();
     store.mark_lesson_read("hashing").unwrap();
+    store
+        .answer_card(1, "caching-1", true, |_, _| true)
+        .unwrap();
     store
         .record_quiz_attempt("choosing-a-cache", &[0, 1, 2], 3, 3)
         .unwrap();
@@ -177,6 +210,8 @@ fn a_restore_puts_everything_back_and_keeps_what_was_there() {
     assert_eq!(restored.rows["submissions"], 1);
     assert_eq!(restored.rows["drafts"], 1);
     assert_eq!(restored.rows["lesson_reads"], 2);
+    assert_eq!(restored.rows["card_sessions"], 1);
+    assert_eq!(restored.rows["card_answers"], 1);
     assert_eq!(restored.rows["quiz_attempts"], 1);
     assert!(
         restored

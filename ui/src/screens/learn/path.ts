@@ -130,10 +130,9 @@ export const percent = (part: number, whole: number): number =>
 
 /**
  * How much of a topic is known, for the row of Learn and the facts of a lesson (S5): where
- * Algorithms counts problems solved, System design counts what is known of it. Until cards exist
- * that is the lesson's parts read; the cards' issue counts cards known here, and nowhere else.
+ * Algorithms counts problems solved, System design counts the cards of its deck known, their last
+ * answer right.
  */
-export function knownOf(topic: Pick<Topic, "lesson">): { known: number; total: number } {
-  const { parts } = topic.lesson;
-  return { known: parts.filter((part) => part.read).length, total: parts.length };
+export function knownOf(topic: Pick<Topic, "cards" | "known">): { known: number; total: number } {
+  return { known: topic.known, total: topic.cards };
 }

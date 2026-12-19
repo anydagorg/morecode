@@ -1,0 +1,29 @@
+[[cards]]
+id = "shard-key"
+part = "partitioning"
+question = "What makes a good shard key?"
+answer = "It spreads the rows evenly and keeps what is read together on one shard."
+
+[[cards]]
+id = "follower-reads"
+part = "replication"
+question = "Why may a read from a follower be out of date?"
+answer = "Writes go to the leader, which passes them on; a follower may be a little behind."
+
+[[cards]]
+id = "consistent-hashing"
+part = "consistent-hashing"
+question = "With consistent hashing, which keys move when a shard is added?"
+answer = "Only the keys between the new shard and the one before it on the ring."
+
+[[cards]]
+id = "virtual-nodes"
+part = "consistent-hashing"
+question = "What are virtual nodes for?"
+answer = "Many places on the ring for each shard, so keys spread evenly and a shard that leaves hands its keys to many others."
+
+[[cards]]
+id = "many-partitions"
+part = "rebalancing"
+question = "How do many small partitions make rebalancing simple?"
+answer = "Whole partitions move between machines: nothing is split again, and a move is a copy of a few files."
