@@ -6,7 +6,8 @@ mod catalog_common;
 use std::sync::Arc;
 
 use catalog_common::{Spec, write, write_pack};
-use morecode_core::catalog::{Catalog, Difficulty, PackDirs};
+use morecode_core::cards;
+use morecode_core::catalog::{Catalog, Difficulty, PackDirs, Subject};
 use morecode_core::progress;
 use morecode_core::reviews;
 use morecode_core::store::{DataDir, ManualClock, Mode, NewSubmission, Store};
@@ -39,6 +40,16 @@ impl World {
     /// reads Prologue, which has no problem, Alpha, Beta, then Gamma. Alpha has an overview and two
     /// pages, written with the later `order` first.
     fn new() -> Self {
+        Self::load(None)
+    }
+
+    /// The same, with the sample System design pack as a debug build loads it.
+    fn with_sample_pack() -> Self {
+        let dev = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/dev-packs");
+        Self::load(Some(dev))
+    }
+
+    fn load(dev: Option<std::path::PathBuf>) -> Self {
         let tmp = TempDir::new().unwrap();
         let clock = Arc::new(ManualClock::new(START));
         let store = Store::open_with_clock(DataDir::new(tmp.path()), clock.clone()).unwrap();
@@ -75,7 +86,7 @@ impl World {
         }
         let dirs = PackDirs {
             bundled: None,
-            dev: None,
+            dev,
             user: store.data_dir().packs_dir(),
         };
         let catalog = Catalog::load(dirs, &store).unwrap();
@@ -360,4 +371,96 @@ fn solved_this_week_counts_first_solves_since_monday() {
     assert_eq!((area.solved, area.solved_this_week), (2, 0));
     world.solve("b1");
     assert_eq!(world.area().solved_this_week, 1);
+}
+
+impl World {
+    /// Answers the cards of a deck: a session of every card, each right, or the first wrong and
+    /// the rest left.
+    fn answer_deck(&self, topic: &str, right: bool) {
+        self.clock.advance(1000);
+        let session = cards::start(
+            &self.store,
+            &self.catalog,
+            Subject::SystemDesign,
+            topic,
+            true,
+        )
+        .unwrap();
+        if !right {
+            let card = &session.left[0];
+            cards::answer(&self.store, &self.catalog, session.id, card, false).unwrap();
+            return;
+        }
+        for card in &session.left {
+            cards::answer(&self.store, &self.catalog, session.id, card, true).unwrap();
+        }
+    }
+}
+
+#[test]
+fn with_the_sample_pack_a_deck_with_cards_due_is_one_row_of_the_queue_among_the_problems() {
+    let world = World::with_sample_pack();
+    // 10 December: Requirements all right and `a1` solved, both back on the 11th.
+    world.answer_deck("requirements", true);
+    world.solve("a1");
+    // The 12th: a card of Caching wrong, due at once.
+    world.clock.advance(2 * DAY);
+    world.answer_deck("caching", false);
+    world.clock.advance(DAY);
+
+    let queue = reviews::queue(&world.store, &world.catalog).unwrap();
+    let decks: Vec<_> = queue
+        .decks
+        .iter()
+        .map(|deck| (deck.slug.as_str(), deck.due, deck.due_days))
+        .collect();
+    assert_eq!(
+        decks,
+        [("requirements", 4, Some(-2)), ("caching", 1, Some(-1))]
+    );
+    // The most overdue first, a problem before a deck on the same day: three rows, a deck once.
+    let rows: Vec<String> = queue
+        .due()
+        .iter()
+        .map(|row| match row {
+            reviews::Due::Problem(one) => one.problem.slug.clone(),
+            reviews::Due::Deck(deck) => format!("deck {}", deck.slug),
+        })
+        .collect();
+    assert_eq!(rows, ["a1", "deck requirements", "deck caching"]);
+
+    let found = today::today(&world.store, &world.catalog).unwrap();
+    let ids: Vec<&str> = found.areas.iter().map(|area| area.id.as_str()).collect();
+    assert_eq!(ids, [ALGORITHMS, "system-design"]);
+    let [algorithms, design] = &found.areas[..] else {
+        unreachable!()
+    };
+    assert_eq!((algorithms.cards, algorithms.cards_known), (0, 0));
+    let Some(Step::Review(step)) = algorithms.steps.first() else {
+        panic!("no review step")
+    };
+    assert_eq!((step.problems.len(), step.decks.len()), (1, 0));
+
+    assert_eq!(design.name, "System design");
+    assert_eq!((design.solved, design.total), (0, 0));
+    // 4, 3, 5 and 5 cards; Requirements' four are known, Caching's wrong one is not.
+    assert_eq!((design.cards, design.cards_known), (17, 4));
+    let [Step::Review(step)] = &design.steps[..] else {
+        panic!("{:?}", design.steps)
+    };
+    assert!(step.problems.is_empty());
+    assert_eq!(step.decks, queue.decks);
+}
+
+#[test]
+fn without_the_sample_pack_there_is_one_area_and_no_deck() {
+    let world = World::new();
+    world.solve("a1");
+    world.clock.advance(2 * DAY);
+    let queue = reviews::queue(&world.store, &world.catalog).unwrap();
+    assert!(queue.decks.is_empty());
+    assert_eq!(queue.due().len(), queue.today.len());
+    let area = world.area();
+    assert_eq!((area.cards, area.cards_known), (0, 0));
+    assert!(world.reviewing().unwrap().decks.is_empty());
 }

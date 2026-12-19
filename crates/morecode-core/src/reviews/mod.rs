@@ -7,6 +7,7 @@ pub mod rule;
 use std::cmp::Reverse;
 use std::collections::HashSet;
 
+use crate::cards::{self, DeckSummary};
 use crate::catalog::{Catalog, CatalogError, ProblemSummary, SearchQuery};
 use crate::progress::{EditorCode, LANGUAGE, load_draft};
 use crate::store::{Date, DateChoice, Happened, NotRun, Store, StoreError, fold};
@@ -59,6 +60,43 @@ pub struct Queue {
     pub coming: Vec<ProblemReview>,
     /// The mastered problems, the last to be mastered first, then by title. They have no date.
     pub mastered: Vec<ProblemReview>,
+    /// The decks with a card due, of every subject, the most overdue first
+    /// ([`cards::due_decks`]). Each is one row of today's queue, however many cards it has due
+    /// (S11, S12); there is no limit of five on them.
+    pub decks: Vec<DeckSummary>,
+}
+
+/// One row of today's queue: a problem to solve again, or a deck with cards due.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Due<'a> {
+    Problem(&'a ProblemReview),
+    Deck(&'a DeckSummary),
+}
+
+impl Queue {
+    /// Today's queue, problems and decks in one (S11): `today` and `decks` merged by how overdue
+    /// each is, the most first, a problem before a deck on the same day. Each list keeps its own
+    /// order. The Review badge counts these rows, a deck once (S12).
+    pub fn due(&self) -> Vec<Due<'_>> {
+        let mut rows = Vec::with_capacity(self.today.len() + self.decks.len());
+        let mut problems = self.today.iter().peekable();
+        let mut decks = self.decks.iter().peekable();
+        loop {
+            let next = match (problems.peek(), decks.peek()) {
+                (Some(problem), Some(deck))
+                    if deck.due_days.unwrap_or(0) < problem.review.days.unwrap_or(0) =>
+                {
+                    decks.next().map(Due::Deck)
+                }
+                (Some(_), _) => problems.next().map(Due::Problem),
+                (None, Some(_)) => decks.next().map(Due::Deck),
+                (None, None) => None,
+            };
+            let Some(next) = next else { break };
+            rows.push(next);
+        }
+        rows
+    }
 }
 
 /// What is due today and what comes. A problem that left its pack is in neither.
@@ -97,6 +135,7 @@ pub fn queue(store: &Store, catalog: &Catalog) -> Result<Queue> {
         today: list(today),
         coming: list(coming),
         mastered: list(mastered),
+        decks: cards::due_decks(store, catalog)?,
     })
 }
 

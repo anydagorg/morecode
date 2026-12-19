@@ -102,7 +102,7 @@
     },
     {
       "id": "reviews",
-      "what": "See which solved problems come back today and later (day 1, 3, 7 and 30, then mastered) and which are mastered, with each one's step and what a pass gives, change a date, and start a review with an empty editor",
+      "what": "See which solved problems come back today and later (day 1, 3, 7 and 30, then mastered) and which are mastered, with each one's step and what a pass gives, and today's queue with the decks of flashcards that have cards due among the problems, a deck counted once in the badge; change a date, and start a review with an empty editor",
       "status": "done",
       "rest": [
         "GET /api/reviews",
@@ -144,7 +144,7 @@
     },
     {
       "id": "today",
-      "what": "See what to do today in each area: the reviews due, the problem to continue and the next topic with its first lesson",
+      "what": "See what to do today in each subject's area: the reviews and the decks with cards due, the problem to continue and the next topic with its first lesson, and how many cards are known",
       "status": "done",
       "rest": ["GET /api/today"],
       "cli": ["today"],

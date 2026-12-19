@@ -85,6 +85,11 @@ pub struct DeckSummary {
     pub mastered: usize,
     /// When one of its cards was last answered, in milliseconds since the Unix epoch.
     pub answered_at: Option<i64>,
+    /// The earliest day of its due cards: how overdue the deck is, which orders it in the review
+    /// queue among the problems (S11). `None` when none is due.
+    pub due_day: Option<Date>,
+    /// How many days from today `due_day` is: 0 or less.
+    pub due_days: Option<i64>,
 }
 
 /// A deck with its cards.
@@ -127,7 +132,7 @@ pub struct Answered {
 }
 
 /// Today, only if something was ever answered: a card with no answer stands the same any day.
-fn today(store: &Store, answers: &HashMap<String, Vec<CardAnswer>>) -> Result<Date> {
+fn today(store: &Store, answers: &HashMap<String, Vec<CardAnswer>>) -> Result<Date, StoreError> {
     Ok(if answers.is_empty() {
         Date::from_unix_ms(0)
     } else {
@@ -162,6 +167,11 @@ fn summary(catalog: &Catalog, deck: &Deck, cards: &[CardState]) -> DeckSummary {
             .filter(|card| card.review.standing == standing)
             .count()
     };
+    let earliest = cards
+        .iter()
+        .filter(|card| card.review.standing == Standing::Due)
+        .filter_map(|card| Some((card.review.day?, card.review.days?)))
+        .min();
     DeckSummary {
         subject: deck.subject,
         slug: deck.slug.clone(),
@@ -178,6 +188,8 @@ fn summary(catalog: &Catalog, deck: &Deck, cards: &[CardState]) -> DeckSummary {
             .iter()
             .filter_map(|card| card.review.last.map(|when| when.at))
             .max(),
+        due_day: earliest.map(|(day, _)| day),
+        due_days: earliest.map(|(_, days)| days),
     }
 }
 
@@ -208,6 +220,24 @@ pub fn decks(
     subject: Option<Subject>,
     due_only: bool,
 ) -> Result<Vec<DeckSummary>> {
+    Ok(listed(store, catalog, subject, due_only)?)
+}
+
+/// The decks with a card due, in the order the review queue holds them (S11): the most overdue
+/// first (the earliest day of a due card), then subject by subject in path order.
+pub fn due_decks(store: &Store, catalog: &Catalog) -> Result<Vec<DeckSummary>, StoreError> {
+    let mut found = listed(store, catalog, None, true)?;
+    // Stable: a tie keeps the path's order.
+    found.sort_by_key(|deck| deck.due_days);
+    Ok(found)
+}
+
+pub(crate) fn listed(
+    store: &Store,
+    catalog: &Catalog,
+    subject: Option<Subject>,
+    due_only: bool,
+) -> Result<Vec<DeckSummary>, StoreError> {
     let answers = store.card_answers()?;
     let today = today(store, &answers)?;
     let mut found: Vec<DeckSummary> = catalog
