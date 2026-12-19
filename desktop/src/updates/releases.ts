@@ -122,6 +122,10 @@ export interface Release {
   readonly draft: boolean;
   readonly prerelease: boolean;
   readonly assets: readonly string[];
+  /** Its notes as published, Markdown; empty when it has none. */
+  readonly body: string;
+  /** `published_at`, or null. */
+  readonly publishedAt: string | null;
 }
 
 /** The release list as GitHub answers it. An entry that is not a release is left out. */
@@ -129,14 +133,27 @@ export function releasesFrom(body: unknown): Release[] {
   if (!Array.isArray(body)) throw new Error("the release list is not a list");
   return body.flatMap((entry: unknown) => {
     if (typeof entry !== "object" || entry === null) return [];
-    const { tag_name, draft, prerelease, assets } = entry as Record<string, unknown>;
+    const { tag_name, draft, prerelease, assets, body, published_at } = entry as Record<
+      string,
+      unknown
+    >;
     if (typeof tag_name !== "string" || !Array.isArray(assets)) return [];
     const names = assets.flatMap((asset: unknown) => {
       const name = (asset as { name?: unknown } | null)?.name;
       return typeof name === "string" ? [name] : [];
     });
     return [
-      { tag: tag_name, draft: draft === true, prerelease: prerelease === true, assets: names },
+      {
+        tag: tag_name,
+        draft: draft === true,
+        prerelease: prerelease === true,
+        assets: names,
+        body: typeof body === "string" ? body : "",
+        publishedAt:
+          typeof published_at === "string" && !Number.isNaN(Date.parse(published_at))
+            ? published_at
+            : null,
+      },
     ];
   });
 }
@@ -159,6 +176,9 @@ export interface Wanted {
 export interface Choice {
   readonly tag: string;
   readonly version: string;
+  /** `releaseNotes` of its body. */
+  readonly notes: string;
+  readonly publishedAt: string | null;
 }
 
 /**
@@ -167,13 +187,36 @@ export interface Choice {
  */
 export function choose(releases: readonly Release[], wanted: Wanted): Choice | null {
   let best: Choice | null = null;
+  let body = "";
   for (const release of releases) {
     const version = versionOf(release.tag);
     if (version === null || release.draft || !release.assets.includes(wanted.manifest)) continue;
     if (wanted.channel === "stable" && (release.prerelease || version.includes("-"))) continue;
     if (best === null || compare(version, best.version) > 0) {
-      best = { tag: release.tag, version };
+      best = { tag: release.tag, version, notes: "", publishedAt: release.publishedAt };
+      body = release.body;
     }
   }
-  return best !== null && gt(best.version, wanted.running) ? best : null;
+  return best !== null && gt(best.version, wanted.running)
+    ? { ...best, notes: releaseNotes(body) }
+    : null;
+}
+
+/** The heading over a nightly's commits. */
+export const NIGHTLY_HEADING = "Changes since the last nightly";
+
+/**
+ * What the popover shows of a release's body. `scripts/release.py` writes it as the notes, then
+ * the "Install" block (`install_notes`), which starts at the line `## Install`: the notes end there.
+ * A nightly's notes are "A build of `develop` at `<sha>`. Not a release." and then one line per
+ * commit (`nightly_notes`): what is shown is those lines, under `NIGHTLY_HEADING`.
+ */
+export function releaseNotes(body: string): string {
+  const text = body.replaceAll("\r\n", "\n");
+  const install = /^## Install[ \t]*$/m.exec(text);
+  const notes = (install ? text.slice(0, install.index) : text).trim();
+  const nightly = /^A build of `develop` at `[^`\n]*`\. Not a release\.[ \t]*(\n|$)/.exec(notes);
+  if (!nightly) return notes;
+  const commits = notes.slice(nightly[0].length).trim();
+  return commits === "" ? "" : `### ${NIGHTLY_HEADING}\n\n${commits}`;
 }

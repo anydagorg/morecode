@@ -17,6 +17,7 @@ export function notBuiltYet(): UpdatesPort {
     state: async () => state,
     onState: () => () => {},
     check: async () => ({ ok: false, message: REASON }),
+    download: async () => {},
     retry: async () => {},
     restart: async () => ({ ok: false, reason: "failed", message: REASON }),
     settings: async () => settings,

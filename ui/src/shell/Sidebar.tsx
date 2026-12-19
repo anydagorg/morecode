@@ -42,7 +42,7 @@ import { useListAddress } from "../screens/practice/place";
 import { useJumpBox } from "./JumpBox";
 import { Mark } from "./Mark";
 import { useSubjects } from "./subjects";
-import { UpdateButton } from "./UpdateButton";
+import { UpdateCard } from "./UpdateCard";
 import { type DueCount, useDueCount } from "./useDueCount";
 import "./Sidebar.css";
 
@@ -267,7 +267,7 @@ export function Sidebar() {
         );
       })}
       <div className="mc-side-foot">
-        <UpdateButton />
+        <UpdateCard />
         <Item to={SETTINGS} icon={<SlidersHorizontal aria-hidden="true" />} name="Settings" />
       </div>
     </nav>

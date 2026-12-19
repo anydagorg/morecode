@@ -316,8 +316,8 @@ On Ubuntu 24.04 and later, use the .deb.
 The app updates itself from 0.2.0 on ([updates.md](updates.md)). An install from the .deb is
 recognised by its resources in `/opt/MoreCode/resources`, `dpkg-query -W morecode-desktop` naming
 the running version, and `/usr/bin/pkexec`; without `pkexec` the Settings say updates are
-unavailable. The new .deb downloads in the background, as the AppImage does. **Restart to update**
-then:
+unavailable. The new .deb downloads on the update card's **Download**, as the AppImage does.
+**Restart to update** then:
 
 1. copies it into a new folder of `$TMPDIR` (`/tmp`) that only you can write, and checks its sha512
    against the release's manifest once more;
@@ -392,7 +392,7 @@ debugging port: Playwright's launcher would not survive the app's restart.
 
 | Case | Runs as | Checks |
 |---|---|---|
-| `appimage` | the user | with `MORECODE_UPDATES=off` the feed sees no request. Then the AppImage, mounted through FUSE, solves Two Sum, shows **Restart to update**, and on the click: the old file is gone, the new one has another inode, the name of `99.0.0` and the served bytes, `~/.local/bin/morecode` points at it, and the app comes back on `99.0.0` with a new server from the new image |
+| `appimage` | the user | with `MORECODE_UPDATES=off` the feed sees no request. Then the AppImage, mounted through FUSE, solves Two Sum, finds the update and waits: no package is downloaded until **Download** (pressed through the bridge). On **Restart to update**: the old file is gone, the new one has another inode, the name of `99.0.0` and the served bytes, `~/.local/bin/morecode` points at it, and the app comes back on `99.0.0` with a new server from the new image |
 | `appimage-extracted` | the user | the same on a machine with no `fusermount3` (removed from the container; the plain AppImage exits 127), run with `--appimage-extract-and-run` ([#242](https://github.com/anydagorg/morecode/issues/242)): the server runs from `/tmp/appimage_extracted_<md5>`, and after the click the new AppImage replaces the old, **comes back unpacked** (`APPIMAGE_EXTRACT_AND_RUN=1`, the new file's own folder, nothing mounted), and the `morecode` link works as README's has it |
 | `deb` | the user, with a stand-in `pkexec` | off, as above. A dismissed dialog (exit 126): one `pkexec` call with the `apt-get` command, the app and its server still running, `dpkg-query` unchanged, **Restart to update** still there. Then a granted one, which runs the command through `sudo -n` (allowed only for `/usr/bin/apt-get`): installed, and the app comes back on `99.0.0` |
 | `deb-root` | root | `apt-get` runs with no `pkexec` (the stand-in is never called), installed, back on `99.0.0` |

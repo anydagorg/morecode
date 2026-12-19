@@ -155,6 +155,9 @@ const bridge = (page) =>
     state: await window.morecodeDesktop.updates.state(),
   }));
 
+/** A state's kind and version, without the release notes it carries. */
+const stateOf = ({ kind, version }) => ({ kind, version });
+
 /** Judges Two Sum on the app's server and answers with the finished run. */
 const judge = (page, path) =>
   page.evaluate(
@@ -208,12 +211,30 @@ async function ready(executable, feed, first = []) {
   assert.equal(verdict, "accepted");
   const [solved] = await history(page);
   assert.equal(solved?.verdict, "accepted");
+  // Found, it waits for Download: nothing of the new version is downloaded until it is clicked.
+  const found = await until(
+    `${NEW} to be found`,
+    async () => {
+      const { state } = await bridge(page);
+      return state.kind === "available" ? state : null;
+    },
+    90_000,
+  );
+  assert.equal(found.version, NEW);
+  await sleep(2000);
+  assert.equal((await bridge(page)).state.kind, "available");
+  const packages = () => feed.requests.filter((path) => /\.(AppImage|deb)$/.test(path));
+  assert.deepEqual(packages(), [], "a package was downloaded before Download");
+  await page.evaluate(() => window.morecodeDesktop.updates.download());
   const button = page.getByRole("button", { name: /^Restart to update/ });
   await button.waitFor({ timeout: 90_000 });
-  assert.deepEqual((await bridge(page)).state, { kind: "ready", version: NEW });
+  assert.deepEqual(stateOf((await bridge(page)).state), { kind: "ready", version: NEW });
+  assert.equal(packages().length, 1, "one package is downloaded on Download");
   assert.equal(mains().length, 1);
   const server = serverInfo();
-  step(`${OLD} solved Two Sum, downloaded ${NEW} and shows Restart to update`);
+  step(
+    `${OLD} solved Two Sum, found ${NEW}, downloaded it on Download and shows Restart to update`,
+  );
   return { browser, page, button, solved, server, main: mains()[0] };
 }
 
@@ -419,7 +440,7 @@ async function deb(feed) {
   assert.equal(pkexec().length, 1, `pkexec ran ${pkexec().length} times`);
   assert.match(pkexec()[0], ASKED);
   assert.deepEqual(mains(), [before.main], "the app did not keep running");
-  assert.deepEqual((await bridge(before.page)).state, { kind: "ready", version: NEW });
+  assert.deepEqual(stateOf((await bridge(before.page)).state), { kind: "ready", version: NEW });
   assert.equal(dpkgVersion(), OLD);
   assert.equal(serverInfo().pid, before.server.pid);
   step("a cancelled dialog: one pkexec call, the app runs on, unchanged, still ready");

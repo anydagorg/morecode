@@ -3,7 +3,7 @@
  * table (docs/architecture/updates.md, "The state machine"). An event that a state has no row for
  * leaves it as it is. What follows a transition (a check, a download) is `updater.ts`'s to do.
  */
-import type { UpdateState } from "../bridge.ts";
+import type { UpdateRelease, UpdateState } from "../bridge.ts";
 
 export interface Machine {
   readonly state: UpdateState;
@@ -16,12 +16,18 @@ export type Event =
   | { readonly type: "toggled"; readonly enabled: boolean }
   /** The timer, or Check now. */
   | { readonly type: "check" }
-  /** GitHub answered: `version` is the update, or null for none. */
-  | { readonly type: "checked"; readonly at: string; readonly version: string | null }
+  /** GitHub answered: `found` is the update, or null for none. */
+  | { readonly type: "checked"; readonly at: string; readonly found: UpdateRelease | null }
   /** The check did not get an answer: no network, a timeout, the rate limit, a 5xx… */
   | { readonly type: "check-failed" }
-  | { readonly type: "download-started" }
-  | { readonly type: "progress"; readonly percent: number }
+  /** Download, from the UI; or the shell's own, for a download it already has or a Retry. */
+  | { readonly type: "download" }
+  | {
+      readonly type: "progress";
+      readonly percent: number;
+      readonly transferred: number;
+      readonly total: number;
+    }
   /** The file is whole and its sha512 matched. */
   | { readonly type: "downloaded" }
   /** The download failed, or its sha512 did not match. */
@@ -66,6 +72,12 @@ const UNDER_WAY: ReadonlySet<UpdateState["kind"]> = new Set([
   "error",
 ]);
 
+/** What a state keeps of its release, and nothing of the state it was in. */
+export function release(of: UpdateRelease): UpdateRelease {
+  const { version, notes, publishedAt, size, page } = of;
+  return { version, notes, publishedAt, size, page };
+}
+
 export function apply(machine: Machine, event: Event): Machine {
   const { state, checkedAt } = machine;
   const to = (next: UpdateState): Machine => ({ state: next, checkedAt });
@@ -87,25 +99,33 @@ export function apply(machine: Machine, event: Event): Machine {
     case "checking":
       if (event.type === "check-failed") return idle(checkedAt);
       if (event.type === "checked") {
-        return event.version === null
+        return event.found === null
           ? idle(event.at)
-          : { state: { kind: "available", version: event.version }, checkedAt: event.at };
+          : { state: { kind: "available", ...release(event.found) }, checkedAt: event.at };
       }
       return machine;
     case "available":
-      return event.type === "download-started"
-        ? to({ kind: "downloading", version: state.version, percent: 0 })
+      return event.type === "download"
+        ? to({
+            kind: "downloading",
+            ...release(state),
+            percent: 0,
+            transferred: 0,
+            total: state.size ?? 0,
+          })
         : machine;
     case "downloading":
       if (event.type === "progress") {
         const percent = Math.min(100, Math.max(0, event.percent));
-        return to({ ...state, percent });
+        const total = Math.max(0, event.total);
+        const transferred = Math.min(Math.max(0, event.transferred), total || Infinity);
+        return to({ ...state, percent, transferred, total });
       }
-      if (event.type === "downloaded") return to({ kind: "ready", version: state.version });
+      if (event.type === "downloaded") return to({ kind: "ready", ...release(state) });
       if (event.type === "download-failed") {
         return to({
           kind: "error",
-          version: state.version,
+          ...release(state),
           stage: "download",
           message: event.message,
         });
@@ -113,15 +133,13 @@ export function apply(machine: Machine, event: Event): Machine {
       return machine;
     case "ready":
       // `restart-busy` is the row "Restart to update, while a run is going": `ready` stays.
-      return event.type === "restart"
-        ? to({ kind: "installing", version: state.version })
-        : machine;
+      return event.type === "restart" ? to({ kind: "installing", ...release(state) }) : machine;
     case "installing":
-      if (event.type === "install-cancelled") return to({ kind: "ready", version: state.version });
+      if (event.type === "install-cancelled") return to({ kind: "ready", ...release(state) });
       if (event.type === "install-failed") {
         return to({
           kind: "error",
-          version: state.version,
+          ...release(state),
           stage: "install",
           message: event.message,
           ...(event.releasePage === undefined ? {} : { releasePage: event.releasePage }),
@@ -133,7 +151,7 @@ export function apply(machine: Machine, event: Event): Machine {
         return to({ kind: "checking" });
       }
       if (state.stage === "install" && event.type === "retry") {
-        return to({ kind: "ready", version: state.version });
+        return to({ kind: "ready", ...release(state) });
       }
       return machine;
     default:
