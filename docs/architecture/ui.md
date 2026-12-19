@@ -49,7 +49,8 @@ them to screens. A link to a place uses the constant, never the string.
 | `#/learn/<topic>`, `#/learn/<topic>/<part>` | [a lesson](#a-lesson), at its overview or at another part | Learn, and the topic in the path |
 | `#/sd/learn` | [Learn](#learn) of System design, the same screen fed `GET /api/path?subject=system-design` | System design's Learn |
 | `#/sd/learn/<topic>`, `#/sd/learn/<topic>/<part>` | [a lesson](#a-lesson) of System design | System design's Learn |
-| `#/cards` | Cards & quizzes of System design: a placeholder until its issues land ([sidebar](#sections-s1)) | Cards & quizzes |
+| `#/cards` | [Cards & quizzes](#cards--quizzes) of System design: its decks and quizzes ([sidebar](#sections-s1)) | Cards & quizzes |
+| `#/study/<subject>/<topic>`, with `?all=1` for every card; `#/quiz/<slug>` | a card session and a quiz, full screen (`studyAddress`, `quizAddress` in `addresses.ts`); opened from Cards & quizzes with `?from=cards`, from a lesson with `?from=wiki&page=<part>` | none |
 | `#/wiki/<slug>#section` | the lesson or part that shows the page ([`learn/redirects.tsx`](#a-lesson)), or the page alone when no lesson does | Learn |
 | `#/settings`, `#/settings?section=agents\|machine\|practice\|text\|timer\|blind` | the [Settings page](#settings), with Advanced open at that part (`blind`: the Hide topics switch, in Appearance) | Settings, at the foot |
 | `#/` | [`StartPlace`](#where-you-left-off), which goes to `#/today` | none |
@@ -1223,9 +1224,45 @@ one place each: the label "System design" over the title ([sections](#sections-s
 cards." in the lede, and **"2 of 6 known"** where Algorithms says "2 of 6 solved" (`knownOf` in
 `learn/path.ts`; "No cards yet" for a topic with no deck): the cards of its deck whose last answer
 was right, the path's `known` of `cards`; a lesson's facts say "2 of 6 cards known". The mock API
-gives the sample pack's decks, never studied. The groups, the plain
-dots, easiest first and Continue are the server's and the same. The placeholder **Cards & quizzes**
-(`screens/Cards.tsx`, `#/cards`) is its section's other place, until its own issues fill it.
+gives the sample pack's decks, never studied (`createMockApi({ cards })` says where they stand;
+the dev server seeds two). The groups, the plain dots, easiest first and Continue are the server's
+and the same. **Cards & quizzes** is its section's other place, [below](#cards--quizzes).
+
+## Cards & quizzes
+
+`#/cards`: `screens/Cards.tsx` (S9; `docs/design/mvp.md`, "System design"), System design's
+counterpart of Problems, in one page that scrolls (`.mc-page`). It reads two routes together,
+`GET /api/path?subject=system-design` (each topic's `group`, `cards`, `known` and `due`, in Learn's
+order) and `GET /api/quizzes?subject=system-design` (the best score and `passed`); what the page
+decides is only which rows to draw and where they lead (`screens/cards/cards.ts`, with unit tests).
+Nothing counts a state: the server does.
+
+- **The head**: the section's name over the title **Cards & quizzes** ([sections](#sections-s1)) and,
+  at the right, the primary **Study the N due**, where N is every card due in the section; it is not
+  drawn when nothing is. A line under the title: "17 cards · 6 known · 5 due · 1 of 3 quizzes passed
+  · by topic, easiest first".
+- **Tabs** (Review's: `role="tablist"`, arrow keys, Home and End): **Flashcards 14** and **Quizzes 3**,
+  each with its count.
+- **Flashcards**: a table row per topic that has a deck (`decksOf`: `cards` above 0), in the path's
+  order, so under the groups as Learn gives them (the group is a column of pills, as Review's Topic).
+  A 16 px [status dot](#shared-parts) (done when every card is known, in progress when one was
+  answered, not started otherwise), the name, its group, "14 cards", "6 of 14 known" (or "new" while
+  no card was answered), a "3 due" pill in the action colours when some are due, and **Study**
+  (primary while due) or **Start** (a new deck).
+- **Quizzes**: a row per quiz in the path's topic order (`quizRows`): its dot (done when passed, in
+  progress when taken), title, topic, group, "10 questions", "best 7 of 10" or "not taken" with a
+  green "passed", and **Take** (primary) or **Retake**.
+- **Where a row leads**: a deck opens `studyAddress` over its due cards, or over every card
+  (`?all=1`) when none is due, as the server refuses a session of due cards when there are none
+  (`nothing_due`) and a new deck has none (`studyOf`). A quiz opens `quizAddress`. Both carry
+  `?from=cards` (`cards/origin.ts`), so the full-screen screen can name its back "Cards & quizzes"
+  (S10).
+- **Study the N due** opens one deck: a session belongs to a deck (`POST
+  /api/decks/{subject}/{topic}/sessions`), so the button opens the first deck with a card due, in the
+  path's order, over its due cards. A session across decks needs a route of its own.
+- An empty tab says so; no path in the pack is an empty state; a failed read, an error with Try again.
+  The table scrolls sideways inside its own box in a narrow window; the window never scrolls
+  (`desktop/e2e/layout.mjs` walks both tabs).
 
 ## A lesson
 
@@ -1267,11 +1304,17 @@ other part at its own (`partPath`). From the top:
   neighbours are not drawn: the lesson has its own. A `#section` in the address focuses and scrolls
   to that heading (`useSection`, the same as a page in the panel). A topic with no page says "This
   topic has no lesson to read yet."
-- **Practice this topic** with "2 of 5 solved", **on the last part only**: a row per problem of
-  `problems` (a 16 px dot, the name, its difficulty as a pill), each to the problem with
-  `?from=wiki&page=<part>`, so the problem leads back to this part. A topic with none has no such
-  section; see [hidden topics](#hidden-topics) for those left out. A topic with no lesson has no
-  parts, and its page is the last.
+- **Practice this topic** with "2 of 5 solved" and, for a topic with a deck, "6 of 14 cards known",
+  **on the last part only**: a row per problem of `problems` (a 16 px dot, the name, its difficulty as
+  a pill), each to the problem with `?from=wiki&page=<part>`, so the problem leads back to this
+  part. Then, for System design (S9), the topic's deck, **Flashcards** with "14 cards · 3 due" (the
+  dot as in [Cards & quizzes](#cards--quizzes)), and a row per quiz of the topic, **Quiz: Choosing a
+  cache** with "best 7 of 10" or "not taken" (`GET /api/quizzes?subject=&topic=`, read when the last
+  part opens; a lesson shows without them while they load or if they cannot be read). The deck opens
+  its session and the quiz its screen, with `?from=wiki&page=<part>` as a problem has, so they lead
+  back to this part. A topic with no problem, no deck and no quiz has no such section; see
+  [hidden topics](#hidden-topics) for those left out. A topic with no lesson has no parts, and its
+  page is the last.
 - **The end** (`nav` "Lesson"), which the parts' order decides (`neighbours` in `learn/path.ts`):
   - A part that is not the last: **← <previous part>** at the left (none on the first, `rel="prev"`)
     and a primary **Next: <part> →** at the right (`rel="next"`), the part's own address
@@ -1279,7 +1322,9 @@ other part at its own (`partPath`). From the top:
   - The last part: **← <previous part>** at the left, and at the right **Read**, **Next topic:
     <topic> →** (`nextTopic`, the topic after it on the path, the lesson's own address; none for the
     last topic) and **Solve <first problem not solved>** (the one primary button; none when all are
-    solved). **Read** marks the whole lesson, so it is offered here only.
+    solved). A topic with a deck ends with a primary **Study 3 cards** (the due ones) or **Study
+    cards** (none due, every card), to its session. **Read** marks the whole lesson, so it is offered
+    here only.
 - **Read** (`LessonRead.tsx`): read marks stay [the pages' own](core.md#lesson-read-marks), so it
   sends `PUT /api/wiki/{slug}/read` for each part not read yet, and the lesson is read when all are
   (M10). It is `aria-pressed`, with a tick once read and "Read on 16 December. Press to mark it
@@ -1292,8 +1337,8 @@ other part at its own (`partPath`). From the top:
   subject="system-design" />`): every address it draws (parts, the way on, "builds on", links in the
   text, the redirects below) stays under `/sd/learn`; the breadcrumb is "System design / Caching",
   its first part a link to `#/sd/learn` (B3: it names the section, as Algorithms' says "Learn"); the
-  facts say "6 of 14 known" in place of the problems solved; and a topic with no problem has no
-  Practice section and no Solve button. A page of the other subject that a lesson links to opens
+  facts say "6 of 14 cards known" in place of the problems solved; and a topic with no problem has no
+  Solve button, and its Practice section is its [deck and quizzes](#a-lesson) above. A page of the other subject that a lesson links to opens
   through `#/wiki/<slug>`.
 - **Links** go straight to the lesson that shows the page: the screen gives `WikiLink` the path's
   addresses (`WikiAddressProvider`), so `wiki:fixed-window#traps` is `#/learn/sliding-window/fixed-window#traps`.
