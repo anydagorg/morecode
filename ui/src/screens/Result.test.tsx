@@ -78,8 +78,8 @@ test("Stuck? Reread opens the Lesson tab at the part it names, and the problem s
   const lesson = within(screen.getByRole("tabpanel", { name: "Lesson" }));
   expect(await lesson.findByRole("heading", { level: 2, name: "Sliding Window" })).toBeTruthy();
   // The overview is the part Stuck names here, and the code is still beside it.
-  expect(lesson.getByRole("button", { name: "Overview" }).getAttribute("aria-pressed")).toBe(
-    "true",
+  expect(lesson.getByRole("button", { name: /^In this lesson/ }).textContent).toContain(
+    "1. Overview",
   );
   expect(router.state.location.pathname).toBe("/problems/longest-substring");
   expect(view()).toBeTruthy();
@@ -99,23 +99,15 @@ test("Stuck? Reread shows the part it names, also when another was open, and aga
   expect(stuck.textContent).toContain("Fixed window");
   await click(stuck);
   const lesson = within(screen.getByRole("tabpanel", { name: "Lesson" }));
-  await waitFor(() =>
-    expect(lesson.getByRole("button", { name: "Fixed window" }).getAttribute("aria-pressed")).toBe(
-      "true",
-    ),
-  );
+  const shown = () => lesson.getByRole("button", { name: /^In this lesson/ }).textContent;
+  await waitFor(() => expect(shown()).toContain("2. Fixed window"));
   // The reader moves to another part, and goes back to Question: Stuck brings the named one back.
+  await click(lesson.getByRole("button", { name: /^In this lesson/ }));
   await click(lesson.getByRole("button", { name: "Overview" }));
-  expect(lesson.getByRole("button", { name: "Overview" }).getAttribute("aria-pressed")).toBe(
-    "true",
-  );
+  expect(shown()).toContain("1. Overview");
   await click(screen.getByRole("tab", { name: "Question" }));
   await click(screen.getByRole("button", { name: /^Stuck\? Reread/ }));
-  await waitFor(() =>
-    expect(lesson.getByRole("button", { name: "Fixed window" }).getAttribute("aria-pressed")).toBe(
-      "true",
-    ),
-  );
+  await waitFor(() => expect(shown()).toContain("2. Fixed window"));
 });
 
 test("Accepted says the topic's count, the streak and what comes next, with Back to Problems", async () => {
