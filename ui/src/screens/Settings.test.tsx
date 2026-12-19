@@ -6,11 +6,15 @@ import { createApi } from "../api/client";
 import { createMockApi, json, refuse } from "../api/mock";
 import { routes } from "../routes";
 import type { DesktopBridge, SaveBackupResult } from "../shell/desktop";
+import { primaryLabel } from "../theme/primary";
+import { resolveTheme } from "../theme/themes";
+import { actionOf } from "../theme/vars";
 import { formatMb } from "./Settings";
 import { draftSaver, SAVE_DELAY } from "./workspace/drafts";
 import { placeOf } from "./workspace/place";
 
 afterEach(() => {
+  localStorage.removeItem("morecode.primary");
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -23,6 +27,8 @@ function open(mock = createMockApi(), path = "/settings") {
 }
 
 const theme = () => document.documentElement.dataset.theme;
+const paper = resolveTheme("paper", false);
+const dark = resolveTheme("paper-dark", false);
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
 const click = (element: Element) => act(async () => void fireEvent.click(element));
 /** The page, as loaded: its About line is the last thing to arrive. */
@@ -88,6 +94,110 @@ test("a theme the server refuses goes back to the one before", async () => {
   expect(mock.data.settings.theme).toBe("system");
 });
 
+const style = (name: string) => document.documentElement.style.getPropertyValue(name);
+const ACTION = ["fill", "hover", "text"].map((step) => `--mc-color-action-${step}`);
+const SUCCESS = ["success", "successSoft", "successText", "successBorder"].map(
+  (name) => `--mc-color-${name}`,
+);
+
+test("Primary colour is five swatches under Theme, Green first and chosen, named in the note", async () => {
+  open();
+  await loaded();
+  const group = screen.getByRole("radiogroup", { name: "Primary colour" });
+  expect(
+    within(group)
+      .getAllByRole("radio")
+      .map((radio) => radio.getAttribute("aria-label")),
+  ).toEqual(["Green", "Blue", "Purple", "Rose", "Graphite"]);
+  expect(within(group).getByRole<HTMLInputElement>("radio", { name: "Green" }).checked).toBe(true);
+  expect(screen.getByText("Buttons, progress and the open tab. Green is chosen.")).toBeTruthy();
+  // The row sits right under Theme.
+  const titles = [...document.querySelectorAll(".mc-settings-row-title")].map(
+    (title) => title.textContent,
+  );
+  expect(titles.slice(0, 3)).toEqual(["Theme", "Primary colour", "Editor font size"]);
+});
+
+test("picking a swatch recolours the action at once and saves it, and the success colours stay", async () => {
+  const { mock } = open();
+  await loaded();
+  fireEvent.click(screen.getByRole("radio", { name: "Paper" }));
+  const success = SUCCESS.map(style);
+  const green = ACTION.map(style);
+  expect(success.every(Boolean)).toBe(true);
+  const swatches: [string, string][] = (["blue", "purple", "rose", "graphite"] as const).map(
+    (name) => [primaryLabel(name), actionOf(paper, name).fill],
+  );
+  for (const [name, fill] of swatches) {
+    fireEvent.click(screen.getByRole("radio", { name }));
+    expect(style("--mc-color-action-fill")).toBe(fill);
+    expect(ACTION.map(style)).not.toEqual(green);
+    expect(SUCCESS.map(style)).toEqual(success);
+    await waitFor(() => expect(mock.data.settings.primary).toBe(name.toLowerCase()));
+  }
+  expect(screen.getByText("Buttons, progress and the open tab. Graphite is chosen.")).toBeTruthy();
+  // The dark theme has its own shade of each, and keeps the choice.
+  fireEvent.click(screen.getByRole("radio", { name: "Paper dark" }));
+  expect(style("--mc-color-action-fill")).toBe(actionOf(dark, "graphite").fill);
+  fireEvent.click(screen.getByRole("radio", { name: "Blue" }));
+  expect(style("--mc-color-action-fill")).toBe(actionOf(dark, "blue").fill);
+  expect(style("--mc-color-action-text")).toBe(actionOf(dark, "blue").text);
+});
+
+test("the primary colour is the one the settings hold when the app starts, and is kept for the next paint", async () => {
+  const mock = createMockApi();
+  mock.data.settings.primary = "purple";
+  open(mock);
+  await loaded();
+  await waitFor(() => expect(style("--mc-color-action-fill")).not.toBe(""));
+  await waitFor(() =>
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: "Purple" }).checked).toBe(true),
+  );
+  expect(localStorage.getItem("morecode.primary")).toBe("purple");
+});
+
+test("a primary colour the server refuses goes back to the one before, with the reason", async () => {
+  const { mock } = open();
+  mock.on("PATCH /api/settings", () => refuse(422, "invalid_primary", "Not that colour."));
+  await loaded();
+  const before = style("--mc-color-action-fill");
+  fireEvent.click(screen.getByRole("radio", { name: "Rose" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("Not that colour.");
+  await waitFor(() => expect(style("--mc-color-action-fill")).toBe(before));
+  expect(screen.getByRole<HTMLInputElement>("radio", { name: "Green" }).checked).toBe(true);
+  expect(mock.data.settings.primary).toBe("green");
+});
+
+test("the swatches are one radio group: Tab enters it once, and the arrows move through it", async () => {
+  const { mock } = open();
+  await loaded();
+  const group = screen.getByRole("radiogroup", { name: "Primary colour" });
+  const radios = within(group).getAllByRole<HTMLInputElement>("radio");
+  const press = (key: string) => fireEvent.keyDown(document.activeElement ?? group, { key });
+  radios[0]?.focus();
+  press("ArrowRight");
+  expect(document.activeElement).toBe(radios[1]);
+  expect(radios[1]?.checked).toBe(true);
+  await waitFor(() => expect(mock.data.settings.primary).toBe("blue"));
+  press("ArrowDown");
+  press("ArrowRight");
+  expect(radios[3]?.checked).toBe(true);
+  press("ArrowLeft");
+  expect(radios[2]?.checked).toBe(true);
+  // Only the chosen swatch is in the tab order.
+  expect(radios.map((radio) => radio.tabIndex)).toEqual([-1, -1, 0, -1, -1]);
+  // It wraps round, and Home and End go to the ends.
+  press("End");
+  expect(document.activeElement).toBe(radios[4]);
+  press("ArrowRight");
+  expect(document.activeElement).toBe(radios[0]);
+  press("ArrowLeft");
+  expect(document.activeElement).toBe(radios[4]);
+  press("Home");
+  expect(radios[0]?.checked).toBe(true);
+  await waitFor(() => expect(mock.data.settings.primary).toBe("green"));
+});
+
 test("the editor's font size is a select of 12, 13, 14 and 16 px, applied and saved", async () => {
   const { mock } = open();
   await loaded();
@@ -145,7 +255,7 @@ test("Hide topics until solved is under Appearance, after the editor's size, and
   const rows = [...document.querySelectorAll("#settings-appearance ~ .mc-settings-row")].map(
     (row) => row.querySelector(".mc-settings-row-title")?.textContent,
   );
-  expect(rows).toEqual(["Theme", "Editor font size", "Hide topics until solved"]);
+  expect(rows).toEqual(["Theme", "Primary colour", "Editor font size", "Hide topics until solved"]);
   const control = await waitFor(() => {
     const found = appearance.getByRole<HTMLInputElement>("switch", {
       name: "Hide topics until solved",
@@ -393,21 +503,23 @@ test("Escape closes the question as Cancel does", async () => {
   expect(restores(mock)).toBe(0);
 });
 
-test("a backup comes back whole: stars, drafts and progress, the sidebar and the theme, without a reload", async () => {
+test("a backup comes back whole: stars, drafts and progress, the sidebar, the theme and primary colour, without a reload", async () => {
   const { mock } = open();
   await loaded();
   const first = mock.data.problems[0];
   if (!first) throw new Error("the mock has no problem");
-  // What the backup holds: a star, a draft, a theme.
+  // What the backup holds: a star, a draft, a theme, a primary colour.
   first.starred = true;
   mock.data.drafts.set(first.slug, { code: "kept = 1\n", saved_at: 5 });
   mock.data.settings.theme = "paper-dark";
+  mock.data.settings.primary = "rose";
   const backup = await backupOf(mock);
   // Then it is all changed.
   first.starred = false;
   mock.data.drafts.clear();
   mock.data.submissions.splice(0);
   mock.data.settings.theme = "paper";
+  mock.data.settings.primary = "green";
 
   await pick(file(backup, "morecode-backup-2026-12-18.db"));
   await click(within(confirmation()).getByRole("button", { name: "Replace my progress" }));
@@ -418,8 +530,9 @@ test("a backup comes back whole: stars, drafts and progress, the sidebar and the
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(mock.data.problems[0]?.starred).toBe(true);
   expect(mock.data.drafts.get(first.slug)?.code).toBe("kept = 1\n");
-  // The theme of the backup is on screen, and the sidebar read again.
+  // The theme and primary colour of the backup are on screen, and the sidebar read again.
   await waitFor(() => expect(theme()).toBe("paper-dark"));
+  await waitFor(() => expect(style("--mc-color-action-fill")).toBe(actionOf(dark, "rose").fill));
   expect(mock.requests.filter((request) => request === "GET /api/reviews").length).toBeGreaterThan(
     1,
   );

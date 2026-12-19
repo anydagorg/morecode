@@ -3,7 +3,7 @@ import fc from "fast-check";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { type ThemeControl, ThemeProvider, useTheme } from "./ThemeProvider";
 import { resolveTheme, SYSTEM, themes } from "./themes";
-import { applyTheme, themeVars } from "./vars";
+import { actionOf, applyTheme, themeVars } from "./vars";
 
 const [paper, dark] = [resolveTheme("paper", false), resolveTheme("paper-dark", false)];
 const root = () => document.documentElement;
@@ -48,6 +48,59 @@ function provide() {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe("the primary colour", () => {
+  const action = (vars: Map<string, string>) =>
+    ["fill", "hover", "text"].map((step) => vars.get(`--mc-color-action-${step}`));
+
+  test("takes the action's three colours from the theme's entry of that name", () => {
+    for (const theme of [paper, dark]) {
+      expect(theme.color.primaries).toBeTruthy();
+      const primaries = theme.color.primaries as Record<string, Record<string, string>>;
+      for (const [name, colours] of Object.entries(primaries)) {
+        expect(action(themeVars(theme, name))).toEqual([colours.fill, colours.hover, colours.text]);
+      }
+      // The choices are not variables of their own.
+      expect([...themeVars(theme, "blue").keys()].some((key) => key.includes("primaries"))).toBe(
+        false,
+      );
+    }
+  });
+
+  test("falls back to color.action without a name, with an unknown one, or without primaries", () => {
+    const plain = themeVars(paper);
+    const fallback = actionOf(paper);
+    expect(action(plain)).toEqual([fallback.fill, fallback.hover, fallback.text]);
+    expect(action(themeVars(paper, "teal"))).toEqual(action(plain));
+    const { primaries: _, ...color } = paper.color;
+    const bare = { ...paper, color } as typeof paper;
+    expect(action(themeVars(bare, "blue"))).toEqual(action(plain));
+  });
+
+  test("the provider applies the choice, keeps it for the next paint and leaves success alone", () => {
+    localStorage.clear();
+    const app = provide();
+    const success = () => root().style.getPropertyValue("--mc-color-successText");
+    const before = success();
+    expect(before).not.toBe("");
+    expect(app.control.primary).toBe("green");
+    act(() => app.control.setPrimary("rose"));
+    expect(root().style.getPropertyValue("--mc-color-action-fill")).toBe(
+      actionOf(paper, "rose").fill,
+    );
+    expect(root().style.getPropertyValue("--mc-color-action-fill")).not.toBe(
+      actionOf(paper, "green").fill,
+    );
+    expect(success()).toBe(before);
+    expect(localStorage.getItem("morecode.primary")).toBe("rose");
+    // A settings answer does not undo what the user picked meanwhile.
+    act(() => app.control.adoptPrimary("blue"));
+    expect(app.control.primary).toBe("rose");
+    cleanup();
+    expect(provide().control.primary).toBe("rose");
+    localStorage.clear();
+  });
+});
 
 describe("theme.json to --mc-* variables", () => {
   test("names a variable by its path and gives numbers their unit", () => {

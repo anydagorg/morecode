@@ -297,6 +297,7 @@ async fn settings_are_kept_and_a_refused_one_changes_nothing() {
     let Some(server) = server() else { return };
     let defaults = json!({
         "theme": "system",
+        "primary": "green",
         "code_size_px": 13,
         "app_text_percent": 100,
         "blind": false,
@@ -312,6 +313,14 @@ async fn settings_are_kept_and_a_refused_one_changes_nothing() {
             json!({"theme": "../x", "code_size_px": 16}),
             "invalid_theme",
         ),
+        // A refused primary changes nothing either, and the match is exact.
+        (
+            json!({"primary": "teal", "code_size_px": 16}),
+            "invalid_primary",
+        ),
+        (json!({"primary": "Blue"}), "invalid_primary"),
+        (json!({"primary": ""}), "invalid_primary"),
+        (json!({"primary": 3}), "invalid_body"),
         (json!({"code_size_px": 9}), "invalid_code_size_px"),
         (json!({"code_size_px": 29}), "invalid_code_size_px"),
         (
@@ -358,6 +367,7 @@ async fn settings_are_kept_and_a_refused_one_changes_nothing() {
 
     let wanted = json!({
         "theme": "paper-dark",
+        "primary": "graphite",
         "code_size_px": 28,
         "app_text_percent": 125,
         "blind": true,
@@ -517,6 +527,8 @@ async fn the_limits_and_calibration_an_older_version_stored_are_ignored() {
         let store = Store::open(DataDir::new(data)).unwrap();
         for (key, value) in [
             ("theme", r#""paper-dark""#),
+            // A colour that is not one of the five reads as the default.
+            ("primary", r#""teal""#),
             ("workers", "2"),
             ("memory_budget_mb", "512"),
             (
@@ -533,8 +545,8 @@ async fn the_limits_and_calibration_an_older_version_stored_are_ignored() {
     assert_eq!(
         server.read("/api/settings").await,
         json!({
-            "theme": "paper-dark", "code_size_px": 13, "app_text_percent": 100, "blind": false,
-            "remember_place": true, "timer_on_typing": true, "folded_sections": [],
+            "theme": "paper-dark", "primary": "green", "code_size_px": 13,
+            "app_text_percent": 100, "blind": false, "remember_place": true, "timer_on_typing": true, "folded_sections": [],
         })
     );
     // Half of the two cores, a quarter of the 8 GB.

@@ -522,7 +522,7 @@ pub enum Case {
 pub enum Config {
     /// Print every setting, or one.
     Get { key: Option<String> },
-    /// Change a setting: `theme`, `code_size_px`, `app_text_percent`, `blind` (`on` or `off`),
+    /// Change a setting: `theme`, `primary` (`green`, `blue`, `purple`, `rose` or `graphite`), `code_size_px`, `app_text_percent`, `blind` (`on` or `off`),
     /// which hides a problem's topics until you solve it, `remember_place` (`on` or `off`),
     /// whether the app opens where you left off, `timer_on_typing` (`on` or `off`), whether the
     /// solve timer starts on the first change to the code, or `folded_sections` (subjects such as

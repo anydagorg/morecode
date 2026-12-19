@@ -943,7 +943,7 @@ fn config(session: &Session, command: Config) -> Result<(), Failure> {
             let value = match (key.as_str(), value.as_str()) {
                 ("blind" | "remember_place" | "timer_on_typing", "on") => Value::Bool(true),
                 ("blind" | "remember_place" | "timer_on_typing", "off") => Value::Bool(false),
-                ("theme", _) => Value::String(value),
+                ("theme" | "primary", _) => Value::String(value),
                 // Subjects, as one word or several with commas; `none` unfolds every section.
                 ("folded_sections", "none") => Value::Array(Vec::new()),
                 ("folded_sections", list) if !list.starts_with('[') => Value::Array(
