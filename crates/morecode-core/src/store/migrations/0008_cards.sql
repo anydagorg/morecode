@@ -1,4 +1,4 @@
--- Version 7: flashcards. A session is the cards of a deck it started with; an answer is a card
+-- Version 8: flashcards. A session is the cards of a deck it started with; an answer is a card
 -- answered right or wrong in one. When a card comes back is worked out from its answers each time
 -- (`crate::cards`) and never stored. `card` and `topic` name no table: a card that leaves every pack
 -- keeps its answers, and they count again if it comes back.
