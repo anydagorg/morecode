@@ -84,15 +84,13 @@ interface Found {
   readonly to: Place;
 }
 
-/** The part's title (the topic's name for an overview) and the address of the lesson that shows it. */
+/** The topic's name, which is the lesson's title, and the address of the part the user came from. */
 async function findLesson(api: Api, lesson: Lesson, signal: AbortSignal): Promise<Found | null> {
   try {
     if (lesson.by === "address") {
       const { topics } = await readPath(api, signal, lesson.subject);
       const topic = topics.find((one) => one.slug === lesson.topic);
-      const part = topic?.lesson.parts.find((one) => one.slug === lesson.part);
-      const name = part && !part.overview ? part.title : topic?.name;
-      return name === undefined ? null : { name, to: lesson.to };
+      return topic ? { name: topic.name, to: lesson.to } : null;
     }
     // A page: the lesson of either subject that has it as a part.
     for (const subject of [SYSTEM_DESIGN, ALGORITHMS]) {
@@ -104,10 +102,7 @@ async function findLesson(api: Api, lesson: Lesson, signal: AbortSignal): Promis
       const topic = topics.find((one) => one.slug === at?.topic);
       const part = topic?.lesson.parts.find((one) => one.slug === lesson.page);
       if (at && topic && part) {
-        return {
-          name: part.overview ? topic.name : part.title,
-          to: { pathname: at.address, search: "" },
-        };
+        return { name: topic.name, to: { pathname: at.address, search: "" } };
       }
     }
     return null;
@@ -125,7 +120,7 @@ function lessonOfBack(opened: Opened | null, from: Place | null): Lesson | null 
 
 /**
  * The back of the session screen at this address, from the first paint unless it was opened from a
- * lesson, whose part's title is read from the path first: `null` until then.
+ * lesson, whose topic's name is read from the path first: `null` until then.
  */
 export function useSessionBack(): ProblemBack | null {
   const api = useApi();
@@ -153,8 +148,8 @@ export function useSessionBack(): ProblemBack | null {
           : lesson.by === "address"
             ? lesson.to
             : { pathname: wikiPath(lesson.page), search: "" };
-      const title = name ?? (lesson.by === "address" ? (lesson.part ?? lesson.topic) : lesson.page);
-      return { name: title, kind: "lesson", title: `Back to the lesson, at ${title}`, to };
+      const title = name ?? (lesson.by === "address" ? lesson.topic : lesson.page);
+      return { name: title, kind: "lesson", title: `Back to the lesson on ${title}`, to };
     }
     if (opened) {
       const place = { pathname: opened.from === "review" ? REVIEW : CARDS, search: "" };

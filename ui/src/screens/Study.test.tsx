@@ -144,7 +144,7 @@ test.each([
 test("opened from a lesson, the back names its part and goes back to it", async () => {
   await open(["/sd/learn/caching/cache-eviction", STUDY]);
   await screen.findByRole("button", { name: /Show answer/ });
-  const back = await bar().findByRole("link", { name: /Eviction.*lesson/ });
+  const back = await bar().findByRole("link", { name: /^Caching.*lesson/ });
   expect(back.getAttribute("href")).toBe("/sd/learn/caching/cache-eviction");
 });
 
@@ -159,11 +159,21 @@ test.each([
   expect(back.getAttribute("href")).toBe(href);
 });
 
-test("an address from a lesson's part names the part and goes to its lesson", async () => {
-  await open([`${STUDY}&from=wiki&page=cache-eviction`]);
+test("an address from a lesson's part names the topic and goes to that part, at the end too", async () => {
+  await open([`${STUDY}&from=wiki&page=cache-invalidation`]);
   await screen.findByRole("button", { name: /Show answer/ });
-  const back = await bar().findByRole("link", { name: /Eviction.*lesson/ });
-  expect(back.getAttribute("href")).toBe("/sd/learn/caching/cache-eviction");
+  const back = await bar().findByRole("link", { name: /^Caching.*lesson/ });
+  expect(back.textContent).toContain("Caching");
+  expect(back.textContent).not.toContain("Invalidation");
+  expect(back.getAttribute("href")).toBe("/sd/learn/caching/cache-invalidation");
+  for (let card = 0; card < 5; card += 1) {
+    await screen.findByRole("button", { name: /Show answer/ });
+    key(" ");
+    key("2");
+  }
+  const end = await screen.findByRole("link", { name: /^Back to Caching.*lesson/ });
+  expect(end.textContent).not.toContain("Invalidation");
+  expect(end.getAttribute("href")).toBe("/sd/learn/caching/cache-invalidation");
 });
 
 test("an address with an origin it does not know, or a part it lacks, is as if it had none", async () => {

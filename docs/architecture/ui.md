@@ -97,7 +97,7 @@ origin does (`screens/session/opened.ts`, `readOpened`): `?from=cards` (Cards & 
 Without one, the shell knows the place that came before the screen: `shell/referrer.tsx`
 (`ReferrerProvider` in `Shell`, a `Referrer` that sees each location once, in its own render), named
 by `screens/session/back.ts`. Either way the back says "‹ Cards & quizzes", "‹ Review", "‹ Today",
-"‹ Learn", or for a lesson "‹ Eviction · lesson" (the part's title, read from the path, and the lesson
+"‹ Learn", or for a lesson "‹ Caching · lesson" (the topic's name, read from the path, and the lesson
 that shows it is where the back goes). With neither (the first screen of the window, a reload, a place
 with no name, an origin it does not know) the back is **Cards & quizzes** at `#/cards`. A quiz's link
 to a lesson part and Back from it are a trip, not a new way in: the screen keeps its origin when it

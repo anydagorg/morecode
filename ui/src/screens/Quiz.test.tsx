@@ -207,6 +207,6 @@ test("an address that says where it was opened from names the back and picks whe
   expect(bar().getByRole("link", { name: "Review" }).getAttribute("href")).toBe("/review");
   cleanup();
   await open([`${QUIZ}?from=wiki&page=cache-eviction`]);
-  const back = await bar().findByRole("link", { name: /Eviction.*lesson/ });
+  const back = await bar().findByRole("link", { name: /^Caching.*lesson/ });
   expect(back.getAttribute("href")).toBe("/sd/learn/caching/cache-eviction");
 });
