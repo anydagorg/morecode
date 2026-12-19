@@ -42,7 +42,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: calc(30px * var(--mc-text-scale));
+  min-height: calc(24px * var(--mc-text-scale));
   margin: 0;
   padding: 0 8px;
   color: var(--mc-color-muted);
@@ -148,8 +148,15 @@
   margin-top: 6px;
 }
 
-/* A short window: the card keeps its title and its button, so that Settings stays in view. */
+/*
+ * A short window: the line over Settings goes (Settings' Check now is still there), and the card
+ * keeps its title and its button, so that the sidebar does not scroll and Settings stays in view.
+ */
 @media (max-height: 560px) {
+  .mc-update-line {
+    display: none;
+  }
+
   .mc-update-card {
     padding-block: 6px var(--mc-ui-space-2);
   }

@@ -272,7 +272,7 @@ const SECTIONED = [
 function bridge() {
   const settings = { enabled: true, channel: "stable", forcedOff: false };
   window.morecodeDesktop = {
-    version: 3,
+    version: 4,
     appVersion: "0.0.0",
     data: { saveBackup: async () => ({ ok: false, reason: "cancelled" }) },
     updates: {
@@ -554,16 +554,20 @@ await step("The jump box opens from Ctrl K and Search, in the editor too", async
   }
 });
 
-/** A bridge whose update failed, with a long message and a release page: the widest the button gets. */
+/** A bridge whose update failed, with a long message and a release page: the widest the card gets. */
 function failedBridge() {
   window.morecodeDesktop = {
-    version: 3,
+    version: 4,
     appVersion: "0.0.0",
     data: { saveBackup: async () => ({ ok: false, reason: "cancelled" }) },
     updates: {
       state: async () => ({
         kind: "error",
         version: "99.0.0",
+        notes: "- A long list\n- of changes",
+        publishedAt: "2026-12-19T03:43:00Z",
+        size: 91000000,
+        page: "https://example.invalid/releases/tag/v99.0.0",
         stage: "download",
         message: "The download stopped before it ended, as the network went away",
         releasePage: "https://example.invalid/releases",
@@ -575,7 +579,7 @@ function failedBridge() {
   };
 }
 
-await step("The update button fits the sidebar and its rail", async () => {
+await step("The update card fits the sidebar and its rail", async () => {
   const { address, stop } = await serve();
   let browser = null;
   try {
@@ -590,11 +594,16 @@ await step("The update button fits the sidebar and its rail", async () => {
     for (const width of [1280, 800]) {
       await page.setViewportSize({ width, height: 600 });
       await page.goto(`${new URL(address).origin}/#/today`);
-      await page.getByRole("button", { name: "Retry" }).waitFor();
+      // The card's Retry, and in the rail the one icon button, whose name ends in Retry.
+      await page.getByRole("button", { name: /Retry$/ }).waitFor();
       // Retry and the release page, each whole inside the sidebar, where a press reaches it.
       const outside = await page.evaluate(() => {
         const side = document.querySelector(".mc-sidebar").getBoundingClientRect();
-        return [...document.querySelectorAll(".mc-side-foot .mc-update-button, .mc-update-release")]
+        return [
+          ...document.querySelectorAll(
+            ".mc-side-foot .mc-update-card, .mc-side-foot .mc-update-action, .mc-side-foot .mc-update-card a, .mc-side-foot .mc-update-rail-button",
+          ),
+        ]
           .map((control) => [control.textContent || control.title, control.getBoundingClientRect()])
           .filter(
             ([, box]) =>
