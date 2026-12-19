@@ -2,6 +2,7 @@ import { Suspense, useEffect, useReducer, useRef } from "react";
 import { Outlet, useLocation } from "react-router";
 import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
+import { setFoldedSections } from "../foldedSections";
 import { PROBLEM_PATH } from "../screens/practice/address";
 import { visitedProblems } from "../screens/problems/lastOpened";
 import { sizesOf } from "../theme/sizes";
@@ -17,6 +18,7 @@ import { Sidebar } from "./Sidebar";
 import { SolveTimerProvider } from "./SolveTimer";
 import { leadsToStart } from "./StartPlace";
 import { Loading } from "./states";
+import { SubjectsProvider } from "./subjects";
 import { TextSizeProvider } from "./TextSize";
 import { BarSlotsProvider, WorkspaceBar } from "./WorkspaceBar";
 
@@ -35,6 +37,7 @@ function useSavedTheme() {
         adoptSizes(sizesOf(settings));
         setRememberPlace(api, settings.remember_place);
         setTimerOnTyping(api, settings.timer_on_typing);
+        setFoldedSections(api, settings.folded_sections);
       })
       .catch(() => {});
     return () => controller.abort();
@@ -94,20 +97,22 @@ export function Shell() {
       <SandboxNoticeProvider>
         <TextSizeProvider>
           <DataVersionProvider>
-            <JumpBoxProvider>
-              <BarSlotsProvider>
-                <div className={problem ? "mc-app mc-app-problem" : "mc-app"}>
-                  {problem ? <WorkspaceBar /> : <SidebarAgain />}
-                  <main className="mc-main">
-                    <ErrorBoundary resetKey={pathname}>
-                      <Suspense fallback={<Loading />}>
-                        <Outlet />
-                      </Suspense>
-                    </ErrorBoundary>
-                  </main>
-                </div>
-              </BarSlotsProvider>
-            </JumpBoxProvider>
+            <SubjectsProvider>
+              <JumpBoxProvider>
+                <BarSlotsProvider>
+                  <div className={problem ? "mc-app mc-app-problem" : "mc-app"}>
+                    {problem ? <WorkspaceBar /> : <SidebarAgain />}
+                    <main className="mc-main">
+                      <ErrorBoundary resetKey={pathname}>
+                        <Suspense fallback={<Loading />}>
+                          <Outlet />
+                        </Suspense>
+                      </ErrorBoundary>
+                    </main>
+                  </div>
+                </BarSlotsProvider>
+              </JumpBoxProvider>
+            </SubjectsProvider>
           </DataVersionProvider>
         </TextSizeProvider>
       </SandboxNoticeProvider>

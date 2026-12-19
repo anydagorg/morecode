@@ -1,6 +1,7 @@
 import { Check } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
+import { ALGORITHMS, type SubjectId } from "../../addresses";
 import { PageNotReady, useSection, useWikiPage } from "../wiki/WikiArticle";
 import { Markdown } from "../workspace/Markdown";
 import { type Part, partName, partPath, type Topic } from "./path";
@@ -38,11 +39,14 @@ export function Parts({
   topic,
   current,
   form,
+  subject = ALGORITHMS,
   onPick,
 }: {
   topic: Topic;
   current: Part;
   form: PartsForm;
+  /** Whose lesson it is, for the address of each part. */
+  subject?: SubjectId;
   onPick?: (slug: string) => void;
 }) {
   const { parts } = topic.lesson;
@@ -72,7 +76,7 @@ export function Parts({
       <Link
         key={part.slug}
         className={own}
-        to={partPath(topic, part.slug)}
+        to={partPath(topic, part.slug, subject)}
         aria-current={open ? "page" : undefined}
       >
         {label}

@@ -4,7 +4,7 @@
  * the problem to solve next. The server decides every state (M10); nothing here counts one.
  */
 import { useCallback } from "react";
-import { lessonPath } from "../../addresses";
+import { ALGORITHMS, lessonPath, type SubjectId } from "../../addresses";
 import type { Api, Schemas } from "../../api/client";
 import { unwrap } from "../../api/client";
 import { useApi } from "../../api/context";
@@ -14,14 +14,24 @@ export type Path = Schemas["Path"];
 export type Topic = Schemas["PathItem"];
 export type Part = Schemas["LessonPart"];
 
-export async function readPath(api: Api, signal?: AbortSignal): Promise<Path> {
-  return unwrap(await api.client.GET("/api/path", { signal: signal ?? null }));
+/** The path of `subject`: Algorithms' when none is given, as the server answers. */
+export async function readPath(
+  api: Api,
+  signal?: AbortSignal,
+  subject: SubjectId = ALGORITHMS,
+): Promise<Path> {
+  return unwrap(
+    await api.client.GET("/api/path", {
+      params: { query: subject === ALGORITHMS ? {} : { subject } },
+      signal: signal ?? null,
+    }),
+  );
 }
 
 /** The path, read once for the screen; `refresh` reads it again behind what is shown. */
-export function usePath() {
+export function usePath(subject: SubjectId = ALGORITHMS) {
   const api = useApi();
-  const load = useCallback((signal: AbortSignal) => readPath(api, signal), [api]);
+  const load = useCallback((signal: AbortSignal) => readPath(api, signal, subject), [api, subject]);
   return useLoad(load);
 }
 
@@ -29,10 +39,14 @@ export function usePath() {
  * A part's address: the lesson's own for its first part (the overview, when it has one), and
  * `/learn/<topic>/<page>` for the others.
  */
-export function partPath(topic: Pick<Topic, "slug" | "lesson">, part: string): string {
+export function partPath(
+  topic: Pick<Topic, "slug" | "lesson">,
+  part: string,
+  subject: SubjectId = ALGORITHMS,
+): string {
   return topic.lesson.parts[0]?.slug === part
-    ? lessonPath(topic.slug)
-    : lessonPath(topic.slug, part);
+    ? lessonPath(topic.slug, undefined, subject)
+    : lessonPath(topic.slug, part, subject);
 }
 
 /** What a part is called in the row of parts: the overview is "Overview", the others their title. */
@@ -43,10 +57,11 @@ export const partName = (part: Pick<Part, "overview" | "title">): string =>
 export function lessonOf(
   topics: readonly Pick<Topic, "slug" | "lesson">[],
   slug: string,
+  subject: SubjectId = ALGORITHMS,
 ): { topic: string; address: string } | null {
   for (const topic of topics) {
     if (topic.lesson.parts.some((part) => part.slug === slug)) {
-      return { topic: topic.slug, address: partPath(topic, slug) };
+      return { topic: topic.slug, address: partPath(topic, slug, subject) };
     }
   }
   return null;
@@ -112,3 +127,13 @@ export function groupsOf<T extends Pick<Topic, "group">>(
 /** A share as a whole percentage for a bar, 0 when there is nothing to share. */
 export const percent = (part: number, whole: number): number =>
   whole > 0 ? Math.round((Math.min(part, whole) / whole) * 100) : 0;
+
+/**
+ * How much of a topic is known, for the row of Learn and the facts of a lesson (S5): where
+ * Algorithms counts problems solved, System design counts what is known of it. Until cards exist
+ * that is the lesson's parts read; the cards' issue counts cards known here, and nowhere else.
+ */
+export function knownOf(topic: Pick<Topic, "lesson">): { known: number; total: number } {
+  const { parts } = topic.lesson;
+  return { known: parts.filter((part) => part.read).length, total: parts.length };
+}

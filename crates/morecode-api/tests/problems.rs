@@ -302,6 +302,7 @@ async fn settings_are_kept_and_a_refused_one_changes_nothing() {
         "blind": false,
         "remember_place": true,
         "timer_on_typing": true,
+        "folded_sections": [],
     });
     assert_eq!(server.read("/api/settings").await, defaults);
 
@@ -327,6 +328,12 @@ async fn settings_are_kept_and_a_refused_one_changes_nothing() {
         (json!({"blind": "on"}), "invalid_body"),
         (json!({"remember_place": "no"}), "invalid_body"),
         (json!({"timer_on_typing": "off"}), "invalid_body"),
+        (json!({"folded_sections": "system-design"}), "invalid_body"),
+        (json!({"folded_sections": ["cooking"]}), "invalid_body"),
+        (
+            json!({"folded_sections": ["system-design"], "code_size_px": 9}),
+            "invalid_code_size_px",
+        ),
         (
             json!({"timer_on_typing": false, "code_size_px": 9}),
             "invalid_code_size_px",
@@ -356,9 +363,47 @@ async fn settings_are_kept_and_a_refused_one_changes_nothing() {
         "blind": true,
         "remember_place": false,
         "timer_on_typing": false,
+        "folded_sections": ["system-design"],
     });
     let answer = server
         .request(Method::PATCH, "/api/settings", Some(wanted.clone()))
+        .await;
+    assert_eq!(answer.json(), wanted);
+
+    // A list replaces the list, each section once; another setting leaves it alone.
+    let answer = server
+        .request(
+            Method::PATCH,
+            "/api/settings",
+            Some(json!({"folded_sections": ["algorithms", "system-design", "algorithms"]})),
+        )
+        .await;
+    assert_eq!(
+        answer.json()["folded_sections"],
+        json!(["algorithms", "system-design"])
+    );
+    let answer = server
+        .request(
+            Method::PATCH,
+            "/api/settings",
+            Some(json!({"blind": false})),
+        )
+        .await;
+    assert_eq!(
+        answer.json()["folded_sections"],
+        json!(["algorithms", "system-design"])
+    );
+    let answer = server
+        .request(
+            Method::PATCH,
+            "/api/settings",
+            Some(json!({"folded_sections": ["system-design"]})),
+        )
+        .await;
+    assert_eq!(answer.json()["blind"], false);
+    assert_eq!(answer.json()["folded_sections"], json!(["system-design"]));
+    let answer = server
+        .request(Method::PATCH, "/api/settings", Some(json!({"blind": true})))
         .await;
     assert_eq!(answer.json(), wanted);
 
@@ -489,7 +534,7 @@ async fn the_limits_and_calibration_an_older_version_stored_are_ignored() {
         server.read("/api/settings").await,
         json!({
             "theme": "paper-dark", "code_size_px": 13, "app_text_percent": 100, "blind": false,
-            "remember_place": true, "timer_on_typing": true,
+            "remember_place": true, "timer_on_typing": true, "folded_sections": [],
         })
     );
     // Half of the two cores, a quarter of the 8 GB.

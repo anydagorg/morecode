@@ -877,6 +877,13 @@ fn config(session: &Session, command: Config) -> Result<(), Failure> {
                 ("blind" | "remember_place" | "timer_on_typing", "on") => Value::Bool(true),
                 ("blind" | "remember_place" | "timer_on_typing", "off") => Value::Bool(false),
                 ("theme", _) => Value::String(value),
+                // Subjects, as one word or several with commas; `none` unfolds every section.
+                ("folded_sections", "none") => Value::Array(Vec::new()),
+                ("folded_sections", list) if !list.starts_with('[') => Value::Array(
+                    list.split(',')
+                        .map(|one| Value::String(one.trim().to_owned()))
+                        .collect(),
+                ),
                 _ => serde_json::from_str(&value).unwrap_or(Value::String(value)),
             };
             let mut change = Map::new();

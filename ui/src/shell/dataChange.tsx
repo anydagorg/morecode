@@ -4,13 +4,14 @@
  * gone. `useDataChange` does the whole thing around the request: the drafts stop sending first
  * (a save on its way could land after the change), and once the server has changed, the drafts and
  * their copies in storage, the solve timer, the kept places and the problem as it was left are
- * dropped, the theme, the text sizes and the settings for where you left off and for the timer are read
- * again, and the sidebar is asked again.
+ * dropped, the theme, the text sizes and the settings for where you left off, for the timer and for
+ * the folded sections are read again, and the sidebar is asked again.
  * Every other screen reads its data when it opens. See docs/architecture/ui.md#changing-all-the-data.
  */
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useReducer } from "react";
 import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
+import { setFoldedSections } from "../foldedSections";
 import { customCases } from "../screens/workspace/customCases";
 import { discardDrafts, holdDrafts } from "../screens/workspace/drafts";
 import { forgetPlace } from "../screens/workspace/place";
@@ -69,6 +70,7 @@ export function useDataChange(): <T>(request: () => Promise<T>) => Promise<T> {
         setSizes(sizesOf(settings));
         setRememberPlace(api, settings.remember_place);
         setTimerOnTyping(api, settings.timer_on_typing);
+        setFoldedSections(api, settings.folded_sections);
       } catch {
         // The settings stay as they are on screen; the change was made all the same.
       }
