@@ -19,6 +19,9 @@ pub enum CardError {
     /// A session of the due cards was asked for, and none is.
     #[error("no card of `{0}` is due: study every card instead")]
     NothingDue(String),
+    /// A session of every due card of a subject was asked for, and none is.
+    #[error("no card of {} is due", .0.name())]
+    NothingDueIn(Subject),
     #[error("there is no card session {0}")]
     UnknownSession(i64),
     #[error("card session {0} is over: every card's last answer is right")]
@@ -57,6 +60,10 @@ pub struct PartRef {
 pub struct CardState {
     pub id: String,
     pub pack: String,
+    /// Its deck's topic, as a slug.
+    pub topic: String,
+    /// Its deck's topic, as the pack names it.
+    pub topic_name: String,
     pub question: String,
     pub answer: String,
     pub part: Option<PartRef>,
@@ -100,13 +107,17 @@ pub struct DeckDetail {
     pub cards: Vec<CardState>,
 }
 
-/// A session and what is left of it.
+/// A session and what is left of it: of one deck, or of the due cards of every deck of a subject
+/// (S9, "Study the N due").
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Session {
     pub id: i64,
-    /// The deck it is of, as it is now.
-    pub deck: DeckSummary,
-    /// It has every card of the deck, not only the due ones.
+    pub subject: Subject,
+    /// The deck it is of, as it is now; `None` for a session of the whole subject.
+    pub deck: Option<DeckSummary>,
+    /// How many cards of what it is of (its deck, or its subject) are due now.
+    pub due: usize,
+    /// It has every card of the deck, not only the due ones. Never for a whole subject.
     pub every_card: bool,
     /// When it was started, in milliseconds since the Unix epoch.
     pub started_at: i64,
@@ -142,6 +153,7 @@ fn today(store: &Store, answers: &HashMap<String, Vec<CardAnswer>>) -> Result<Da
 
 fn state(
     catalog: &Catalog,
+    deck: &Deck,
     card: &DeckCard,
     answers: &HashMap<String, Vec<CardAnswer>>,
     today: Date,
@@ -150,6 +162,8 @@ fn state(
     CardState {
         id: card.id.clone(),
         pack: card.pack.clone(),
+        topic: deck.slug.clone(),
+        topic_name: deck.topic.clone(),
         question: card.question.clone(),
         answer: card.answer.clone(),
         part: card.part.as_ref().map(|slug| PartRef {
@@ -202,7 +216,7 @@ fn detail(
     let cards: Vec<CardState> = deck
         .cards
         .iter()
-        .map(|card| state(catalog, card, answers, today))
+        .map(|card| state(catalog, deck, card, answers, today))
         .collect();
     DeckDetail {
         summary: summary(catalog, deck, &cards),
@@ -247,12 +261,7 @@ pub(crate) fn listed(
         .map(|deck| detail(catalog, deck, &answers, today).summary)
         .filter(|deck| !due_only || deck.due > 0)
         .collect();
-    found.sort_by_cached_key(|deck| {
-        let place = catalog
-            .topic_on_path(deck.subject, &deck.topic)
-            .map_or(usize::MAX, |(at, _)| at);
-        (deck.subject, place, crate::store::fold(&deck.topic))
-    });
+    found.sort_by_cached_key(|deck| (deck.subject, place(catalog, deck.subject, &deck.topic)));
     Ok(found)
 }
 
@@ -292,8 +301,55 @@ pub fn start(
     if cards.is_empty() {
         return Err(CardError::NothingDue(slug.to_owned()));
     }
-    let row = store.start_card_session(subject.as_str(), slug, every_card, &cards)?;
+    let row = store.start_card_session(subject.as_str(), Some(slug), every_card, &cards)?;
     view(store, catalog, row)
+}
+
+/// Start a session of every due card of `subject`, across its decks: the section's own review
+/// (S9, "Study the N due"). Deck by deck in the order [`decks`] lists them (the learning path's),
+/// each deck's in its order. Each card keeps its own days, as in a deck's session. Refused when no
+/// card of the subject is due.
+pub fn start_due(store: &Store, catalog: &Catalog, subject: Subject) -> Result<Session> {
+    let answers = store.card_answers()?;
+    let today = today(store, &answers)?;
+    let cards: Vec<String> = ordered_decks(catalog, subject)
+        .into_iter()
+        .flat_map(|deck| {
+            deck.cards
+                .iter()
+                .filter(|card| {
+                    state(catalog, deck, card, &answers, today).review.standing == Standing::Due
+                })
+                .map(|card| card.id.clone())
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    if cards.is_empty() {
+        return Err(CardError::NothingDueIn(subject));
+    }
+    let row = store.start_card_session(subject.as_str(), None, false, &cards)?;
+    view(store, catalog, row)
+}
+
+/// The decks of `subject`, in the order [`decks`] lists them: the learning path's, then the decks
+/// of topics off the path, by topic.
+fn ordered_decks(catalog: &Catalog, subject: Subject) -> Vec<&Deck> {
+    let mut found: Vec<&Deck> = catalog
+        .decks()
+        .iter()
+        .filter(|deck| deck.subject == subject)
+        .collect();
+    found.sort_by_cached_key(|deck| place(catalog, deck.subject, &deck.topic));
+    found
+}
+
+/// Where a deck of `topic` goes in its subject's list: its place on the learning path, then (off
+/// the path) by topic.
+fn place(catalog: &Catalog, subject: Subject, topic: &str) -> (usize, String) {
+    let at = catalog
+        .topic_on_path(subject, topic)
+        .map_or(usize::MAX, |(at, _)| at);
+    (at, crate::store::fold(topic))
 }
 
 /// The session `id`, as it stands.
@@ -304,29 +360,61 @@ pub fn session(store: &Store, catalog: &Catalog, id: i64) -> Result<Session> {
     view(store, catalog, row)
 }
 
-/// The deck a session is of, if a pack still has it.
-fn deck_of<'a>(catalog: &'a Catalog, row: &CardSessionRow) -> Result<&'a Deck> {
-    let subject = Subject::parse(&row.subject).ok_or_else(|| CardError::UnknownDeck {
-        subject: Subject::SystemDesign,
-        topic: row.topic.clone(),
-    })?;
-    known_deck(catalog, subject, &row.topic)
+/// What a session is of: its subject, the decks its cards may come from, and its own deck when it
+/// is of one.
+struct Scope<'a> {
+    subject: Subject,
+    decks: Vec<&'a Deck>,
+    deck: Option<&'a Deck>,
 }
 
-/// The cards of `row` that its deck still has, in the session's order.
-fn loaded(deck: &Deck, row: &CardSessionRow) -> Vec<String> {
-    row.cards
-        .iter()
-        .filter(|id| deck.cards.iter().any(|card| &card.id == *id))
-        .cloned()
-        .collect()
+impl<'a> Scope<'a> {
+    /// What `row` is of, if a pack still has it: its deck, or every deck of its subject.
+    fn of(catalog: &'a Catalog, row: &CardSessionRow) -> Result<Self> {
+        let unknown = || CardError::UnknownDeck {
+            subject: Subject::SystemDesign,
+            topic: row.topic.clone().unwrap_or_default(),
+        };
+        let subject = Subject::parse(&row.subject).ok_or_else(unknown)?;
+        Ok(match &row.topic {
+            Some(topic) => {
+                let deck = known_deck(catalog, subject, topic)?;
+                Self {
+                    subject,
+                    decks: vec![deck],
+                    deck: Some(deck),
+                }
+            }
+            None => Self {
+                subject,
+                decks: ordered_decks(catalog, subject),
+                deck: None,
+            },
+        })
+    }
+
+    /// The card `id` and its deck, if one of the decks still has it.
+    fn find(&self, id: &str) -> Option<(&'a Deck, &'a DeckCard)> {
+        self.decks
+            .iter()
+            .find_map(|deck| Some((*deck, deck.cards.iter().find(|card| card.id == id)?)))
+    }
+
+    /// The cards of `row` that its decks still have, in the session's order.
+    fn loaded(&self, row: &CardSessionRow) -> Vec<String> {
+        row.cards
+            .iter()
+            .filter(|id| self.find(id).is_some())
+            .cloned()
+            .collect()
+    }
 }
 
 fn view(store: &Store, catalog: &Catalog, row: CardSessionRow) -> Result<Session> {
-    let deck = deck_of(catalog, &row)?;
+    let scope = Scope::of(catalog, &row)?;
     let answers = store.card_answers()?;
     let today = today(store, &answers)?;
-    let ids = loaded(deck, &row);
+    let ids = scope.loaded(&row);
     let given = store.card_session_answers(row.id)?;
     let left: Vec<String> = rule::pending(
         &ids,
@@ -339,17 +427,19 @@ fn view(store: &Store, catalog: &Catalog, row: CardSessionRow) -> Result<Session
     .collect();
     let cards: Vec<CardState> = ids
         .iter()
-        .filter_map(|id| deck.cards.iter().find(|card| &card.id == id))
-        .map(|card| state(catalog, card, &answers, today))
+        .filter_map(|id| scope.find(id))
+        .map(|(deck, card)| state(catalog, deck, card, &answers, today))
         .collect();
-    let all: Vec<CardState> = deck
-        .cards
+    let summaries: Vec<DeckSummary> = scope
+        .decks
         .iter()
-        .map(|card| state(catalog, card, &answers, today))
+        .map(|deck| detail(catalog, deck, &answers, today).summary)
         .collect();
     Ok(Session {
         id: row.id,
-        deck: summary(catalog, deck, &all),
+        subject: scope.subject,
+        due: summaries.iter().map(|deck| deck.due).sum(),
+        deck: scope.deck.and(summaries.into_iter().next()),
         every_card: row.every_card,
         started_at: row.started_at,
         right: ids.len() - left.len(),
@@ -375,10 +465,10 @@ pub fn answer(
     let row = store
         .card_session(id)?
         .ok_or(CardError::UnknownSession(id))?;
-    let deck = deck_of(catalog, &row)?;
+    let scope = Scope::of(catalog, &row)?;
     let mut refusal = None;
     let recorded = store.answer_card(id, card, right, |row, given| {
-        let ids = loaded(deck, row);
+        let ids = scope.loaded(row);
         let left = rule::pending(
             &ids,
             given

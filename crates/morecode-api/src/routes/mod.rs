@@ -88,6 +88,7 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(cards::list))
         .routes(routes!(cards::get_one))
         .routes(routes!(cards::start))
+        .routes(routes!(cards::start_due))
         .routes(routes!(cards::get_session))
         .routes(routes!(cards::answer))
         .routes(routes!(quizzes::list))

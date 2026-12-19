@@ -61,6 +61,7 @@ their answers into text. `--help` on any command lists its arguments.
 | `subjects` | `GET /api/subjects` |
 | `decks [--subject S] [--due]`, `deck <topic> [--subject S]` | `GET /api/decks`, `GET /api/decks/{subject}/{topic}` |
 | `study <topic> [--subject S] [--all]`, `study show <session>` | `POST /api/decks/{subject}/{topic}/sessions`, `GET /api/card-sessions/{id}` |
+| `study due [--subject S]` | `POST /api/card-sessions` |
 | `study answer <session> <card> right\|wrong` | `POST /api/card-sessions/{id}/answers` |
 | `quizzes [--subject S] [--topic T]`, `quiz show <slug>` | `GET /api/quizzes`, `GET /api/quizzes/{slug}` |
 | `quiz check <slug> <number> <letter>`, `quiz take <slug> <letters>…` | `POST /api/quizzes/{slug}/check`, `POST /api/quizzes/{slug}/attempts` |
@@ -320,6 +321,7 @@ another.
 | `list_subjects` | | `GET /api/subjects` |
 | `list_decks`, `get_deck` | [`subject`, `due`]; `topic` [`subject`] | `GET /api/decks`, `GET /api/decks/{subject}/{topic}` |
 | `start_card_session`, `get_card_session` | `topic` [`subject`, `every_card`]; `session` | `POST /api/decks/{subject}/{topic}/sessions`, `GET /api/card-sessions/{id}` |
+| `start_due_card_session` | [`subject`] | `POST /api/card-sessions` |
 | `answer_card` | `session`, `card`, `right` | `POST /api/card-sessions/{id}/answers` |
 | `list_quizzes`, `get_quiz` | [`subject`, `topic`]; `slug` | `GET /api/quizzes`, `GET /api/quizzes/{slug}` |
 | `check_quiz_answer`, `submit_quiz` | `slug`, `number`, `choice`; `slug`, `answers[]` | `POST /api/quizzes/{slug}/check`, `POST /api/quizzes/{slug}/attempts` |

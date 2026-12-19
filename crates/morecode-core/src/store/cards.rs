@@ -14,15 +14,16 @@ use super::clock::local_date_sql;
 use super::error::{Result, StoreError};
 use super::reviews::Moment;
 
-/// A session as it was started: a deck's cards, in the order to show them.
+/// A session as it was started: a deck's cards, or the due cards of every deck of a subject, in the
+/// order to show them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CardSessionRow {
     pub id: i64,
     /// The deck's subject, as `pack.toml` writes it (`system-design`).
     pub subject: String,
-    /// The deck's topic, as a slug.
-    pub topic: String,
-    /// It has every card of the deck, not only those that were due.
+    /// The deck's topic, as a slug; `None` for a session of the whole subject's due cards (S9).
+    pub topic: Option<String>,
+    /// It has every card of the deck, not only those that were due. Never for a whole subject.
     pub every_card: bool,
     /// The ids of its cards, in order.
     pub cards: Vec<String>,
@@ -78,11 +79,12 @@ const SESSION_SQL: &str =
     "SELECT id, subject, topic, every_card, cards, started_at FROM card_sessions WHERE id = ?1";
 
 impl Store {
-    /// Start a session of `cards`, the deck of `topic` of `subject`, now.
+    /// Start a session of `cards`, now: of the deck of `topic` of `subject`, or with no `topic` of
+    /// due cards of every deck of `subject` (then `every_card` must be false).
     pub fn start_card_session(
         &self,
         subject: &str,
-        topic: &str,
+        topic: Option<&str>,
         every_card: bool,
         cards: &[String],
     ) -> Result<CardSessionRow> {
@@ -100,7 +102,7 @@ impl Store {
         Ok(CardSessionRow {
             id,
             subject: subject.to_owned(),
-            topic: topic.to_owned(),
+            topic: topic.map(str::to_owned),
             every_card,
             cards: cards.to_vec(),
             started_at: now,

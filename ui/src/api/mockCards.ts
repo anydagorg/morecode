@@ -1,5 +1,6 @@
 /*
- * The decks of the mock (the routes under `GET /api/decks`, `GET /api/card-sessions/{id}`):
+ * The decks of the mock (the routes under `GET /api/decks`, `/api/card-sessions`): a deck's
+ * sessions and the section's (every due card of System design, deck by deck in the path's order),
  * the sample System design pack's cards, answered by the rules of `docs/architecture/core.md`,
  * "Cards" (`cards/rule.rs`) as far as a screen can tell them apart: right answers go back on day 1,
  * 3, 7 and 30 and then master the card, a wrong one is due now and starts its days again, and a
@@ -64,7 +65,8 @@ function answered(before: Standing, right: boolean, at: number): Standing {
 interface MockSession {
   readonly id: number;
   readonly subject: Schemas["Subject"];
-  readonly topic: string;
+  /** The deck's topic; null for a session of every due card of the section. */
+  readonly topic: string | null;
   readonly every: boolean;
   readonly startedAt: number;
   readonly cards: readonly string[];
@@ -134,13 +136,15 @@ export function mockCards(
     const step = (one.step ?? -1) + 1;
     return step > 3 ? { kind: "mastered" } : { kind: "days", days: STEPS[step] ?? 1 };
   };
-  const card = (text: CardText): Card => {
+  const card = (text: CardText, topic: PathTopic): Card => {
     const one = at(text.id);
     const state = standingOf(one);
     const comes = state === "coming" || state === "due";
     return {
       id: text.id,
       pack: "system-design",
+      topic: topic.slug,
+      topic_name: topic.name,
       question: text.question,
       answer: text.answer,
       part: text.part === null ? null : { slug: text.part, title: pageTitle(text.part) },
@@ -191,19 +195,34 @@ export function mockCards(
       .map(([id]) => id);
     return [...fresh, ...wrong];
   };
-  const sessionBody = (session: MockSession, topic: PathTopic): Session => {
-    const texts = new Map(cardsOf(topic).map((text) => [text.id, text]));
+  /** The decks a session's cards come from: its own, or every deck of the section. */
+  const decksOf = (session: MockSession): PathTopic[] =>
+    session.topic === null
+      ? topics().filter((topic) => cardsOf(topic).length > 0)
+      : topics().filter((topic) => topic.slug === session.topic);
+  /** A card of the session's decks, with its deck. */
+  const textOf = (session: MockSession, id: string) => {
+    for (const topic of decksOf(session)) {
+      const text = cardsOf(topic).find((one) => one.id === id);
+      if (text) return { text, topic };
+    }
+    return undefined;
+  };
+  const sessionBody = (session: MockSession): Session => {
     const ids = left(session);
     const done = new Set(session.cards);
     for (const id of ids) done.delete(id);
+    const decks = decksOf(session).map(deckState);
     return {
       id: session.id,
-      deck: deckState(topic),
+      subject: session.subject,
+      deck: session.topic === null ? null : (decks[0] ?? null),
+      due: decks.reduce((sum, deck) => sum + deck.due, 0),
       every_card: session.every,
       started_at: session.startedAt,
       cards: session.cards.flatMap((id) => {
-        const text = texts.get(id);
-        return text ? [card(text)] : [];
+        const found = textOf(session, id);
+        return found ? [card(found.text, found.topic)] : [];
       }),
       left: ids,
       next: ids[0] ?? null,
@@ -212,8 +231,6 @@ export function mockCards(
       over: ids.length === 0,
     };
   };
-  const topicOf = (session: MockSession) =>
-    topics().find((topic) => topic.slug === session.topic) as PathTopic;
   const noDeck = (subject: string, slug: string) =>
     refuse(404, "unknown_deck", `there is no deck for \`${slug}\` in \`${subject}\``);
 
@@ -225,7 +242,7 @@ export function mockCards(
         if (!found) return noDeck(subject, topic);
         return json({
           deck: deckState(found),
-          cards: cardsOf(found).map(card),
+          cards: cardsOf(found).map((text) => card(text, found)),
         } satisfies Schemas["Deck"]);
       },
     ],
@@ -251,7 +268,42 @@ export function mockCards(
         };
         next += 1;
         sessions.set(session.id, session);
-        return json(sessionBody(session, found), 201);
+        return json(sessionBody(session), 201);
+      },
+    ],
+    [
+      "POST /api/card-sessions",
+      async (request) => {
+        const body = (await request.json().catch(() => null)) as Schemas["NewDueSession"] | null;
+        const subject = body?.subject;
+        if (subject !== "system-design" && subject !== "algorithms") {
+          return refuse(422, "invalid_body", "the body must name a `subject`");
+        }
+        if (!subjects.includes(subject)) {
+          return refuse(404, "unknown_subject", `no installed pack teaches \`${subject}\``);
+        }
+        // Deck by deck in the path's order, each deck's cards in its order.
+        const wanted =
+          subject === "system-design"
+            ? topics().flatMap((topic) =>
+                cardsOf(topic).filter((text) => standingOf(at(text.id)) === "due"),
+              )
+            : [];
+        if (wanted.length === 0) {
+          return refuse(422, "nothing_due", "no card of System design is due");
+        }
+        const session: MockSession = {
+          id: next,
+          subject,
+          topic: null,
+          every: false,
+          startedAt: now(),
+          cards: wanted.map((text) => text.id),
+          given: [],
+        };
+        next += 1;
+        sessions.set(session.id, session);
+        return json(sessionBody(session), 201);
       },
     ],
     [
@@ -259,7 +311,7 @@ export function mockCards(
       (_request, { id = "" }) => {
         const session = sessions.get(Number(id));
         if (!session) return refuse(404, "unknown_session", `there is no card session ${id}`);
-        return json(sessionBody(session, topicOf(session)));
+        return json(sessionBody(session));
       },
     ],
     [
@@ -281,10 +333,11 @@ export function mockCards(
         }
         standing.set(cardId, answered(at(cardId), right, now()));
         session.given.push({ card: cardId, right });
-        const text = cardsOf(topicOf(session)).find((one) => one.id === cardId);
+        const found = textOf(session, cardId);
+        if (!found) return refuse(404, "unknown_deck", `\`${cardId}\` is in no deck`);
         return json({
-          card: card(text as CardText),
-          session: sessionBody(session, topicOf(session)),
+          card: card(found.text, found.topic),
+          session: sessionBody(session),
         } satisfies Schemas["CardAnswered"]);
       },
     ],

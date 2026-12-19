@@ -107,6 +107,41 @@
         }
       }
     },
+    "/api/card-sessions": {
+      "post": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Start a session of every due card of a subject, across its decks: its section's \"Study the N due\"",
+        "description": "Deck by deck in the learning path's order, each deck's cards in its order. Each card keeps its own days, as in a deck's session, and a wrong one comes back before the session ends. 422 `nothing_due` when no card of the subject is due.",
+        "operationId": "startDueCardSession",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewDueSession"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The session, with `deck` null and its first card in `next`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardSession"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/card-sessions/{id}": {
       "get": {
         "tags": [
@@ -2447,6 +2482,8 @@
         "required": [
           "id",
           "pack",
+          "topic",
+          "topic_name",
           "question",
           "answer",
           "part",
@@ -2533,6 +2570,14 @@
             "format": "int32",
             "description": "The step its last right answer put it on, 0 to 3 (day 1, 3, 7 and 30); null when it is new,\nwas answered wrong last, or is mastered.",
             "minimum": 0
+          },
+          "topic": {
+            "type": "string",
+            "description": "Its deck's topic, as a slug."
+          },
+          "topic_name": {
+            "type": "string",
+            "description": "Its deck's topic, as the pack names it (`Caching`): a session of a whole subject shows it."
           }
         }
       },
@@ -2595,10 +2640,12 @@
       },
       "CardSession": {
         "type": "object",
-        "description": "A session of a deck's cards, and what is left of it.",
+        "description": "A session of a deck's cards, or of every due card of a subject (its section's \"Study the N\ndue\"), and what is left of it.",
         "required": [
           "id",
+          "subject",
           "deck",
+          "due",
           "every_card",
           "started_at",
           "cards",
@@ -2617,12 +2664,24 @@
             "description": "Its cards, in the order it started with, as they stand now."
           },
           "deck": {
-            "$ref": "#/components/schemas/DeckState",
-            "description": "The deck, as it stands now."
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DeckState",
+                "description": "The deck, as it stands now; null for a session of every due card of `subject`, whose cards\neach name their topic."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "due": {
+            "type": "integer",
+            "description": "How many cards of its deck, or of its subject, are due now.",
+            "minimum": 0
           },
           "every_card": {
             "type": "boolean",
-            "description": "It has every card of the deck; otherwise the cards that were due when it started."
+            "description": "It has every card of the deck; otherwise the cards that were due when it started. Never\nfor a subject's session."
           },
           "id": {
             "type": "integer",
@@ -2655,6 +2714,9 @@
             "type": "integer",
             "format": "int64",
             "description": "When it was started, in milliseconds since the Unix epoch."
+          },
+          "subject": {
+            "$ref": "#/components/schemas/Subject"
           },
           "wrong": {
             "type": "integer",
@@ -3859,6 +3921,20 @@
           "keep_current": {
             "type": "boolean",
             "description": "First keep the draft this replaces in `/api/not-run`, if it was never run: for code that\ntakes the place of what the user typed."
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewDueSession": {
+        "type": "object",
+        "description": "Which section to review.",
+        "required": [
+          "subject"
+        ],
+        "properties": {
+          "subject": {
+            "$ref": "#/components/schemas/Subject",
+            "description": "The subject whose due cards to study, across its decks. One no installed pack teaches is\n404 `unknown_subject`."
           }
         },
         "additionalProperties": false

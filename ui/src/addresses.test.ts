@@ -25,5 +25,7 @@ test("the screens with a bar of their own are the card session and the quiz", ()
   expect(isSessionPath("/quiz/choosing-a-cache")).toBe(true);
   expect(isSessionPath("/quiz")).toBe(false);
   expect(isSessionPath("/cards")).toBe(false);
-  expect(isSessionPath("/study/system-design")).toBe(false);
+  expect(isSessionPath("/study/system-design")).toBe(true);
+  expect(isSessionPath("/study")).toBe(false);
+  expect(isSessionPath("/study/system-design/caching/x")).toBe(false);
 });

@@ -324,6 +324,13 @@ struct StudyDeck {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+struct StudyDue {
+    /// The section's subject; `system-design` when left out.
+    subject: Option<Subject>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct CardSessionId {
     /// The session's `id`, as `start_card_session` gives it.
     session: i64,
@@ -1228,6 +1235,32 @@ impl Server {
         call(move |client| {
             let route = path(&["decks", &deck_subject(subject), &topic, "sessions"]);
             client.post(&route, &serde_json::json!({ "every_card": every_card }))
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Start a flashcard session of every due card of a subject, across its decks: \
+                       its section's own review (\"Study the N due\"). Deck by deck in the \
+                       learning path's order; `deck` is null and each card names its `topic` and \
+                       `topic_name`. Refused with `nothing_due` when no card is due. Study it as a \
+                       deck's session, with `answer_card`: each card keeps its own days, and one \
+                       answered wrong comes back before the session ends.",
+        annotations(
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
+    )]
+    async fn start_due_card_session(
+        &self,
+        Parameters(StudyDue { subject }): Parameters<StudyDue>,
+    ) -> CallToolResult {
+        call(move |client| {
+            client.post(
+                &path(&["card-sessions"]),
+                &serde_json::json!({ "subject": deck_subject(subject) }),
+            )
         })
         .await
     }

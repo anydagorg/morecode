@@ -121,6 +121,61 @@ test("a session of the due cards says so when none is due, and offers every card
   );
 });
 
+test("Study the N due opens one session of every due card of the section, each with its topic", async () => {
+  // 2 cards due in Load balancing and 3 in Caching.
+  const mock = createMockApi({
+    subjects: ["algorithms", "system-design"],
+    cards: new Map([
+      ["Load balancing", { known: 0, due: 2 }],
+      ["Caching", { known: 0, due: 3 }],
+    ]),
+  });
+  await open(["/cards"], mock);
+  fireEvent.click(await screen.findByRole("link", { name: "Study the 5 due" }));
+  await screen.findByRole("button", { name: /Show answer/ });
+  expect(count()).toBe("Card 1 of 5 · 5 due");
+  expect(bar().getByText("Flashcards")).toBeTruthy();
+  expect(bar().getByText("System design")).toBeTruthy();
+  expect(document.querySelectorAll(".mc-bar-pill")).toHaveLength(1);
+  expect(bar().getByRole("link", { name: /Cards & quizzes/ })).toBeTruthy();
+  // Deck by deck in the path's order; each card says its topic and its part.
+  const part = () => document.querySelector(".mc-card-part")?.textContent;
+  expect(part()).toBe("Load balancing");
+  expect(question()).toBe("What does a load balancer do?");
+  const parts: (string | null | undefined)[] = [];
+  for (let at = 1; at <= 5; at += 1) {
+    await screen.findByRole("button", { name: /Show answer/ });
+    parts.push(part());
+    key(" ");
+    key("2");
+    await screen.findByText(at < 5 ? new RegExp(`^Card ${at + 1} of 5`) : "Session complete", {
+      selector: ".mc-bar-count",
+    });
+  }
+  expect(parts).toEqual([
+    "Load balancing",
+    "Load balancing",
+    "Caching",
+    "Caching · Invalidation",
+    "Caching · Invalidation",
+  ]);
+  const summary = await screen.findByRole("heading", { name: "Session complete" });
+  const numbers = within(summary.closest("section") as HTMLElement);
+  expect(numbers.getByText("Right").nextElementSibling?.textContent).toBe("5");
+  expect(numbers.getByText("System design")).toBeTruthy();
+  // A section's session has no "every card" to study again.
+  expect(screen.queryByRole("button", { name: "Study every card again" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Back to Cards & quizzes" })).toBeTruthy();
+});
+
+test("the section's session with nothing due says so, with the way back only", async () => {
+  await open(["/study/system-design?from=cards"]);
+  await screen.findByRole("heading", { name: "No card is due here" });
+  expect(screen.getByText("Every card of System design has its day still to come.")).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "Study every card" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Back to Cards & quizzes" })).toBeTruthy();
+});
+
 test("a subject or deck that does not exist is said so, with the bar's back to Cards & quizzes", async () => {
   await open(["/study/chemistry/caching"]);
   await screen.findByRole("heading", { name: "No such deck" });

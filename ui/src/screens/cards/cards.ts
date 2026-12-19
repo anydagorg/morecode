@@ -3,7 +3,7 @@
  * out from `GET /api/path` (a deck's counts and its place) and `GET /api/quizzes` (the best scores).
  * Nothing here counts a state: the server decides them (S6, S7, S8).
  */
-import { type SubjectId, studyAddress } from "../../addresses";
+import { type SubjectId, studyAddress, studyDueAddress } from "../../addresses";
 import type { Schemas } from "../../api/client";
 import type { Status } from "../../components/StatusDot";
 import type { Path, Topic } from "../learn/path";
@@ -36,13 +36,11 @@ export const studyOf = (subject: SubjectId, deck: Pick<Deck, "slug" | "due">): s
   studyAddress(subject, deck.slug, deck.due > 0 ? undefined : { all: true });
 
 /**
- * "Study the N due": N counts every due card of the section. Sessions are one deck's (`POST
- * /api/decks/{subject}/{topic}/sessions`), so the button opens the first deck with a card due, in
- * the path's order; null when nothing is due.
+ * "Study the N due": one session of every due card of the section, across its decks (`POST
+ * /api/card-sessions`), so it holds the N the button counts; null when nothing is due.
  */
 export function studyDue(subject: SubjectId, decks: readonly Deck[]): string | null {
-  const first = decks.find((deck) => deck.due > 0);
-  return first ? studyOf(subject, first) : null;
+  return decks.some((deck) => deck.due > 0) ? studyDueAddress(subject) : null;
 }
 
 /** The dot of a deck: done when every card is known (S6), started when one was answered. */

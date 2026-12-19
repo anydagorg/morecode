@@ -291,10 +291,15 @@ at `/api/openapi.json`. What is worth saying beyond it:
   - `POST /api/decks/{subject}/{topic}/sessions` (201) starts a session of its due cards, or with
     `{"every_card": true}` of all of them; the body may be left out. With nothing due and not every
     card asked for it is 422 `nothing_due`; a card never answered is `new`, not due, so a deck's first
-    session asks for every card. A session is `{id, deck, every_card, started_at, cards,
-    left, next, right, wrong, over}`: `cards` in its order as they stand now, `left` the ids still
+    session asks for every card. A session is `{id, subject, deck, due, every_card, started_at,
+    cards, left, next, right, wrong, over}`, with `due` how many cards of its deck (or subject) are
+    due now and each card's `topic` and `topic_name` its deck's: `cards` in its order as they stand now, `left` the ids still
     to answer, `next` the first of them or null, `right` how many cards were last answered right in
     it, `wrong` how many wrong answers it had, and `over` when nothing is left.
+  - `POST /api/card-sessions` `{subject}` (201) starts a session of every due card of the subject,
+    across its decks, deck by deck in the path's order: its section's "Study the N due" (S9). `deck`
+    is null in it. 422 `nothing_due` when no card is due, 404 `unknown_subject` for one no pack
+    teaches.
   - `GET /api/card-sessions/{id}` reads one, 404 `unknown_session` when there is none.
   - `POST /api/card-sessions/{id}/answers` `{card, right}` answers a card: it answers `{card,
     session}`, the card as it stands now. A wrong card stays in `left`, after the others; a right

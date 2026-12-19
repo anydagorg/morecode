@@ -72,10 +72,22 @@ fn fill(store: &Store) {
     store.note_opened("two-sum", Happened::Hint, None).unwrap();
     store.mark_lesson_read("big-o").unwrap();
     let session = store
-        .start_card_session("system-design", "caching", false, &["caching-1".to_owned()])
+        .start_card_session(
+            "system-design",
+            Some("caching"),
+            false,
+            &["caching-1".to_owned()],
+        )
         .unwrap();
     store
         .answer_card(session.id, "caching-1", true, |_, _| true)
+        .unwrap();
+    // A session of every due card of the section names no topic (S9).
+    let section = store
+        .start_card_session("system-design", None, false, &["caching-1".to_owned()])
+        .unwrap();
+    store
+        .answer_card(section.id, "caching-1", false, |_, _| true)
         .unwrap();
     store
         .record_quiz_attempt("choosing-a-cache", &[0, 1], 1, 2)
@@ -251,8 +263,8 @@ fn a_reset_clears_all_progress_keeps_the_settings_and_a_restore_brings_it_back()
     assert_eq!(reset.cleared["submissions"], 2);
     assert_eq!(reset.cleared["drafts"], 2);
     assert_eq!(reset.cleared["lesson_reads"], 1);
-    assert_eq!(reset.cleared["card_sessions"], 1);
-    assert_eq!(reset.cleared["card_answers"], 1);
+    assert_eq!(reset.cleared["card_sessions"], 2);
+    assert_eq!(reset.cleared["card_answers"], 2);
     assert_eq!(reset.cleared["quiz_attempts"], 1);
     assert!(!reset.cleared.contains_key("settings"));
 

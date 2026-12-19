@@ -42,6 +42,7 @@ export const routes: RouteObject[] = [
       { path: "sd/learn/:topic/:part?", element: <Lesson subject={SYSTEM_DESIGN} /> },
       { path: "cards", element: <Cards /> },
       // A card session and a quiz are full screen, with a bar of their own, as a problem is (S10).
+      { path: "study/:subject", element: <Study /> },
       { path: "study/:subject/:topic", element: <Study /> },
       { path: "quiz/:slug", element: <QuizScreen /> },
       { path: "settings", element: <Settings /> },

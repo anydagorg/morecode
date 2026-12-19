@@ -274,6 +274,13 @@ pub enum Command {
 
 #[derive(Subcommand)]
 pub enum StudyCommand {
+    /// Study every due card of a section, across its decks, in the learning path's order: the
+    /// section's own review ("Study the N due" on Cards & quizzes).
+    Due {
+        /// The section's subject; System design when left out.
+        #[arg(long, ignore_case = true)]
+        subject: Option<Subject>,
+    },
     /// See a session: how far it is, and the next card.
     Show {
         /// The id `morecode study` printed.

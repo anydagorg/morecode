@@ -63,7 +63,7 @@ Times are milliseconds since the Unix epoch (UTC). Durations carry their unit in
 | `not_run` | user | `id` (only grows), `slug`, `language`, `code`, `created_at`: code that was in the editor and [never run](#code-that-was-never-run) |
 | `lesson_reads` | user | `id` (only grows), `slug`, `read_at`: one row each time a wiki page is [marked read](#lesson-read-marks); no foreign key, and no index table is read to write it |
 | `quiz_attempts` | user | `id` (only grows), `quiz` (the quiz's slug), `answers` (a JSON array: the choice picked for each question, from 0), `score` (how many were right, at most `questions`), `questions` (how many the quiz had then, at least 1), `taken_at`: one row each time a [quiz](#quizzes) is taken to the end; no foreign key |
-| `card_sessions` | user | `id` (only grows), `subject`, `topic` (the deck's topic as a slug), `every_card` (0 or 1), `cards` (the ids it started with, a JSON array in the order to show them), `started_at`: a [flashcard session](#flashcards) |
+| `card_sessions` | user | `id` (only grows), `subject`, `topic` (the deck's topic as a slug; NULL for a session of every due card of the subject), `every_card` (0 or 1; always 0 with no topic), `cards` (the ids it started with, a JSON array in the order to show them), `started_at`: a [flashcard session](#flashcards) |
 | `card_answers` | user | `id` (only grows), `session` (deleted with it), `card` (the card's id; no foreign key), `right` (0 or 1), `at`: each answer to a card, one row each |
 | `problems` | index | `slug`, `pack`, `position` (display order in the pack), `title`, `title_folded` (lowercase, for search and sorting), `topic_list` (the topics as a JSON array, in the pack's order, the main one first, so listing needs no query per problem), `difficulty` (`easy`/`medium`/`hard`), `limits` (JSON), `hash` |
 | `problem_topics` | index | `slug`, `topic`, for the topic filter; it has no order |
@@ -126,7 +126,9 @@ stays `NULL` for a submission recorded before it and for every submission that i
 Submit; version 5 adds `review_dates`, `attempt_events` and `not_run`, and the index
 `submits_by_slug`, which holds all the [review queue](#reviews) reads of a Submit; version 6 adds
 `lesson_reads`, empty for a store that had none; version 7 adds `quiz_attempts`, likewise; version 8
-adds `card_sessions` and `card_answers` ([flashcards](#flashcards)), likewise.
+adds `card_sessions` and `card_answers` ([flashcards](#flashcards)), likewise; version 9 lets a
+session name no topic (a section's, S9), making both tables again with every row, its id and each
+table's high-water mark of ids kept, sessions still before answers.
 
 Foreign keys are off while migrations run because SQLite cannot turn them off inside a
 transaction, and with them on, its recipe for changing a table (create `t_new`, copy the rows,
@@ -660,6 +662,14 @@ order. A card never answered is **new**, not due, as a problem never solved is n
 started the first time with `every_card`, and a new deck is not among those with cards due. Asking for the due ones when none is refused (`CardError::NothingDue`),
 so a session always has a card. The session keeps that list (`card_sessions.cards`): cards added to
 the deck later are not in it, and one that leaves every pack is left out of it as it is read.
+
+`cards::start_due(store, catalog, subject)` is the section's own review (S9, "Study the N due"): one
+session of **every due card of the subject**, across its decks, deck by deck in the order `decks`
+lists them (the path's), each deck's in its order. Its row names no topic; `Session::deck` is `None`
+and each card says its topic (`CardState::topic`, `topic_name`). Nothing due is refused
+(`CardError::NothingDueIn`). It is studied as a deck's session: the same `left`, the same answers,
+and each card keeps its own days. `Session::due` counts the cards due now of what the session is of,
+its deck or its subject.
 
 What it has **left** (`Session::left`, the first is the next) is `rule::pending`: the cards it never
 answered, in its order, then those whose last answer in it was wrong, in the order of those answers.

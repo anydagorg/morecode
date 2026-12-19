@@ -90,10 +90,10 @@ test("the line under the title adds up the section", async () => {
   ).toBeTruthy();
 });
 
-test("Study the N due counts every due card and opens the first deck with some due", async () => {
+test("Study the N due counts every due card and opens one session of the section", async () => {
   await open();
   const study = main().getByRole("link", { name: "Study the 5 due" });
-  expect(study.getAttribute("href")).toBe("/study/system-design/requirements?from=cards");
+  expect(study.getAttribute("href")).toBe("/study/system-design?from=cards");
 });
 
 test("a row opens its deck's session: the due cards, or every card for a deck with none due", async () => {
