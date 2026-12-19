@@ -1,9 +1,11 @@
 import { EyeOff, List, Search, Star } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useLocation, useNavigate } from "react-router";
+import { ALGORITHMS } from "../addresses";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { blindSettled, onBlindChange, orderHidden } from "../blind";
+import { SectionLabel } from "../components/SectionLabel";
 import { SandboxNotice } from "../shell/SandboxNotice";
 import { SettingsLink } from "../shell/SettingsLink";
 import { listenKeys } from "../shell/shortcuts";
@@ -198,7 +200,10 @@ function ProblemsScreen({
       <SandboxNotice />
       <div className="mc-problems-inner">
         <div className="mc-problems-head">
-          <h1 className="mc-page-title">Problems</h1>
+          <div>
+            <SectionLabel subject={ALGORITHMS} />
+            <h1 className="mc-page-title">Problems</h1>
+          </div>
           <p className="mc-problems-sub" role="status">
             {count}
           </p>

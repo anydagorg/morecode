@@ -1000,6 +1000,7 @@ fn settings_and_the_machine() {
             "app_text_percent",
             "remember_place",
             "timer_on_typing",
+            "folded_sections",
         ],
     );
     assert_eq!(home.ok(&["config", "get", "theme"]), "system\n");
@@ -1028,6 +1029,26 @@ fn settings_and_the_machine() {
     assert_eq!(
         home.ok(&["config", "set", "timer_on_typing", "on"]),
         "timer_on_typing = true\n"
+    );
+    // Folded sections: subjects, one or a list, or none.
+    assert_eq!(home.ok(&["config", "get", "folded_sections"]), "[]\n");
+    assert_eq!(
+        home.ok(&["config", "set", "folded_sections", "system-design"]),
+        "folded_sections = [\"system-design\"]\n"
+    );
+    assert_eq!(
+        home.json(&[
+            "config",
+            "set",
+            "folded_sections",
+            "algorithms, system-design"
+        ])["folded_sections"],
+        serde_json::json!(["algorithms", "system-design"])
+    );
+    home.refused(&["config", "set", "folded_sections", "cooking"]);
+    assert_eq!(
+        home.json(&["config", "set", "folded_sections", "none"])["folded_sections"],
+        serde_json::json!([])
     );
     assert_eq!(
         home.json(&["config", "set", "theme", "paper"])["theme"],

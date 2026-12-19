@@ -1,5 +1,5 @@
 /*
- * `#/learn/<topic>` and `#/learn/<topic>/<part>`: a topic's lesson (M8; docs/design/mvp.md, "A
+ * `#/learn/<topic>` and `#/learn/<topic>/<part>` (`#/sd/learn/…` for System design): a topic's lesson (M8; docs/design/mvp.md, "A
  * lesson"; docs/architecture/ui.md, "A lesson"). The topic's wiki pages are its parts, the overview
  * first; the page shown is the part the address names. Around it, what `GET /api/path` says of the
  * topic: its place, read time, the topics it builds on and its problems in one line under the title,
@@ -9,13 +9,14 @@
 import { FileQuestion } from "lucide-react";
 import { Fragment, type ReactNode, useCallback } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router";
-import { LEARN, lessonPath } from "../addresses";
+import { ALGORITHMS, learnPath, lessonPath, type SubjectId, SYSTEM_DESIGN } from "../addresses";
 import { StatusDot } from "../components/StatusDot";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
 import { TopicIcon } from "../topics/TopicIcon";
 import { LessonPart, Parts, useContentsBeside } from "./learn/LessonParts";
 import { LessonRead } from "./learn/LessonRead";
 import {
+  knownOf,
   lessonOf,
   neighbours,
   nextTopic,
@@ -57,8 +58,9 @@ export function Difficulty({ of }: { of: Problem["difficulty"] }) {
  * on (links) and how many of its problems are solved. What a topic has not
  * (a group, a topic before it) is left out of the line rather than said.
  */
-function Facts({ topic }: { topic: Topic }) {
+function Facts({ topic, subject }: { topic: Topic; subject: SubjectId }) {
   const { lesson, builds_on, solved, total } = topic;
+  const known = knownOf(topic);
   const facts: { key: string; fact: ReactNode }[] = [
     ...(topic.group !== null ? [{ key: "group", fact: topic.group }] : []),
     {
@@ -75,7 +77,7 @@ function Facts({ topic }: { topic: Topic }) {
                 {builds_on.map((before, at) => (
                   <Fragment key={before.slug}>
                     {at > 0 && ", "}
-                    <Link to={lessonPath(before.slug)}>{before.name}</Link>
+                    <Link to={lessonPath(before.slug, undefined, subject)}>{before.name}</Link>
                   </Fragment>
                 ))}
               </>
@@ -83,17 +85,31 @@ function Facts({ topic }: { topic: Topic }) {
           },
         ]
       : []),
-    {
-      key: "solved",
-      fact:
-        total > 0 ? (
-          <>
-            <strong className="mc-lesson-solved">{solved}</strong> of {total} solved
-          </>
-        ) : (
-          "No problems"
-        ),
-    },
+    // What Algorithms solves, System design knows (S5).
+    subject === SYSTEM_DESIGN
+      ? {
+          key: "known",
+          fact:
+            known.total > 0 ? (
+              <>
+                <strong className="mc-lesson-solved">{known.known}</strong> of {known.total} cards
+                known
+              </>
+            ) : (
+              "No cards yet"
+            ),
+        }
+      : {
+          key: "solved",
+          fact:
+            total > 0 ? (
+              <>
+                <strong className="mc-lesson-solved">{solved}</strong> of {total} solved
+              </>
+            ) : (
+              "No problems"
+            ),
+        },
   ];
   return (
     <p className="mc-lesson-facts">
@@ -153,11 +169,13 @@ function End({
   path,
   topic,
   part,
+  subject,
   onChange,
 }: {
   path: Path;
   topic: Topic;
   part: Part | undefined;
+  subject: SubjectId;
   onChange: () => Promise<void>;
 }) {
   const { previous, next: following } = neighbours(topic, part);
@@ -166,7 +184,7 @@ function End({
   return (
     <nav className="mc-lesson-end" aria-label="Lesson">
       {previous ? (
-        <Link className="mc-button" to={partPath(topic, previous.slug)} rel="prev">
+        <Link className="mc-button" to={partPath(topic, previous.slug, subject)} rel="prev">
           <span aria-hidden="true">←</span>
           {partName(previous)}
         </Link>
@@ -177,7 +195,7 @@ function End({
         {following ? (
           <Link
             className="mc-button mc-button-primary"
-            to={partPath(topic, following.slug)}
+            to={partPath(topic, following.slug, subject)}
             rel="next"
           >
             Next: {partName(following)}
@@ -187,7 +205,11 @@ function End({
           <>
             <LessonRead topic={topic} onChange={onChange} />
             {onward && (
-              <Link className="mc-button" to={lessonPath(onward.slug)} rel="next">
+              <Link
+                className="mc-button"
+                to={lessonPath(onward.slug, undefined, subject)}
+                rel="next"
+              >
                 Next topic: {onward.name}
                 <span aria-hidden="true">→</span>
               </Link>
@@ -208,17 +230,19 @@ function LessonScreen({
   path,
   topic,
   part,
+  subject,
   onChange,
 }: {
   path: Path;
   topic: Topic;
   part: Part | undefined;
+  subject: SubjectId;
   onChange: () => Promise<void>;
 }) {
   const { hash, key } = useLocation();
   const address = useCallback(
-    (slug: string) => lessonOf(path.topics, slug)?.address ?? null,
-    [path.topics],
+    (slug: string) => lessonOf(path.topics, slug, subject)?.address ?? null,
+    [path.topics, subject],
   );
   // The parts are a list beside the text in a wide window, and tabs over it in a narrow one; a
   // lesson of one part has neither (S14).
@@ -231,7 +255,10 @@ function LessonScreen({
           <div className="mc-lesson-layout">
             <div className="mc-lesson-main">
               <nav className="mc-lesson-crumbs" aria-label="Breadcrumb">
-                <Link to={LEARN}>Learn</Link>
+                {/* System design's lessons say their section, as its Learn does (S4). */}
+                <Link to={learnPath(subject)}>
+                  {subject === SYSTEM_DESIGN ? "System design" : "Learn"}
+                </Link>
                 <span aria-hidden="true"> / </span>
                 <span aria-current="page">{topic.name}</span>
               </nav>
@@ -240,8 +267,10 @@ function LessonScreen({
                   <TopicIcon topic={topic.name} size={24} />
                 </span>
                 <h1 className="mc-lesson-title">{topic.name}</h1>
-                <Facts topic={topic} />
-                {part && !beside && <Parts topic={topic} current={part} form="tabs" />}
+                <Facts topic={topic} subject={subject} />
+                {part && !beside && (
+                  <Parts topic={topic} current={part} form="tabs" subject={subject} />
+                )}
               </header>
               {part ? (
                 <LessonPart key={part.slug} slug={part.slug} hash={hash} nonce={key} />
@@ -249,11 +278,11 @@ function LessonScreen({
                 <p className="mc-lesson-none">This topic has no lesson to read yet.</p>
               )}
               {neighbours(topic, part).next === undefined && <Practice topic={topic} part={part} />}
-              <End path={path} topic={topic} part={part} onChange={onChange} />
+              <End path={path} topic={topic} part={part} subject={subject} onChange={onChange} />
             </div>
             {part && beside && (
               <aside className="mc-lesson-aside">
-                <Parts topic={topic} current={part} form="contents" />
+                <Parts topic={topic} current={part} form="contents" subject={subject} />
               </aside>
             )}
           </div>
@@ -263,10 +292,10 @@ function LessonScreen({
   );
 }
 
-export function Lesson() {
+export function Lesson({ subject = ALGORITHMS }: { subject?: SubjectId }) {
   const params = useParams();
   const { hash } = useLocation();
-  const result = usePath();
+  const result = usePath(subject);
   if (result.status === "loading") {
     return (
       <>
@@ -287,7 +316,7 @@ export function Lesson() {
       <EmptyState icon={FileQuestion} title="No such topic">
         <p>
           The learning path has no topic called “{params.topic}”.{" "}
-          <Link to={LEARN}>See them all</Link>.
+          <Link to={learnPath(subject)}>See them all</Link>.
         </p>
       </EmptyState>
     );
@@ -295,9 +324,12 @@ export function Lesson() {
   const part = partOf(topic, params.part);
   // The first part's address is the lesson's own, and a page of another lesson goes to it.
   if (params.part !== undefined && (!part || part === topic.lesson.parts[0])) {
-    const elsewhere = lessonOf(path.topics, params.part);
+    const elsewhere = lessonOf(path.topics, params.part, subject);
     return (
-      <Navigate to={{ pathname: elsewhere?.address ?? lessonPath(topic.slug), hash }} replace />
+      <Navigate
+        to={{ pathname: elsewhere?.address ?? lessonPath(topic.slug, undefined, subject), hash }}
+        replace
+      />
     );
   }
   return (
@@ -307,6 +339,7 @@ export function Lesson() {
       path={path}
       topic={topic}
       part={part}
+      subject={subject}
       onChange={result.refresh}
     />
   );

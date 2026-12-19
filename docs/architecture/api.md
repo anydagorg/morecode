@@ -182,7 +182,11 @@ at `/api/openapi.json`. What is worth saying beyond it:
   ([ui.md](ui.md#where-you-left-off)); the server keeps the switch only. `timer_on_typing` (`true` or
   `false`, `true` until set) is whether the solve timer starts on the first change to the code
   ([ui.md](ui.md#the-timer-starts-on-the-first-change-to-the-code)); the timer is the app's, the
-  server keeps the switch only.
+  server keeps the switch only. `folded_sections` (a list of subjects, `[]` until set) is the
+  sidebar's sections that are folded to their name ([ui.md](ui.md#sections-s1)); each is kept once
+  in the order it was folded, a value that is not a list of subjects is 422 `invalid_body`, and a
+  `PATCH` with a list replaces the list. Settings are kept by a reset and travel in a backup, so the
+  fold follows the user's data.
 - `GET /api/agents`: `setup`, how to add MoreCode to Claude Code, OpenCode and any other MCP client
   (each `{agent, name, steps}`, a step `{what, kind, text}` with `kind` `command` or `json`);
   `link`, only when `APPIMAGE` is set in the server's environment, the two commands that link the

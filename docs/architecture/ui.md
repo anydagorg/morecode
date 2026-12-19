@@ -35,8 +35,9 @@ The routes are in the URL hash, so one build works from `morecode serve` and fro
 
 ### Addresses
 
-`src/addresses.ts` names the five places and `lessonPath(topic, part?)`, and `routes.tsx` maps them to
-screens. A link to a place uses the constant, never the string.
+`src/addresses.ts` names the places, `lessonPath(topic, part?, subject?)` and `learnPath(subject?)`
+(a subject's Learn: `/learn` for Algorithms, `/sd/learn` for System design), and `routes.tsx` maps
+them to screens. A link to a place uses the constant, never the string.
 
 | Address | Screen | Lit in the sidebar |
 |---|---|---|
@@ -46,6 +47,9 @@ screens. A link to a place uses the constant, never the string.
 | `#/problems/<slug>?set=…` or `?from=…` | [a problem](#a-problem) | none: a problem has [its own bar](#the-sidebar) |
 | `#/learn` | [Learn](#learn), the learning path | Learn |
 | `#/learn/<topic>`, `#/learn/<topic>/<part>` | [a lesson](#a-lesson), at its overview or at another part | Learn, and the topic in the path |
+| `#/sd/learn` | [Learn](#learn) of System design, the same screen fed `GET /api/path?subject=system-design` | System design's Learn |
+| `#/sd/learn/<topic>`, `#/sd/learn/<topic>/<part>` | [a lesson](#a-lesson) of System design | System design's Learn |
+| `#/cards` | Cards & quizzes of System design: a placeholder until its issues land ([sidebar](#sections-s1)) | Cards & quizzes |
 | `#/wiki/<slug>#section` | the lesson or part that shows the page ([`learn/redirects.tsx`](#a-lesson)), or the page alone when no lesson does | Learn |
 | `#/settings`, `#/settings?section=agents\|machine\|practice\|text\|timer\|blind` | the [Settings page](#settings), with Advanced open at that part (`blind`: the Hide topics switch, in Appearance) | Settings, at the foot |
 | `#/` | [`StartPlace`](#where-you-left-off), which goes to `#/today` | none |
@@ -152,8 +156,8 @@ Both work **only with the [desktop bridge](desktop.md#the-bridge)** (`useDesktop
 - **Search**, a button with `Ctrl K` in mono at its right (`aria-keyshortcuts="Control+K"`);
   it opens the [jump box](#the-jump-box), and no longer navigates to the list. In the rail it is the
   search icon alone, its shortcut hidden and its name kept as its tooltip.
-- **The places**: Today (`#/today`), Review with a **due badge**, Problems and Learn, each with its
-  Lucide icon. Each always opens its own screen (B1 of [the plan](../plan.md)): none goes "one level
+- **The places**: Today (`#/today`), Review with a **due badge**, Problems and Learn (in a
+  [section each](#sections-s1) when there are two subjects), each with its Lucide icon. Each always opens its own screen (B1 of [the plan](../plan.md)): none goes "one level
   up" or back to a problem. Problems opens the list as it was left ([Problems](#problems)), and
   pressed on the list it does nothing. The lit one has `aria-current="page"`: Learn on `#/learn`, on
   every lesson and on a wiki page in none, Problems on the list, the others on their own address. The badge is
@@ -162,6 +166,52 @@ Both work **only with the [desktop bridge](desktop.md#the-bridge)** (`useDesktop
 - **At the foot**, the [update button](#the-update-button), then **Settings**, a link to the
   [page](#settings), lit (`aria-current="page"`) on `#/settings`. It opens no panel: the
   [quick panel](#the-quick-panel) is the problem bar's.
+
+### Sections (S1)
+
+With more than one subject, `GET /api/subjects` says so (`shell/subjects.tsx`: `SubjectsProvider`
+reads it when the shell opens and again on each change of the whole data; `useSubjects`,
+`useSectioned`), and the places below Review are a **section per subject**, in the order the
+server lists them: **Algorithms** over Problems and Learn, **System design** over Cards & quizzes
+(Lucide `layers`) and Learn (S1, S3). A third subject is a third section, but an `id` the sidebar
+has no places for draws none. With one subject, or before the server has said, the sidebar is as it was
+before: Today, Review, Problems, Learn, with no label. A release build has one subject; a debug
+build loads the sample pack of `testdata/dev-packs/system-design` and so has two.
+
+- **The label** (`.mc-side-label`, a button, not a heading: the sidebar lists no heading) is in the
+  label style (12 px, 600, muted, `letter-spacing: .02em`, padding 0 8 px, 16 px above it) with a
+  14 px chevron at its right, and its section is a `role="group"` named after it. `aria-expanded`
+  says whether the places are shown; pressing it folds the section to that one line.
+- **Folded**, the label says what is due in it before the chevron ("3 due", from the same
+  `GET /api/reviews` count as the badge, for Algorithms; `dueIn`). System design's is "N decks due",
+  which the issues that build cards fill in: it says nothing until then. Open, the label has no count.
+- **The fold is a setting**, `folded_sections` (a list of subject ids; [api.md](api.md)), so it follows
+  the user's data: a reset leaves it, a backup carries it, and the command line and the MCP tools
+  change the same one. `foldedSections.ts` holds what the page last heard from the server, per API
+  (`useFoldedSections`, as `keptPlaces.ts` does for `remember_place`), read at the start
+  (`useSavedTheme`) and after Import or Reset (`useDataChange`). A press shows at once
+  (`foldSection`) and saves behind it, one save after another so the last choice is kept; a save the
+  server refuses puts the section back as it was, unless something was chosen since. Until the
+  server has said, every section is open.
+- **Two Learn.** Both items are called Learn, set apart by their section: in a section an item's tooltip
+  says it ("Learn · System design"), as the rail has no label to. The lit item stays one: System
+  design's Learn is lit on `#/sd/learn` and every lesson under it, Algorithms' on `#/learn`, its lessons
+  and a wiki page in no lesson, Cards & quizzes on `#/cards`.
+- **The rail.** Under 900 px a label is a 28 px line in `--mc-color-mutedBorder` between the icons;
+  its name stays for a screen reader and the tooltip, its count and chevron are not drawn, and it
+  still folds the section (the e2e checks that every fold fits, in the rail too). At 1280 × 460 the
+  sidebar does not scroll with both sections open, and Settings stays in view, at every text size. Under 560 px of window height everything is a little tighter (`@media (max-height: 560px)` in
+  `Sidebar.css`: items 26 px, labels 20 px, less space around), which the largest text needs for that.
+- **A place's section** (S4): Problems, both Learn and Cards & quizzes have the section's name over
+  their title in a small label (`components/SectionLabel.tsx`, `.mc-section-label`: 12 px, 600,
+  muted), from `useSectionName`, which gives none while there is one subject: the screens are then as
+  before. A lesson has its breadcrumb instead.
+
+`shell/Sections.test.tsx` holds the sections and their order, the single-subject sidebar, the labels,
+the lit item, the fold and its count, that the fold is kept and still there for a new page on the
+same server, and a refused save. `desktop/e2e/layout.mjs` walks the sectioned sidebar, System
+design's screens and the folds in Chrome and the app, on a server given the sample pack by
+`MORECODE_PACKS` (`withSystemDesign` in `support.mjs`), as a release binary loads none by itself.
 
 **No learning path** (B12, which replaces M3). The sidebar names places only: it has no "Learning path"
 label, no topic and no "See all" link, and it reads nothing of `GET /api/path`. Two faults came of
@@ -1166,6 +1216,17 @@ tests); the server decides every state, and nothing here counts one.
 - No path (none in any pack) is an empty state; a failed read, an error with Try again. The
   [paused timer](#the-timer) shows above it all.
 
+**System design's Learn** (`#/sd/learn`, S5) is this screen, `<Learn subject="system-design" />`:
+`usePath(subject)` reads `GET /api/path?subject=system-design` (Algorithms' read has no query, as
+before), `lessonPath` and `partPath` take the subject for their addresses, and what differs is said in
+one place each: the label "System design" over the title ([sections](#sections-s1)), "…then study its
+cards." in the lede, and **"2 of 6 known"** where Algorithms says "2 of 6 solved" (`knownOf` in
+`learn/path.ts`; "No cards yet" for a topic with no deck): the cards of its deck whose last answer
+was right, the path's `known` of `cards`; a lesson's facts say "2 of 6 cards known". The mock API
+gives the sample pack's decks, never studied. The groups, the plain
+dots, easiest first and Continue are the server's and the same. The placeholder **Cards & quizzes**
+(`screens/Cards.tsx`, `#/cards`) is its section's other place, until its own issues fill it.
+
 ## A lesson
 
 `#/learn/<topic>` and `#/learn/<topic>/<part>`: `screens/Lesson.tsx` (M8; `docs/design/mvp.md`, "A
@@ -1227,6 +1288,13 @@ other part at its own (`partPath`). From the top:
   answered and is never pressed on a state that is gone. A refusal is said beside it, and stays when
   the lesson's state changes all the same (one part unmarked, another refused); a part that was
   marked stays marked.
+- **System design's lessons** (`#/sd/learn/<topic>/<part>`) are this screen too (`<Lesson
+  subject="system-design" />`): every address it draws (parts, the way on, "builds on", links in the
+  text, the redirects below) stays under `/sd/learn`; the breadcrumb is "System design / Caching",
+  its first part a link to `#/sd/learn` (B3: it names the section, as Algorithms' says "Learn"); the
+  facts say "6 of 14 known" in place of the problems solved; and a topic with no problem has no
+  Practice section and no Solve button. A page of the other subject that a lesson links to opens
+  through `#/wiki/<slug>`.
 - **Links** go straight to the lesson that shows the page: the screen gives `WikiLink` the path's
   addresses (`WikiAddressProvider`), so `wiki:fixed-window#traps` is `#/learn/sliding-window/fixed-window#traps`.
 - **Addresses that lead elsewhere** (`replace`, so Back does not bounce): an address whose part is the
@@ -1235,7 +1303,7 @@ other part at its own (`partPath`). From the top:
 - **`#/wiki/<slug>`** (`learn/redirects.tsx`) reads the path and goes to the lesson or part that shows
   the page, its `#section` kept; `#/wiki` goes to `#/learn`. A page that no lesson shows (a pack's
   page about a topic the path has not, or about none; the bundled packs have none) is drawn alone in a
-  lesson's frame (`LoosePage.tsx`), its breadcrumb "Learn / <page>": the whole [page](#wiki-pages) with its
+  lesson's frame (`LoosePage.tsx`), its breadcrumb "Learn / <page>" ("System design / <page>" for a page of that subject, which `#/wiki/<slug>` does not find on Algorithms' path): the whole [page](#wiki-pages) with its
   problems, backlinks, read mark and neighbours. `#/roadmap/<id>?topic=<name>` goes to that topic's lesson.
 
 ## Wiki pages
@@ -1392,8 +1460,8 @@ Import and Reset replace what the server holds, and the UI keeps some of it itse
    solve timer is forgotten, the [kept places](#where-you-left-off) are dropped (`dropPlaces`), and
    the workspace's caches are cleared: the problem as it was left (`forgetPlace`: its tab, hints
    and cursor), the runs and the custom cases.
-3. The theme, the text sizes and the setting for where you left off are read again from `GET
-   /api/settings` (an import can bring others in, so `setChoice` and `setSizes`, not `adopt`).
+3. The theme, the text sizes, the settings for where you left off, for the timer and for the folded
+   sections are read again from `GET /api/settings` (an import can bring others in, so `setChoice` and `setSizes`, not `adopt`).
 4. The data version goes up (`DataVersionProvider`, `useDataVersion`): the Settings content and the
    sidebar are keyed on it, so they read again and the page keeps only what it said about the change.
    Every other screen reads its data when it opens.

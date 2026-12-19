@@ -1788,7 +1788,7 @@
         "tags": [
           "settings"
         ],
-        "summary": "Change the theme, the text sizes, whether topics are hidden, whether places are kept or whether the timer starts when you type",
+        "summary": "Change the theme, the text sizes, whether topics are hidden, whether places are kept, whether the timer starts when you type or which sidebar sections are folded",
         "operationId": "updateSettings",
         "requestBody": {
           "content": {
@@ -5645,7 +5645,8 @@
           "app_text_percent",
           "blind",
           "remember_place",
-          "timer_on_typing"
+          "timer_on_typing",
+          "folded_sections"
         ],
         "properties": {
           "app_text_percent": {
@@ -5663,6 +5664,13 @@
             "format": "int32",
             "description": "The size of the text in the code editor, and of nothing else.",
             "minimum": 0
+          },
+          "folded_sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Subject"
+            },
+            "description": "The sidebar's sections that are folded to their name: a section is a subject, and each is\nlisted once, in the order they were folded. None by default."
           },
           "remember_place": {
             "type": "boolean",
@@ -5705,6 +5713,16 @@
             "format": "int64",
             "description": "From 10 to 28.",
             "minimum": 0
+          },
+          "folded_sections": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Subject"
+            },
+            "description": "The sections to keep folded, replacing the list: `[]` unfolds every one."
           },
           "remember_place": {
             "type": [

@@ -138,6 +138,8 @@ their answers into text. `--help` on any command lists its arguments.
   `config set timer_on_typing off` (`on`, `true` and `false` too) stops the solve timer starting on
   the first change to the code ([ui.md](ui.md#the-timer-starts-on-the-first-change-to-the-code)); it
   is on until set.
+  `config set folded_sections system-design` (subjects, one or several with commas, or `none`)
+  folds the sidebar's sections ([ui.md](ui.md#sections-s1)); none is folded until set.
 - A run's cases are numbered from 1, as `case keep <slug> <number>` takes them (the API's `index`
   is from 0). `case keep` uses the newest run of the problem unless `--submission` names one.
 - A set's problems are numbered from 1 too (the API's `position` is from 0).
@@ -319,7 +321,7 @@ another.
 | `check_quiz_answer`, `submit_quiz` | `slug`, `number`, `choice`; `slug`, `answers[]` | `POST /api/quizzes/{slug}/check`, `POST /api/quizzes/{slug}/attempts` |
 | `star_problem`, `unstar_problem` | `slug` | `/api/stars/{slug}` |
 | `list_sets`, `get_set` | ; `id` [`show_topics`] | `GET /api/sets`, `GET /api/sets/{id}` |
-| `get_settings`, `update_settings` | [`theme`, `code_size_px`, `app_text_percent`, `blind`, `remember_place`, `timer_on_typing`] to update | `/api/settings` |
+| `get_settings`, `update_settings` | [`theme`, `code_size_px`, `app_text_percent`, `blind`, `remember_place`, `timer_on_typing`, `folded_sections`] to update | `/api/settings` |
 | `get_machine` | | `GET /api/machine` |
 | `create_problem` | `slug`, [`title`, `difficulty`, `topics[]`] | `POST /api/problems` |
 | `check_pack` | `path` | `POST /api/packs/check` |

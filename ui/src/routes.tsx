@@ -1,5 +1,7 @@
 import { FileQuestion } from "lucide-react";
 import { type RouteObject, useRouteError } from "react-router";
+import { SYSTEM_DESIGN } from "./addresses";
+import { Cards } from "./screens/Cards";
 import { Learn } from "./screens/Learn";
 import { Lesson } from "./screens/Lesson";
 import { RoadmapRedirect, WikiRedirect } from "./screens/learn/redirects";
@@ -33,6 +35,10 @@ export const routes: RouteObject[] = [
       { path: "problems/:slug", element: <Workspace /> },
       { path: "learn", element: <Learn /> },
       { path: "learn/:topic/:part?", element: <Lesson /> },
+      // System design's section: the same screens, fed its subject's path (S5).
+      { path: "sd/learn", element: <Learn subject={SYSTEM_DESIGN} /> },
+      { path: "sd/learn/:topic/:part?", element: <Lesson subject={SYSTEM_DESIGN} /> },
+      { path: "cards", element: <Cards /> },
       { path: "settings", element: <Settings /> },
       // The addresses of 0.4.0: each goes to its place now.
       { path: "progress", element: <TodayRedirect /> },

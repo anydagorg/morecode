@@ -1,0 +1,8 @@
+/* The section's name over a place's title (S4): the label style, 12 px, 600, Muted. */
+.mc-section-label {
+  margin: 0 0 4px;
+  color: var(--mc-color-muted);
+  font-size: calc(12px * var(--mc-text-scale));
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}

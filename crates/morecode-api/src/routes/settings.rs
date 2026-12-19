@@ -1,16 +1,20 @@
-//! The theme, the text sizes, whether topics are hidden, whether the app opens where you left off
-//! and whether the timer starts when you type.
+//! The theme, the text sizes, whether topics are hidden, whether the app opens where you left off,
+//! whether the timer starts when you type and which sidebar sections are folded.
 
 use std::ops::RangeInclusive;
 
 use axum::Json;
 use axum::extract::State;
-use morecode_core::store::{BLIND_SETTING, REMEMBER_PLACE_SETTING, Store, TIMER_ON_TYPING_SETTING};
+use morecode_core::store::{
+    BLIND_SETTING, FOLDED_SECTIONS_SETTING, REMEMBER_PLACE_SETTING, Store, TIMER_ON_TYPING_SETTING,
+};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::error::{ApiError, ApiJson, Failures};
 use crate::state::{App, AppState};
+
+use super::subjects::Subject;
 
 const THEME_KEY: &str = "theme";
 const DEFAULT_THEME: &str = "system";
@@ -43,6 +47,9 @@ pub(crate) struct Settings {
     /// The solve timer starts on the first change to the code of a problem whose timer is not
     /// running or paused. The timer is the app's; with this off it starts only from its button.
     timer_on_typing: bool,
+    /// The sidebar's sections that are folded to their name: a section is a subject, and each is
+    /// listed once, in the order they were folded. None by default.
+    folded_sections: Vec<Subject>,
 }
 
 /// Only the settings given are changed.
@@ -57,6 +64,8 @@ pub(crate) struct SettingsUpdate {
     blind: Option<bool>,
     remember_place: Option<bool>,
     timer_on_typing: Option<bool>,
+    /// The sections to keep folded, replacing the list: `[]` unfolds every one.
+    folded_sections: Option<Vec<Subject>>,
 }
 
 fn theme(store: &Store) -> Result<String, morecode_core::store::StoreError> {
@@ -105,6 +114,19 @@ fn checked(
         .transpose()
 }
 
+/// The folded sections the store keeps, each once, those that are not a subject left out.
+fn folded(store: &Store) -> Result<Vec<Subject>, morecode_core::store::StoreError> {
+    let mut sections = Vec::new();
+    for id in store.folded_sections()? {
+        if let Ok(subject) = serde_json::from_value::<Subject>(serde_json::Value::from(id))
+            && !sections.contains(&subject)
+        {
+            sections.push(subject);
+        }
+    }
+    Ok(sections)
+}
+
 fn current(app: &App) -> Result<Settings, ApiError> {
     Ok(Settings {
         theme: app.store(theme)?,
@@ -115,6 +137,7 @@ fn current(app: &App) -> Result<Settings, ApiError> {
         blind: app.store(Store::blind)?,
         remember_place: app.store(Store::remember_place)?,
         timer_on_typing: app.store(Store::timer_on_typing)?,
+        folded_sections: app.store(folded)?,
     })
 }
 
@@ -141,7 +164,7 @@ fn is_theme_name(name: &str) -> bool {
 
 #[utoipa::path(
     patch, path = "/api/settings", operation_id = "updateSettings", tag = "settings",
-    summary = "Change the theme, the text sizes, whether topics are hidden, whether places are kept or whether the timer starts when you type",
+    summary = "Change the theme, the text sizes, whether topics are hidden, whether places are kept, whether the timer starts when you type or which sidebar sections are folded",
     request_body = SettingsUpdate,
     responses((status = 200, description = "The settings now", body = Settings), Failures),
 )]
@@ -187,6 +210,19 @@ pub(crate) async fn patch(
                 (
                     TIMER_ON_TYPING_SETTING,
                     update.timer_on_typing.map(serde_json::Value::from),
+                ),
+                (
+                    FOLDED_SECTIONS_SETTING,
+                    update.folded_sections.as_ref().map(|sections| {
+                        // Each once, as the first fold left it.
+                        let mut once: Vec<&Subject> = Vec::new();
+                        for section in sections {
+                            if !once.contains(&section) {
+                                once.push(section);
+                            }
+                        }
+                        serde_json::json!(once)
+                    }),
                 ),
             ]
             .into_iter()

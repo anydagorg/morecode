@@ -15,7 +15,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { _electron, chromium } from "playwright-core";
-import { serve, step } from "./support.mjs";
+import { serve, step, withSystemDesign } from "./support.mjs";
 
 const executablePath = process.env.MORECODE_E2E_BROWSER || undefined;
 
@@ -141,6 +141,50 @@ const SCREENS = [
   ],
 ];
 
+/** Opens `screen` with the sections folded as `folded` says, which the server keeps (S1). */
+const foldedAs = (folded) => async (page) => {
+  await page.evaluate(async (folded_sections) => {
+    const saved = await fetch("/api/settings", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ folded_sections }),
+    });
+    if (!saved.ok) throw new Error(await saved.text());
+  }, folded);
+  await page.reload();
+  await page.getByRole("button", { name: /^Algorithms/ }).waitFor();
+};
+
+/**
+ * With System design installed the sidebar has a section per subject, which the screens of the
+ * first list are walked with too; and System design's own places (S1, S3, S5). The sections open,
+ * both folded, and the open ones again at the end, so that the sidebar fits 460 px with both.
+ */
+const SECTIONED = [
+  [
+    "today, with a section per subject",
+    "/today",
+    (page) => page.getByRole("button", { name: /^System design/ }).waitFor(),
+  ],
+  [
+    "the problems, under its section",
+    "/problems",
+    (page) => page.locator(".mc-section-label").waitFor(),
+  ],
+  ["Learn, under its section", "/learn", (page) => page.locator(".mc-learn-row").nth(19).waitFor()],
+  ["System design's Learn", "/sd/learn", (page) => page.locator(".mc-learn-row").nth(3).waitFor()],
+  ["a System design lesson", "/sd/learn/caching", lesson],
+  ["a part of a System design lesson", "/sd/learn/caching/cache-eviction", lesson],
+  [
+    "Cards & quizzes",
+    "/cards",
+    (page) => page.getByRole("heading", { level: 1, name: "Cards & quizzes" }).waitFor(),
+  ],
+  ["the sections folded", "/sd/learn", foldedAs(["algorithms", "system-design"])],
+  ["System design folded", "/problems", foldedAs(["system-design"])],
+  ["the sections open again", "/sd/learn", foldedAs([])],
+];
+
 /** The part of the shell's bridge that the Settings screen asks, for a browser. */
 function bridge() {
   const settings = { enabled: true, channel: "stable", forcedOff: false };
@@ -223,7 +267,7 @@ function faults() {
 }
 
 /** Walks every screen of `page` through the sizes. `resize` gives the window's inside a size. */
-async function walk(page, origin, resize) {
+async function walk(page, origin, resize, screens = SCREENS) {
   const wrong = [];
   for (const text of TEXT) {
     await page.evaluate(async (app_text_percent) => {
@@ -234,7 +278,7 @@ async function walk(page, origin, resize) {
       });
       if (!saved.ok) throw new Error(await saved.text());
     }, text);
-    for (const [name, path, opened] of SCREENS) {
+    for (const [name, path, opened] of screens) {
       await resize(...FIRST);
       await page.goto(`${origin}/#${path}`);
       // The same document otherwise, with the last screen's state.
@@ -276,6 +320,35 @@ await step("The window never scrolls, in a browser", async () => {
   } finally {
     await browser?.close();
     await stop();
+  }
+});
+
+await step("The window never scrolls, with System design installed too, in a browser", async () => {
+  const packs = withSystemDesign();
+  const { address, stop } = await serve({ MORECODE_PACKS: packs.dir });
+  let browser = null;
+  try {
+    browser = await chromium.launch({
+      ...(executablePath ? { executablePath } : { channel: "chrome" }),
+    });
+    const page = await browser.newPage();
+    await page.addInitScript(bridge);
+    await page.goto(address);
+    await page.getByRole("button", { name: /^System design/ }).waitFor();
+    await walk(
+      page,
+      new URL(address).origin,
+      (width, height) => page.setViewportSize({ width, height }),
+      SECTIONED,
+    );
+    // The folds were kept by the server: a page that reads them again finds the last, none.
+    await page.reload();
+    await page.getByRole("button", { name: /^Algorithms/ }).waitFor();
+    assert.equal(await page.locator('.mc-sidebar [aria-expanded="false"]').count(), 0);
+  } finally {
+    await browser?.close();
+    await stop();
+    packs.remove();
   }
 });
 
@@ -576,4 +649,51 @@ await step("The window never scrolls, in the desktop app", async () => {
     rmSync(home, { recursive: true, force: true, maxRetries: 10 });
   }
 });
+
+await step(
+  "The window never scrolls, with System design installed too, in the desktop app",
+  async () => {
+    const home = mkdtempSync(join(tmpdir(), "morecode-e2e-layout-"));
+    const packs = withSystemDesign();
+    const windowed = ["x11", "xvfb"].includes(process.env.MORECODE_E2E_DISPLAY ?? "");
+    let app = null;
+    try {
+      app = await _electron.launch({
+        executablePath: createRequire(import.meta.url)("electron"),
+        args: [
+          resolve(import.meta.dirname, ".."),
+          `--user-data-dir=${join(home, "profile")}`,
+          windowed ? "--ozone-platform=x11" : "--ozone-platform=headless",
+        ],
+        env: {
+          ...process.env,
+          MORECODE_HOME: join(home, "data"),
+          MORECODE_PACKS: packs.dir,
+          MORECODE_UPDATES: "off",
+        },
+      });
+      const page = await app.firstWindow();
+      await page.getByRole("button", { name: /^System design/ }).waitFor();
+      await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0].setMinimumSize(1, 1),
+      );
+      await walk(
+        page,
+        "morecode://app",
+        (width, height) =>
+          app.evaluate(
+            ({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setContentSize(w, h),
+            [width, height],
+          ),
+        SECTIONED,
+      );
+    } finally {
+      const closed = app?.waitForEvent("close");
+      await app?.evaluate(({ app: shell }) => shell.quit()).catch(() => {});
+      await closed;
+      rmSync(home, { recursive: true, force: true, maxRetries: 10 });
+      packs.remove();
+    }
+  },
+);
 console.log("\nThe layout passed.");

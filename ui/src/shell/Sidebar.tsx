@@ -1,20 +1,47 @@
 /*
- * The sidebar (M2, B12; docs/design/mvp.md, "The sidebar"; docs/architecture/ui.md, "The sidebar"):
- * on every screen but a problem, which has its own bar (`WorkspaceBar`). The brand, Search,
- * the four places, and at the foot the update button and Settings (the page, not the quick panel,
- * which is the problem bar's). It names places only, so one item is lit at a time and it fits any
- * window height. Under 900 px of window it is a rail of icons, each
+ * The sidebar (M2, B12, S1; docs/design/mvp.md, "The sidebar" and "System design";
+ * docs/architecture/ui.md, "The sidebar"): on every screen but a problem, which has its own bar
+ * (`WorkspaceBar`). The brand, Search, the places, and at the foot the update button and Settings
+ * (the page, not the quick panel, which is the problem bar's). It names places only, so one item is
+ * lit at a time and it fits any window height. Under 900 px of window it is a rail of icons, each
  * with its name as its tooltip and its accessible name. Each place always opens its own screen (B1):
  * Problems opens the list as it was left, and does nothing on the list itself.
+ *
+ * With one subject the places are Today, Review, Problems and Learn. With more (S1) Today and
+ * Review stay on top and each subject has a section of its own below them, whose label folds it to
+ * its name and what is due in it; the fold is the setting `folded_sections`.
  */
-import { BookOpen, House, List, RotateCcw, Search, SlidersHorizontal } from "lucide-react";
+import {
+  BookOpen,
+  ChevronDown,
+  House,
+  Layers,
+  List,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+} from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
+import { useId } from "react";
 import { Link, NavLink, type To, useLocation } from "react-router";
-import { LEARN, PROBLEMS, REVIEW, SETTINGS, TODAY } from "../addresses";
+import {
+  ALGORITHMS,
+  CARDS,
+  LEARN,
+  PROBLEMS,
+  REVIEW,
+  SD_LEARN,
+  SETTINGS,
+  type SubjectId,
+  SYSTEM_DESIGN,
+  TODAY,
+} from "../addresses";
 import { useApi } from "../api/context";
+import { foldSection, useFoldedSections } from "../foldedSections";
 import { useListAddress } from "../screens/practice/place";
 import { useJumpBox } from "./JumpBox";
 import { Mark } from "./Mark";
+import { useSubjects } from "./subjects";
 import { UpdateButton } from "./UpdateButton";
 import { useDueCount } from "./useDueCount";
 import "./Sidebar.css";
@@ -33,6 +60,7 @@ function Item({
   to,
   icon,
   name,
+  section,
   badge,
   active,
   onClick,
@@ -40,6 +68,8 @@ function Item({
   to: To;
   icon: ReactNode;
   name: string;
+  /** The section it is in, which its tooltip says: the rail has two Learn. */
+  section?: string;
   badge?: ReactNode;
   /** Lit on more than its own address, or on less of it. */
   active?: boolean;
@@ -52,16 +82,17 @@ function Item({
       {badge}
     </>
   );
+  const title = section ? `${name} · ${section}` : name;
   // NavLink decides `aria-current` from its own address alone.
   return active === undefined ? (
-    <NavLink to={to} className="mc-side-item" title={name}>
+    <NavLink to={to} className="mc-side-item" title={title}>
       {inside}
     </NavLink>
   ) : (
     <Link
       to={to}
       className="mc-side-item"
-      title={name}
+      title={title}
       aria-current={active ? "page" : undefined}
       onClick={onClick}
     >
@@ -77,6 +108,62 @@ const onLearn = (pathname: string) =>
   pathname === "/wiki" ||
   pathname.startsWith("/wiki/");
 
+/** System design's Learn is lit on its screen and on every lesson and part of one. */
+const onSdLearn = (pathname: string) =>
+  pathname === SD_LEARN || pathname.startsWith(`${SD_LEARN}/`);
+
+const onCards = (pathname: string) => pathname === CARDS || pathname.startsWith(`${CARDS}/`);
+
+/**
+ * What is due in a section, said on its label while it is folded: "3 due". System design's is
+ * decks with cards due ("2 decks due"), which the cards' issue fills in; none until then.
+ */
+function dueIn(subject: SubjectId, reviews: number): string | null {
+  return subject === ALGORITHMS && reviews > 0 ? `${reviews} due` : null;
+}
+
+/**
+ * A subject's section: its label, which folds it, over its places. Folded, only the label stays,
+ * with what is due. In the rail the label is a short line between the icons.
+ */
+function Section({
+  name,
+  folded,
+  due,
+  onToggle,
+  children,
+}: {
+  name: string;
+  folded: boolean;
+  due: string | null;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  const places = useId();
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a group of places, not a form's fieldset.
+    <div className="mc-side-section" role="group" aria-label={name}>
+      <button
+        type="button"
+        className="mc-side-label"
+        aria-expanded={!folded}
+        aria-controls={folded ? undefined : places}
+        title={folded && due ? `${name}, ${due}` : name}
+        onClick={onToggle}
+      >
+        <span className="mc-side-label-name">{name}</span>
+        {folded && due && <span className="mc-side-label-due">{due}</span>}
+        <ChevronDown className="mc-side-chevron" aria-hidden="true" />
+      </button>
+      {!folded && (
+        <div className="mc-side-places" id={places}>
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Sidebar() {
   const api = useApi();
   const jump = useJumpBox();
@@ -84,6 +171,29 @@ export function Sidebar() {
   const list = useListAddress(api);
   const onList = pathname === PROBLEMS;
   const due = useDueCount(api, pathname);
+  const subjects = useSubjects();
+  const folded = useFoldedSections(api) ?? [];
+  const sections = subjects.length > 1 ? subjects : null;
+  const problems = (section?: string) => (
+    <Item
+      to={list}
+      icon={<List aria-hidden="true" />}
+      name="Problems"
+      section={section}
+      active={onList}
+      // Already there: nothing to open, and the list keeps its scroll and its focus.
+      onClick={onList ? (event) => event.preventDefault() : undefined}
+    />
+  );
+  const learn = (section?: string) => (
+    <Item
+      to={LEARN}
+      icon={<BookOpen aria-hidden="true" />}
+      name="Learn"
+      section={section}
+      active={onLearn(pathname)}
+    />
+  );
   return (
     <nav className="mc-sidebar" aria-label="Main">
       <Brand />
@@ -115,21 +225,42 @@ export function Sidebar() {
             )
           }
         />
-        <Item
-          to={list}
-          icon={<List aria-hidden="true" />}
-          name="Problems"
-          active={onList}
-          // Already there: nothing to open, and the list keeps its scroll and its focus.
-          onClick={onList ? (event) => event.preventDefault() : undefined}
-        />
-        <Item
-          to={LEARN}
-          icon={<BookOpen aria-hidden="true" />}
-          name="Learn"
-          active={onLearn(pathname)}
-        />
+        {!sections && problems()}
+        {!sections && learn()}
       </div>
+      {sections?.map((subject) => {
+        const { id, name } = subject;
+        return (
+          <Section
+            key={id}
+            name={name}
+            folded={folded.includes(id)}
+            due={dueIn(id, due)}
+            onToggle={() => void foldSection(api, id, !folded.includes(id)).catch(() => {})}
+          >
+            {id === ALGORITHMS && problems(name)}
+            {id === ALGORITHMS && learn(name)}
+            {id === SYSTEM_DESIGN && (
+              <>
+                <Item
+                  to={CARDS}
+                  icon={<Layers aria-hidden="true" />}
+                  name="Cards & quizzes"
+                  section={name}
+                  active={onCards(pathname)}
+                />
+                <Item
+                  to={SD_LEARN}
+                  icon={<BookOpen aria-hidden="true" />}
+                  name="Learn"
+                  section={name}
+                  active={onSdLearn(pathname)}
+                />
+              </>
+            )}
+          </Section>
+        );
+      })}
       <div className="mc-side-foot">
         <UpdateButton />
         <Item to={SETTINGS} icon={<SlidersHorizontal aria-hidden="true" />} name="Settings" />
