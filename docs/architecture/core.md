@@ -325,19 +325,25 @@ problems with 10,000 submissions.
 ### Today
 
 Module `morecode_core::today`: `today(store, catalog)` is what `GET /api/today` answers, a list of
-areas. There is one, **Algorithms** (`algorithms`), made of every installed problem; System
-design joins it when Today holds both subjects (S11), and needs no new route. An area has its `solved` and `total`, the problems
-`solved_this_week` (first solves since Monday, as the [stats](#stats)' last week counts `new`; a
-review is not one) and its `steps`, in this order, each **left out when there is none**:
+areas, **one per subject** an installed pack teaches (S11), in `Subject::ALL`'s order:
+**Algorithms** (`algorithms`) always, first, then **System design** (`system-design`) when a pack
+teaches it. Every problem is Algorithms', the section with Problems; another subject's area has its
+decks and no problems (its `solved`, `total` and `solved_this_week` are 0). An area has its `solved`
+and `total`, the problems `solved_this_week` (first solves since Monday, as the [stats](#stats)'
+last week counts `new`; a review is not one), `cards` and `cards_known` (its decks' cards, and how
+many are [known](#when-a-card-comes-back): "32 of 160 cards known", S13), and its `steps`, in this
+order, each **left out when there is none**:
 
 1. **Review**: the problems of `reviews::queue`'s `today` list, in its order, so exactly those
-   `GET /api/reviews` says are due. `estimate_seconds` adds, for each, the usual time of its
-   difficulty, and is left out unless every difficulty among them has one.
-2. **Continue**: of the problems not solved, the one with the latest draft (`drafts.updated_at`) or
+   `GET /api/reviews` says are due (Algorithms' area only), and `decks`, the area's decks with cards
+   due in the queue's order (`Queue::decks` of its subject); there is a step when either has one.
+   `estimate_seconds` adds, for each problem, the usual time of its difficulty, and is left out
+   unless every difficulty among them has one.
+2. **Continue** (Algorithms' area): of the problems not solved, the one with the latest draft (`drafts.updated_at`) or
    Run or Submit (`Store::worked_on`; a tie goes to the first slug). It gives the problem, when
    its draft was saved (left out when it has none), `last_worked_at` and `usual_seconds`. Solved, it
    goes, and the one before it comes back.
-3. **Next topic**: the first topic of the Algorithms [learning path](catalog.md#the-learning-path)
+3. **Next topic** (Algorithms' area): the first topic of the Algorithms [learning path](catalog.md#the-learning-path)
    (`Catalog::path(store, Subject::Algorithms)`), in its order, that has problems left (`solved` fewer than its problems, so a
    topic with no problem is passed over), with its counts and its **first lesson**: the first page
    of the topic in the Algorithms wiki's order, its overview and then its pages by `order`. Finishing a topic
@@ -667,8 +673,19 @@ an over session takes none (`SessionOver`). The check is made **in the write tra
 An answer counts for the card wherever it was given: its days follow every answer, of every session.
 
 `cards::decks(store, catalog, subject, due_only)` gives each deck with its counts (`cards`, `known`,
-`due`, `new`, `mastered`) and when it was last answered, in its subject's path order; with `due_only`,
-only those with a card due, which is what Today and Review hold of the cards (S11, #461).
+`due`, `new`, `mastered`), when it was last answered and `due_day` and `due_days` (the earliest day
+of its due cards, and how many days from today that is: how overdue the deck is; `None` with none
+due), in its subject's path order; with `due_only`, only those with a card due.
+
+**In the review queue** (S11, S12). `cards::due_decks(store, catalog)` is those decks, of every
+subject, the most overdue first (`due_days`, a tie keeping the path's order): `reviews::queue` gives
+them as `Queue::decks`. `Queue::due()` is **today's queue**, both subjects in one: `today` and `decks`
+merged by how overdue each row is (a problem's `days`, a deck's `due_days`), the most first, a
+problem before a deck on the same day, each list keeping its own order. A deck is one row however
+many cards it has due, and there is no limit of five on decks. `GET /api/reviews` answers it as
+`queue` (each row tagged `kind`: `problem` or `deck`) with `due`, its length, which the Review badge
+shows; without decks `queue` is `today`. `GET /api/today` puts each area's decks in its Review step.
+A quiz is never in it (S8).
 
 ## Resources and the scheduler
 

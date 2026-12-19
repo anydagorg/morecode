@@ -163,7 +163,9 @@ their answers into text. `--help` on any command lists its arguments.
   `3 days late`, `today`, `tomorrow`, a day of the coming week, or the date, and `if you pass: back
   in 3 days` (or `mastered`); a mastered problem has `mastered 17 December 2026`. `review <slug>`
   says when one problem comes back and why, with its step and what a pass gives, or that it is
-  mastered since a day. The `<date>` of `review set` is `3d`, `2027-01-04`, `never` or
+  mastered since a day. What to review today is the route's `queue`: a deck of flashcards with
+  cards due is a row among the problems, `caching  3 cards  6 of 14 known  2 days late  System
+  design: each card on its own` (S11), studied with `morecode study <topic>`. The `<date>` of `review set` is `3d`, `2027-01-04`, `never` or
   `auto`.
 - `show --hints`, `show --solution`, `history --id` and `history --not-run` also send `POST
   /api/reviews/{slug}/opened`, with `--json` too: what you read here counts [as it does in the
@@ -174,8 +176,10 @@ their answers into text. `--help` on any command lists its arguments.
   `Not ranked yet (under three solved):`. Before the first solve it prints `Nothing solved yet.`
   (`docs/architecture/core.md`, "Stats" has what each number means). `--json` prints the route's
   answer.
-- `today` prints each area's counts, then its steps numbered in the order to do them: the reviews
-  due (with the time they take and a row for each), the problem to continue (with when its draft
+- `today` prints each area's counts (an area per subject; `System design: 4 of 17 cards known`, and
+  `N of M cards known` after the solved counts of an area with cards), then its steps numbered in
+  the order to do them: the reviews due (with the time they take and a row for each problem and
+  each deck with cards due), the problem to continue (with when its draft
   was saved and its usual time) and the next topic with the lesson to read first
   (`morecode wiki <slug>`). With no step it says `nothing to do today`. `--json` prints the
   route's answer.
