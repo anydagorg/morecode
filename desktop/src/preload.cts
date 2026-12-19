@@ -14,6 +14,7 @@ const { contextBridge, ipcRenderer } = require("electron") as typeof import("ele
 const channels: typeof IPC = {
   state: "updates:state",
   check: "updates:check",
+  download: "updates:download",
   retry: "updates:retry",
   restart: "updates:restart",
   settings: "updates:settings",
@@ -28,7 +29,7 @@ const appVersion =
   process.argv.find((arg) => arg.startsWith(versionArgument))?.slice(versionArgument.length) ?? "";
 
 const bridge: DesktopBridge = {
-  version: 3,
+  version: 4,
   appVersion,
   data: {
     saveBackup: () => ipcRenderer.invoke(channels.saveBackup),
@@ -43,6 +44,7 @@ const bridge: DesktopBridge = {
       };
     },
     check: () => ipcRenderer.invoke(channels.check),
+    download: () => ipcRenderer.invoke(channels.download),
     retry: () => ipcRenderer.invoke(channels.retry),
     restart: () => ipcRenderer.invoke(channels.restart),
     settings: () => ipcRenderer.invoke(channels.settings),

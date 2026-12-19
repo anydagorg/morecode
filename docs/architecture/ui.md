@@ -370,28 +370,41 @@ What #391 to #402 build on, with its rules in one place. Each has a test beside 
   page, 880 px of text at most), `.mc-page-title` (a screen's 30 px heading), `.mc-button-primary`
   (the action colours, on a `.mc-button` only; `a.mc-button` makes a link look like a button) and `.mc-sr-only`.
 
-## The update button
+## The update card
 
-`shell/UpdateButton.tsx`, at the foot of the [sidebar](#the-sidebar) above Settings, and on a problem
-the last item of its bar, after Settings. It shows what the
-[bridge](desktop.md#the-bridge) says: `state()` once, then each `onState`. What each state looks like
-is in [updates.md](updates.md#the-ui). Without a bridge it renders nothing, and so do `unsupported`,
-`disabled`, `idle` and `checking`.
+`shell/UpdateCard.tsx`, at the foot of the [sidebar](#the-sidebar) above Settings, and
+`shell/UpdateButton.tsx`, on a problem the last item of its bar, after Settings. They show what the
+[bridge](desktop.md#the-bridge) says: `state()` once, then each `onState`; `shell/updates.ts` holds
+what they share. What each state looks like is in [updates.md](updates.md#the-ui). Without a bridge
+they render nothing, and so do `unsupported` and `disabled`.
 
-- The download starts by itself, so in `available` and `downloading` the button does nothing. It is
-  `aria-disabled`, not `disabled`, so the keyboard can still reach its name.
-- A refused restart (`busy`, `cancelled`, `failed`) is said beside the button for 5 s. The text is
-  kept apart from the state, so it survives `ready` → `installing` → `ready`, whichever of the answer
-  and the change arrives first.
-- An error says its short message, with the whole of it in the tooltip, and **Retry**. When the shell
-  gives a release page, a **Release page** link opens outside the app; it sits outside the note whose
-  message is cut, so it stays visible and clickable, and the keyboard reaches it.
-- It takes only the width it is given: a long error is cut, with the whole of it in the tooltip. At
-  900 px and below, which covers the app's smallest width (800 px), it is an icon only, its text
-  hidden from the eye but not from a screen reader, and a refused restart is said under it.
-- **In the sidebar** (`Sidebar.css`) the error or a refused restart takes a line of its own above the
-  button. In the rail the Release page link is an icon over the button, and a refused restart is
-  said beside the rail's foot (`position: fixed`), as the rail clips what overflows it.
+- **The idle line** in the sidebar: `Up to date · Check`, a link-style button that checks at once.
+  A check from it that found nothing says the version is the latest for 3 s; one that failed says
+  why for 5 s, then the line returns. A check the timer started says nothing. The rail shows no
+  line: it has no room.
+- **The card** takes over from `available`: the version, **Download** (a primary button), and, while
+  it downloads, a bar filling to `percent` with `N of M MB` from `transferred` and `total`. Nothing
+  downloads until the click. In `ready` it is **Restart to update**; in `installing`, disabled; in
+  `error`, the short message in the danger colour and **Retry**, with a **Release page** link when
+  the shell gives one, which opens outside the app.
+- **The notes** (`shell/UpdateNotes.tsx`): hovering or focusing the card, or a click on **What's
+  new**, shows a popover beside it — **What's new in X**, `Released <day> · <size>`, the release's
+  notes as Markdown (the same component the lessons use; no raw HTML), and a link to the release
+  page. Escape, or leaving the card and the popover, closes it. It sits after the card's own
+  elements, so it is in the tab order after them, and the focus can cross to it.
+- **The rail** (under 900 px of window, the sidebar's own breakpoint): one icon button in the foot
+  over Settings, with a dot for `available`, the filling ring for `downloading`, the restart icon
+  for `ready`. Its title and accessible name say the state; its popover is the same as the card's.
+  A refused restart (`busy`, `cancelled`, `failed`) is said beside the rail's foot, over the screen
+  (`position: fixed`), as the rail clips what overflows it. The text is kept apart from the state,
+  so it survives `ready` → `installing` → `ready`, whichever of the answer and the change arrives
+  first.
+- **The bar's button**: `Update X` for `available`, the percentage over a filling background while
+  it downloads, `Restart` for `ready`, `Installing…` disabled, `Retry` for `error`, with the error's
+  message beside it and the same popover below it. It takes only the width it is given: a long
+  error is cut, with the whole of it in the tooltip.
+- Wherever the popover is, its spinner and ring stand still under `prefers-reduced-motion`
+  (`.mc-spin` in `shell.css`).
 
 ## The sandbox notice
 

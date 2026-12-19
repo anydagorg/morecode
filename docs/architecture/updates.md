@@ -1,9 +1,10 @@
 # Updates
 
 How the desktop app updates itself (wave 3, from 0.2.0 on). The shell asks GitHub for a newer
-version, downloads it in the background, and installs it when the user presses **Restart to
-update**. It is the one part of MoreCode that goes online at run time, and only when the Settings
-allow it. The server, the CLI, the MCP server and the Docker image do not update themselves.
+version, and downloads it when the user presses **Download**, on the update card at the foot of the
+sidebar; then it installs it when the user presses **Restart to update**. It is the one part of
+MoreCode that goes online at run time, and only when the Settings allow it. The server, the CLI, the
+MCP server and the Docker image do not update themselves.
 
 Users of 0.1.x have no updater: they install 0.2.0 by hand once, and its release notes say so.
 
@@ -23,10 +24,12 @@ Users of 0.1.x have no updater: they install 0.2.0 by hand once, and its release
   Each one is a GitHub prerelease versioned above the last stable, and only the last 7 are kept.
   A nightly is not a release in [RELEASING.md](../RELEASING.md)'s sense: no changelog section, no
   Docker image, and `latest` does not move.
-- **UI:** a button at the foot of the sidebar (on a problem, at the right end of its bar), hidden
-  until an update exists. The UI reaches the
-  shell through a preload bridge. Where there is no bridge (a browser, Docker, `npm run dev:mock`),
-  the button never renders.
+- **UI:** an update card at the foot of the sidebar, over Settings (in the rail, one icon button;
+  on a problem, at the right end of its bar, a compact button), hidden until an update exists. A
+  check that finds a newer version only offers it: **Download** on the card downloads it, and the
+  card then shows the progress and **Restart to update**. Hovering or focusing the card shows what
+  the release changes. The UI reaches the shell through a preload bridge. Where there is no bridge
+  (a browser, Docker, `npm run dev:mock`), nothing of this renders.
 
 ## Where each piece lives
 
@@ -40,7 +43,10 @@ Users of 0.1.x have no updater: they install 0.2.0 by hand once, and its release
 | The .deb install | `desktop/src/updates/deb.ts` | `pkexec`, `apt-get` |
 | The bridge | `desktop/src/bridge.ts` (types, channel names), `desktop/src/preload.cts` | IPC only |
 | The UI's copy of the bridge | `ui/src/shell/desktop.ts`, with `useDesktop()` | the types, nothing of Electron |
-| The button | `ui/src/shell/UpdateButton.tsx`, in `Sidebar.tsx` and `WorkspaceBar.tsx` | the bridge's state |
+| The update card | `ui/src/shell/UpdateCard.tsx`, in `Sidebar.tsx` | the bridge's state |
+| The bar's button | `ui/src/shell/UpdateButton.tsx`, in `WorkspaceBar.tsx` | the bridge's state |
+| What the card and buttons share | `ui/src/shell/updates.ts` | the state, the requests, how sizes and dates are said |
+| The release's notes | `ui/src/shell/UpdateNotes.tsx` | the popover, the UI's Markdown |
 | The Settings section | `ui/src/screens/settings/Updates.tsx` | the bridge's settings |
 | The manifests | `scripts/release.py manifest` | the packages of one release |
 | The nightly builds | `.github/workflows/nightly-build.yml`, `scripts/release.py nightly …` | `develop`, the tags |
@@ -143,10 +149,11 @@ and picks the version. electron-updater then reads that release's manifest and d
 4. The newest by semver precedence, if it is **strictly above** the running version, is the update.
    Otherwise there is none.
 5. electron-updater gets the generic provider at
-   `https://github.com/anydagorg/morecode/releases/download/<tag>/`, `autoDownload` on,
+   `https://github.com/anydagorg/morecode/releases/download/<tag>/`, `autoDownload` off,
    `autoInstallOnAppQuit` off, `allowDowngrade` off and `disableDifferentialDownload` on. Its
    `channel` is never set, as setting it turns `allowDowngrade` on. A manifest whose version is not
-   its tag's is a failed check.
+   its tag's is a failed check. Nothing downloads until the user's **Download**: the shell then calls
+   `downloadUpdate()`.
 
 **Why not electron-updater's GitHub provider as it is.** Its choice of release (electron-updater
 6.8.11, `GitHubProvider.getLatestVersion`) cannot express the channels. With `allowPrerelease` and a
@@ -179,10 +186,10 @@ rc until the release, then takes the next minor's nightlies. That is what the rc
 | start-up | the toggle is on | `idle` |
 | any but `unsupported` | the toggle turned off | `disabled` |
 | `disabled` | the toggle turned on | `idle`, then a check |
-| `idle` | the timer, or Check now | `checking` |
+| `idle` | the timer, Check now, or Check on the card | `checking` |
 | `checking` | no newer version, or the check failed | `idle` |
 | `checking` | a newer version | `available` |
-| `available` | the download starts (at once) | `downloading` |
+| `available` | **Download**, a Retry's check, or a file the cache already holds | `downloading` |
 | `downloading` | the file is whole and its sha512 matched | `ready` |
 | `downloading` | the download failed, or the sha512 did not match | `error`, `stage: "download"` |
 | `ready` | Restart to update, while a run is going | `ready` (the answer is `busy`) |
@@ -194,33 +201,40 @@ rc until the release, then takes the next minor's nightlies. That is what the rc
 | `error` (install) | Retry | `ready` |
 | `checking` to `error` | the channel changed | `idle`, then a check |
 
-| State | Means | The button |
+`available`, `downloading`, `ready`, `installing` and `error` all carry the release (`version`,
+`notes`, `publishedAt`, `size`, `page`), so the notes stay in reach whatever happens next. A
+transition that leaves a release keeps it; one that enters a release takes what the check found.
+
+| State | Means | The card |
 |---|---|---|
 | `unsupported` | not an install this can update ([why](#which-kind-of-install)); never changes | none |
 | `disabled` | the toggle is off: no timer, no request | none |
-| `idle` | nothing to do; `checkedAt` is the last answered check | none |
-| `checking` | asking GitHub | none |
-| `available` | a newer version; its download starts at once | a dot |
-| `downloading` | with `percent` | a ring that fills |
-| `ready` | the file is downloaded and its sha512 matched | **Restart to update** |
+| `idle` | nothing to do; `checkedAt` is the last answered check | `Up to date · Check` (`Not checked yet` when `checkedAt` is null) |
+| `checking` | asking GitHub | `⟳ Checking for updates…` |
+| `available` | a newer version; nothing downloads until **Download** | **MoreCode X**, `N MB · What's new`, **Download** |
+| `downloading` | with `percent`, and `transferred` and `total` bytes | a bar filling, `Downloading · N of M MB` |
+| `ready` | the file is downloaded and its sha512 matched | `Downloaded. It takes a few seconds.`, **Restart to update** |
 | `installing` | after the click; for a .deb, the password dialog is open | **Installing…**, disabled |
-| `error` | a download or an install failed, with `stage` and a short `message` | a warning, the message, **Retry** |
+| `error` | a download or an install failed, with `stage` and a short `message` | the message in the danger colour, **Retry** (and **Release page** when there is one) |
 
 - **When it checks.** 10 s after the window shows, then every 4 hours, and on resume from sleep when
-  the last check is older than that. "Check now" in the Settings checks at once. Nothing checks in
+  the last check is older than that. "Check now" in the Settings and **Check** on the card's idle
+  line check at once. Nothing checks in
   `disabled`, `unsupported`, `downloading`, `ready` or `installing`.
 - **A failed check is silent.** It goes back to `idle` and logs one line to `updates.log` in the
   profile: no network, a DNS failure, a timeout, a 403 or 429 from the rate limit, or a 5xx. Only
-  "Check now" shows why it failed.
-- **A failed download is not silent**, since the user has seen the dot: `error` with
+  a check a person asked for ("Check now" in Settings, **Check** on the card) says why it failed.
+- **A failed download is not silent**, since the user asked for it: `error` with
   `stage: "download"` and **Retry**. A sha512 that does not match is such a failure, and the file is
-  deleted. The next timed check also retries it.
+  deleted. The next timed check also retries it, and a Retry downloads what its check finds without
+  a second click.
 - **A downloaded update survives a restart.** It stays in electron-updater's cache. The next launch
-  checks again, finds the same version, matches the cached file's sha512 and goes straight to
-  `ready`. Quitting never installs (`autoInstallOnAppQuit` off): a password dialog at quit would be
-  a surprise.
-- **Turning updates off** cancels a check or download under way, deletes the pending download and
-  goes to `disabled`. Turning them on goes to `idle` and checks at once.
+  checks again, finds the same version, hashes the cached file itself: if its sha512 is the
+  manifest's, it goes straight to `ready`, without a click. Quitting never installs
+  (`autoInstallOnAppQuit` off): a password dialog at quit would be a surprise.
+- **Turning updates off** cancels a check or download under way, drops a found update waiting for
+  Download, deletes the pending download and goes to `disabled`. Turning them on goes to `idle` and
+  checks at once.
 - **Changing the channel** cancels what is under way. It drops a downloaded update the new channel
   would not offer, such as a nightly when the channel is now Stable, and checks at once.
 
@@ -321,23 +335,42 @@ export interface UpdateSettings {
   readonly forcedOff: boolean;
 }
 
+/** The release an update is to, as the notes popover shows it. */
+export interface UpdateRelease {
+  readonly version: string;
+  /** The release's notes, Markdown, cut before the Install block; for a nightly, its commits. */
+  readonly notes: string;
+  /** When GitHub published it, ISO 8601, or null. */
+  readonly publishedAt: string | null;
+  /** The size of the file this install downloads, in bytes, or null. */
+  readonly size: number | null;
+  /** The release's page on GitHub, which has all its notes. */
+  readonly page: string;
+}
+
 export type UpdateState =
   | { readonly kind: "unsupported"; readonly reason: string }
   | { readonly kind: "disabled" }
   | { readonly kind: "idle"; readonly checkedAt: string | null }
   | { readonly kind: "checking" }
-  | { readonly kind: "available"; readonly version: string }
-  | { readonly kind: "downloading"; readonly version: string; readonly percent: number }
-  | { readonly kind: "ready"; readonly version: string }
-  | { readonly kind: "installing"; readonly version: string }
-  | {
+  /** Found, and waiting for Download. */
+  | ({ readonly kind: "available" } & UpdateRelease)
+  | ({
+      readonly kind: "downloading";
+      readonly percent: number;
+      /** Bytes so far, and of the whole file (0 until electron-updater says). */
+      readonly transferred: number;
+      readonly total: number;
+    } & UpdateRelease)
+  | ({ readonly kind: "ready" } & UpdateRelease)
+  | ({ readonly kind: "installing" } & UpdateRelease)
+  | ({
       readonly kind: "error";
-      readonly version: string;
       readonly stage: "download" | "install";
       readonly message: string;
       /** The release page, when the .deb can be installed by hand. */
       readonly releasePage?: string;
-    };
+    } & UpdateRelease);
 
 export type CheckResult =
   | { readonly ok: true; readonly state: UpdateState }
@@ -345,19 +378,28 @@ export type CheckResult =
 
 export type RestartResult =
   | { readonly ok: true }
-  | { readonly ok: false; readonly reason: "busy" | "cancelled" | "failed"; readonly message: string };
+  | {
+      readonly ok: false;
+      readonly reason: "busy" | "cancelled" | "failed";
+      readonly message: string;
+    };
 
+/** What saving a backup came to. */
 export type SaveBackupResult =
   | { readonly ok: true; readonly path: string }
+  /** The save dialog was closed without a file. */
   | { readonly ok: false; readonly reason: "cancelled" }
   | { readonly ok: false; readonly reason: "failed"; readonly message: string };
 
 export interface DesktopBridge {
   /** Bumped when this interface changes; the UI uses only a version it knows. */
-  readonly version: 3;
+  readonly version: 4;
   readonly appVersion: string;
   readonly data: {
-    /** Asks for a file with the system's save dialog, and writes the server's backup to it. */
+    /**
+     * Asks the server for a backup of all the data (`GET /api/backup`), then a place to save it in
+     * a save dialog, and writes the file there.
+     */
     saveBackup(): Promise<SaveBackupResult>;
   };
   readonly updates: {
@@ -365,10 +407,14 @@ export interface DesktopBridge {
     /** Called with each new state; returns the function that stops it. */
     onState(listener: (state: UpdateState) => void): () => void;
     check(): Promise<CheckResult>;
+    /** Downloads the update that `available` offers; anything else is left as it is. */
+    download(): Promise<void>;
     retry(): Promise<void>;
     restart(): Promise<RestartResult>;
     settings(): Promise<UpdateSettings>;
-    setSettings(change: Partial<Pick<UpdateSettings, "enabled" | "channel">>): Promise<UpdateSettings>;
+    setSettings(
+      change: Partial<Pick<UpdateSettings, "enabled" | "channel">>,
+    ): Promise<UpdateSettings>;
   };
 }
 
@@ -379,11 +425,12 @@ declare global {
 }
 ```
 
-- **IPC.** One `ipcMain.handle` per method (`updates:state`, `updates:check`, `updates:retry`,
-  `updates:restart`, `updates:settings`, `updates:set-settings`). Each state change is sent to the
-  window as `updates:changed`. A handler answers only the main window's main frame on
+- **IPC.** One `ipcMain.handle` per method (`updates:state`, `updates:check`, `updates:download`,
+  `updates:retry`, `updates:restart`, `updates:settings`, `updates:set-settings`). Each state change
+  is sent to the window as `updates:changed`. A handler answers only the main window's main frame on
   `morecode://app/`. It checks the argument's shape and refuses anything else (`answerer` in
-  `updates/ipc.ts`, which the backup's handler uses too).
+  `updates/ipc.ts`, which the backup's handler uses too). `download` answers nothing in particular:
+  the state changes that follow it are what the UI reads.
 - **Saving a backup** (`data:save-backup`, `desktop/src/backup.ts`). Settings' **Export…** in the
   desktop app calls `data.saveBackup()`. The main process fetches `GET /api/backup` with the token
   (the page has none), asks the system's save dialog for a place (`morecode-backup-<date>.db` in
@@ -401,28 +448,45 @@ declare global {
 
 ## The UI
 
-**The button** is at the foot of the sidebar, above Settings, and the last item of a problem's bar
-([ui.md](ui.md#the-update-button)). It renders nothing in `unsupported`, `disabled`, `idle` and
-`checking`.
+**The update card** is at the foot of the sidebar, over Settings, and holds the line, the card, the
+rail's button and the notes. On a problem, which has no sidebar, the same logic is the compact
+button at the right end of its bar ([ui.md](ui.md#the-update-button)). It renders nothing in
+`unsupported` and `disabled`, and only the idle line in `idle` and `checking` (nothing in the rail,
+which has no room for it). Everything it shows, from the moment it knows a release, sits in the
+popover's reach too.
 
-- `available`: a small dot on a download icon, with a tooltip and an accessible name, such as
-  "MoreCode 0.2.1 is downloading".
-- `downloading`: an SVG ring around the icon, filled to `percent`, with the same name and the
-  percentage.
-- `ready`: a text button, **Restart to update**. On `busy` or `cancelled` a short message shows
-  beside it for a few seconds, and the button stays.
-- `installing`: **Installing…**, disabled.
-- `error`: a warning icon, the short message (the full one in the tooltip) and **Retry**, which calls
-  `retry()`. When the shell gives a `releasePage`, a **Release page** link opens it in the system
-  browser, outside the note whose message is cut with an ellipsis, so it stays visible and clickable
-  at every width. A download error downloads again. An install error goes back to `ready`.
+- **The idle line**: `Up to date · Check` (`Not checked yet · Check` before the first check; the
+  last answered check is the Settings' "Last checked"). **Check** checks at once. A check from the
+  card that found nothing says `✓ MoreCode X is the latest` for 3 s; one that failed says
+  `Could not check: <why>` for 5 s, then the idle line returns. A check the timer started says
+  nothing, as now.
+- **The card**, from `available` on: **MoreCode X**, then by state:
+  - `available`: `N MB · What's new` and a primary **Download**. Nothing downloads until the click.
+  - `downloading`: a bar filling to `percent`, and `Downloading · N of M MB` from `transferred` and
+    `total`, rising with the shell (the percentage alone while the total is not yet known).
+  - `ready`: `Downloaded. It takes a few seconds.` and **Restart to update**. On `busy` or
+    `cancelled` a short message shows under the card for a few seconds, and the button stays.
+  - `installing`: **Installing…**, disabled.
+  - `error`: the short message in the danger colour, **Retry** (a download error downloads again; an
+    install error goes back to `ready`), and a **Release page** link when the shell gives one,
+    which opens it in the system browser.
+- **The notes**: hovering or focusing the card, or a click on **What's new**, shows a popover beside
+  it — **What's new in X**, `Released <day> · <size>`, the release's `notes` as Markdown (the UI's
+  own component; no raw HTML), and **All the notes on the release page**, outside the app. A nightly
+  shows its commit list under **Changes since the last nightly**; a release with none says so.
+  Escape, or leaving the card and the popover, closes it. It is in the tab order after the card's
+  own elements, so the keyboard reaches it, and it stays open while the focus is in it.
+- **The rail** (the sidebar under 900 px of window): one icon button in the foot over Settings — a
+  dot for `available`, the filling ring for `downloading`, the restart icon for `ready`, the spinner
+  for `installing`, the warning for `error`. Its title and its accessible name say the state, and
+  its popover is the same as the card's. A refused restart is said beside the rail's foot (`position:
+  fixed`), as the rail clips what overflows it.
+- **The bar's button** (`WorkspaceBar`): `Update X` for `available` (its click is the Download), the
+  percentage over a filling background while it downloads, `Restart` for `ready`, `Installing…`
+  disabled, `Retry` for `error`, with the same popover below it and the error's message beside it.
 
-Its colours are `--mc-*` variables only, the ring's stroke included. It is never in the way of the
-navigation. In the sidebar what it says (the error, a refused restart) takes a line of its own above
-the button. At 900 px and below, which covers the app's smallest width (800 px), it shows only its
-icon, the text moves to the tooltip, and the Release page link is an icon too; in the sidebar's
-rail that icon sits over the button, and a refused restart is said beside the rail's foot, over the
-screen, as the rail is too narrow to hold it.
+All of it takes its colours from `--mc-*` variables only. The one motion, the spinner and the ring,
+is stilled under `prefers-reduced-motion` ([ui.md](ui.md#the-update-button)).
 
 **Settings** has an **Updates** section between Your progress and Advanced, shown only with the
 bridge (`screens/settings/Updates.tsx`):
@@ -436,7 +500,7 @@ bridge (`screens/settings/Updates.tsx`):
   date", the version found, or why the check failed) follows; an install error with a release page
   also links it;
 - one line on what the shell is doing, and why updates are `unsupported` when they are. When an
-  update is ready it says to use **Restart**, at the foot of the sidebar.
+  update is ready it says to use **Restart to update**, in the sidebar.
 
 ## Release assets and manifests
 
@@ -523,7 +587,7 @@ file names and the manifests keep the `-`.
   click.
 - **Least privilege.** The AppImage needs none. The .deb asks once, through polkit, for `apt-get`
   on the file just checked. Nothing runs as root otherwise, and the app keeps no password.
-- **The bridge** gives the page seven functions and no Node. The handlers answer only the app's own
+- **The bridge** gives the page eight functions and no Node. The handlers answer only the app's own
   page and check every argument.
 - **Off means off.** With the toggle off, or `MORECODE_UPDATES=off`, no update code makes a request,
   at start-up included. A test holds it.
@@ -536,10 +600,13 @@ CI job that talks to GitHub for updates.
 - **Unit (Vitest, `desktop/test/`):**
   - `releases.ts` with fast-check properties: never a version at or below the running one; Stable
     never picks a prerelease; Nightly picks at least what Stable picks; the pick is the highest
-    allowed; a release without this architecture's manifest is never picked.
+    allowed; a release without this architecture's manifest is never picked. Its notes are the
+    body cut at the `## Install` line, and a nightly's are its commits under the nightly heading.
   - `state.ts` as a model-based test over random event sequences: no state is left except by its
     transitions, a check error from `checking` always lands in `idle`, and `disabled` makes no
-    request; an install error carries its release page and Retry drops it.
+    request; an install error carries its release page and Retry drops it. `available` moves only
+    on Download (and on Retry's check or a cache hit), and keeps its release through every later
+    state.
   - `settings.ts`: a missing, corrupt or wrong-typed file gives the defaults, and
     `MORECODE_UPDATES=off` wins.
   - `deb.ts` with a stand-in `pkexec` and `apt-get` (`test/updates-deb.test.ts`): 126 runs it
@@ -552,25 +619,28 @@ CI job that talks to GitHub for updates.
   list and serves a release's files and manifests, at GitHub's own paths
   (`/repos/anydagorg/morecode/releases`, `/anydagorg/morecode/releases/download/<tag>/<file>`).
   The manifests are written by `release.py manifest`, the same code as a release. Through
-  `MORECODE_UPDATE_FEED`, the real electron-updater checks and downloads from it in Node, with a
-  fake app adapter: an update is found, downloaded and `ready`; a wrong sha512 is an `error`; with
-  the toggle off the server sees no request.
+  `MORECODE_UPDATE_FEED`, the real electron-updater checks from it in Node, with a
+  fake app adapter: an update is found and nothing downloads until Download; then it is downloaded
+  and `ready`; a file the cache holds whose sha512 matches goes straight to `ready` without a
+  click; a wrong sha512 is an `error`; with the toggle off the server sees no request.
 - **The bridge:** a test that `ui/src/shell/desktop.ts` and `desktop/src/bridge.ts` are the same, and
   that a handler refuses another frame and a malformed argument.
-- **UI (Vitest):** the button in each state with a fake bridge, none without one, and an install
-  error's release page as a link; the Settings section, its toggle and channel; neither in the mock
-  API.
+- **UI (Vitest):** the idle line, the card in each state, the rail's and the bar's buttons, and the
+  notes by hover and by keyboard, each with a fake bridge, none without one, and an install error's
+  release page as a link; the Settings section, its toggle and channel; neither in the mock API.
 - **The update smoke test** (`desktop/scripts/update-smoke.sh` and `update-smoke.mjs`, in
   `package.yml` after `package-smoke.sh`; [desktop.md](desktop.md#trying-the-updates)): the built
   packages update themselves, in an offline container, to the same build as `99.0.0`, which the fake
-  feed serves with manifests from `release.py manifest`. The AppImage's file is replaced (new inode,
-  new name) and the `morecode` link follows it; the .deb, as a user and as root, is installed by
-  `apt-get`; and each comes back as `99.0.0` with its own server and the user's history. A stand-in
-  `pkexec` that exits 126 leaves the .deb app running, unchanged, with one invocation. With
-  `MORECODE_UPDATES=off` the feed sees no request. A fourth case, `appimage-extracted`, removes
-  `fusermount3` from the container, checks that the AppImage then cannot start plain, runs it with
-  `--appimage-extract-and-run`, and checks that it comes back unpacked on `99.0.0`, with
-  `APPIMAGE_EXTRACT_AND_RUN=1` in the new runtime's environment, and nothing mounted.
+  feed serves with manifests from `release.py manifest`. The app finds the update and waits: no
+  package is downloaded until Download (through the bridge). Then the AppImage's file is replaced
+  (new inode, new name) and the `morecode` link follows it; the .deb, as a user and as root, is
+  installed by `apt-get`; and each comes back as `99.0.0` with its own server and the user's
+  history. A stand-in `pkexec` that exits 126 leaves the .deb app running, unchanged, with one
+  invocation. With `MORECODE_UPDATES=off` the feed sees no request. A fourth case,
+  `appimage-extracted`, removes `fusermount3` from the container, checks that the AppImage then
+  cannot start plain, runs it with `--appimage-extract-and-run`, and checks that it comes back
+  unpacked on `99.0.0`, with `APPIMAGE_EXTRACT_AND_RUN=1` in the new runtime's environment, and
+  nothing mounted.
 - `desktop/test/updates-releases.test.ts` and `updates-relaunch.test.ts` hold the unit side: which
   `$APPDIR` is an unpacked run (a property test over any `$TMPDIR` and hash), the table's new
   rows, and that the relaunch gives the new app the variable.

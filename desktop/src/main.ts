@@ -180,6 +180,7 @@ function startUpdates(): Updater {
     logFile: userFile("updates.log"),
     unsupported,
     cache,
+    packageType: kind.kind === "deb" ? "deb" : "AppImage",
     engine: () => {
       const adapter = engineApp({ version, userData: app.getPath("userData"), cache });
       const engine =

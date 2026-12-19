@@ -39,7 +39,7 @@ export function stateLine(state: UpdateState): string {
     case "downloading":
       return `Downloading MoreCode ${state.version}: ${Math.round(state.percent)}%.`;
     case "ready":
-      return `MoreCode ${state.version} is downloaded. Use Restart to update, at the foot of the sidebar.`;
+      return `MoreCode ${state.version} is downloaded. Use Restart to update in the sidebar.`;
     case "installing":
       return `Installing MoreCode ${state.version}…`;
     case "error":

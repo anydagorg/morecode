@@ -7,12 +7,15 @@
  * without Electron: the tests drive the real electron-updater against a loopback feed.
  */
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   accessSync,
   appendFileSync,
   constants,
+  createReadStream,
   existsSync,
   mkdirSync,
+  readFileSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -20,7 +23,14 @@ import {
 import { basename, dirname, join } from "node:path";
 import type { AppUpdater, CancellationToken, ProgressInfo, UpdateInfo } from "electron-updater";
 import type { AppAdapter } from "electron-updater/out/AppAdapter.js";
-import type { CheckResult, RestartResult, UpdateSettings, UpdateState } from "../bridge.ts";
+import type {
+  CheckResult,
+  RestartResult,
+  UpdateRelease,
+  UpdateSettings,
+  UpdateState,
+} from "../bridge.ts";
+import { releasePage } from "./deb.ts";
 import type { UpdatesPort } from "./port.ts";
 import {
   appImageRun,
@@ -192,7 +202,8 @@ export function engineApp(options: {
  * in the app, Node's in the tests). Its `channel` is never set: that turns `allowDowngrade` on.
  */
 export function prepare<T extends AppUpdater>(engine: T, http: unknown): T {
-  engine.autoDownload = true;
+  // The download starts on Download (`Updater.download`), or for a file the cache already has.
+  engine.autoDownload = false;
   engine.autoInstallOnAppQuit = false;
   engine.allowDowngrade = false;
   engine.disableDifferentialDownload = true;
@@ -226,6 +237,49 @@ export function sha512For(info: UpdateInfo, file: string): string | null {
   return entry?.sha512 ?? null;
 }
 
+/** The file of the manifest that a package type downloads, as electron-updater picks it. */
+export function fileFor(info: UpdateInfo, type: PackageType): UpdateInfo["files"][number] | null {
+  const extension = `.${type.toLowerCase()}`;
+  return (
+    info.files.find((each) => {
+      try {
+        return new URL(each.url, "http://feed/").pathname.toLowerCase().endsWith(extension);
+      } catch {
+        return false;
+      }
+    }) ??
+    info.files[0] ??
+    null
+  );
+}
+
+/**
+ * Whether electron-updater's cache holds the whole file of `info` already: its `pending` folder
+ * names a file of the manifest in `update-info.json`, and that file's sha512 is the manifest's.
+ * Download then takes it from there, and checks it once more, without a request.
+ */
+export async function cached(cache: string, info: UpdateInfo): Promise<boolean> {
+  const pending = join(cache, CACHE_NAME, "pending");
+  try {
+    const { fileName } = JSON.parse(readFileSync(join(pending, "update-info.json"), "utf8")) as {
+      fileName?: unknown;
+    };
+    if (typeof fileName !== "string" || fileName === "" || basename(fileName) !== fileName) {
+      return false;
+    }
+    const wanted = sha512For(info, fileName);
+    if (wanted === null) return false;
+    const hash = createHash("sha512");
+    for await (const chunk of createReadStream(join(pending, fileName))) hash.update(chunk);
+    return hash.digest("base64") === wanted;
+  } catch {
+    return false;
+  }
+}
+
+/** What the install downloads: the AppImage or the .deb. */
+export type PackageType = "AppImage" | "deb";
+
 /** What `install` did with a downloaded update. */
 export type InstallOutcome =
   | { readonly outcome: "relaunch" }
@@ -251,6 +305,8 @@ export interface Options {
   readonly unsupported: string | null;
   /** electron-updater's cache, which holds `CACHE_NAME`. */
   readonly cache: string;
+  /** The package this install downloads, whose size the card shows; the AppImage when not said. */
+  readonly packageType?: PackageType;
   /** Makes electron-updater's updater, `prepare`d. Called once, at the first check. */
   readonly engine: () => AppUpdater;
   /** Asks for the release list. */
@@ -282,6 +338,15 @@ export class Updater implements UpdatesPort {
   #checking: Promise<CheckResult> | null = null;
   /** The downloaded update, once `ready`. */
   #ready: Downloaded | null = null;
+  /** What `available` offers: the check that found it, for Download to download. */
+  #offer: {
+    readonly generation: number;
+    readonly tag: string;
+    readonly info: UpdateInfo;
+    readonly token: CancellationToken | null;
+  } | null = null;
+  /** Retry after a failed download: the check that follows downloads what it finds. */
+  #again = false;
   #timers: NodeJS.Timeout[] = [];
 
   constructor(options: Options) {
@@ -341,11 +406,19 @@ export class Updater implements UpdatesPort {
     return this.#check();
   }
 
+  async download(): Promise<void> {
+    if (this.#machine.state.kind === "available") this.#start();
+  }
+
   async retry(): Promise<void> {
     const state = this.#machine.state;
     if (state.kind !== "error") return;
     if (state.stage === "install") this.#emit({ type: "retry" });
-    else void this.#check();
+    else {
+      // The user asked for this download once already: it starts again without a second click.
+      this.#again = true;
+      void this.#check();
+    }
   }
 
   async restart(): Promise<RestartResult> {
@@ -425,6 +498,7 @@ export class Updater implements UpdatesPort {
     if (state.kind !== "ready" && state.kind !== "installing" && state.kind !== "error") {
       this.#ready = null;
     }
+    if (state.kind !== "available") this.#offer = null;
     for (const listener of this.#listeners) listener(state);
   }
 
@@ -449,6 +523,8 @@ export class Updater implements UpdatesPort {
     this.#download?.cancel();
     this.#download = null;
     this.#checking = null;
+    this.#offer = null;
+    this.#again = false;
   }
 
   /** Deletes a pending download, which no channel now offers or the toggle turned off. */
@@ -494,6 +570,8 @@ export class Updater implements UpdatesPort {
   async #run(): Promise<CheckResult> {
     const generation = ++this.#generation;
     const current = () => generation === this.#generation;
+    const again = this.#again;
+    this.#again = false;
     const answer = (): CheckResult => ({ ok: true, state: this.#machine.state });
     const abort = new AbortController();
     this.#abort = abort;
@@ -511,20 +589,31 @@ export class Updater implements UpdatesPort {
         result?.cancellationToken?.cancel();
         return answer();
       }
-      if (!result?.isUpdateAvailable || !result.downloadPromise) return this.#none();
-      const { version } = result.updateInfo;
-      if (version !== choice.version) {
+      if (!result?.isUpdateAvailable) return this.#none();
+      const info = result.updateInfo;
+      if (info.version !== choice.version) {
         result.cancellationToken?.cancel();
-        throw new Error(`the manifest of ${choice.tag} is for ${version}`);
+        throw new Error(`the manifest of ${choice.tag} is for ${info.version}`);
       }
-      this.#emit({ type: "checked", at: this.#now().toISOString(), version });
-      this.#download = result.cancellationToken ?? null;
-      this.#downloaded = result.downloadPromise.then(
-        () => {},
-        () => {},
-      );
-      this.#emit({ type: "download-started" });
-      void this.#follow(result.downloadPromise, generation, choice.tag, result.updateInfo);
+      const found: UpdateRelease = {
+        version: info.version,
+        notes: choice.notes,
+        publishedAt: choice.publishedAt,
+        size: fileFor(info, this.#options.packageType ?? "AppImage")?.size ?? null,
+        page: releasePage(choice.tag),
+      };
+      // Before the state, so that a listener told of `available` can download it.
+      this.#offer = {
+        generation,
+        tag: choice.tag,
+        info,
+        token: result.cancellationToken ?? null,
+      };
+      // A file the cache has is `ready` at once, as it was before this run of the app.
+      const kept = !again && (await cached(this.#options.cache, info));
+      if (!current()) return answer();
+      this.#emit({ type: "checked", at: this.#now().toISOString(), found });
+      if (again || kept) this.#start();
       return answer();
     } catch (error) {
       if (!current()) return answer();
@@ -537,10 +626,26 @@ export class Updater implements UpdatesPort {
     }
   }
 
+  /** Download: electron-updater downloads what the check found, or takes it from its cache. */
+  #start(): void {
+    const offer = this.#offer;
+    const engine = this.#engine;
+    if (offer === null || engine === null || offer.generation !== this.#generation) return;
+    this.#offer = null;
+    const download = engine.downloadUpdate(offer.token ?? undefined);
+    this.#download = offer.token;
+    this.#downloaded = download.then(
+      () => {},
+      () => {},
+    );
+    this.#emit({ type: "download" });
+    void this.#follow(download, offer.generation, offer.tag, offer.info);
+  }
+
   /** The check found nothing above this version: a download of another one is of no use. */
   #none(): CheckResult {
     this.#drop();
-    this.#emit({ type: "checked", at: this.#now().toISOString(), version: null });
+    this.#emit({ type: "checked", at: this.#now().toISOString(), found: null });
     return { ok: true, state: this.#machine.state };
   }
 
@@ -573,7 +678,12 @@ export class Updater implements UpdatesPort {
   #made(): AppUpdater {
     const engine = this.#options.engine();
     engine.on("download-progress", (info: ProgressInfo) => {
-      this.#emit({ type: "progress", percent: Math.floor(info.percent) });
+      this.#emit({
+        type: "progress",
+        percent: Math.floor(info.percent),
+        transferred: info.transferred,
+        total: info.total,
+      });
     });
     this.#engine = engine;
     return engine;
