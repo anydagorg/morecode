@@ -50,7 +50,7 @@ function keep(place: string, id: number) {
   }
 }
 
-/** The session this address was left at, or a new one: its due cards, or every card. */
+/** The session this address was left at, if it is not over, or a new one: its due cards, or every card. */
 async function open(
   api: Api,
   at: { subject: SubjectId; topic: string; all: boolean; place: string },
@@ -62,7 +62,9 @@ async function open(
       .GET("/api/card-sessions/{id}", { params: { path: { id } }, signal })
       .then((result) => (result.response.ok ? result.data : undefined))
       .catch(() => undefined);
-    if (found && found.deck.topic === at.topic && found.deck.subject === at.subject) return found;
+    // A session that is over is not carried on: the same address typed again studies again.
+    const here = found?.deck.topic === at.topic && found.deck.subject === at.subject;
+    if (found && here && !found.over) return found;
   }
   let pending = starting.get(at.place);
   if (!pending) {

@@ -224,9 +224,10 @@ const SECTIONED = [
     "/cards",
     async (page) => {
       await page.getByRole("tab", { name: /^Quizzes/ }).click();
+      // A quiz walked to its score earlier in this run is "Retake" now.
       await page
         .getByRole("tabpanel")
-        .getByRole("link", { name: /^Take / })
+        .getByRole("link", { name: /^(Take|Retake) / })
         .waitFor();
     },
   ],
