@@ -248,7 +248,10 @@ function Deck({ start, back }: { start: Session; back: ProblemBack | null }) {
   const over = session.over || !current;
   const count = over
     ? "Session complete"
-    : `Card ${position} of ${total}${session.due > 0 ? ` · ${session.due} due` : ""}`;
+    : `Card ${position} of ${total}${session.due > 0 ? ` · ${session.due} due` : ""}${
+        // The right ones are in the card's number already; the wrong ones come back.
+        session.wrong > 0 ? ` · ${session.wrong} wrong so far` : ""
+      }`;
   const bar = <SessionBar title="Flashcards" subject={subject} topic={deck?.name} count={count} />;
 
   if (over) {
@@ -333,8 +336,6 @@ function Deck({ start, back }: { start: Session; back: ProblemBack | null }) {
               <Key>Space</Key> shows the answer
             </>
           )}
-          {session.right > 0 && ` · ${session.right} right`}
-          {session.wrong > 0 && ` · ${session.wrong} wrong`}
         </p>
       </Frame>
     </>
