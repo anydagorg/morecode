@@ -1,0 +1,57 @@
+title = "The interview guide"
+topic = "Foundations"
+
+[[questions]]
+question = "What should the first five minutes of a system design interview produce?"
+choices = [
+  { text = "A complete data model with every field for each entity" },
+  { text = "A working high-level diagram with every component and connection included" },
+  { text = "Clear functional and non-functional requirements, with assumptions noted", right = true },
+  { text = "A list of every technology the candidate plans to use" },
+]
+why = "The requirements step takes about 5 minutes: agree on a short prioritized feature list, choose quantified non-functional requirements, and write down any assumptions the interviewer gives."
+part = "interview-guide"
+
+[[questions]]
+question = "Which is a well-written non-functional requirement?"
+choices = [
+  { text = "The feed renders in under 200 ms.", right = true },
+  { text = "Users should be able to post tweets." },
+  { text = "The system should be fast." },
+  { text = "The system should be scalable and secure." },
+]
+why = "Non-functional requirements are qualities written as \"The system should...\" and tied to a number and part of the system. The feed target gives a measurable latency, while \"fast\" and \"scalable and secure\" do not; posting tweets is a functional requirement."
+part = "interview-guide"
+
+[[questions]]
+question = "In the REST API contract, where does the current user come from?"
+choices = [
+  { text = "A path parameter such as `/users/{userId}`" },
+  { text = "The request body" },
+  { text = "A query string parameter" },
+  { text = "The auth token", right = true },
+]
+why = "Derive the current user from the auth token, never from the request body or path. The API otherwise uses HTTP verbs on plural resource names."
+part = "interview-guide"
+
+[[questions]]
+question = "During high-level design you spot a possible cache or queue. What should you do?"
+choices = [
+  { text = "Add it to the diagram immediately so the design is complete" },
+  { text = "Note it on the board, keep going, and come back in the deep dives", right = true },
+  { text = "Stop the flow and design that component in detail" },
+  { text = "Drop the requirement that suggested it" },
+]
+why = "Adding complexity early is a common way to run out of time with nothing finished. Note possible improvements and return to them during the deep dives."
+part = "interview-guide"
+
+[[questions]]
+question = "The interviewer gives feedback on a weak spot during a deep dive. How should you respond?"
+choices = [
+  { text = "Defend the original design so the diagram stays consistent" },
+  { text = "Silently switch to the interviewer's suggestion" },
+  { text = "Weigh the change aloud: what it gains, what it costs", right = true },
+  { text = "Ask to restart the diagram from the core entities step" },
+]
+why = "Work with the feedback and name the tradeoff: what the change gains, what it costs, and when the other choice wins. That shows judgment rather than defense or blind agreement."
+part = "interview-guide"

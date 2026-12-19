@@ -1,0 +1,57 @@
+title = "Networking"
+topic = "Foundations"
+
+[[questions]]
+question = "What is the division of work between the network layer (L3) and the transport layer (L4)?"
+choices = [
+  { text = "L3 provides reliability and ordering; L4 performs IP addressing and routing" },
+  { text = "L3 is IP addressing and routing; L4 carries TCP, UDP and QUIC between hosts", right = true },
+  { text = "L3 terminates HTTP requests; L4 resolves domain names through DNS" },
+  { text = "L3 runs TCP and UDP; L4 runs only application protocols such as gRPC" },
+]
+why = "IP handles addressing and routing at L3. TCP, UDP and QUIC run on top at L4: TCP adds reliability, ordering and flow control, UDP skips them for lower latency, and QUIC builds a faster TCP-like transport over UDP."
+part = "networking"
+
+[[questions]]
+question = "What is QUIC and what does it run over?"
+choices = [
+  { text = "A TCP extension that encrypts HTTP bodies" },
+  { text = "A DNS resolver that returns the nearest edge IP" },
+  { text = "A protocol over UDP with quicker setup and independent streams", right = true },
+  { text = "A connectionless replacement for UDP that removes ordering entirely" },
+]
+why = "QUIC runs over UDP and behaves like a faster TCP, with quicker setup and independent streams. It powers HTTP/3 but is less widely adopted."
+part = "networking"
+
+[[questions]]
+question = "How does an L4 load balancer differ from an L7 load balancer?"
+choices = [
+  { text = "L4 routes on IP and port; L7 reads HTTP and can route on URL or headers", right = true },
+  { text = "L4 parses HTTP headers and rewrites URLs; L7 forwards raw packets using only IP and port" },
+  { text = "L4 routes only by client IP for session persistence; L7 routes only by the TCP port number" },
+  { text = "L4 balances across regions without health checks; L7 runs only on the client side" },
+]
+why = "An L4 balancer forwards connections by IP and port, so a connection stays on one backend for its lifetime. An L7 balancer parses the HTTP request and can route on the URL, headers or cookies."
+part = "networking"
+
+[[questions]]
+question = "Why add jitter to exponential backoff when retrying a failed call?"
+choices = [
+  { text = "It makes the retry happen sooner than the original attempt" },
+  { text = "It allows non-idempotent writes to be retried safely without a key" },
+  { text = "It removes the need for timeouts on slow dependencies" },
+  { text = "It adds a random delay so clients do not all retry at the same time", right = true },
+]
+why = "Backoff waits longer after each failure, and jitter adds a random delay so clients do not retry in lockstep and multiply load on a recovering service."
+part = "networking"
+
+[[questions]]
+question = "What happens when a circuit breaker opens after repeated failures to a dependency?"
+choices = [
+  { text = "Every request is queued until the dependency comes back" },
+  { text = "Calls fail fast until a trial request succeeds", right = true },
+  { text = "The dependency is removed from the data model" },
+  { text = "Traffic is retried immediately until one request gets through" },
+]
+why = "An open breaker fails calls automatically and gives the dependency room to recover, then lets a trial request through after a timeout and closes if it succeeds."
+part = "networking"

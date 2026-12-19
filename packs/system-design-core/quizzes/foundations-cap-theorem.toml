@@ -1,0 +1,57 @@
+title = "CAP theorem"
+topic = "Foundations"
+
+[[questions]]
+question = "Which statement follows from the CAP theorem for a distributed system?"
+choices = [
+  { text = "A system can guarantee all three properties if it uses enough replicas" },
+  { text = "Partition tolerance is optional, so systems trade it for consistency or availability" },
+  { text = "Systems must give up consistency and availability whenever nodes split" },
+  { text = "Partition tolerance is required, so the real choice is consistency or availability", right = true },
+]
+why = "A distributed system cannot guarantee all three properties at once. Networks fail, so partition tolerance is mandatory and the decision during a partition is whether to keep consistency or availability."
+part = "cap-theorem"
+
+[[questions]]
+question = "In CAP, which property does consistency describe?"
+choices = [
+  { text = "Every transaction moves the database between valid states while respecting its constraints" },
+  { text = "Every request to a non-failing node gets a response, even if the data is stale" },
+  { text = "All nodes see the same data at the same time, so a later read returns the latest write", right = true },
+  { text = "The system keeps working when messages are lost and the network splits" },
+]
+why = "CAP consistency means all nodes agree on the latest value at the same moment. Moving between valid states while respecting constraints is ACID consistency, a different guarantee."
+part = "cap-theorem"
+
+[[questions]]
+question = "A write to a USA server has not replicated to Europe when the link drops. Europe receives a read. If the system chooses availability, what happens?"
+choices = [
+  { text = "The Europe server returns an error because it cannot confirm the data is current" },
+  { text = "The Europe server returns its local copy, which may be stale", right = true },
+  { text = "The Europe server forwards the read to the USA server once the link recovers" },
+  { text = "The Europe server blocks until the partition heals" },
+]
+why = "Choosing availability means every request to a non-failing node gets a response. The copy may be old, but the server does not return an error, which is what choosing consistency would do."
+part = "cap-theorem"
+
+[[questions]]
+question = "A user edits their profile and immediately sees the change, while other users may still see the old version for a while. Which model is this?"
+choices = [
+  { text = "Strong (linearizable) consistency" },
+  { text = "Causal consistency" },
+  { text = "Eventual consistency" },
+  { text = "Read-your-writes consistency", right = true },
+]
+why = "Read-your-writes guarantees a user sees their own updates immediately while others may see older versions. Causal consistency orders related events, and strong consistency makes every read reflect the latest write."
+part = "cap-theorem"
+
+[[questions]]
+question = "For a ticket-booking platform like Ticketmaster, which split fits the CAP guidance?"
+choices = [
+  { text = "Consistency for seat booking; availability for browsing events", right = true },
+  { text = "Availability for seat booking to keep purchases fast; consistency for event pages" },
+  { text = "Consistency for everything, including browsing event details" },
+  { text = "Availability for everything, since stale seat data is harmless" },
+]
+why = "Brief inconsistency during booking could let two users book the same seat, so booking keeps consistency. A slightly outdated event description is acceptable, so browsing can favor availability."
+part = "cap-theorem"

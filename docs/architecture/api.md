@@ -84,8 +84,9 @@ at `/api/openapi.json`. What is worth saying beyond it:
   [main one](content.md#topics).
   `sort=path` lists them in the [learning path's](catalog.md#the-learning-path) order.
 - `GET /api/subjects`: the [subjects](catalog.md#subjects) the installed packs teach, Algorithms
-  first, each `{ id, name, packs, topics, topics_done, pages, pages_read, problems, solved }`. With
-  the bundled packs alone it is Algorithms; a debug build adds System design from the sample pack.
+  first, each `{ id, name, packs, topics, topics_done, pages, pages_read, problems, solved }`. The
+  bundled packs teach Algorithms and System design (`system-design-core`); a debug build also loads
+  the sample pack from `testdata/dev-packs/`.
 - `GET /api/quizzes`: the [quizzes](core.md#quizzes), of `subject` (every subject's when left out;
   one no installed pack teaches is 404 `unknown_subject`) and of `topic` (named in any case), each
   `{ slug, pack, subject, title, topic, question_count, attempts, best, passed, pass_percent }`,

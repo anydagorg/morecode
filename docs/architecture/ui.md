@@ -196,8 +196,8 @@ reads it when the shell opens and again on each change of the whole data; `useSu
 server lists them: **Algorithms** over Problems and Learn, **System design** over Cards & quizzes
 (Lucide `layers`) and Learn (S1, S3). A third subject is a third section, but an `id` the sidebar
 has no places for draws none. With one subject, or before the server has said, the sidebar is as it was
-before: Today, Review, Problems, Learn, with no label. A release build has one subject; a debug
-build loads the sample pack of `testdata/dev-packs/system-design` and so has two.
+before: Today, Review, Problems, Learn, with no label. The shipped packs teach both subjects; a
+debug build also loads the sample pack of `testdata/dev-packs/system-design`.
 
 - **The label** (`.mc-side-label`, a button, not a heading: the sidebar lists no heading) is in the
   label style (12 px, 600, muted, `letter-spacing: .02em`, padding 0 8 px, 16 px above it) with a
@@ -231,8 +231,8 @@ build loads the sample pack of `testdata/dev-packs/system-design` and so has two
 `shell/Sections.test.tsx` holds the sections and their order, the single-subject sidebar, the labels,
 the lit item, the fold and its count, that the fold is kept and still there for a new page on the
 same server, and a refused save. `desktop/e2e/layout.mjs` walks the sectioned sidebar, System
-design's screens and the folds in Chrome and the app, on a server given the sample pack by
-`MORECODE_PACKS` (`withSystemDesign` in `support.mjs`), as a release binary loads none by itself.
+design's screens and the folds in Chrome and the app, on the repository's `packs/` given by
+`MORECODE_PACKS` (`withSystemDesign` in `support.mjs`), including the shipped `system-design-core`.
 
 **No learning path** (B12, which replaces M3). The sidebar names places only: it has no "Learning path"
 label, no topic and no "See all" link, and it reads nothing of `GET /api/path`. Two faults came of

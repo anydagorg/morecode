@@ -1,0 +1,57 @@
+title = "Database indexing"
+topic = "Foundations"
+
+[[questions]]
+question = "Which query needs a B-tree rather than a hash index?"
+choices = [
+  { text = "Fetching one row by exact `email`" },
+  { text = "Exact-match lookup of a primary key" },
+  { text = "Finding rows with `age > 25` ordered by age", right = true },
+  { text = "O(1) lookup of a key in an in-memory cache, where equality is enough" },
+]
+why = "A hash index gives O(1) equality lookups and nothing else: it cannot answer range queries or sort results. A B-tree keeps keys sorted, so it handles equality, ranges and `ORDER BY`."
+part = "database-indexing"
+
+[[questions]]
+question = "How does an LSM tree handle writes, and what does a read pay for it?"
+choices = [
+  { text = "Writes update B-tree leaves in place so reads touch one leaf, while background jobs compact pages" },
+  { text = "Writes go straight to a hash bucket; range reads are impossible" },
+  { text = "Writes go to a memtable and flush as SSTables; a read may check several", right = true },
+  { text = "Writes are sorted by primary key in a buffer pool; reads bypass the buffer" },
+]
+why = "An LSM tree writes to an in-memory sorted memtable backed by an append-only log, then flushes immutable SSTables to disk. Compaction merges them, while reads can face amplification from checking several SSTables, mitigated by Bloom filters and compaction."
+part = "database-indexing"
+
+[[questions]]
+question = "A query filters on `user_id` and a range on `created_at`. How should a composite index be ordered?"
+choices = [
+  { text = "`(created_at, user_id)`, because the range column should come first to keep the index sorted by time" },
+  { text = "`(user_id, created_at)`, with the equality column first and the range column last", right = true },
+  { text = "Either order works, as long as both columns are in the index" },
+  { text = "`(user_id)` and `(created_at)` as two separate single-column indexes" },
+]
+why = "A composite index serves queries on a leftmost prefix, so it can use `user_id` alone or `user_id` plus a range on `created_at`. It cannot efficiently serve `created_at` alone; put equality columns first and the range or sort column last."
+part = "database-indexing"
+
+[[questions]]
+question = "What is a covering index?"
+choices = [
+  { text = "An index that covers every row of a table in sorted order so range scans read only the index" },
+  { text = "An index stored on every shard so a query can hit any node" },
+  { text = "A composite index that includes every column in the table so no other indexes are needed" },
+  { text = "An index holding every column a query needs, so the table row is never read", right = true },
+]
+why = "A covering index includes every column a query needs, so the database answers from the index alone, as an index-only scan in PostgreSQL, at the cost of a larger index and more write work."
+part = "database-indexing"
+
+[[questions]]
+question = "Why can an index hurt a write-heavy logging table with rare reads?"
+choices = [
+  { text = "Indexes prevent rows from being appended in order" },
+  { text = "Each insert also updates the index, costing write time and disk for rare reads", right = true },
+  { text = "An index forces every indexed column to be unique" },
+  { text = "Indexes force each query to scan every page of the index, multiplying the pages read for rare lookups" },
+]
+why = "Every insert, update or delete must also update each index on the table, so several indexes turn one write into several writes and consume disk space. On a write-heavy table with rare reads, that overhead buys little."
+part = "database-indexing"

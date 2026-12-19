@@ -1,0 +1,57 @@
+title = "Sharding"
+topic = "Foundations"
+
+[[questions]]
+question = "What separates sharding from partitioning?"
+choices = [
+  { text = "Partitioning spreads data across separate machines, while sharding splits a table within one database" },
+  { text = "Sharding spreads data across separate database servers; partitioning stays inside one", right = true },
+  { text = "Sharding divides columns, while partitioning divides rows" },
+  { text = "Sharding applies only to NoSQL databases, while partitioning applies only to relational ones" },
+]
+why = "Sharding is horizontal partitioning across separate machines. Each shard is a standalone database with its own resources, while partitioning keeps the data on one machine."
+part = "sharding"
+
+[[questions]]
+question = "Why is `created_at` a poor shard key?"
+choices = [
+  { text = "It has too few distinct values to support more than two shards" },
+  { text = "It cannot be hashed into an even distribution" },
+  { text = "New writes all land on the newest shard while old ones idle", right = true },
+  { text = "It forces a cross-shard transaction on every write" },
+]
+why = "Time-only keys concentrate fresh writes on the newest shard and leave older ones idle. A good shard key has high cardinality, even distribution and alignment with queries."
+part = "sharding"
+
+[[questions]]
+question = "A system shards with `shard = hash(key) % 4`. What happens when it changes to 5 shards?"
+choices = [
+  { text = "Nearly every key moves to a different shard", right = true },
+  { text = "Only the keys that belong on the fifth shard move" },
+  { text = "Nothing moves until keys are rehashed by hand" },
+  { text = "Only one quarter of the keys move, to the new shard" },
+]
+why = "Changing the divisor from 4 to 5 remaps almost every record. Consistent hashing minimizes data movement when shards are added or removed."
+part = "sharding"
+
+[[questions]]
+question = "What does the saga pattern do when a later local step fails in a cross-shard operation?"
+choices = [
+  { text = "It locks rows on every shard until the coordinator recovers" },
+  { text = "It aborts the whole database and restores a backup" },
+  { text = "It retries the failed step until it succeeds" },
+  { text = "It runs compensating actions that reverse the earlier steps", right = true },
+]
+why = "A saga breaks the operation into local steps, each with a reversible compensating action. That gives eventual consistency without a distributed lock."
+part = "sharding"
+
+[[questions]]
+question = "A query needs the top 10 posts across 64 shards. What fits a low-latency read path?"
+choices = [
+  { text = "Query all 64 shards on every request and merge the results" },
+  { text = "Cache the merged result briefly and accept slight staleness", right = true },
+  { text = "Move all posts onto one shard so the query stays single-shard" },
+  { text = "Use two-phase commit to keep all shards synchronized" },
+]
+why = "Caching the merged result for a short TTL serves most requests from memory and accepts staleness during the window, which works for leaderboards and trending content."
+part = "sharding"
