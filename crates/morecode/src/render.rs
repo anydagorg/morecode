@@ -705,7 +705,27 @@ fn card(card: &Value, number: usize) -> String {
     shown
 }
 
-/// A deck: its counts, then every card.
+/// A deck's lesson parts, one row each in the lesson's order: the part and its slug (what `morecode
+/// study --part` takes), its cards, how many are known and how many are due.
+fn deck_parts(deck: &Value) -> String {
+    let rows: Vec<_> = items(&deck["parts"])
+        .map(|part| {
+            vec![
+                part["title"]
+                    .as_str()
+                    .unwrap_or_else(|| text(&part["slug"]))
+                    .to_owned(),
+                text(&part["slug"]).to_owned(),
+                cards_count(part),
+                known_of(part),
+                due_of(part),
+            ]
+        })
+        .collect();
+    table(&rows)
+}
+
+/// A deck: its counts, its lesson parts when its cards come from two or more, then every card.
 pub fn deck(found: &Value) -> String {
     let deck = &found["deck"];
     let mut facts = vec![
@@ -720,6 +740,9 @@ pub fn deck(found: &Value) -> String {
         text(&deck["topic"]),
         facts.join(" · ")
     );
+    if items(&deck["parts"]).count() >= 2 {
+        let _ = write!(shown, "\n\nParts\n{}", deck_parts(deck));
+    }
     for (at, found) in items(&found["cards"]).enumerate() {
         let _ = write!(shown, "\n\n{}", card(found, at + 1));
     }
@@ -736,6 +759,11 @@ pub fn card_session(session: &Value) -> String {
             "the due cards of {}",
             subject_name(text(&session["subject"]))
         )
+    } else if let Some(part) = session["part"].as_object() {
+        let title = part["title"]
+            .as_str()
+            .unwrap_or_else(|| text(&part["slug"]));
+        format!("{} · {title}", text(&session["deck"]["name"]))
     } else {
         text(&session["deck"]["name"]).to_owned()
     };
@@ -751,8 +779,13 @@ pub fn card_session(session: &Value) -> String {
             session["right"]
         );
         if !section {
-            let deck = &session["deck"];
-            let _ = write!(over, " {} of {} cards known.", deck["known"], deck["cards"]);
+            // A part's session says how far the part is; a deck's, the deck.
+            let of = if session["part"].is_object() {
+                &session["part"]
+            } else {
+                &session["deck"]
+            };
+            let _ = write!(over, " {} of {} cards known.", of["known"], of["cards"]);
         }
         return over;
     }

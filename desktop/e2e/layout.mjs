@@ -594,7 +594,19 @@ await step("The update card fits the sidebar and its rail", async () => {
     for (const width of [1280, 800]) {
       await page.setViewportSize({ width, height: 600 });
       await page.goto(`${new URL(address).origin}/#/today`);
-      // The card's Retry, and in the rail the one icon button, whose name ends in Retry.
+      // The card's Retry, and in the rail the one icon button, whose name ends in Retry. The
+      // sidebar changes form when the media query reports the new width, a frame after the resize,
+      // so wait for the form this width should have: the previous width's card still has a Retry.
+      await page
+        .locator(
+          width > 900 ? ".mc-side-foot .mc-update-card" : ".mc-side-foot .mc-update-rail-button",
+        )
+        .first()
+        .waitFor();
+      await page
+        .locator(width > 900 ? ".mc-update-rail-button" : ".mc-update-card")
+        .first()
+        .waitFor({ state: "detached" });
       await page.getByRole("button", { name: /Retry$/ }).waitFor();
       // Retry and the release page, each whole inside the sidebar, where a press reaches it.
       const outside = await page.evaluate(() => {

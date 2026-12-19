@@ -146,6 +146,55 @@ test("a wrong card comes back before the end, and the session ends with its summ
   expect(screen.getByRole("link", { name: "Back to Cards & quizzes" })).toBeTruthy();
 });
 
+test("a part's session holds only that part's cards, the bar names it, and its summary studies it again", async () => {
+  const mock = createMockApi({
+    subjects: ["algorithms", "system-design"],
+    cards: new Map([["Caching", { known: 2, due: 3 }]]),
+  });
+  await open(["/study/system-design/caching?part=cache-invalidation"], mock);
+  await screen.findByRole("button", { name: /Show answer/ });
+  expect(count()).toBe("Card 1 of 2 · 2 due");
+  // The bar: the part as a third pill after the topic's (P5).
+  expect([...document.querySelectorAll(".mc-bar-pill")].map((pill) => pill.textContent)).toEqual([
+    "System design",
+    "Caching",
+    "Invalidation",
+  ]);
+  // Only the part's cards, in the deck's order.
+  expect(question()).toBe("What are the two ways to keep a cached copy fresh?");
+  for (let at = 1; at <= 2; at += 1) {
+    await screen.findByRole("button", { name: /Show answer/ });
+    key(" ");
+    key("2");
+    await screen.findByText(at < 2 ? new RegExp(`^Card ${at + 1} of 2`) : "Session complete", {
+      selector: ".mc-bar-count",
+    });
+  }
+  // Again studies the same part, every card of it.
+  fireEvent.click(screen.getByRole("button", { name: "Study every card again" }));
+  await screen.findByText("Card 1 of 2", { selector: ".mc-bar-count" });
+  expect([...document.querySelectorAll(".mc-bar-pill")].map((pill) => pill.textContent)).toEqual([
+    "System design",
+    "Caching",
+    "Invalidation",
+  ]);
+});
+
+test("a part with nothing due says so, and offers its every card", async () => {
+  await open(
+    ["/study/system-design/caching?part=cache-eviction"],
+    createMockApi({
+      subjects: ["algorithms", "system-design"],
+      cards: new Map([["Caching", { known: 2, due: 3 }]]),
+    }),
+  );
+  await screen.findByRole("heading", { name: "No card is due here" });
+  expect(screen.getByText("Every card of this part has its day still to come.")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Study every card" }).getAttribute("href")).toBe(
+    "/study/system-design/caching?part=cache-eviction&all=1",
+  );
+});
+
 test("a session of the due cards says so when none is due, and offers every card", async () => {
   await open(["/study/system-design/caching"]);
   await screen.findByRole("heading", { name: "No card is due here" });

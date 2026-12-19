@@ -318,7 +318,7 @@
         "tags": [
           "cards"
         ],
-        "summary": "Start a session of a deck: its due cards, or every card",
+        "summary": "Start a session of a deck, or of one lesson part of it: its due cards, or every card",
         "operationId": "startCardSession",
         "parameters": [
           {
@@ -1823,7 +1823,7 @@
         "tags": [
           "settings"
         ],
-        "summary": "Change the theme, the primary colour, the text sizes, whether topics are hidden, whether places are kept, whether the timer starts when you type or which sidebar sections are folded",
+        "summary": "Change the theme, the primary colour, the text sizes, whether topics are hidden, whether places are kept, whether the timer starts when you type, which sidebar sections are folded or which decks are open",
         "operationId": "updateSettings",
         "requestBody": {
           "content": {
@@ -2645,6 +2645,7 @@
           "id",
           "subject",
           "deck",
+          "part",
           "due",
           "every_card",
           "started_at",
@@ -2676,12 +2677,12 @@
           },
           "due": {
             "type": "integer",
-            "description": "How many cards of its deck, or of its subject, are due now.",
+            "description": "How many cards of its part, its deck, or its subject are due now.",
             "minimum": 0
           },
           "every_card": {
             "type": "boolean",
-            "description": "It has every card of the deck; otherwise the cards that were due when it started. Never\nfor a subject's session."
+            "description": "It has every card of the deck (or of its part); otherwise the cards that were due when it\nstarted. Never for a subject's session."
           },
           "id": {
             "type": "integer",
@@ -2704,6 +2705,17 @@
           "over": {
             "type": "boolean",
             "description": "Every card's last answer in it is right."
+          },
+          "part": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DeckPart",
+                "description": "The part of the deck it is of, as it stands now; null for a session of a whole deck or\nsubject."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "right": {
             "type": "integer",
@@ -3079,6 +3091,57 @@
           }
         }
       },
+      "DeckPart": {
+        "type": "object",
+        "description": "A lesson part of a deck: the deck's cards that come from that wiki page, and how far the user\nis in them.",
+        "required": [
+          "slug",
+          "title",
+          "cards",
+          "known",
+          "due",
+          "new",
+          "mastered"
+        ],
+        "properties": {
+          "cards": {
+            "type": "integer",
+            "description": "How many of the deck's cards come from it.",
+            "minimum": 0
+          },
+          "due": {
+            "type": "integer",
+            "description": "How many of them are due.",
+            "minimum": 0
+          },
+          "known": {
+            "type": "integer",
+            "description": "How many of them are known: their last answer was right.",
+            "minimum": 0
+          },
+          "mastered": {
+            "type": "integer",
+            "description": "How many of them are mastered.",
+            "minimum": 0
+          },
+          "new": {
+            "type": "integer",
+            "description": "How many of them were never answered.",
+            "minimum": 0
+          },
+          "slug": {
+            "type": "string",
+            "description": "The page's slug: what `part` of `POST /api/decks/{subject}/{topic}/sessions` takes."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its title (`Networking`); null when no installed pack has the page."
+          }
+        }
+      },
       "DeckState": {
         "type": "object",
         "description": "A topic's deck, and how far the user is in it.",
@@ -3094,7 +3157,8 @@
           "mastered",
           "answered_at",
           "due_day",
-          "due_days"
+          "due_days",
+          "parts"
         ],
         "properties": {
           "answered_at": {
@@ -3155,6 +3219,13 @@
             "type": "integer",
             "description": "How many were never answered.",
             "minimum": 0
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeckPart"
+            },
+            "description": "The lesson parts its cards come from, each once, in the lesson's order (`GET /api/path`);\na part that is not in the lesson comes after. A card with no part is counted in the deck\nonly, so the parts' `cards` add up to the deck's cards that have a part."
           },
           "subject": {
             "$ref": "#/components/schemas/Subject"
@@ -3871,8 +3942,14 @@
         "properties": {
           "every_card": {
             "type": "boolean",
-            "description": "Every card of the deck, in its order; false (or left out) for the due ones only, which is\n422 `nothing_due` when none is.",
-            "default": false
+            "description": "Every card of the deck (or of `part`), in its order; false (or left out) for the due ones\nonly, which is 422 `nothing_due` when none is."
+          },
+          "part": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only the cards that come from this lesson part, a wiki page's slug as the deck's `parts`\ngive it; the whole deck when left out. One no card of the deck comes from is 404\n`unknown_part`."
           }
         },
         "additionalProperties": false
@@ -5078,6 +5155,7 @@
           "title",
           "topic",
           "question_count",
+          "part",
           "attempts",
           "passed",
           "pass_percent"
@@ -5102,6 +5180,13 @@
           },
           "pack": {
             "type": "string"
+          },
+          "part": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The lesson part it belongs to: the wiki page's slug every one of its questions links to;\nnull when one links to no page, or two to different ones. A lesson's part offers it."
           },
           "pass_percent": {
             "type": "integer",
@@ -5821,7 +5906,8 @@
           "blind",
           "remember_place",
           "timer_on_typing",
-          "folded_sections"
+          "folded_sections",
+          "open_decks"
         ],
         "properties": {
           "app_text_percent": {
@@ -5846,6 +5932,13 @@
               "$ref": "#/components/schemas/Subject"
             },
             "description": "The sidebar's sections that are folded to their name: a section is a subject, and each is\nlisted once, in the order they were folded. None by default."
+          },
+          "open_decks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The decks of Cards & quizzes that are open into their lesson parts, each as `<subject>/<topic\nslug>` (`system-design/foundations`) and listed once, in the order they were opened. None by\ndefault; a deck no installed pack has stays listed, and opens again if it comes back."
           },
           "primary": {
             "type": "string",
@@ -5902,6 +5995,16 @@
               "$ref": "#/components/schemas/Subject"
             },
             "description": "The sections to keep folded, replacing the list: `[]` unfolds every one."
+          },
+          "open_decks": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The decks to keep open into their parts, each as `<subject>/<topic slug>`, replacing the\nlist: `[]` folds every one. Anything else is 422 `invalid_open_decks`."
           },
           "primary": {
             "type": [

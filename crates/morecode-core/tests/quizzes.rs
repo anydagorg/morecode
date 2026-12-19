@@ -52,6 +52,8 @@ fn the_sample_pack_has_one_quiz_of_ten_questions_on_caching() {
     assert_eq!(quiz.topic, "Caching");
     assert_eq!(quiz.subject, Subject::SystemDesign);
     assert_eq!(quiz.questions, 10);
+    // Its questions link to several parts: it belongs to none (P5).
+    assert_eq!(quiz.part, None);
     assert_eq!(quiz.record, None);
     assert!(!quiz.passed());
 
@@ -250,6 +252,7 @@ fn a_quiz_changes_no_topic_and_is_not_reviewed() {
         &catalog,
         Subject::SystemDesign,
         &caching.slug,
+        None,
         true,
     )
     .unwrap();

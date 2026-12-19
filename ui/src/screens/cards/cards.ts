@@ -13,6 +13,9 @@ export type Quiz = Schemas["QuizSummary"];
 /** A topic with a deck, with where it is on the path: the row of Flashcards. */
 export type Deck = Topic;
 
+/** A lesson part of a deck (P5): the deck's cards that come from that wiki page. */
+export type DeckPart = Schemas["DeckPart"];
+
 /** The decks of a path, in the path's order: its topics that have cards. */
 export const decksOf = (path: Pick<Path, "topics">): Deck[] =>
   path.topics.filter((topic) => topic.cards > 0);
@@ -34,6 +37,35 @@ export function totalsOf(decks: readonly Deck[], quizzes: readonly Quiz[]) {
  */
 export const studyOf = (subject: SubjectId, deck: Pick<Deck, "slug" | "due">): string =>
   studyAddress(subject, deck.slug, deck.due > 0 ? undefined : { all: true });
+
+/**
+ * A part's session (P5): the part's due cards when some are due, else every card of the part, as
+ * a deck's session does.
+ */
+export const studyOfPart = (
+  subject: SubjectId,
+  deck: Pick<Deck, "slug">,
+  part: Pick<DeckPart, "slug" | "due">,
+): string =>
+  studyAddress(
+    subject,
+    deck.slug,
+    part.due > 0 ? { part: part.slug } : { part: part.slug, all: true },
+  );
+
+/** A part's name: its title, or its slug when no installed pack has the page. */
+export const partLabel = (part: Pick<DeckPart, "slug" | "title">): string =>
+  part.title ?? part.slug;
+
+/** A part row's verb (P5): Study with cards due, Again when all are known, Start when new. */
+export const partVerb = (part: Pick<DeckPart, "known" | "cards" | "due">): string =>
+  part.due > 0
+    ? "Study"
+    : part.known === part.cards && part.cards > 0
+      ? "Again"
+      : part.known === 0
+        ? "Start"
+        : "Study";
 
 /**
  * "Study the N due": one session of every due card of the section, across its decks (`POST

@@ -280,9 +280,12 @@ at `/api/openapi.json`. What is worth saying beyond it:
 - <a id="flashcards"></a>The [flashcards](core.md#flashcards) of a topic's deck
   ([`cards/<topic>.toml`](content.md#cardstopictoml)), addressed by subject and topic slug:
   - `GET /api/decks` lists every deck, of `subject` or of all (Algorithms first, each in its path's
-    order), each `{subject, topic, name, group, cards, known, due, new, mastered, answered_at}`.
-    `due=true` keeps those with a card due: which decks have due cards, and how many, for Today and
-    Review (S11). An unknown `subject` is 404 `unknown_subject`.
+    order), each `{subject, topic, name, group, cards, known, due, new, mastered, answered_at,
+    parts}`. `parts` (P5) is each lesson part its cards name, once, with the same counts over the
+    part's cards (`{slug, title, cards, known, due, new, mastered}`), in the lesson's order; a card
+    with no part is counted in the deck only. `due=true` keeps those with a card due: which decks
+    have due cards, and how many, for Today and Review (S11). An unknown `subject` is 404
+    `unknown_subject`.
   - `GET /api/decks/{subject}/{topic}` is one, `{deck, cards}`: each card `{id, pack, question,
     answer, part, state, known, day, days, step, if_right, answered_at, answers}`, with `part` its
     lesson page `{slug, title}` (`title` null when no pack has the page) or null, `state` `new`,
@@ -290,10 +293,13 @@ at `/api/openapi.json`. What is worth saying beyond it:
     the day of that answer), and `if_right` what a right answer today gives, `{"kind": "days",
     "days": 3}` or `{"kind": "mastered"}`. 404 `unknown_deck` when no pack has it.
   - `POST /api/decks/{subject}/{topic}/sessions` (201) starts a session of its due cards, or with
-    `{"every_card": true}` of all of them; the body may be left out. With nothing due and not every
-    card asked for it is 422 `nothing_due`; a card never answered is `new`, not due, so a deck's first
-    session asks for every card. A session is `{id, subject, deck, due, every_card, started_at,
-    cards, left, next, right, wrong, over}`, with `due` how many cards of its deck (or subject) are
+    `{"every_card": true}` of all of them; `{"part": "<slug>"}` (P5) holds only the cards of one
+    lesson part of the deck, its due cards or every card by the same rule; the body may be left out.
+    With nothing due and not every card asked for it is 422 `nothing_due`; a card never answered is
+    `new`, not due, so a deck's first session asks for every card. A part no card of the deck comes
+    from is 404 `unknown_part`. A session is `{id, subject, deck, part, due, every_card,
+    started_at, cards, left, next, right, wrong, over}`, with `part` the part of the deck it is of
+    (null for a whole deck), `due` how many cards of its part, its deck (or subject) are
     due now and each card's `topic` and `topic_name` its deck's: `cards` in its order as they stand now, `left` the ids still
     to answer, `next` the first of them or null, `right` how many cards were last answered right in
     it, `wrong` how many wrong answers it had, and `over` when nothing is left.

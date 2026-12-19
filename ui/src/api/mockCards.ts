@@ -9,7 +9,7 @@
  */
 import type { Schemas } from "./client";
 import { json, type MockHandler, refuse } from "./mock";
-import { type CardText, SYSTEM_DESIGN_DECKS } from "./mockDecks";
+import { type CardText, mockParts, SYSTEM_DESIGN_DECKS } from "./mockDecks";
 import { TODAY } from "./mockReviews";
 
 type Card = Schemas["Card"];
@@ -67,6 +67,8 @@ interface MockSession {
   readonly subject: Schemas["Subject"];
   /** The deck's topic; null for a session of every due card of the section. */
   readonly topic: string | null;
+  /** The lesson part of the deck its cards come from; null for a whole deck or section. */
+  readonly part: string | null;
   readonly every: boolean;
   readonly startedAt: number;
   readonly cards: readonly string[];
@@ -78,6 +80,8 @@ export interface PathTopic {
   readonly slug: string;
   readonly name: string;
   readonly group: string | null;
+  /** Its lesson, whose parts' order a deck's parts follow. */
+  readonly lesson?: { readonly parts: readonly { readonly slug: string }[] };
 }
 
 /**
@@ -166,6 +170,12 @@ export function mockCards(
       standingOf(one) === "due" ? [Math.min(0, one.due)] : [],
     );
     const days = late.length > 0 ? Math.min(...late) : null;
+    const counts = own.map(({ one }) => ({
+      known: one.known,
+      due: standingOf(one) === "due",
+      new: one.answers === 0,
+      mastered: one.mastered,
+    }));
     return {
       subject: "system-design",
       topic: topic.slug,
@@ -179,6 +189,12 @@ export function mockCards(
       answered_at: stamps.length > 0 ? Math.max(...stamps) : null,
       due_day: days === null ? null : onDay(days),
       due_days: days,
+      parts: mockParts(
+        cardsOf(topic),
+        counts,
+        (topic.lesson?.parts ?? []).map((part) => part.slug),
+        pageTitle,
+      ),
     };
   };
 
@@ -213,11 +229,24 @@ export function mockCards(
     const done = new Set(session.cards);
     for (const id of ids) done.delete(id);
     const decks = decksOf(session).map(deckState);
+    const part =
+      session.part === null
+        ? null
+        : (decks[0]?.parts.find((one) => one.slug === session.part) ?? {
+            slug: session.part,
+            title: pageTitle(session.part),
+            cards: 0,
+            known: 0,
+            due: 0,
+            new: 0,
+            mastered: 0,
+          });
     return {
       id: session.id,
       subject: session.subject,
       deck: session.topic === null ? null : (decks[0] ?? null),
-      due: decks.reduce((sum, deck) => sum + deck.due, 0),
+      part,
+      due: part?.due ?? decks.reduce((sum, deck) => sum + deck.due, 0),
       every_card: session.every,
       started_at: session.startedAt,
       cards: session.cards.flatMap((id) => {
@@ -253,14 +282,32 @@ export function mockCards(
         if (!found) return noDeck(subject, topic);
         const body = (await request.json().catch(() => null)) as Schemas["NewCardSession"] | null;
         const every = body?.every_card === true;
-        const wanted = cardsOf(found).filter((text) => every || standingOf(at(text.id)) === "due");
+        const part = body?.part ?? null;
+        const texts = cardsOf(found);
+        if (part !== null && !texts.some((text) => text.part === part)) {
+          return refuse(
+            404,
+            "unknown_part",
+            `no card of \`${topic}\` comes from the part \`${part}\``,
+          );
+        }
+        const wanted = texts
+          .filter((text) => part === null || text.part === part)
+          .filter((text) => every || standingOf(at(text.id)) === "due");
         if (wanted.length === 0) {
-          return refuse(422, "nothing_due", `no card of \`${topic}\` is due`);
+          return refuse(
+            422,
+            "nothing_due",
+            part === null
+              ? `no card of \`${topic}\` is due`
+              : `no card of the part \`${part}\` of \`${topic}\` is due`,
+          );
         }
         const session: MockSession = {
           id: next,
           subject: "system-design",
           topic: found.slug,
+          part,
           every,
           startedAt: now(),
           cards: wanted.map((text) => text.id),
@@ -296,6 +343,7 @@ export function mockCards(
           id: next,
           subject,
           topic: null,
+          part: null,
           every: false,
           startedAt: now(),
           cards: wanted.map((text) => text.id),

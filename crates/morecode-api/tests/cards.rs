@@ -86,6 +86,12 @@ async fn a_session_of_a_deck_brings_a_wrong_card_back_and_the_path_counts_what_i
             "subject": "system-design", "topic": "load-balancing", "name": "Load balancing",
             "group": "Building blocks", "cards": 3, "known": 0, "due": 0, "new": 3,
             "mastered": 0, "answered_at": null, "due_day": null, "due_days": null,
+            "parts": [
+                {"slug": "load-balancing", "title": "Load balancing", "cards": 2, "known": 0,
+                 "due": 0, "new": 2, "mastered": 0},
+                {"slug": "balancing-strategies", "title": "Choosing a server", "cards": 1,
+                 "known": 0, "due": 0, "new": 1, "mastered": 0},
+            ],
         })
     );
     assert_eq!(server.read("/api/decks?subject=system-design").await, decks);
@@ -120,6 +126,7 @@ async fn a_session_of_a_deck_brings_a_wrong_card_back_and_the_path_counts_what_i
         ids(&session["left"]),
         ["load-balancer", "health-checks", "least-connections"]
     );
+    assert_eq!(session["part"], Value::Null, "a session of the whole deck");
     assert_eq!(
         server.read(&format!("/api/card-sessions/{id}")).await,
         session
@@ -326,4 +333,72 @@ async fn study_the_due_is_one_session_of_every_due_card_of_the_section() {
         (&json!("coming"), &json!(true))
     );
     assert_eq!(start().await.code(), "nothing_due");
+}
+
+#[tokio::test]
+async fn a_session_of_one_part_has_its_cards_only_and_moves_the_deck_s_counts() {
+    let Some(server) = server_with_dev_packs() else {
+        return;
+    };
+    let route = "/api/decks/system-design/caching/sessions";
+    let deck = server.read("/api/decks/system-design/caching").await;
+    let parts: Vec<&str> = deck["deck"]["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|part| part["slug"].as_str().unwrap())
+        .collect();
+    assert_eq!(parts, ["caching", "cache-invalidation", "cache-eviction"]);
+
+    let unknown = server
+        .post(route, json!({"part": "sharding", "every_card": true}))
+        .await;
+    assert_eq!(unknown.status, StatusCode::NOT_FOUND);
+    assert_eq!(unknown.code(), "unknown_part");
+    let nothing = server
+        .post(route, json!({"part": "cache-invalidation"}))
+        .await;
+    assert_eq!(nothing.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(nothing.code(), "nothing_due");
+
+    let started = server
+        .post(
+            route,
+            json!({"part": "cache-invalidation", "every_card": true}),
+        )
+        .await;
+    assert_eq!(started.status, StatusCode::CREATED, "{}", started.text);
+    let session = started.json();
+    assert_eq!(ids(&session["left"]), ["time-to-live", "write-through"]);
+    assert_eq!(session["deck"]["topic"], "caching");
+    assert_eq!(
+        session["part"],
+        json!({"slug": "cache-invalidation", "title": "Keeping a cache fresh", "cards": 2,
+               "known": 0, "due": 0, "new": 2, "mastered": 0})
+    );
+    let id = session["id"].as_i64().unwrap();
+    assert_eq!(
+        server.read(&format!("/api/card-sessions/{id}")).await,
+        session
+    );
+
+    let answers = format!("/api/card-sessions/{id}/answers");
+    let wrong = server
+        .post(&answers, json!({"card": "time-to-live", "right": false}))
+        .await
+        .json();
+    assert_eq!(wrong["session"]["due"], 1, "the part's due cards");
+    assert_eq!(wrong["session"]["part"]["due"], 1);
+    assert_eq!(wrong["session"]["deck"]["due"], 1);
+    let deck = server.read("/api/decks/system-design/caching").await;
+    assert_eq!(deck["deck"]["parts"][1]["due"], 1);
+    assert_eq!(deck["deck"]["parts"][0]["due"], 0);
+
+    // The part's due cards, again.
+    let again = server
+        .post(route, json!({"part": "cache-invalidation"}))
+        .await
+        .json();
+    assert_eq!(ids(&again["left"]), ["time-to-live"]);
+    assert_eq!(again["every_card"], false);
 }

@@ -31,7 +31,7 @@ async fn a_quiz_is_listed_read_checked_and_taken_and_its_best_score_kept() {
         json!([{
             "slug": "choosing-a-cache", "pack": "system-design", "subject": "system-design",
             "title": "Choosing a cache", "topic": "Caching", "question_count": 10, "attempts": 0,
-            "best": null, "passed": false, "pass_percent": 80,
+            "best": null, "passed": false, "pass_percent": 80, "part": null,
         }])
     );
     assert_eq!(server.read("/api/quizzes?topic=caching").await, listed);

@@ -304,6 +304,7 @@ async fn settings_are_kept_and_a_refused_one_changes_nothing() {
         "remember_place": true,
         "timer_on_typing": true,
         "folded_sections": [],
+        "open_decks": [],
     });
     assert_eq!(server.read("/api/settings").await, defaults);
 
@@ -340,6 +341,27 @@ async fn settings_are_kept_and_a_refused_one_changes_nothing() {
         (json!({"folded_sections": "system-design"}), "invalid_body"),
         (json!({"folded_sections": ["cooking"]}), "invalid_body"),
         (
+            json!({"open_decks": "system-design/caching"}),
+            "invalid_body",
+        ),
+        (json!({"open_decks": ["caching"]}), "invalid_open_decks"),
+        (
+            json!({"open_decks": ["cooking/caching"]}),
+            "invalid_open_decks",
+        ),
+        (
+            json!({"open_decks": ["system-design/Caching"]}),
+            "invalid_open_decks",
+        ),
+        (
+            json!({"open_decks": ["system-design/"]}),
+            "invalid_open_decks",
+        ),
+        (
+            json!({"open_decks": ["system-design/caching"], "code_size_px": 9}),
+            "invalid_code_size_px",
+        ),
+        (
             json!({"folded_sections": ["system-design"], "code_size_px": 9}),
             "invalid_code_size_px",
         ),
@@ -374,6 +396,7 @@ async fn settings_are_kept_and_a_refused_one_changes_nothing() {
         "remember_place": false,
         "timer_on_typing": false,
         "folded_sections": ["system-design"],
+        "open_decks": ["system-design/foundations"],
     });
     let answer = server
         .request(Method::PATCH, "/api/settings", Some(wanted.clone()))
@@ -412,6 +435,29 @@ async fn settings_are_kept_and_a_refused_one_changes_nothing() {
         .await;
     assert_eq!(answer.json()["blind"], false);
     assert_eq!(answer.json()["folded_sections"], json!(["system-design"]));
+    // Open decks too: each once, and a deck no pack has is kept all the same.
+    let answer = server
+        .request(
+            Method::PATCH,
+            "/api/settings",
+            Some(json!({"open_decks": ["system-design/caching", "system-design/caching", "algorithms/arrays"]})),
+        )
+        .await;
+    assert_eq!(
+        answer.json()["open_decks"],
+        json!(["system-design/caching", "algorithms/arrays"])
+    );
+    let answer = server
+        .request(
+            Method::PATCH,
+            "/api/settings",
+            Some(json!({"open_decks": ["system-design/foundations"]})),
+        )
+        .await;
+    assert_eq!(
+        answer.json()["open_decks"],
+        json!(["system-design/foundations"])
+    );
     let answer = server
         .request(Method::PATCH, "/api/settings", Some(json!({"blind": true})))
         .await;
@@ -547,6 +593,7 @@ async fn the_limits_and_calibration_an_older_version_stored_are_ignored() {
         json!({
             "theme": "paper-dark", "primary": "green", "code_size_px": 13,
             "app_text_percent": 100, "blind": false, "remember_place": true, "timer_on_typing": true, "folded_sections": [],
+            "open_decks": [],
         })
     );
     // Half of the two cores, a quarter of the 8 GB.

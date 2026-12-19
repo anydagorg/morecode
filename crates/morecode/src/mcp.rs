@@ -316,10 +316,13 @@ struct StudyDeck {
     topic: String,
     /// The deck's subject; `system-design` when left out.
     subject: Option<Subject>,
-    /// Every card of the deck; only the due ones when left out (refused with `nothing_due` when
-    /// none is).
+    /// Every card of the deck (or of `part`); only the due ones when left out (refused with
+    /// `nothing_due` when none is).
     #[serde(default)]
     every_card: bool,
+    /// Only the cards of this lesson part, a wiki page's slug as the deck's `parts` give it, such
+    /// as `networking`; the whole deck when left out.
+    part: Option<String>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -564,6 +567,10 @@ struct SettingsUpdate {
     /// the list; `[]` unfolds every one.
     #[serde(skip_serializing_if = "Option::is_none")]
     folded_sections: Option<Vec<Subject>>,
+    /// The decks of Cards & quizzes to keep open into their lesson parts, each as `<subject>/<topic
+    /// slug>` (`system-design/foundations`), replacing the list; `[]` folds every one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    open_decks: Option<Vec<String>>,
 }
 
 #[derive(Deserialize, Serialize, JsonSchema)]
@@ -1181,7 +1188,10 @@ impl Server {
                        slug, what `get_deck` and `start_card_session` take), `name`, `group`, and \
                        its counts: `cards`, `known` (last answer right), `due` (their day has come, \
                        or the last answer was wrong), `new` (never answered) and `mastered`. With \
-                       `due`, only the decks with a card due: what to study today.",
+                       `due`, only the decks with a card due: what to study today. Each deck's \
+                       `parts` are its lesson parts in the lesson's order, with the same counts \
+                       over the cards that come from each: `start_card_session` with `part` \
+                       studies one.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_decks(
@@ -1201,7 +1211,8 @@ impl Server {
     }
 
     #[tool(
-        description = "Read a topic's deck: its counts in `deck`, and every card in `cards` with its \
+        description = "Read a topic's deck: its counts in `deck` with its lesson `parts` (each with \
+                       its `slug`, `title` and counts), and every card in `cards` with its \
                        `id`, `question` and `answer` (Markdown), the lesson `part` it comes from, \
                        its `state` (`new`, `due`, `coming` or `mastered`), `known`, the `day` it \
                        comes back and `if_right`, what a right answer today gives.",
@@ -1215,9 +1226,12 @@ impl Server {
     }
 
     #[tool(
-        description = "Start a flashcard session of a topic's deck: its due cards, or every card \
-                       with `every_card`. A card never answered is `new`, not due, so a deck's \
-                       first session needs `every_card`. To study with the user, show the `next` card's question, \
+        description = "Start a flashcard session of a topic's deck, or with `part` of the cards of \
+                       one of its lesson parts (a slug from the deck's `parts`; `unknown_part` if \
+                       none of its cards comes from it): its due cards, or every card with \
+                       `every_card`. A card never answered is `new`, not due, so a deck's \
+                       first session needs `every_card`. A part's session says its `part`, and \
+                       each card keeps its own days as in the deck's. To study with the user, show the `next` card's question, \
                        wait for their answer, show the card's answer, and ask whether they got it \
                        right; then `answer_card`. A card answered wrong comes back before the \
                        session ends and starts its days again; a right one comes back on day 1, 3, \
@@ -1234,11 +1248,16 @@ impl Server {
             topic,
             subject,
             every_card,
+            part,
         }): Parameters<StudyDeck>,
     ) -> CallToolResult {
         call(move |client| {
             let route = path(&["decks", &deck_subject(subject), &topic, "sessions"]);
-            client.post(&route, &serde_json::json!({ "every_card": every_card }))
+            let mut body = serde_json::json!({ "every_card": every_card });
+            if let Some(part) = part {
+                body["part"] = serde_json::Value::String(part);
+            }
+            client.post(&route, &body)
         })
         .await
     }
@@ -1450,8 +1469,9 @@ impl Server {
         description = "Read the settings: the theme, `primary`, the colour of the main buttons, the text sizes, `blind`, whether a problem's \
                        topics are hidden until it is solved, `remember_place`, whether the app \
                        opens where the user left off, `timer_on_typing`, whether the solve timer \
-                       starts on the first change to the code, and `folded_sections`, the \
-                       sidebar's sections folded to their name.",
+                       starts on the first change to the code, `folded_sections`, the \
+                       sidebar's sections folded to their name, and `open_decks`, the decks of \
+                       Cards & quizzes open into their lesson parts.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_settings(&self) -> CallToolResult {

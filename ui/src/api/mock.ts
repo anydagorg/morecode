@@ -1113,7 +1113,15 @@ function updateSettings(
       );
     }
     const { code_size_px, app_text_percent, blind, remember_place, timer_on_typing } = update;
-    const { folded_sections } = update;
+    const { folded_sections, open_decks } = update;
+    const deckName = /^(algorithms|system-design)\/[a-z0-9-]+$/;
+    if (open_decks != null && !open_decks.every((deck) => deckName.test(deck))) {
+      return refuse(
+        422,
+        "invalid_open_decks",
+        "open_decks is a list of decks, each as `<subject>/<topic slug>`",
+      );
+    }
     if (code_size_px != null && (code_size_px < 10 || code_size_px > 28)) {
       return refuse(422, "invalid_code_size_px", "code_size_px must be from 10 to 28");
     }
@@ -1133,6 +1141,7 @@ function updateSettings(
     if (timer_on_typing != null) data.settings.timer_on_typing = timer_on_typing;
     // Each once, as the first fold left it.
     if (folded_sections != null) data.settings.folded_sections = [...new Set(folded_sections)];
+    if (open_decks != null) data.settings.open_decks = [...new Set(open_decks)];
     return json(data.settings);
   });
 }
@@ -1279,6 +1288,7 @@ export function createMockApi(
       remember_place: true,
       timer_on_typing: true,
       folded_sections: [],
+      open_decks: [],
     } as Schemas["Settings"],
     machine: machine(),
     agents: agents(),

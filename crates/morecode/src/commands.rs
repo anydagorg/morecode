@@ -283,10 +283,15 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             topic: Some(topic),
             subject,
             all,
+            part,
             command: None,
         } => {
             let route = path(&["decks", deck_subject(subject), &topic, "sessions"]);
-            let started = client.post(&route, &json!({"every_card": all}))?;
+            let mut body = json!({"every_card": all});
+            if let Some(part) = part {
+                body["part"] = Value::String(part);
+            }
+            let started = client.post(&route, &body)?;
             session.show(&started, render::card_session);
         }
         Command::Study {
@@ -946,6 +951,13 @@ fn config(session: &Session, command: Config) -> Result<(), Failure> {
                 ("theme" | "primary", _) => Value::String(value),
                 // Subjects, as one word or several with commas; `none` unfolds every section.
                 ("folded_sections", "none") => Value::Array(Vec::new()),
+                // Decks, as `<subject>/<topic>`, one or several with commas; `none` folds them all.
+                ("open_decks", "none") => Value::Array(Vec::new()),
+                ("open_decks", list) if !list.starts_with('[') => Value::Array(
+                    list.split(',')
+                        .map(|one| Value::String(one.trim().to_owned()))
+                        .collect(),
+                ),
                 ("folded_sections", list) if !list.starts_with('[') => Value::Array(
                     list.split(',')
                         .map(|one| Value::String(one.trim().to_owned()))

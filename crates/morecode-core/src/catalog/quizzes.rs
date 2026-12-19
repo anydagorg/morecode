@@ -51,6 +51,9 @@ pub struct QuizSummary {
     pub topic: String,
     /// How many questions it has.
     pub questions: u32,
+    /// The lesson part it belongs to: the wiki page every one of its questions links to (a link's
+    /// `#section` aside); `None` when one links to no page or two link to different ones (P5).
+    pub part: Option<String>,
     /// What the attempts come to; `None` when it was never taken.
     pub record: Option<QuizRecord>,
 }
@@ -156,8 +159,24 @@ fn summary_of(quiz: &PackQuiz, record: Option<QuizRecord>) -> QuizSummary {
         title: quiz.title.clone(),
         topic: quiz.topic.clone(),
         questions: quiz.len(),
+        part: part_of(quiz),
         record,
     }
+}
+
+/// The page every question of `quiz` links to, if they all link to the same one.
+fn part_of(quiz: &PackQuiz) -> Option<String> {
+    fn page(question: &Question) -> Option<&str> {
+        question
+            .part
+            .as_deref()
+            .map(|part| part.split_once('#').map_or(part, |(page, _)| page))
+    }
+    let first = page(quiz.questions.first()?)?;
+    quiz.questions
+        .iter()
+        .all(|question| page(question) == Some(first))
+        .then(|| first.to_owned())
 }
 
 /// What a pack brings: its directory, name, subject and valid quizzes.
@@ -347,5 +366,48 @@ impl Catalog {
         self.listed_path(subject)
             .and_then(|listed| listed.topics().iter().position(|topic| *topic == name))
             .unwrap_or(usize::MAX)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use morecode_judge::pack::{Choice, Question, Subject};
+
+    use super::{PackQuiz, part_of};
+
+    fn quiz(parts: &[Option<&str>]) -> PackQuiz {
+        PackQuiz {
+            slug: "q".into(),
+            pack: "p".into(),
+            subject: Subject::SystemDesign,
+            title: "Q".into(),
+            topic: "Foundations".into(),
+            questions: parts
+                .iter()
+                .map(|part| Question {
+                    question: "?".into(),
+                    choices: vec![Choice {
+                        text: "a".into(),
+                        right: true,
+                    }],
+                    why: "because".into(),
+                    part: part.map(str::to_owned),
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn a_quiz_belongs_to_the_part_every_question_links_to() {
+        let networking = Some("networking");
+        let section = Some("networking#tcp-and-udp");
+        assert_eq!(
+            part_of(&quiz(&[networking, section])).as_deref(),
+            Some("networking")
+        );
+        assert_eq!(part_of(&quiz(&[networking, Some("api-design")])), None);
+        assert_eq!(part_of(&quiz(&[networking, None])), None);
+        assert_eq!(part_of(&quiz(&[None])), None);
+        assert_eq!(part_of(&quiz(&[])), None);
     }
 }

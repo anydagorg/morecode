@@ -46,10 +46,20 @@ export const QUIZ_PATH = /^\/quiz\/([^/]+)\/?$/;
 
 /**
  * A session of a topic's flashcards (S7, S10): `/study/<subject>/<topic>`, its due cards, or with
- * `all` every card (`?all=1`). A deck row of Today and Review, and a deck Ctrl K finds, open it.
+ * `all` every card (`?all=1`), or with `part` only the cards of one lesson part (`?part=<slug>`).
+ * A deck row of Today and Review, and a deck Ctrl K finds, open it.
  */
-export const studyAddress = (subject: string, topic: string, opts?: { all?: boolean }): string =>
-  `/study/${encodeURIComponent(subject)}/${encodeURIComponent(topic)}${opts?.all ? "?all=1" : ""}`;
+export const studyAddress = (
+  subject: string,
+  topic: string,
+  opts?: { all?: boolean; part?: string },
+): string =>
+  `/study/${encodeURIComponent(subject)}/${encodeURIComponent(topic)}` +
+  (opts?.part !== undefined || opts?.all
+    ? `?${
+        opts?.part !== undefined ? `part=${encodeURIComponent(opts.part)}` : ""
+      }${opts?.part !== undefined && opts?.all ? "&" : ""}${opts?.all ? "all=1" : ""}`
+    : "");
 
 /**
  * The section's own review (S9): one session of every due card of `subject`, across its decks, in

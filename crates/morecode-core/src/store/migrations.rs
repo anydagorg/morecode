@@ -59,6 +59,10 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         version: 9,
         sql: include_str!("migrations/0009_section_card_sessions.sql"),
     },
+    Migration {
+        version: 10,
+        sql: include_str!("migrations/0010_part_card_sessions.sql"),
+    },
 ];
 
 /// The schema version this build writes.
@@ -655,7 +659,13 @@ mod tests {
         assert_eq!(store.lesson_read_at("caching").unwrap(), Some(43));
         assert!(store.card_answers().unwrap().is_empty());
         let session = store
-            .start_card_session("system-design", Some("caching"), true, &["lru".to_owned()])
+            .start_card_session(
+                "system-design",
+                Some("caching"),
+                None,
+                true,
+                &["lru".to_owned()],
+            )
             .unwrap();
         let answer = store
             .answer_card(session.id, "lru", true, |_, _| true)
@@ -701,7 +711,7 @@ mod tests {
         assert_eq!(store.card_answers().unwrap()["lru"].len(), 2);
         assert!(!store.card_answers().unwrap().contains_key("ttl"));
         let section = store
-            .start_card_session("system-design", None, false, &["lru".to_owned()])
+            .start_card_session("system-design", None, None, false, &["lru".to_owned()])
             .unwrap();
         assert_eq!(section.id, 4, "id 3 was taken once");
         let answer = store
@@ -749,6 +759,58 @@ mod tests {
             )
             .unwrap();
         assert_eq!(left, 0);
+    }
+
+    /// A store from before a part's sessions is at version 9. Its sessions keep their ids and
+    /// cards and are of no part, a session may now name its part, and only a deck's session can.
+    #[test]
+    fn a_database_from_before_part_sessions_keeps_its_sessions() {
+        use crate::store::{DataDir, Store};
+        let tmp = tempfile::TempDir::new().unwrap();
+        let dir = DataDir::new(tmp.path());
+        let conn = Connection::open(dir.db_path()).unwrap();
+        migrate_with(&conn, &dir.db_path(), &MIGRATIONS[..9]).unwrap();
+        conn.execute_batch(
+            "INSERT INTO card_sessions (subject, topic, every_card, cards, started_at) VALUES
+                 ('system-design', 'caching', 1, '[\"lru\", \"ttl\"]', 10),
+                 ('system-design', NULL, 0, '[\"ttl\"]', 20);
+             INSERT INTO card_answers (session, card, right, at) VALUES (1, 'lru', 1, 11);",
+        )
+        .unwrap();
+        drop(conn);
+
+        let store = Store::open(DataDir::new(tmp.path())).unwrap();
+        assert_eq!(store.open_report().from_version, 9);
+        let first = store.card_session(1).unwrap().unwrap();
+        assert_eq!(
+            (first.topic.as_deref(), first.part, first.cards.len()),
+            (Some("caching"), None, 2)
+        );
+        assert_eq!(store.card_session(2).unwrap().unwrap().topic, None);
+        assert_eq!(store.card_answers().unwrap()["lru"].len(), 1);
+        let part = store
+            .start_card_session(
+                "system-design",
+                Some("caching"),
+                Some("cache-eviction"),
+                false,
+                &["lru".to_owned()],
+            )
+            .unwrap();
+        assert_eq!(part.id, 3);
+        drop(store);
+        let store = Store::open(DataDir::new(tmp.path())).unwrap();
+        assert_eq!(store.card_session(3).unwrap(), Some(part));
+        drop(store);
+
+        // A section's session has no deck, so no part of one.
+        let conn = Connection::open(dir.db_path()).unwrap();
+        let orphan = conn.execute(
+            "INSERT INTO card_sessions (subject, topic, part, every_card, cards, started_at) \
+             VALUES ('system-design', NULL, 'caching', 0, '[]', 1)",
+            [],
+        );
+        assert!(orphan.is_err());
     }
 
     /// A 0.4.0 store's reviews, written by 0.4's steps (3, 7, 21, 60 and 150 days), take the new

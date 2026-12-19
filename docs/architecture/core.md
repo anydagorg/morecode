@@ -63,7 +63,7 @@ Times are milliseconds since the Unix epoch (UTC). Durations carry their unit in
 | `not_run` | user | `id` (only grows), `slug`, `language`, `code`, `created_at`: code that was in the editor and [never run](#code-that-was-never-run) |
 | `lesson_reads` | user | `id` (only grows), `slug`, `read_at`: one row each time a wiki page is [marked read](#lesson-read-marks); no foreign key, and no index table is read to write it |
 | `quiz_attempts` | user | `id` (only grows), `quiz` (the quiz's slug), `answers` (a JSON array: the choice picked for each question, from 0), `score` (how many were right, at most `questions`), `questions` (how many the quiz had then, at least 1), `taken_at`: one row each time a [quiz](#quizzes) is taken to the end; no foreign key |
-| `card_sessions` | user | `id` (only grows), `subject`, `topic` (the deck's topic as a slug; NULL for a session of every due card of the subject), `every_card` (0 or 1; always 0 with no topic), `cards` (the ids it started with, a JSON array in the order to show them), `started_at`: a [flashcard session](#flashcards) |
+| `card_sessions` | user | `id` (only grows), `subject`, `topic` (the deck's topic as a slug; NULL for a session of every due card of the subject), `part` (the wiki page's slug its cards come from; NULL for a whole deck or subject, and then `topic` must be NULL or the cards whole), `every_card` (0 or 1; always 0 with no topic), `cards` (the ids it started with, a JSON array in the order to show them), `started_at`: a [flashcard session](#flashcards) |
 | `card_answers` | user | `id` (only grows), `session` (deleted with it), `card` (the card's id; no foreign key), `right` (0 or 1), `at`: each answer to a card, one row each |
 | `problems` | index | `slug`, `pack`, `position` (display order in the pack), `title`, `title_folded` (lowercase, for search and sorting), `topic_list` (the topics as a JSON array, in the pack's order, the main one first, so listing needs no query per problem), `difficulty` (`easy`/`medium`/`hard`), `limits` (JSON), `hash` |
 | `problem_topics` | index | `slug`, `topic`, for the topic filter; it has no order |
@@ -128,7 +128,8 @@ Submit; version 5 adds `review_dates`, `attempt_events` and `not_run`, and the i
 `lesson_reads`, empty for a store that had none; version 7 adds `quiz_attempts`, likewise; version 8
 adds `card_sessions` and `card_answers` ([flashcards](#flashcards)), likewise; version 9 lets a
 session name no topic (a section's, S9), making both tables again with every row, its id and each
-table's high-water mark of ids kept, sessions still before answers.
+table's high-water mark of ids kept, sessions still before answers; version 10 lets a session name
+one lesson part of a deck (P5), adding `card_sessions.part` at the end, so every row stays.
 
 Foreign keys are off while migrations run because SQLite cannot turn them off inside a
 transaction, and with them on, its recipe for changing a table (create `t_new`, copy the rows,
@@ -663,13 +664,20 @@ started the first time with `every_card`, and a new deck is not among those with
 so a session always has a card. The session keeps that list (`card_sessions.cards`): cards added to
 the deck later are not in it, and one that leaves every pack is left out of it as it is read.
 
+`cards::start(…, part)` starts a session of **one lesson part** of the deck (P5): only the cards that
+name that part, by the same rule as a deck's (the due ones, or with `every_card` every card of the
+part). The part must be one the deck has (`CardError::UnknownPart`), and asking for its due cards
+when none is is refused (`CardError::NothingDueInPart`). The session keeps the part's slug
+(`card_sessions.part`), its view says it (`Session::part`), and each answer counts for the card and
+its deck as any answer does.
+
 `cards::start_due(store, catalog, subject)` is the section's own review (S9, "Study the N due"): one
 session of **every due card of the subject**, across its decks, deck by deck in the order `decks`
 lists them (the path's), each deck's in its order. Its row names no topic; `Session::deck` is `None`
 and each card says its topic (`CardState::topic`, `topic_name`). Nothing due is refused
 (`CardError::NothingDueIn`). It is studied as a deck's session: the same `left`, the same answers,
 and each card keeps its own days. `Session::due` counts the cards due now of what the session is of,
-its deck or its subject.
+its part, its deck or its subject.
 
 What it has **left** (`Session::left`, the first is the next) is `rule::pending`: the cards it never
 answered, in its order, then those whose last answer in it was wrong, in the order of those answers.
@@ -685,7 +693,10 @@ An answer counts for the card wherever it was given: its days follow every answe
 `cards::decks(store, catalog, subject, due_only)` gives each deck with its counts (`cards`, `known`,
 `due`, `new`, `mastered`), when it was last answered and `due_day` and `due_days` (the earliest day
 of its due cards, and how many days from today that is: how overdue the deck is; `None` with none
-due), in its subject's path order; with `due_only`, only those with a card due.
+due), and its **parts** (P5): each lesson part its cards name, once, with the same counts over the
+part's cards only, in the lesson's order (a part not in the lesson after those); a card with no part
+is counted in the deck only, so the parts' `cards` add up to the deck's cards that have a part. The
+decks are in their subject's path order; with `due_only`, only those with a card due.
 
 **In the review queue** (S11, S12). `cards::due_decks(store, catalog)` is those decks, of every
 subject, the most overdue first (`due_days`, a tie keeping the path's order): `reviews::queue` gives

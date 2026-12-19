@@ -12,6 +12,7 @@ import { createContext, type ReactNode, useCallback, useContext, useMemo, useRed
 import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { setFoldedSections } from "../foldedSections";
+import { setOpenDecks } from "../openDecks";
 import { customCases } from "../screens/workspace/customCases";
 import { discardDrafts, holdDrafts } from "../screens/workspace/drafts";
 import { forgetPlace } from "../screens/workspace/place";
@@ -73,6 +74,7 @@ export function useDataChange(): <T>(request: () => Promise<T>) => Promise<T> {
         setRememberPlace(api, settings.remember_place);
         setTimerOnTyping(api, settings.timer_on_typing);
         setFoldedSections(api, settings.folded_sections);
+        setOpenDecks(api, settings.open_decks);
       } catch {
         // The settings stay as they are on screen; the change was made all the same.
       }

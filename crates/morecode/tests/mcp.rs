@@ -886,6 +886,12 @@ fn drafts_stars_settings_the_machine_and_packs() {
     );
     let unfolded = mcp.ok("update_settings", json!({"folded_sections": []}));
     assert_eq!(unfolded["folded_sections"], json!([]));
+    assert_eq!(settings["open_decks"], json!([]));
+    let open = mcp.ok(
+        "update_settings",
+        json!({"open_decks": ["system-design/foundations"]}),
+    );
+    assert_eq!(open["open_decks"], json!(["system-design/foundations"]));
     let sizes = json!({"code_size_px": 18, "app_text_percent": 125});
     let changed = mcp.ok("update_settings", sizes);
     assert_eq!(changed["code_size_px"], 18);
@@ -1414,6 +1420,25 @@ fn an_agent_studies_a_deck_with_the_user_and_a_wrong_card_comes_back() {
     assert_eq!(deck["cards"][0]["id"], "when-to-cache");
     let refused = mcp.refused("start_card_session", json!({"topic": "caching"}));
     assert_eq!(refused["code"], "nothing_due");
+    // Its lesson parts, in the lesson's order, and a session of one of them.
+    let parts: Vec<&str> = deck["deck"]["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|part| part["slug"].as_str().unwrap())
+        .collect();
+    assert_eq!(parts, ["caching", "cache-invalidation", "cache-eviction"]);
+    let refused = mcp.refused(
+        "start_card_session",
+        json!({"topic": "caching", "part": "sharding", "every_card": true}),
+    );
+    assert_eq!(refused["code"], "unknown_part");
+    let part = mcp.ok(
+        "start_card_session",
+        json!({"topic": "caching", "part": "cache-invalidation", "every_card": true}),
+    );
+    assert_eq!(part["part"]["slug"], "cache-invalidation");
+    assert_eq!(part["left"], json!(["time-to-live", "write-through"]));
 
     let session = mcp.ok(
         "start_card_session",

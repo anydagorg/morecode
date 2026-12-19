@@ -3,7 +3,8 @@
  * screen under the problem's bar. The question, **Show answer** (Space), the answer, then **I got
  * it wrong** and **I got it right** (keys 1 and 2). The server decides every step: which card is
  * next (a wrong one comes back before the end) and when the session is over; this draws what it
- * says. `?all=1` studies every card of the deck, not only the due ones.
+ * says. `?all=1` studies every card of the deck, not only the due ones; `?part=<slug>` only the
+ * cards of one lesson part (P5), whose name the bar says as a third pill.
  *
  * `#/study/<subject>` is the section's own review (S9, "Study the N due"): one session of every due
  * card of the subject, across its decks. Its bar has the subject's pill and no topic's, and each card
@@ -56,11 +57,17 @@ function keep(place: string, id: number) {
 
 /**
  * The session this address was left at, if it is not over, or a new one: a deck's due cards, or
- * every card; with no topic, every due card of the subject.
+ * every card; of one lesson part with `part`; with no topic, every due card of the subject.
  */
 async function open(
   api: Api,
-  at: { subject: SubjectId; topic: string | undefined; all: boolean; place: string },
+  at: {
+    subject: SubjectId;
+    topic: string | undefined;
+    part: string | undefined;
+    all: boolean;
+    place: string;
+  },
   signal: AbortSignal,
 ): Promise<Session> {
   const id = kept(at.place);
@@ -72,7 +79,9 @@ async function open(
     // A session that is over is not carried on: the same address typed again studies again.
     const here =
       found?.subject === at.subject &&
-      (at.topic === undefined ? found.deck === null : found.deck?.topic === at.topic);
+      (at.topic === undefined
+        ? found.deck === null
+        : found.deck?.topic === at.topic && (found.part?.slug ?? null) === (at.part ?? null));
     if (found && here && !found.over) return found;
   }
   let pending = starting.get(at.place);
@@ -82,7 +91,7 @@ async function open(
         ? api.client.POST("/api/card-sessions", { body: { subject: at.subject } })
         : api.client.POST("/api/decks/{subject}/{topic}/sessions", {
             params: { path: { subject: at.subject, topic: at.topic } },
-            body: { every_card: at.all },
+            body: { every_card: at.all, part: at.part ?? null },
           });
     pending = started
       .then(unwrap)
@@ -125,11 +134,13 @@ function StudyDeck({
 }) {
   const api = useApi();
   const { key, pathname, search } = useLocation();
-  const all = new URLSearchParams(search).get("all") === "1";
+  const asked = new URLSearchParams(search);
+  const all = asked.get("all") === "1";
+  const part = asked.get("part") ?? undefined;
   const place = `${key}|${pathname}${search}`;
   const load = useCallback(
-    (signal: AbortSignal) => open(api, { subject, topic, all, place }, signal),
-    [api, subject, topic, all, place],
+    (signal: AbortSignal) => open(api, { subject, topic, part, all, place }, signal),
+    [api, subject, topic, part, all, place],
   );
   const result = useLoad(load);
   if (result.status === "loading") return <Loading label="Opening the cards…" />;
@@ -142,14 +153,15 @@ function StudyDeck({
         <Frame>
           <EmptyState title="No card is due here">
             <p>
-              Every card of {topic === undefined ? SUBJECT_NAMES[subject] : "this deck"} has its day
-              still to come.
+              Every card of{" "}
+              {topic === undefined ? SUBJECT_NAMES[subject] : part ? "this part" : "this deck"} has
+              its day still to come.
             </p>
             <div className="mc-session-actions">
               {topic !== undefined && (
                 <Link
                   className="mc-button mc-button-primary"
-                  to={studyAddress(subject, topic, { all: true })}
+                  to={studyAddress(subject, topic, { all: true, part })}
                 >
                   Study every card
                 </Link>
@@ -252,7 +264,17 @@ function Deck({ start, back }: { start: Session; back: ProblemBack | null }) {
         // The right ones are in the card's number already; the wrong ones come back.
         session.wrong > 0 ? ` · ${session.wrong} wrong so far` : ""
       }`;
-  const bar = <SessionBar title="Flashcards" subject={subject} topic={deck?.name} count={count} />;
+  // A part's session names its part as a third pill after the topic's (P5).
+  const partPill = session.part?.title ?? session.part?.slug;
+  const bar = (
+    <SessionBar
+      title="Flashcards"
+      subject={subject}
+      topic={deck?.name}
+      part={partPill}
+      count={count}
+    />
+  );
 
   if (over) {
     return (
@@ -261,7 +283,14 @@ function Deck({ start, back }: { start: Session; back: ProblemBack | null }) {
         <Summary
           session={session}
           back={back}
-          again={deck ? () => navigate(studyAddress(subject, deck.topic, { all: true })) : null}
+          again={
+            deck
+              ? () =>
+                  navigate(
+                    studyAddress(subject, deck.topic, { all: true, part: session.part?.slug }),
+                  )
+              : null
+          }
         />
       </>
     );

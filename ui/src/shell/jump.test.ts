@@ -415,6 +415,7 @@ describe("the jump box with sections (S15)", () => {
     answered_at: null,
     due_day: null,
     due_days: null,
+    parts: [],
     ...over,
   });
   const quiz = (
@@ -427,6 +428,7 @@ describe("the jump box with sections (S15)", () => {
     subject: "system-design",
     topic: "Caching",
     question_count: 10,
+    part: null,
     pass_percent: 80,
     attempts: 0,
     passed: false,
