@@ -75,6 +75,20 @@ test("a problem shows its main topic first, in its topics and in the page Stuck 
   }
 });
 
+test("a topic with no drawing has a pill with no icon, and the pill still reads as one", async () => {
+  const mock = createMockApi();
+  for (const problem of mock.data.problems) {
+    if (problem.slug === "two-sum") problem.topics = ["Trees", "A user's own topic"];
+  }
+  open("/workspace/two-sum", mock);
+  await screen.findByRole("button", { name: /^Stuck\? Reread/ });
+  const pills = Array.from(document.querySelectorAll(".mc-bar-pills .mc-pill"));
+  expect(pills.map((pill) => pill.textContent)).toEqual(["Easy", "Trees", "A user's own topic"]);
+  expect(pills[1]?.querySelector("svg.mc-topic-icon")).not.toBeNull();
+  expect(pills[2]?.querySelector("svg")).toBeNull();
+  expect(pills[2]?.children).toHaveLength(0);
+});
+
 test("a problem with no topic has only its difficulty pill", async () => {
   const mock = createMockApi();
   for (const problem of mock.data.problems) {

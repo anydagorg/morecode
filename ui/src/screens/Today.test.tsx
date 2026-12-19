@@ -764,7 +764,42 @@ test("with topics hidden, Continue does not give the problem's topic away", asyn
   expect(lesson?.getAttribute("href")).not.toBe("/learn/sliding-window");
 });
 
-test("Continue has the topic's own drawing, the open frame while topics are hidden, and one primary button", async () => {
+test("Pick up has no tile for a topic with no drawing, and the text starts at the card's padding", async () => {
+  const mock = serve(createMockApi(), {
+    reviews: reviews([]),
+    activity: activity([]),
+    today: totals(),
+    path: path(
+      [topic(1, "A user's own topic", { lesson: lessonOf("A user's own topic") })],
+      "a-user's-own-topic",
+    ),
+  });
+  show(mock);
+  await ready();
+  const card = screen.getByRole("main").querySelector(".mc-today-pick") as HTMLElement;
+  expect(within(card).getByText("A user's own topic")).toBeTruthy();
+  expect(card.querySelector(".mc-today-tile")).toBeNull();
+  expect(card.querySelector("svg")).toBeNull();
+  // The text is the card's first child: no empty box before it.
+  expect(card.firstElementChild?.classList).toContain("mc-today-pick-text");
+});
+
+test("Continue has no tile while topics are hidden, and one primary button", async () => {
+  const mock = createMockApi();
+  mock.data.settings.blind = true;
+  const { router } = show(mock, "/problems/longest-substring");
+  await screen.findByRole("heading", { level: 1, name: LONGEST, hidden: true });
+  await act(async () => void (await router.navigate("/today")));
+  await ready();
+  const pick = pickUp();
+  await within(pick).findByText(`Continue ${LONGEST}`);
+  expect(pick.querySelector(".mc-today-tile")).toBeNull();
+  expect(pick.querySelector("svg.mc-topic-icon")).toBeNull();
+  const card = pick.querySelector(".mc-today-pick") as HTMLElement;
+  expect(card.firstElementChild?.classList).toContain("mc-today-pick-text");
+});
+
+test("Continue has the topic's own drawing, and one primary button", async () => {
   const mock = createMockApi();
   const { router } = show(mock, "/problems/longest-substring");
   await screen.findByRole("heading", { level: 1, name: LONGEST, hidden: true });

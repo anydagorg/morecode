@@ -110,10 +110,11 @@ test("a lesson has its breadcrumb, its facts, its parts, its problems and the wa
   expect(within(facts).getByRole("link", { name: "Two Pointers" }).getAttribute("href")).toBe(
     "/learn/two-pointers",
   );
-  // The tile is the topic's own drawing, not the open frame's `{ }`.
-  const tile = document.querySelector(".mc-lesson-tile") as HTMLElement;
-  expect(tile.querySelector("svg.mc-topic-icon")).toBeTruthy();
-  expect(tile.textContent).toBe("");
+  // Nothing over the title (P2): the header is the title, the facts and the parts, with no icon.
+  const head = document.querySelector(".mc-lesson-head") as HTMLElement;
+  expect(head.firstElementChild?.tagName).toBe("H1");
+  expect(head.querySelector(".mc-topic-icon")).toBeNull();
+  expect(document.querySelector(".mc-lesson-tile")).toBeNull();
 
   // The parts: the overview first, then the pattern pages; the open one is the page.
   const parts = () => within(main().getByRole("navigation", { name: "Parts" }));
