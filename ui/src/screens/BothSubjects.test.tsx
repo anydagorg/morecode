@@ -27,10 +27,10 @@ afterEach(() => localStorage.clear());
 function withDecks(subjects: readonly ("algorithms" | "system-design")[] = BOTH): Mock {
   const mock = createMockApi({
     subjects,
-    decks: {
-      caching: { known: 1, due: 3, due_days: -1, answered_at: Date.UTC(2026, 10, 30) },
-      requirements: { known: 2, due: 2, due_days: 0, answered_at: Date.UTC(2026, 10, 28) },
-    },
+    cards: new Map([
+      ["Caching", { known: 1, due: 3, due_days: -1, answered_at: Date.UTC(2026, 10, 30) }],
+      ["Requirements", { known: 2, due: 2, due_days: 0, answered_at: Date.UTC(2026, 10, 28) }],
+    ]),
   });
   mock.data.reviews.set("two-sum", mockReview(-2, { step: 0 }));
   mock.data.reviews.set("longest-substring", mockReview(0, { step: 1 }));
@@ -117,7 +117,7 @@ test("Review: a deck with cards due is one row among the problems, and the badge
   expect(main().getByText(/go through each due card again/)).toBeTruthy();
 
   await click(main().getByRole("link", { name: "Review Caching" }));
-  expect(where()).toBe("/study/system-design/caching");
+  expect(where()).toBe("/study/system-design/caching?from=review");
 });
 
 test("Today: the decks are rows of the queue, Pick up has a card per section, and the cards known are counted", async () => {

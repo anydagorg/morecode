@@ -3,7 +3,7 @@
  * and today's queue with the decks that have cards due among the problems (`GET /api/reviews`'s
  * `queue`, S11). The rules are the server's (`docs/architecture/core.md`, "Flashcards" and
  * "Reviews") as far as a screen can tell them apart: a test says where a deck stands with
- * `createMockApi({ decks })`.
+ * `createMockApi({ cards })`, by topic name.
  */
 import type { Schemas } from "./client";
 
@@ -29,7 +29,6 @@ export function mockDeck(
   const known = Math.min(progress?.known ?? 0, topic.cards);
   const due = Math.min(progress?.due ?? 0, topic.cards);
   const days = due > 0 ? Math.min(0, progress?.due_days ?? 0) : null;
-  const answered = progress === undefined ? 0 : Math.max(known + due, 1);
   return {
     subject: "system-design",
     topic: topic.slug,
@@ -38,9 +37,10 @@ export function mockDeck(
     cards: topic.cards,
     known,
     due,
-    new: Math.max(0, topic.cards - answered),
+    new: Math.max(0, topic.cards - known - due),
     mastered: 0,
-    answered_at: progress?.answered_at ?? null,
+    // A card was answered when it is known or due (the mock keeps no more than that).
+    answered_at: progress?.answered_at ?? (known + due > 0 ? today : null),
     due_day: days === null ? null : new Date(today + days * DAY).toISOString().slice(0, 10),
     due_days: days,
   };
@@ -74,15 +74,4 @@ export function mockQueue(
     }
   }
   return rows;
-}
-
-/**
- * The dev server's decks (`npm run dev:mock`): Caching has three cards due since yesterday and
- * Requirements two due today, so Today and Review show two deck rows among the problems.
- */
-export function seededDecks(now: number): Map<string, MockDeckProgress> {
-  return new Map([
-    ["requirements", { known: 2, due: 2, due_days: 0, answered_at: now - 3 * DAY }],
-    ["caching", { known: 1, due: 3, due_days: -1, answered_at: now - DAY }],
-  ]);
 }

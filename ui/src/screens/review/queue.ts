@@ -6,6 +6,7 @@
 import { studyAddress } from "../../addresses";
 import type { Schemas } from "../../api/client";
 import { daysAgo, type Review } from "../../reviews";
+import { openedFrom } from "../cards/origin";
 import { problemPath } from "../problems/ProblemTable";
 
 /** "Back in 3 days" for a problem that comes back after the next step; "Mastered" for the last one. */
@@ -77,11 +78,11 @@ export function lastDoneLabel(deck: Pick<DeckRow, "answered_at">, now = new Date
 
 /**
  * Where a row opens: the problem as a review, whose arrows go along the problems due, or a session
- * of the deck's due cards.
+ * of the deck's due cards, whose back says "‹ Review".
  */
 export const rowAddress = (row: QueueRow): string =>
   row.kind === "deck"
-    ? studyAddress(row.subject, row.topic)
+    ? openedFrom(studyAddress(row.subject, row.topic), { from: "review" })
     : problemPath(row.problem.slug, { from: "review" });
 
 /** The name of a subject, as a deck row's pill says it. */
