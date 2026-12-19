@@ -8,7 +8,8 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use morecode::cli::{
-    Case, Command, Config, Draft, Filters, Listing, Mcp, Pack, Review, SetCommand, WikiCommand,
+    Case, Command, Config, Draft, Filters, Listing, Mcp, Pack, QuizCommand, Review, SetCommand,
+    WikiCommand,
 };
 use morecode::client::{self, Client, Judged, Judging, path};
 use morecode::files;
@@ -42,6 +43,22 @@ impl Failure {
         };
         json!({"code": code, "message": self.to_string()})
     }
+}
+
+/// The choices `words` name by their letters, `A` (0) to `F` (5), in any case: one letter each,
+/// in one word or several, with spaces and commas ignored.
+fn choices(words: &[String]) -> Result<Vec<u32>, Failure> {
+    words
+        .iter()
+        .flat_map(|word| word.chars())
+        .filter(|ch| !ch.is_whitespace() && *ch != ',')
+        .map(|ch| match ch.to_ascii_uppercase() {
+            letter @ 'A'..='F' => Ok(u32::from(letter) - u32::from('A')),
+            _ => Err(Failure::Local(format!(
+                "`{ch}` is not a choice: give each by its letter, A to F"
+            ))),
+        })
+        .collect()
 }
 
 /// Writes to stdout exactly `text`. A reader that has gone away, as `head` does, ends the command
@@ -209,6 +226,36 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
         Command::Subjects => {
             let subjects = client.get(&path(&["subjects"]), &[])?;
             session.show(&subjects, render::subjects);
+        }
+        Command::Quizzes { subject, topic } => {
+            let query: Vec<(&str, &str)> = subject
+                .iter()
+                .map(|it| ("subject", it.as_str()))
+                .chain(topic.iter().map(|it| ("topic", it.as_str())))
+                .collect();
+            let quizzes = client.get(&path(&["quizzes"]), &query)?;
+            session.show(&quizzes, render::quizzes);
+        }
+        Command::Quiz(QuizCommand::Show { slug }) => {
+            let quiz = client.get(&path(&["quizzes", &slug]), &[])?;
+            session.show(&quiz, render::quiz);
+        }
+        Command::Quiz(QuizCommand::Check {
+            slug,
+            number,
+            choice,
+        }) => {
+            let [choice] = choices(&[choice])?[..] else {
+                return Err(Failure::Local("give one letter for the choice".to_owned()));
+            };
+            let body = json!({"number": number, "choice": choice});
+            let checked = client.post(&path(&["quizzes", &slug, "check"]), &body)?;
+            session.show(&checked, render::quiz_check);
+        }
+        Command::Quiz(QuizCommand::Take { slug, answers }) => {
+            let body = json!({"answers": choices(&answers)?});
+            let result = client.post(&path(&["quizzes", &slug, "attempts"]), &body)?;
+            session.show(&result, render::quiz_result);
         }
         Command::Star { slug } => {
             let star = client.put(&path(&["stars", &slug]), None)?;

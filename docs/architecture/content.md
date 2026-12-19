@@ -68,8 +68,10 @@ groups, each a lesson of two to four parts:
 | Building blocks | Caching | `caching` (overview), `cache-invalidation`, `cache-eviction` |
 | Building blocks | Partitioning data | `partitioning` (overview), `replication`, `consistent-hashing`, `rebalancing` |
 
-`roadmaps/foundations.toml` is its learning path. Its cards and quizzes come with their own issues
-(#457, #458), in `cards/` and `quizzes/`; it has neither yet.
+`roadmaps/foundations.toml` is its learning path. `quizzes/choosing-a-cache.toml` is its one
+[quiz](#quizzes), "Choosing a cache" on Caching: ten questions, so that the pass line can be tried
+(8 right passes, 7 does not), each linking to a part of the Caching or Requirements lessons. Its
+cards come with their own issue (#457), in `cards/`.
 
 - **Only a debug build loads it.** The catalog loads the packs under `testdata/dev-packs/` after the
   bundled ones, from the checkout a debug build knows (`Locations::dev_packs`,
@@ -359,8 +361,8 @@ and a test keeps it valid.
   wiki/visuals/<name>.json     optional: the animations and drawings they show (see Visuals)
   sets/<id>.toml               optional: problem sets (see sets/<id>.toml)
   roadmaps/<id>.toml           optional: topic graphs (see Roadmaps)
-  cards/, quizzes/             kept for a System design pack's flashcards and quizzes (#457, #458);
-                               nothing reads them yet
+  quizzes/<slug>.toml          optional: quizzes, multiple-choice questions on a topic (see Quizzes)
+  cards/                       kept for a System design pack's flashcards (#457); nothing reads it yet
 ```
 
 A pack may teach from its wiki alone, as a System design pack does: without `problems/` (or with it
@@ -1065,6 +1067,50 @@ one unnamed group), and the topics of a group follow each other in the file. A g
 `packs/neetcode-150/roadmaps/neetcode.toml` is NeetCode's roadmap: 20 topics (18 with problems, and
 Big-O and Python for interviews, which are lessons only) in seven groups, and 21 edges.
 
+### Quizzes
+
+`quizzes/<slug>.toml` is a quiz (S8): multiple-choice questions on one topic, each with one right
+choice and why it is right. `quizzes/` is optional, and a pack of either subject may have it. The
+file's name without `.toml` is the quiz's slug, unique across packs.
+
+```toml
+title = "Choosing a cache"
+topic = "Caching"                       # a topic of a roadmap of the pack's subject
+
+[[questions]]
+question = "When does a cache help most?"
+choices = [
+  { text = "When each thing is written about as often as it is read" },
+  { text = "When the same things are read far more often than they change", right = true },
+  { text = "When every read must see the latest write" },
+]
+why = "A copy pays for itself when it is read many times before the original changes."
+part = "caching#when-it-helps"          # optional: the lesson part, a wiki page with a #section
+```
+
+| Key | Required | What |
+|---|---|---|
+| `title` | yes | not empty |
+| `topic` | yes | the topic, exactly as the subject's [roadmaps](#roadmaps) name it |
+| `[[questions]]` | at least one | in the order they are asked |
+| `question` | yes | Markdown, not empty |
+| `choices` | yes | 2 to 6 (`MIN_CHOICES`, `MAX_CHOICES`), in the order shown; the app letters them A to F |
+| `text` | yes | a choice's Markdown, not empty, and not the same as another choice's |
+| `right` | one per question | `true` on the right choice; left out on the others |
+| `why` | yes | Markdown, not empty: shown once the question is answered, right or not |
+| `part` | no | a wiki page's slug, with an optional `#section` (a heading's anchor) |
+
+**A question has exactly one right choice**: `question 3: has no right choice; mark the one right
+choice with `right = true`` and `question 2: has 2 right choices (1, 3); a question has exactly
+one` are findings of the file, and a quiz with any finding is left out. Unknown keys are an error.
+Whether the topic and the part exist is not `pack::validate`'s to say, as they may be in another
+pack: the [catalog](catalog.md#quizzes) skips a quiz whose topic is on no path of its subject, and
+drops a `part` no pack has. A quiz is practice only: it never changes a topic's state and never
+comes back in Review ([core](core.md#quizzes)); 8 of 10 (80 %) or more passes.
+
+The sample pack's [`choosing-a-cache`](../../testdata/dev-packs/system-design/quizzes/choosing-a-cache.toml)
+is a whole quiz.
+
 ### Validation
 
 `pack::validate(dir) -> Vec<Diagnostic>` checks every file and returns every finding, sorted by
@@ -1085,10 +1131,11 @@ wiki/two-pointers.md: visual `visuals/total.json`: step 3: lines has 12; the cod
 ```
 
 `pack::load(dir)` returns the whole `Pack` (the manifest, the problems in the pack's order, with
-hints split and cases read in canonical form, the wiki pages, the sets and the roadmaps) or the same
-list of diagnostics.
+hints split and cases read in canonical form, the wiki pages, the sets, the roadmaps and the
+quizzes) or the same list of diagnostics.
 
-`pack::load_partial(dir)` returns the `Pack` with every valid problem, wiki page, set and roadmap, and
+`pack::load_partial(dir)` returns the `Pack` with every valid problem, wiki page, set, roadmap and
+quiz, and
 the diagnostics of what it left out (a page whose visual is wrong stays, and says so where the visual
 would be); it fails only when `pack.toml` is wrong, or `problems/` is there and cannot be read, or the pack has
 neither a problem nor a wiki page, which leaves no pack.
@@ -1112,6 +1159,7 @@ does not grow with the cases; its problems are `ProblemIndex`es.
 | `Case`, `TypedCase` | a case file; `Case::decode(meta)` checks it against the signature and returns every finding; `Case::canonical(meta)` re-encodes it; `Meta::decode_case` and `Meta::canonical_case` do the same for `args` and an optional `expected` (a custom case) |
 | `Design`, `Method`, `RoundTrip`, `Call`, `CaseInput` | design problems and round trips; `Design::decode_calls`, `decode_results`, `encode_calls`, `encode_results`; `Meta::case_inputs` names what a case's `args` hold; `CONSTRUCTOR`, `CALLS`, `CALLS_TYPE` |
 | `Roadmap`, `RoadmapTopic`, `RoadmapFile` | a [roadmap](#roadmaps); `Roadmap::parse`, `errors`, `layers`, `reading_order` |
+| `Quiz`, `Question`, `Choice`, `QuizFile`, `MIN_CHOICES`, `MAX_CHOICES` | a [quiz](#quizzes), as `Pack::quizzes` holds it; `Quiz::parse`, `errors`; `Question::answer` (the right choice, from 0) and `part_page` (the part's slug without its `#section`) |
 | `Signature::decode_args`, `Signature::types` | a case's arguments read against the parameters (a `TreeNode in <param>` checked against its tree); every type of the signature |
 | `image_references`, `read_image`, `Image`, `MAX_IMAGE_BYTES` | the [images](#images) of a problem |
 | `ProblemSet`, `SetSection` | a [set file](#setsidtoml), as `Pack::sets` holds it |

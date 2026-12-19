@@ -5,6 +5,7 @@
 import { index, inListOrder } from "../screens/problems/filters";
 import type { Fetch, Schemas } from "./client";
 import { mockHome } from "./mockHome";
+import { mockQuizzes } from "./mockQuizzes";
 import { type MockReview, mockMastered, mockReview, mockReviews, TODAY } from "./mockReviews";
 import { visuals } from "./mockVisuals";
 
@@ -1511,6 +1512,7 @@ export function createMockApi(
     ],
     ...setRoutes(data, listed),
     ...reviews.routes,
+    ...mockQuizzes(now),
     ...mockHome(data, {
       reviews: () => reviews.queue().today,
       topics: () => learningPath(listed(), data.wiki).topics,

@@ -816,3 +816,63 @@ fn a_pack_may_teach_from_its_wiki_alone_but_not_from_nothing() {
         ["has no problems, and the pack has no wiki pages"]
     );
 }
+
+#[test]
+fn a_packs_quizzes_are_checked_and_the_valid_ones_loaded() {
+    let (_tmp, dir) = copy_of_example();
+    let quizzes = dir.join("quizzes");
+    fs::create_dir_all(quizzes.join("nested.toml")).unwrap();
+    let question = |choices: &str| {
+        format!("[[questions]]\nquestion = \"Which?\"\nwhy = \"Because.\"\nchoices = [{choices}]\n")
+    };
+    let head = "title = \"Hashing\"\ntopic = \"Arrays & Hashing\"\n";
+    // `Arrays & Hashing` and `elsewhere` need not be here: they are the catalog's to resolve.
+    let good = format!(
+        "{head}{}part = \"elsewhere#a-section\"\n",
+        question("{ text = \"a\", right = true }, { text = \"b\" }")
+    );
+    fs::write(quizzes.join("good.toml"), good).unwrap();
+    let none = format!("{head}{}", question("{ text = \"a\" }, { text = \"b\" }"));
+    fs::write(quizzes.join("no-right.toml"), none).unwrap();
+    let two = format!(
+        "{head}{}{}",
+        question("{ text = \"a\", right = true }, { text = \"b\" }"),
+        question("{ text = \"a\", right = true }, { text = \"b\", right = true }")
+    );
+    fs::write(quizzes.join("two-right.toml"), two).unwrap();
+    let extra = format!("{head}colour = 1\n");
+    fs::write(quizzes.join("extra.toml"), extra).unwrap();
+    fs::write(quizzes.join(".hidden"), "not part of the pack").unwrap();
+
+    let diagnostics = pack::validate(&dir);
+
+    assert_eq!(
+        reasons_for(&diagnostics, "quizzes/no-right.toml"),
+        ["question 1: has no right choice; mark the one right choice with `right = true`"]
+    );
+    assert_eq!(
+        reasons_for(&diagnostics, "quizzes/two-right.toml"),
+        ["question 2: has 2 right choices (1, 2); a question has exactly one"]
+    );
+    let [unknown] = reasons_for(&diagnostics, "quizzes/extra.toml")[..] else {
+        panic!("{diagnostics:#?}");
+    };
+    assert!(unknown.contains("unknown field `colour`"), "{unknown}");
+    assert_eq!(
+        reasons_for(&diagnostics, "quizzes/nested.toml"),
+        ["quizzes/ holds one file per quiz, `<slug>.toml`"]
+    );
+    assert_eq!(diagnostics.len(), 4, "{diagnostics:#?}");
+
+    let (pack, found) = pack::load_partial(&dir).unwrap();
+    assert_eq!(found, diagnostics);
+    let [quiz] = &pack.quizzes[..] else {
+        panic!("{:#?}", pack.quizzes);
+    };
+    assert_eq!(quiz.slug, "good");
+    assert_eq!(quiz.quiz.topic, "Arrays & Hashing");
+    assert_eq!(quiz.quiz.questions[0].answer(), Some(0));
+    assert_eq!(quiz.quiz.questions[0].part_page(), Some("elsewhere"));
+    // The problems are not held back by a bad quiz.
+    assert_eq!(pack.problems.len(), 3);
+}
