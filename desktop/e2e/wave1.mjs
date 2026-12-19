@@ -993,7 +993,9 @@ try {
     await main.getByRole("heading", { level: 1, name: "Foundations" }).waitFor();
     assert.equal(await page.evaluate(() => location.hash), "#/sd/learn/foundations");
 
+    const folded = main.getByRole("button", { name: /^In this lesson/ });
     const parts = main.getByRole("navigation", { name: "Parts" });
+    await folded.click();
     await parts.getByRole("link", { name: /^Caching$/ }).click();
     await until("the Caching part", async () =>
       (await page.evaluate(() => location.hash)).endsWith("/caching-basics"),
@@ -1002,6 +1004,7 @@ try {
       .locator(".mc-lesson-body")
       .getByRole("heading", { name: "Cache architectures" })
       .waitFor();
+    await folded.click();
     await parts.getByRole("link", { name: /^The interview guide$/ }).click();
     await until("the last part", async () =>
       (await page.evaluate(() => location.hash)).endsWith("/interview-guide"),
