@@ -26,8 +26,8 @@ export function StatusDot({ status }: { status: Status }) {
   return (
     <span className="mc-dot" data-status={status} role="img" aria-label={STATUS_NAMES[status]}>
       {status === "done" && (
-        <svg className="mc-dot-tick" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M6.5 12.5l3.5 3.5 7.5-8" />
+        <svg className="mc-dot-tick" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M4.75 8.25l2.25 2.25 4.25-4.75" />
         </svg>
       )}
     </span>

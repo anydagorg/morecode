@@ -38,6 +38,25 @@ describe("the status dot", () => {
     expect(container.querySelectorAll(".mc-dot-tick")).toHaveLength(1);
     expect(screen.getByRole("img", { name: "Done" }).querySelector(".mc-dot-tick")).not.toBeNull();
   });
+
+  // jsdom cannot measure pixels (P4): the tick sits at the dot's centre at every text size only
+  // while its svg fills the dot and draws on a 16-unit grid, with no inner box on half pixels.
+  test("draws the tick on a 16-unit grid, at the dot's full size", () => {
+    render(<StatusDot status="done" />);
+    const svg = screen.getByRole("img", { name: "Done" }).querySelector("svg");
+    expect(svg?.getAttribute("viewBox")).toBe("0 0 16 16");
+    // The UI has no Node types: read the stylesheet the way `src/test/budget.ts` reads `/proc/stat`.
+    interface NodeProcess {
+      getBuiltinModule?: (
+        id: "fs",
+      ) => { readFileSync(path: string, encoding: "utf8"): string } | undefined;
+    }
+    const fs = (globalThis as { process?: NodeProcess }).process?.getBuiltinModule?.("fs");
+    const css = fs?.readFileSync("src/components/indicators.css", "utf8") ?? "";
+    const rule = /\.mc-dot-tick\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(rule).toMatch(/width:\s*100%/);
+    expect(rule).toMatch(/height:\s*100%/);
+  });
 });
 
 describe("the review step", () => {
