@@ -1,0 +1,280 @@
+/*
+ * The decks of the mock (`GET /api/decks` and the routes under it, `GET /api/card-sessions/{id}`):
+ * the sample System design pack's cards, answered by the rules of `docs/architecture/core.md`,
+ * "Cards" (`cards/rule.rs`) as far as a screen can tell them apart: right answers go back on day 1,
+ * 3, 7 and 30 and then master the card, a wrong one is due now and starts its days again, and a
+ * session has left the cards it never answered, then those whose last answer in it was wrong. Answers
+ * last as long as the mock.
+ */
+import type { Schemas } from "./client";
+import { json, type MockHandler, refuse } from "./mock";
+import { type CardText, SYSTEM_DESIGN_DECKS } from "./mockDecks";
+import { TODAY } from "./mockReviews";
+
+type Card = Schemas["Card"];
+type Session = Schemas["CardSession"];
+type Deck = Schemas["DeckState"];
+
+const DAY = 86_400_000;
+/** The days a right answer waits at each step: day 1, 3, 7 and 30. */
+const STEPS = [1, 3, 7, 30];
+
+const onDay = (days: number) => new Date(TODAY + days * DAY).toISOString().slice(0, 10);
+
+/** What the mock keeps of a card: its answers, from which everything else is worked out. */
+interface Standing {
+  /** The step its last right answer put it on, 0 to 3; null when new, wrong last or mastered. */
+  step: number | null;
+  /** The day it comes back, counted from today (negative when late). */
+  due: number;
+  mastered: boolean;
+  known: boolean;
+  answers: number;
+  answeredAt: number | null;
+}
+
+const NEW: Standing = {
+  step: null,
+  due: 0,
+  mastered: false,
+  known: false,
+  answers: 0,
+  answeredAt: null,
+};
+
+/** The rule of the table in `core.md`, "When a card comes back", for an answer given today. */
+function answered(before: Standing, right: boolean, at: number): Standing {
+  const base = { answers: before.answers + 1, answeredAt: at };
+  if (!right) return { ...base, step: null, due: 0, mastered: false, known: false };
+  // A mastered card does not come back, and stays mastered.
+  if (before.mastered) return { ...before, ...base };
+  // A new card, or one wrong last, starts on day 1; late or on time, the next step; early, the same.
+  const step =
+    before.answers === 0 || (!before.known && !before.mastered)
+      ? 0
+      : before.due <= 0
+        ? before.step === null
+          ? 0
+          : before.step + 1
+        : (before.step ?? 0);
+  if (step > 3) return { ...base, step: null, due: 0, mastered: true, known: true };
+  return { ...base, step, due: STEPS[step] ?? 1, mastered: false, known: true };
+}
+
+interface MockSession {
+  readonly id: number;
+  readonly subject: Schemas["Subject"];
+  readonly topic: string;
+  readonly every: boolean;
+  readonly startedAt: number;
+  readonly cards: readonly string[];
+  /** The answers given in it, in order. */
+  readonly given: { card: string; right: boolean }[];
+}
+
+export interface PathTopic {
+  readonly slug: string;
+  readonly name: string;
+  readonly group: string | null;
+}
+
+/**
+ * The deck routes, over the path of the System design topics and the wiki's page titles; `now` stamps
+ * an answer. Nothing is answered at first, so no deck is due, as a new install has it.
+ */
+export function mockCards(
+  now: () => number,
+  topics: () => readonly PathTopic[],
+  pageTitle: (slug: string) => string | null,
+  subjects: readonly Schemas["Subject"][],
+): [string, MockHandler][] {
+  const standing = new Map<string, Standing>();
+  const sessions = new Map<number, MockSession>();
+  let next = 1;
+
+  const at = (id: string) => standing.get(id) ?? NEW;
+  const cardsOf = (topic: PathTopic): readonly CardText[] =>
+    SYSTEM_DESIGN_DECKS.get(topic.name) ?? [];
+  const find = (subject: string, slug: string) =>
+    subject === "system-design" && subjects.includes("system-design")
+      ? topics().find((topic) => topic.slug === slug)
+      : undefined;
+
+  const standingOf = (one: Standing): Schemas["CardStanding"] =>
+    one.answers === 0
+      ? "new"
+      : one.mastered
+        ? "mastered"
+        : !one.known || one.due <= 0
+          ? "due"
+          : "coming";
+  const ifRight = (one: Standing): Schemas["IfRight"] => {
+    // Answered today: a new or wrong card, on day 1; on or after its day, the next step.
+    if (one.answers === 0 || !one.known) return { kind: "days", days: 1 };
+    if (one.mastered) return { kind: "mastered" };
+    if (one.due > 0) return { kind: "days", days: STEPS[one.step ?? 0] ?? 1 };
+    const step = (one.step ?? -1) + 1;
+    return step > 3 ? { kind: "mastered" } : { kind: "days", days: STEPS[step] ?? 1 };
+  };
+  const card = (text: CardText): Card => {
+    const one = at(text.id);
+    const state = standingOf(one);
+    const comes = state === "coming" || state === "due";
+    return {
+      id: text.id,
+      pack: "system-design",
+      question: text.question,
+      answer: text.answer,
+      part: text.part === null ? null : { slug: text.part, title: pageTitle(text.part) },
+      state,
+      known: one.known,
+      day: comes ? onDay(one.due) : null,
+      days: comes ? one.due : null,
+      step: one.step,
+      if_right: ifRight(one),
+      answered_at: one.answeredAt,
+      answers: one.answers,
+    };
+  };
+  const deckState = (topic: PathTopic): Deck => {
+    const own = cardsOf(topic).map((text) => ({ text, one: at(text.id) }));
+    const stamps = own.flatMap(({ one }) => (one.answeredAt === null ? [] : [one.answeredAt]));
+    return {
+      subject: "system-design",
+      topic: topic.slug,
+      name: topic.name,
+      group: topic.group,
+      cards: own.length,
+      known: own.filter(({ one }) => one.known).length,
+      due: own.filter(({ one }) => standingOf(one) === "due").length,
+      new: own.filter(({ one }) => one.answers === 0).length,
+      mastered: own.filter(({ one }) => one.mastered).length,
+      answered_at: stamps.length > 0 ? Math.max(...stamps) : null,
+    };
+  };
+
+  /** What a session has left: the cards never answered in it, then those whose last answer was wrong. */
+  const left = (session: MockSession): string[] => {
+    const last = new Map<string, { right: boolean; order: number }>();
+    session.given.forEach(({ card: id, right }, order) => {
+      last.set(id, { right, order });
+    });
+    const fresh = session.cards.filter((id) => !last.has(id));
+    const wrong = [...last.entries()]
+      .filter(([, answer]) => !answer.right)
+      .sort((a, b) => a[1].order - b[1].order)
+      .map(([id]) => id);
+    return [...fresh, ...wrong];
+  };
+  const sessionBody = (session: MockSession, topic: PathTopic): Session => {
+    const texts = new Map(cardsOf(topic).map((text) => [text.id, text]));
+    const ids = left(session);
+    const done = new Set(session.cards);
+    for (const id of ids) done.delete(id);
+    return {
+      id: session.id,
+      deck: deckState(topic),
+      every_card: session.every,
+      started_at: session.startedAt,
+      cards: session.cards.flatMap((id) => {
+        const text = texts.get(id);
+        return text ? [card(text)] : [];
+      }),
+      left: ids,
+      next: ids[0] ?? null,
+      right: done.size,
+      wrong: session.given.filter((answer) => !answer.right).length,
+      over: ids.length === 0,
+    };
+  };
+  const topicOf = (session: MockSession) =>
+    topics().find((topic) => topic.slug === session.topic) as PathTopic;
+  const noDeck = (subject: string, slug: string) =>
+    refuse(404, "unknown_deck", `there is no deck for \`${slug}\` in \`${subject}\``);
+
+  return [
+    [
+      "GET /api/decks",
+      (request) => {
+        const query = new URL(request.url).searchParams;
+        const asked = query.get("subject");
+        if (!subjects.includes("system-design")) return json([]);
+        if (asked !== null && asked !== "system-design") return json([]);
+        const decks = topics()
+          .map(deckState)
+          .filter((deck) => deck.cards > 0);
+        return json(query.get("due") === "true" ? decks.filter((deck) => deck.due > 0) : decks);
+      },
+    ],
+    [
+      "GET /api/decks/{subject}/{topic}",
+      (_request, { subject = "", topic = "" }) => {
+        const found = find(subject, topic);
+        if (!found) return noDeck(subject, topic);
+        return json({
+          deck: deckState(found),
+          cards: cardsOf(found).map(card),
+        } satisfies Schemas["Deck"]);
+      },
+    ],
+    [
+      "POST /api/decks/{subject}/{topic}/sessions",
+      async (request, { subject = "", topic = "" }) => {
+        const found = find(subject, topic);
+        if (!found) return noDeck(subject, topic);
+        const body = (await request.json().catch(() => null)) as Schemas["NewCardSession"] | null;
+        const every = body?.every_card === true;
+        const wanted = cardsOf(found).filter((text) => every || standingOf(at(text.id)) === "due");
+        if (wanted.length === 0) {
+          return refuse(422, "nothing_due", `no card of \`${topic}\` is due`);
+        }
+        const session: MockSession = {
+          id: next,
+          subject: "system-design",
+          topic: found.slug,
+          every,
+          startedAt: now(),
+          cards: wanted.map((text) => text.id),
+          given: [],
+        };
+        next += 1;
+        sessions.set(session.id, session);
+        return json(sessionBody(session, found), 201);
+      },
+    ],
+    [
+      "GET /api/card-sessions/{id}",
+      (_request, { id = "" }) => {
+        const session = sessions.get(Number(id));
+        if (!session) return refuse(404, "unknown_session", `there is no card session ${id}`);
+        return json(sessionBody(session, topicOf(session)));
+      },
+    ],
+    [
+      "POST /api/card-sessions/{id}/answers",
+      async (request, { id = "" }) => {
+        const session = sessions.get(Number(id));
+        if (!session) return refuse(404, "unknown_session", `there is no card session ${id}`);
+        const { card: cardId, right } = (await request.json()) as Schemas["CardAnswer"];
+        const pending = left(session);
+        if (pending.length === 0) {
+          return refuse(422, "session_over", `card session ${id} is over: it has no card left`);
+        }
+        if (!pending.includes(cardId)) {
+          return refuse(
+            422,
+            "card_not_left",
+            `card session ${id} has not \`${cardId}\` left; it has ${pending.join(", ")}`,
+          );
+        }
+        standing.set(cardId, answered(at(cardId), right, now()));
+        session.given.push({ card: cardId, right });
+        const text = cardsOf(topicOf(session)).find((one) => one.id === cardId);
+        return json({
+          card: card(text as CardText),
+          session: sessionBody(session, topicOf(session)),
+        } satisfies Schemas["CardAnswered"]);
+      },
+    ],
+  ];
+}

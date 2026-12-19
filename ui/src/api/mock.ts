@@ -4,6 +4,8 @@
  */
 import { index, inListOrder } from "../screens/problems/filters";
 import type { Fetch, Schemas } from "./client";
+import { mockCards } from "./mockCards";
+import { SYSTEM_DESIGN_DECKS } from "./mockDecks";
 import { mockHome } from "./mockHome";
 import { mockQuizzes } from "./mockQuizzes";
 import { type MockReview, mockMastered, mockReview, mockReviews, TODAY } from "./mockReviews";
@@ -522,12 +524,9 @@ const SYSTEM_DESIGN_TOPICS: readonly (readonly [string, ...string[]])[] = [
 ];
 
 /** How many cards each topic's deck has in the sample pack (`cards/<topic>.toml`). */
-const SYSTEM_DESIGN_CARDS: ReadonlyMap<string, number> = new Map([
-  ["Requirements", 4],
-  ["Load balancing", 3],
-  ["Caching", 5],
-  ["Partitioning data", 5],
-]);
+const SYSTEM_DESIGN_CARDS: ReadonlyMap<string, number> = new Map(
+  [...SYSTEM_DESIGN_DECKS].map(([name, cards]) => [name, cards.length]),
+);
 
 const SYSTEM_DESIGN_GROUPS: readonly (readonly [string, string])[] = [
   ["Requirements", "Foundations"],
@@ -1529,6 +1528,12 @@ export function createMockApi(
     ...setRoutes(data, listed),
     ...reviews.routes,
     ...mockQuizzes(now),
+    ...mockCards(
+      now,
+      () => learningPath(listed(), data.wiki, workedAt, "system-design").topics,
+      (slug) => data.wiki.find((page) => page.slug === slug)?.title ?? null,
+      subjects,
+    ),
     ...mockHome(data, {
       reviews: () => reviews.queue().today,
       topics: () => learningPath(listed(), data.wiki).topics,
@@ -1571,31 +1576,6 @@ export function createMockApi(
             };
           }),
         ),
-    ],
-    [
-      "GET /api/decks",
-      (request) => {
-        // The sample pack's decks, never studied: none is due.
-        const query = new URL(request.url).searchParams;
-        const asked = query.get("subject");
-        if (query.get("due") === "true" || !subjects.includes("system-design")) return json([]);
-        if (asked !== null && asked !== "system-design") return json([]);
-        const path = learningPath(listed(), data.wiki, workedAt, "system-design");
-        return json(
-          path.topics.map((topic): Schemas["DeckState"] => ({
-            subject: "system-design",
-            topic: topic.slug,
-            name: topic.name,
-            group: topic.group,
-            cards: topic.cards,
-            known: 0,
-            due: 0,
-            new: topic.cards,
-            mastered: 0,
-            answered_at: null,
-          })),
-        );
-      },
     ],
     ["GET /api/problems/{slug}", forProblem((problem) => json(detail(problem)))],
     ["GET /api/drafts/{slug}", forProblem((problem) => json(draftOf(problem)))],

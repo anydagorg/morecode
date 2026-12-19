@@ -7,8 +7,10 @@ import { Lesson } from "./screens/Lesson";
 import { RoadmapRedirect, WikiRedirect } from "./screens/learn/redirects";
 import { Problems } from "./screens/Problems";
 import { ProblemRedirect, TodayRedirect } from "./screens/practice/redirects";
+import { QuizScreen } from "./screens/Quiz";
 import { Review } from "./screens/Review";
 import { Settings } from "./screens/Settings";
+import { Study } from "./screens/Study";
 import { Today } from "./screens/Today";
 import { Workspace } from "./screens/Workspace";
 import { Shell } from "./shell/Shell";
@@ -39,6 +41,9 @@ export const routes: RouteObject[] = [
       { path: "sd/learn", element: <Learn subject={SYSTEM_DESIGN} /> },
       { path: "sd/learn/:topic/:part?", element: <Lesson subject={SYSTEM_DESIGN} /> },
       { path: "cards", element: <Cards /> },
+      // A card session and a quiz are full screen, with a bar of their own, as a problem is (S10).
+      { path: "study/:subject/:topic", element: <Study /> },
+      { path: "quiz/:slug", element: <QuizScreen /> },
       { path: "settings", element: <Settings /> },
       // The addresses of 0.4.0: each goes to its place now.
       { path: "progress", element: <TodayRedirect /> },

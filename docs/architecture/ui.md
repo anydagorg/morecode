@@ -36,7 +36,8 @@ The routes are in the URL hash, so one build works from `morecode serve` and fro
 ### Addresses
 
 `src/addresses.ts` names the places, `lessonPath(topic, part?, subject?)` and `learnPath(subject?)`
-(a subject's Learn: `/learn` for Algorithms, `/sd/learn` for System design), and `routes.tsx` maps
+(a subject's Learn: `/learn` for Algorithms, `/sd/learn` for System design), `studyAddress(subject, topic, { all? })`
+and `quizAddress(slug)` (the two screens that other screens open), and `routes.tsx` maps
 them to screens. A link to a place uses the constant, never the string.
 
 | Address | Screen | Lit in the sidebar |
@@ -50,6 +51,8 @@ them to screens. A link to a place uses the constant, never the string.
 | `#/sd/learn` | [Learn](#learn) of System design, the same screen fed `GET /api/path?subject=system-design` | System design's Learn |
 | `#/sd/learn/<topic>`, `#/sd/learn/<topic>/<part>` | [a lesson](#a-lesson) of System design | System design's Learn |
 | `#/cards` | Cards & quizzes of System design: a placeholder until its issues land ([sidebar](#sections-s1)) | Cards & quizzes |
+| `#/study/<subject>/<topic>`, with `?all=1` for every card | [a card session](#a-card-session) of the topic's deck: full screen under [its own bar](#the-shell), no sidebar | none |
+| `#/quiz/<slug>` | [a quiz](#a-quiz), full screen likewise | none |
 | `#/wiki/<slug>#section` | the lesson or part that shows the page ([`learn/redirects.tsx`](#a-lesson)), or the page alone when no lesson does | Learn |
 | `#/settings`, `#/settings?section=agents\|machine\|practice\|text\|timer\|blind` | the [Settings page](#settings), with Advanced open at that part (`blind`: the Hide topics switch, in Appearance) | Settings, at the foot |
 | `#/` | [`StartPlace`](#where-you-left-off), which goes to `#/today` | none |
@@ -83,6 +86,20 @@ timer running (`desktop/e2e/resize.mjs`). A problem has the design's 14 px text 
 screen. Settings is a screen, [a page](#settings): the sidebar's Settings is a link to it, and the
 bar's button opens the [quick panel](#the-quick-panel) first, whose **All settings** goes to the page.
 
+A **card session and a quiz** have this bar too (`isSessionPath`, S10): the same brand and one back, then
+"/", the screen's name (**Flashcards**, **Quiz: Choosing a cache**) and its pills (the subject, the
+topic), and where the timer, Run and Submit are, the counter ("Card 4 of 14 · 3 due", "Question 3 of
+10 · 2 right so far"). `screens/session/SessionBar.tsx` fills the two slots as the workspace does, and
+the back is the screen's `useBarBack` too. What the back says and where it goes is **where the
+screen was opened from**, which no address carries (the other screens link to `studyAddress` and
+`quizAddress` alone): `shell/referrer.tsx` (`ReferrerProvider` in `Shell`, a `Referrer` that sees each
+location once, in its own render) keeps the place that came before the screen, and
+`screens/session/back.ts` names it: "‹ Cards & quizzes", "‹ Review", "‹ Today", "‹ Learn", or for a
+lesson "‹ Eviction · lesson" (the part's title, read from the path). With none (the first screen of the
+window, a reload, a place with no name) the back is **Cards & quizzes** at `#/cards`. A quiz's link to a
+lesson part and Back from it are a trip, not a new way in: the screen keeps its origin when it comes
+back from where it went (`Referrer.test`).
+
 A screen is a component in `src/screens/` with an entry in `src/routes.tsx`. It renders inside the
 shell, under an error boundary that clears on navigation and a `Suspense` boundary for lazy screens.
 `useLoad(load)` runs a request with `load` wrapped in `useCallback`, and `shell/states.tsx` shows
@@ -106,6 +123,7 @@ stays in view, and what does not fit scrolls in a box beside it:
 | Learn, a lesson, a page in no lesson | the page (`.mc-page`) |
 | A problem | its tab (`.mc-ws-panel`), the wiki's page (`.mc-ws-wiki-body`), the editor, the console (`.mc-console-body`) |
 | A problem in one column (760 px) | `.mc-main`; the wiki beside a problem still by itself |
+| A card session, a quiz | its box (`.mc-session`), which only a short window scrolls |
 
 Small parts scroll in place too: a wide block of code, a picture, a visual's code, a case's value and the completion list.
 
@@ -1223,7 +1241,7 @@ one place each: the label "System design" over the title ([sections](#sections-s
 cards." in the lede, and **"2 of 6 known"** where Algorithms says "2 of 6 solved" (`knownOf` in
 `learn/path.ts`; "No cards yet" for a topic with no deck): the cards of its deck whose last answer
 was right, the path's `known` of `cards`; a lesson's facts say "2 of 6 cards known". The mock API
-gives the sample pack's decks, never studied. The groups, the plain
+gives the sample pack's decks and answers them (`api/mockCards.ts`; its path still counts no card known). The groups, the plain
 dots, easiest first and Continue are the server's and the same. The placeholder **Cards & quizzes**
 (`screens/Cards.tsx`, `#/cards`) is its section's other place, until its own issues fill it.
 
@@ -1351,6 +1369,59 @@ problem](#a-problem) and a page in no lesson, all in `screens/wiki/`.
   the heading and focuses it, in the page or in the panel, never the window. A section is the
   heading's text as GitHub names it: lowercase, without punctuation, a hyphen for each space ("When
   to reach for it?" is `when-to-reach-for-it`); a repeated heading gets `-1`, `-2`.
+
+## A card session
+
+`#/study/<subject>/<topic>` (`?all=1` for every card): `screens/Study.tsx` (S7, S10; `docs/design/mvp.md`,
+"System design"), full screen under [the problem's bar](#the-shell), in a column at most 640 px wide
+whose box (`.mc-session`) scrolls only in a short window. **The server decides every step**: the screen
+starts a session (`POST /api/decks/{subject}/{topic}/sessions`, `every_card` for `?all=1`), shows the
+card its `next` names, sends each answer (`POST /api/card-sessions/{id}/answers`, `right: true|false`)
+and draws the session it gets back, so which card comes next (a wrong one comes back before the end,
+after the others) and when the session is `over` are never worked out here.
+
+- **The card** (Callout fill and border, radius 10, padding 28 × 32): the lesson part it comes from
+  (12 px, 600, Muted; the deck's name without one), the question (20 px, 600, Markdown) and **Show
+  answer** (Space). Shown, the answer sits under a rule in the secondary colour, and two buttons
+  fill the width below the card: **I got it wrong** ("again before you finish") and **I got it right**
+  (primary; "back tomorrow", "back in 3 days" or "mastered" from the card's `if_right`), keys **1 and
+  2**. The keys work only once the answer is shown, and the focus rests on the card, never on a button,
+  so that a second Space cannot answer for the reader. A `wiki:` link in a card goes to its lesson.
+- **The numbers**: a 4 px bar in the action colour with "4 of 14" (the cards done, plus the one shown),
+  and in the bar "Card 4 of 14 · 3 due" (the deck's `due`, now). Under the card, "right" and "wrong" so far.
+- **The end** (`over`): "Session complete", the cards right, the wrong answers given, when the next card
+  is due ("Tomorrow"), then **Back to <where it came from>** (primary) and **Study every card again**.
+- **A reload carries on**: the session's id is kept for the tab under the history entry's key
+  (`sessionStorage`), so a reload, or Back from a lesson, reads the same session
+  (`GET /api/card-sessions/{id}`) instead of starting another; one that cannot be read starts afresh.
+  A screen drawn twice (a dev build does) starts one.
+- **No card due** (`422 nothing_due`) is not a fault: "No card is due here" with **Study every card**.
+  Another failure is an error with Try again.
+
+## A quiz
+
+`#/quiz/<slug>`: `screens/Quiz.tsx` (S8, S10), the same frame. It reads the quiz without its answers
+(`GET /api/quizzes/{slug}`) and the subject's path, for the links.
+
+- **A question** (the same card): "Question 3" over the question (20 px, 600) and its choices as rows
+  (radius 8) with a lettered circle, real radio buttons that only look so (arrow keys move between
+  them). Keys **A to D** pick, **Enter** (or **Check**) checks it: `POST /api/quizzes/{slug}/check`
+  marks the right choice in Action and a wrong pick in Hard, and shows **Right.** or **Not quite.**,
+  why, and "Reread <part>", a link to the lesson part the question names (`wiki` slug and optional
+  `#section`, resolved with the path, `partLink`). Enter again, or **Next question →**, goes on.
+- **The bar** says "Question 3 of 10 · 2 right so far".
+- **The last answer** scores the attempt (`POST /api/quizzes/{slug}/attempts`, the choices in order):
+  "Passed" or "Not passed yet", the score, the best score (the server's, which keeps the best), what
+  it takes to pass (80 %: "8 of 10"), "A new best score." when it beat an earlier one, what was missed
+  with the right choice and its lesson link, and **Try again** (primary when not passed) and **Back to
+  <where it came from>**.
+- **A quiz left half-way** (the link to a lesson part) is kept in memory (`session/keptQuiz.ts`), so
+  Back from the lesson finds the same question, checked. Nothing of a quiz is kept by the server
+  before its last answer.
+
+The mock API answers both (`api/mockCards.ts` with its sample cards in `mockDecks.ts`, and
+`mockQuizzes.ts`) by the server's rules, so `npm run dev:mock` shows them at
+`#/study/system-design/caching?all=1` and `#/quiz/choosing-a-cache`.
 
 ## Topic icons
 

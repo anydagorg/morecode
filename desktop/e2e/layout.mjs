@@ -155,6 +155,32 @@ const foldedAs = (folded) => async (page) => {
   await page.getByRole("button", { name: /^Algorithms/ }).waitFor();
 };
 
+const STUDY = "/study/system-design/caching?all=1";
+const QUIZ = "/quiz/choosing-a-cache";
+
+/** Answers each card of the sample deck right, by the keyboard alone, to the summary. */
+const endOfSession = async (page) => {
+  for (let card = 0; card < 5; card += 1) {
+    await page.getByRole("button", { name: /Show answer/ }).waitFor();
+    await page.keyboard.press("Space");
+    await page.getByRole("button", { name: /I got it right/ }).waitFor();
+    await page.keyboard.press("2");
+  }
+  await page.getByRole("heading", { level: 1, name: "Session complete" }).waitFor();
+};
+
+/** Answers the ten questions of the sample quiz (choice A each), by the keyboard alone, to the score. */
+const endOfQuiz = async (page) => {
+  for (let question = 1; question <= 10; question += 1) {
+    await page.locator(".mc-bar-count", { hasText: `Question ${question} of 10` }).waitFor();
+    await page.keyboard.press("a");
+    await page.keyboard.press("Enter");
+    await page.getByText(/^(Right|Not quite)\.$/).waitFor();
+    await page.keyboard.press("Enter");
+  }
+  await page.getByRole("heading", { level: 1, name: /^(Passed|Not passed yet)$/ }).waitFor();
+};
+
 /**
  * With System design installed the sidebar has a section per subject, which the screens of the
  * first list are walked with too; and System design's own places (S1, S3, S5). The sections open,
@@ -180,6 +206,29 @@ const SECTIONED = [
     "/cards",
     (page) => page.getByRole("heading", { level: 1, name: "Cards & quizzes" }).waitFor(),
   ],
+  // A card session and a quiz are full screen under the problem's bar, with a box of their own that
+  // scrolls in a short window (S10).
+  ["a card session", STUDY, (page) => page.getByRole("button", { name: /Show answer/ }).waitFor()],
+  [
+    "a card's answer, with I got it wrong and I got it right",
+    STUDY,
+    async (page) => {
+      await page.getByRole("button", { name: /Show answer/ }).click();
+      await page.getByRole("button", { name: /I got it right/ }).waitFor();
+    },
+  ],
+  ["the end of a card session", STUDY, endOfSession],
+  ["a quiz", QUIZ, (page) => page.getByRole("radiogroup", { name: "Choices" }).waitFor()],
+  [
+    "a quiz's answer, with why",
+    QUIZ,
+    async (page) => {
+      await page.keyboard.press("a");
+      await page.keyboard.press("Enter");
+      await page.getByText(/^(Right|Not quite)\.$/).waitFor();
+    },
+  ],
+  ["the score of a quiz", QUIZ, endOfQuiz],
   ["the sections folded", "/sd/learn", foldedAs(["algorithms", "system-design"])],
   ["System design folded", "/problems", foldedAs(["system-design"])],
   ["the sections open again", "/sd/learn", foldedAs([])],

@@ -1,0 +1,451 @@
+/*
+ * A card session and a quiz (docs/design/mvp.md, "System design"): the problem's bar with a counter
+ * where Run and Submit are, and a column at most 640 px wide under it. The screen's box scrolls by
+ * itself in a short window; the document never does. Every colour comes from a theme: only
+ * `--mc-*` variables here (scripts/check-colours.mjs).
+ */
+
+/* The bar: what is left of the problem's "Run" and "Submit" says how far along the screen is. */
+.mc-bar-count {
+  color: var(--mc-color-muted);
+  font-size: calc(13px * var(--mc-text-scale));
+  white-space: nowrap;
+}
+
+/* Positioned, as it scrolls and holds text for screen readers only (docs/architecture/ui.md). */
+.mc-session {
+  position: relative;
+  box-sizing: border-box;
+  height: 100%;
+  overflow: auto;
+  background: var(--mc-color-paper);
+}
+
+.mc-session-inner {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mc-ui-space-3);
+  width: 100%;
+  max-width: calc(640px + 2 * var(--mc-ui-space-5));
+  margin: 0 auto;
+  padding: clamp(var(--mc-ui-space-4), 9vh, 96px) var(--mc-ui-space-5) var(--mc-ui-space-5);
+}
+
+/* The bar of progress, 4 px, in the action colour, with "4 of 14" at its end. */
+.mc-session-progress {
+  display: flex;
+  align-items: center;
+  gap: var(--mc-ui-space-3);
+}
+
+.mc-session-track {
+  flex: 1;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--mc-color-outlineSoft);
+}
+
+.mc-session-track > span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--mc-color-action-fill);
+}
+
+.mc-session-position {
+  flex: none;
+  color: var(--mc-color-muted);
+  font-size: var(--mc-ui-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The card: the callout's fill and border. */
+.mc-card {
+  box-sizing: border-box;
+  padding: 28px 32px;
+  border: var(--mc-metric-line-hair) solid var(--mc-color-callout-border);
+  border-radius: 10px;
+  background: var(--mc-color-callout-fill);
+  color: var(--mc-color-ink);
+  outline: none;
+}
+
+.mc-card-part {
+  margin: 0 0 var(--mc-ui-space-3);
+  color: var(--mc-color-muted);
+  font-size: var(--mc-ui-text-sm);
+  font-weight: 600;
+}
+
+/* The question is 20 px, 600, Ink, whatever the Markdown inside it makes of its paragraphs. */
+.mc-card-question {
+  font-size: var(--mc-ui-text-title);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.mc-card-question .mc-md > :first-child,
+.mc-card-answer .mc-md > :first-child {
+  margin-top: 0;
+}
+
+.mc-card-question .mc-md > :last-child,
+.mc-card-answer .mc-md > :last-child {
+  margin-bottom: 0;
+}
+
+.mc-card-question .mc-md {
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+}
+
+.mc-card > [aria-live] {
+  margin-top: var(--mc-ui-space-4);
+}
+
+/* The answer, under a rule, in the secondary colour. */
+.mc-card-answer {
+  padding-top: var(--mc-ui-space-4);
+  border-top: var(--mc-metric-line-hair) solid var(--mc-color-callout-border);
+  color: var(--mc-color-slate);
+  font-size: var(--mc-ui-text-xl);
+}
+
+.mc-card-answer .mc-md {
+  font-size: inherit;
+}
+
+.mc-session-key {
+  margin-left: var(--mc-ui-space-1);
+  padding: 0 5px;
+  border: var(--mc-metric-line-hair) solid currentColor;
+  border-radius: 4px;
+  font-family: var(--mc-font-mono);
+  font-size: var(--mc-ui-text-xs);
+  font-weight: 400;
+  opacity: 0.75;
+}
+
+/* I got it wrong, I got it right: two buttons that fill the width, one under the other when narrow. */
+.mc-card-grade {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--mc-ui-space-2);
+}
+
+.mc-card-wrong,
+.mc-card-right {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: var(--mc-ui-control-touch);
+  padding: var(--mc-ui-space-2) var(--mc-ui-space-3);
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-radius: var(--mc-ui-radius-control);
+  background: var(--mc-color-card);
+  color: var(--mc-color-ink);
+  font-size: var(--mc-ui-text-lg);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.mc-card-wrong:hover {
+  background: var(--mc-color-paper100);
+}
+
+.mc-card-right {
+  border-color: var(--mc-color-action-fill);
+  background: var(--mc-color-action-fill);
+  color: var(--mc-color-action-text);
+}
+
+.mc-card-right:hover {
+  border-color: var(--mc-color-action-hover);
+  background: var(--mc-color-action-hover);
+}
+
+.mc-card-wrong:disabled,
+.mc-card-right:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.mc-card-grade-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mc-card-grade-name .lucide {
+  width: calc(15px * var(--mc-text-scale));
+  height: calc(15px * var(--mc-text-scale));
+}
+
+.mc-card-grade-then {
+  font-size: var(--mc-ui-text-sm);
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+.mc-session-hint {
+  margin: 0;
+  color: var(--mc-color-muted);
+  font-size: var(--mc-ui-text-sm);
+  text-align: center;
+}
+
+.mc-session-error {
+  margin: 0;
+  color: var(--mc-color-dangerText);
+  text-align: center;
+}
+
+.mc-session-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mc-ui-space-2);
+  justify-content: center;
+  margin-top: var(--mc-ui-space-2);
+}
+
+.mc-session-actions .mc-button {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+/* The end of a session or a quiz. */
+.mc-summary-title {
+  margin: 0 0 var(--mc-ui-space-4);
+  font-size: calc(26px * var(--mc-text-scale));
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.mc-summary-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mc-ui-space-3) var(--mc-ui-space-5);
+  margin: 0 0 var(--mc-ui-space-4);
+}
+
+.mc-summary-numbers dt {
+  color: var(--mc-color-muted);
+  font-size: var(--mc-ui-text-sm);
+  font-weight: 600;
+}
+
+.mc-summary-numbers dd {
+  margin: 2px 0 0;
+  font-size: var(--mc-ui-text-title);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.mc-summary-note {
+  margin: 0;
+  color: var(--mc-color-slate);
+}
+
+.mc-missed {
+  margin-top: var(--mc-ui-space-4);
+  padding-top: var(--mc-ui-space-4);
+  border-top: var(--mc-metric-line-hair) solid var(--mc-color-callout-border);
+}
+
+.mc-missed-title {
+  margin: 0 0 var(--mc-ui-space-2);
+  color: var(--mc-color-muted);
+  font-size: var(--mc-ui-text-sm);
+  font-weight: 600;
+}
+
+.mc-missed-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mc-ui-space-3);
+  margin: 0;
+  padding-left: var(--mc-ui-space-5);
+}
+
+.mc-missed-list li > span,
+.mc-missed-list li > a {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.mc-missed-list .lucide {
+  flex: none;
+  width: calc(13px * var(--mc-text-scale));
+  height: calc(13px * var(--mc-text-scale));
+  align-self: center;
+}
+
+.mc-missed-question {
+  color: var(--mc-color-ink);
+  font-weight: 600;
+}
+
+.mc-missed-question .lucide {
+  color: var(--mc-color-dangerText);
+}
+
+.mc-missed-answer {
+  color: var(--mc-color-slate);
+}
+
+.mc-missed-answer .lucide {
+  color: var(--mc-color-successText);
+}
+
+/* A quiz's choices: rows with a lettered circle. */
+.mc-choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mc-ui-space-2);
+  margin-top: var(--mc-ui-space-4);
+}
+
+.mc-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mc-ui-space-3);
+  box-sizing: border-box;
+  padding: 10px var(--mc-ui-space-3);
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-radius: 8px;
+  background: var(--mc-color-card);
+  color: var(--mc-color-ink);
+  cursor: pointer;
+}
+
+.mc-choice:hover {
+  background: var(--mc-color-paper100);
+}
+
+.mc-choice:has(input:focus-visible) {
+  outline: var(--mc-ui-focus-width) solid var(--mc-color-accent);
+  outline-offset: var(--mc-ui-focus-offset);
+}
+
+.mc-choice:has(input:disabled) {
+  cursor: default;
+}
+
+.mc-choice-letter {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: calc(22px * var(--mc-text-scale));
+  height: calc(22px * var(--mc-text-scale));
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-radius: 50%;
+  color: var(--mc-color-slate);
+  font-size: var(--mc-ui-text-sm);
+  font-weight: 600;
+}
+
+.mc-choice-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.mc-choice-text .mc-md > * {
+  margin: 0;
+}
+
+/* The choice picked, before it is checked, then once it is: the right one in Action, a wrong pick in Hard. */
+.mc-choice-picked {
+  border-color: var(--mc-color-action-fill);
+  box-shadow: inset 0 0 0 1px var(--mc-color-action-fill);
+}
+
+.mc-choice-picked .mc-choice-letter {
+  border-color: var(--mc-color-action-fill);
+  background: var(--mc-color-action-fill);
+  color: var(--mc-color-action-text);
+}
+
+.mc-choice-right {
+  border-color: var(--mc-color-action-fill);
+  box-shadow: inset 0 0 0 1px var(--mc-color-action-fill);
+  background: var(--mc-color-successSoft);
+}
+
+.mc-choice-right .mc-choice-letter {
+  border-color: var(--mc-color-action-fill);
+  background: var(--mc-color-action-fill);
+  color: var(--mc-color-action-text);
+}
+
+.mc-choice-wrong {
+  border-color: var(--mc-color-danger);
+  box-shadow: inset 0 0 0 1px var(--mc-color-danger);
+  background: var(--mc-color-dangerSoft);
+}
+
+.mc-choice-wrong .mc-choice-letter {
+  border-color: var(--mc-color-danger);
+  background: var(--mc-color-danger);
+  color: var(--mc-color-card);
+}
+
+.mc-quiz-why {
+  margin-top: var(--mc-ui-space-4);
+  color: var(--mc-color-slate);
+}
+
+.mc-quiz-why .mc-md > :last-child {
+  margin-bottom: 0;
+}
+
+.mc-quiz-why p {
+  margin: 0 0 var(--mc-ui-space-1);
+}
+
+.mc-quiz-right,
+.mc-quiz-wrong {
+  font-weight: 700;
+}
+
+.mc-quiz-right {
+  color: var(--mc-color-successText);
+}
+
+.mc-quiz-wrong {
+  color: var(--mc-color-dangerText);
+}
+
+.mc-quiz-reread {
+  display: inline-block;
+  margin-top: var(--mc-ui-space-1);
+  color: var(--mc-color-accent);
+}
+
+.mc-quiz-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mc-ui-space-3);
+}
+
+.mc-quiz-foot .mc-session-hint {
+  text-align: left;
+}
+
+@media (max-width: 520px) {
+  .mc-card {
+    padding: var(--mc-ui-space-4);
+  }
+
+  .mc-card-grade {
+    grid-template-columns: 1fr;
+  }
+}
