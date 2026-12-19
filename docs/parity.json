@@ -269,6 +269,38 @@
       "rest": ["PUT /api/wiki/{slug}/read", "DELETE /api/wiki/{slug}/read"],
       "cli": ["wiki read"],
       "mcp": ["mark_read"]
+    },
+    {
+      "id": "quizzes",
+      "what": "List the quizzes, by subject and topic, with the best score on each and whether it is passed (8 of 10 or more)",
+      "status": "done",
+      "rest": ["GET /api/quizzes"],
+      "cli": ["quizzes"],
+      "mcp": ["list_quizzes"]
+    },
+    {
+      "id": "quiz",
+      "what": "Read a quiz's questions and their choices, without the answers",
+      "status": "done",
+      "rest": ["GET /api/quizzes/{slug}"],
+      "cli": ["quiz show"],
+      "mcp": ["get_quiz"]
+    },
+    {
+      "id": "quiz-check",
+      "what": "Check one answer of a quiz at once: right or not, the right choice, why and the lesson part to read; nothing is kept",
+      "status": "done",
+      "rest": ["POST /api/quizzes/{slug}/check"],
+      "cli": ["quiz check"],
+      "mcp": ["check_quiz_answer"]
+    },
+    {
+      "id": "quiz-attempt",
+      "what": "Answer every question of a quiz to be scored: the attempt is kept, with each question checked and the best score. A quiz changes no topic's state and is not reviewed",
+      "status": "done",
+      "rest": ["POST /api/quizzes/{slug}/attempts"],
+      "cli": ["quiz take"],
+      "mcp": ["submit_quiz"]
     }
   ],
   "no_mcp": [

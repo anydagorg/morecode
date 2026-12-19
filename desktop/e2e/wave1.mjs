@@ -801,6 +801,14 @@ try {
       });
       assert.equal(wiki.status, 1, `morecode wiki --subject system-design: ${wiki.stdout}`);
       assert.equal(JSON.parse(wiki.stderr).code, "unknown_subject");
+      // Nor the sample pack's quiz.
+      const quizzes = spawnSync(command, ["--json", "quizzes"], {
+        env: commandEnv,
+        encoding: "utf8",
+        timeout: 60_000,
+      });
+      assert.equal(quizzes.status, 0, `morecode quizzes: ${quizzes.stderr}`);
+      assert.deepEqual(JSON.parse(quizzes.stdout), [], "a release build has the sample quiz");
     },
   );
 

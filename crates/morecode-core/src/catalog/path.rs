@@ -243,7 +243,7 @@ fn minutes(words: usize) -> u32 {
 
 impl Catalog {
     /// The path of `subject`: the first path file of a pack that teaches it.
-    fn listed_path(&self, subject: Subject) -> Option<&Listed> {
+    pub(super) fn listed_path(&self, subject: Subject) -> Option<&Listed> {
         self.paths.iter().find(|listed| listed.subject == subject)
     }
 

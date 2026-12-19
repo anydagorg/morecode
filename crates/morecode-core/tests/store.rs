@@ -131,6 +131,9 @@ fn fill(store: &Store) -> i64 {
     store.set_setting("theme", "\"paper-dark\"").unwrap();
     store.mark_lesson_read("big-o").unwrap();
     store
+        .record_quiz_attempt("choosing-a-cache", &[1, 0], 2, 2)
+        .unwrap();
+    store
         .replace_index(&[problem(
             "two-sum",
             "Two Sum",
@@ -151,6 +154,7 @@ struct UserData {
     custom: Vec<morecode_core::store::CustomCase>,
     settings: Vec<(String, String)>,
     lesson_reads: std::collections::BTreeMap<String, i64>,
+    quizzes: std::collections::BTreeMap<String, morecode_core::store::QuizRecord>,
 }
 
 fn user_data(store: &Store) -> UserData {
@@ -167,6 +171,7 @@ fn user_data(store: &Store) -> UserData {
         custom: store.custom_cases("two-sum").unwrap(),
         settings: store.settings().unwrap(),
         lesson_reads: store.lesson_reads().unwrap(),
+        quizzes: store.quiz_records().unwrap(),
     }
 }
 
