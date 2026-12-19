@@ -232,7 +232,7 @@
     },
     {
       "id": "settings",
-      "what": "Read and change the theme, the text sizes, whether topics are hidden until a problem is solved, whether the app opens where you left off, whether the timer starts when you type, which sidebar sections are folded and which decks are open into their parts",
+      "what": "Read and change the theme, the primary colour, the text sizes, whether topics are hidden until a problem is solved, whether the app opens where you left off, whether the timer starts when you type, which sidebar sections are folded and which decks are open into their parts",
       "status": "done",
       "rest": ["GET /api/settings", "PATCH /api/settings"],
       "cli": ["config get", "config set"],

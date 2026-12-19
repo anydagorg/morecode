@@ -127,11 +127,13 @@ From the top:
   button. The step, the difficulty and when it was last solved are on Review. Empty: "Nothing to
   review today. Solve a new problem and it comes back tomorrow." with a **Find a problem** button
   to `/problems`, an ordinary one: Pick up has the action.
-- **Pick up where you left off**: a Callout row with a 36px white tile holding the topic's own
-  drawing (`topics/TopicIcon.tsx`), not a `{ }`, the current topic (600; B14), "1 of 4 lesson parts
-  read · 2 of 5 problems solved" (no place number, B13), a 4px Action bar of that topic's share solved (none for a topic with no
-  problems), and **Open lesson** and **Solve <next unsolved problem>**. With a problem left half
-  done (B2) it offers that instead: "Continue Sliding Window Maximum" (600), then "Hard · Sliding
+- **Pick up where you left off**: a Callout row with, for a topic that has a drawing
+  (`topics/TopicIcon.tsx`), a 36px white tile holding it, and no tile for a topic without one or
+  while its topic is hidden (P2: no fallback; the text then starts at the card's padding), the
+  current topic (600; B14), "1 of 4 lesson parts read · 2 of 5 problems solved" (no place number,
+  B13), a 4px Action bar of that topic's share solved (none for a topic with no problems), and
+  **Open lesson** and **Solve <next unsolved problem>**. With a problem left half done (B2) it
+  offers that instead: "Continue Sliding Window Maximum" (600), then "Hard · Sliding
   Window · your draft from Tuesday is kept · 12:31 on its clock" (each part left out when there is
   none), no bar, and **Open lesson** (its topic's) beside **Continue**, which opens the problem
   where it was left.
@@ -208,9 +210,9 @@ The List | Roadmap switch, the Roadmap graph and the own-lists menu go.
 
 At most 760px wide.
 - Breadcrumb "Learn / Hash maps" (13px, Muted; the first part a link).
-- A 44px tile (Chrome fill and line, radius 8) holding the topic's own drawing (the same as the
-  sidebar's and the problem's bar), the title (32px, 700), and the facts in **one line** under it
-  (14px, Muted): "Core patterns · 9 min read · builds on Two Pointers · 1 of 6 solved" (no place
+- No icon over the title (P2): the breadcrumb, then the title (32px, 700), and the facts in **one
+  line** under it (14px, Muted): "Core patterns · 9 min read · builds on Two Pointers · 1 of 6
+  solved" (no place
   number, B13), the
   topic before it a link and the count in Easy text. What a topic has not (a group, a topic before
   it) is left out of the line.
@@ -220,10 +222,15 @@ At most 760px wide.
   line per part (14px, Secondary) on a 1px Chrome line at the left, a tick in Action before each
   part read, the open part in Ink, 600, with a 2px Action line at the left; under the list "2 of 4
   read" (12px, Muted). The list is 192px wide, 40px right of the text, and stays in view while the
-  page scrolls; the lesson column and the list are centred together. Under about 1250px of window,
-  and in a problem's Lesson tab, the parts are a row of underlined tabs under the facts instead:
-  plain text (15px, 500, Muted), the open one Ink, 600, underlined 2px in Action, a tick before
-  each part read, on a 1px Chrome line across the column.
+  page scrolls; the lesson column and the list are centred together. The list is beside the text from
+  1000px of window. Narrower, and in a problem's Lesson tab, the same list is folded to one line
+  under the facts (P1): a rounded box on the callout fill and a 1px Chrome line, one button across
+  the column with "In this lesson" (13px, 600, Muted), the open part numbered and in 600 ("2.
+  Networking"), "1 of 11 read" (13px, Muted) at the right, and a chevron (down folded, up open).
+  Pressing the line opens the list under it: every part numbered, in two columns (one column when
+  the box is under about 480px, as beside a problem), the open part in Ink, 600, with a 2px Action
+  line at the left, a tick after each part read. It is folded again on the part picked, and Escape
+  folds it. No lesson has a row of tabs.
 - The page's Markdown, with the wiki's visuals where they are now. A paragraph that starts
   "**Key idea.**" is shown as a Callout with an amber lightbulb.
 - **A part ends with the way on** (B5):
@@ -347,13 +354,14 @@ due" at the right where Run and Submit are. In the middle, at most 640px wide: a
 with "4 of 14", then the card (Callout fill and border, radius 10, padding 28px 32px): its part
 (12px, 600, Muted), the question (20px, 600, Ink) and **Show answer** (Space). Shown, the answer
 sits under a Rule (16px, Secondary) and two buttons fill the width: **✕ I got it wrong** ("again
-before you finish") and **✓ I got it right** (primary, "back in 3 days"), keys 1 and 2. The end of
-the session says how many were right and offers the way back.
+before you finish") and **✓ I got it right** (primary, "back in 3 days"), keys 1 and 2. Each key is
+shown once, in a small box after the words of the button it presses; no line of hints is kept under
+the card. The end of the session says how many were right and offers the way back.
 
 **A quiz (S8, S10).** The same frame: "/ Quiz: Choosing a cache" and "Question 3 of 10 · 2 right so
 far". The question (20px, 600), then four options as rows (radius 8, a lettered circle A to D);
 **Check** (Enter) marks the right one in Action and a wrong pick in Hard, then shows "**Right.**"
-or "**Not quite.**" and why, with a link to the lesson part, and **Next question →**. The last
+or "**Not quite.**" and why, with a link to the lesson part, and **Next question** (Enter). The last
 question gives the score, "passed" at 8 of 10, and the best score.
 
 **Today and Review (S11, S12, S13).** A deck with due cards is a row of the due list on both: its

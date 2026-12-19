@@ -1823,7 +1823,7 @@
         "tags": [
           "settings"
         ],
-        "summary": "Change the theme, the text sizes, whether topics are hidden, whether places are kept, whether the timer starts when you type, which sidebar sections are folded or which decks are open",
+        "summary": "Change the theme, the primary colour, the text sizes, whether topics are hidden, whether places are kept, whether the timer starts when you type, which sidebar sections are folded or which decks are open",
         "operationId": "updateSettings",
         "requestBody": {
           "content": {
@@ -5900,6 +5900,7 @@
         "type": "object",
         "required": [
           "theme",
+          "primary",
           "code_size_px",
           "app_text_percent",
           "blind",
@@ -5938,6 +5939,10 @@
               "type": "string"
             },
             "description": "The decks of Cards & quizzes that are open into their lesson parts, each as `<subject>/<topic\nslug>` (`system-design/foundations`) and listed once, in the order they were opened. None by\ndefault; a deck no installed pack has stays listed, and opens again if it comes back."
+          },
+          "primary": {
+            "type": "string",
+            "description": "The colour of the main buttons, the progress bars, the open tab and the done marks: `green`,\n`blue`, `purple`, `rose` or `graphite`."
           },
           "remember_place": {
             "type": "boolean",
@@ -6000,6 +6005,13 @@
               "type": "string"
             },
             "description": "The decks to keep open into their parts, each as `<subject>/<topic slug>`, replacing the\nlist: `[]` folds every one. Anything else is 422 `invalid_open_decks`."
+          },
+          "primary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`green`, `blue`, `purple`, `rose` or `graphite`."
           },
           "remember_place": {
             "type": [

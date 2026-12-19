@@ -7,6 +7,7 @@ import { type Api, unwrap } from "../../api/client";
 import { useApi } from "../../api/context";
 import { saveBlind } from "../../blind";
 import { saveRememberPlace } from "../../shell/keptPlaces";
+import type { Primary } from "../../theme/primary";
 import { useTheme } from "../../theme/ThemeProvider";
 import type { ThemeChoice } from "../../theme/themes";
 import { saveTimerOnTyping } from "../../timerOnTyping";
@@ -32,6 +33,34 @@ export function useThemePick() {
   };
 
   return { choice: theme.choice, pick, error };
+}
+
+/** The primary colour picked, a pick that applies at once, and why the last one was not saved. */
+export function usePrimaryPick() {
+  const api = useApi();
+  const theme = useTheme();
+  const [error, setError] = useState<string | null>(null);
+  /** Counts the picks: only the last one's refusal puts the colour back. */
+  const latest = useRef(0);
+  /** What the server last said it has. */
+  const saved = useRef(theme.primary);
+
+  const pick = async (name: Primary) => {
+    latest.current += 1;
+    const mine = latest.current;
+    theme.setPrimary(name);
+    setError(null);
+    try {
+      unwrap(await api.client.PATCH("/api/settings", { body: { primary: name } }));
+      saved.current = name;
+    } catch (failure) {
+      if (mine !== latest.current) return;
+      theme.setPrimary(saved.current);
+      setError(reason(failure));
+    }
+  };
+
+  return { primary: theme.primary, pick, error };
 }
 
 /** A setting that is a switch: changes at once, and back if the server did not save it. */

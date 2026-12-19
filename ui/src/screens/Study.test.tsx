@@ -68,6 +68,38 @@ test("works by keyboard only: Space shows the answer, 1 and 2 answer", async () 
   expect(screen.getByRole("button", { name: /Show answer/ })).toBeTruthy();
 });
 
+/** The `<kbd>` of a button, which is the screen's one mention of its key. */
+const keyOf = (button: HTMLElement) => button.querySelector("kbd")?.textContent;
+
+test("a key is shown once, on the button it presses, and no line under the card names it", async () => {
+  await open([STUDY]);
+  const show = await screen.findByRole("button", { name: "Show answer" });
+  expect(keyOf(show)).toBe("Space");
+  expect(show.getAttribute("aria-keyshortcuts")).toBe("Space");
+  expect(show.querySelector("kbd")?.getAttribute("aria-hidden")).toBe("true");
+  expect(document.querySelector(".mc-session-hint")).toBeNull();
+  // The keys on the page are that one.
+  expect([...document.querySelectorAll("kbd")].map((kbd) => kbd.textContent)).toEqual(["Space"]);
+
+  fireEvent.click(show);
+  const wrong = screen.getByRole("button", { name: /I got it wrong/ });
+  const right = screen.getByRole("button", { name: /I got it right/ });
+  expect(keyOf(wrong)).toBe("1");
+  expect(keyOf(right)).toBe("2");
+  expect(wrong.getAttribute("aria-keyshortcuts")).toBe("1");
+  expect(right.getAttribute("aria-keyshortcuts")).toBe("2");
+  // The key follows the name on its line, and the line under it says what comes of the answer.
+  expect(wrong.querySelector(".mc-card-grade-name kbd")).not.toBeNull();
+  expect(right.querySelector(".mc-card-grade-name kbd")).not.toBeNull();
+  // The name is read once: the keys are hidden from a screen reader.
+  expect(wrong.textContent).toMatch(/^\s*I got it wrong\s*1again before you finish$/);
+  expect(screen.getByRole("button", { name: /^I got it wrong\s*again before you finish$/ })).toBe(
+    wrong,
+  );
+  expect([...document.querySelectorAll("kbd")].map((kbd) => kbd.textContent)).toEqual(["1", "2"]);
+  expect(document.querySelector(".mc-session-hint")).toBeNull();
+});
+
 test("works by mouse: Show answer, then the two buttons say what comes of them", async () => {
   await open([STUDY]);
   fireEvent.click(await screen.findByRole("button", { name: /Show answer/ }));
@@ -85,9 +117,8 @@ test("a wrong card comes back before the end, and the session ends with its summ
   const wrong = question();
   key(" ");
   key("1");
-  // The wrong count is the bar's, apart from the keys' hint under the card.
+  // The wrong count is the bar's.
   await screen.findByText("Card 1 of 5 · 1 due · 1 wrong so far", { selector: ".mc-bar-count" });
-  expect(document.querySelector(".mc-session-hint")?.textContent).toBe("Space shows the answer");
   // Everything else first.
   const seen: (string | undefined)[] = [];
   for (let at = 0; at < 4; at += 1) {

@@ -1,4 +1,3 @@
-import { Layers } from "lucide-react";
 import { type ReactNode, useSyncExternalStore } from "react";
 import { Link } from "react-router";
 import { lessonPath, PROBLEMS, SYSTEM_DESIGN, studyAddress } from "../../addresses";
@@ -6,7 +5,7 @@ import { useApi } from "../../api/context";
 import { useSolveTimer } from "../../shell/SolveTimer";
 import { Loading } from "../../shell/states";
 import { formatTime, shownSeconds } from "../../solveTimer";
-import { TopicIcon } from "../../topics/TopicIcon";
+import { hasTopicIcon, TopicIcon } from "../../topics/TopicIcon";
 import { DIFFICULTIES } from "../problems/filters";
 import { problemPath } from "../problems/ProblemTable";
 import { type HalfDone, useHalfDone } from "./halfDone";
@@ -26,10 +25,8 @@ import { savedDay } from "./words";
 /** The card's heading and its body, as each state makes them. */
 interface Card {
   readonly heading: string;
-  /** The topic whose drawing is the tile; "" is the open frame, for a topic not to be given away. */
+  /** The topic whose drawing is the tile: none for a topic with no drawing, or one not to be given away (""). */
   readonly icon?: string;
-  /** A tile of its own in place of the topic's drawing: System design's layers. */
-  readonly tile?: ReactNode;
   readonly name?: string;
   /** The words under the name. */
   readonly words: string;
@@ -173,7 +170,6 @@ function designCard(path: Path, main: string): Card | null {
   const due = topic.due;
   return {
     heading: "Pick up where you left off",
-    tile: <Layers className="lucide" aria-hidden="true" />,
     name: `Continue ${topic.name}`,
     words: [
       "System design",
@@ -202,20 +198,14 @@ function designCard(path: Path, main: string): Card | null {
   };
 }
 
-/** One card of Pick up: its tile, its name and words, its bar and its buttons. */
+/** One card of Pick up: its tile (only for a topic with a drawing), its name and words, its bar and its buttons. */
 function CardView({ card }: { card: Card }) {
   return (
     <div className="mc-today-pick">
-      {card.tile ? (
+      {card.icon !== undefined && hasTopicIcon(card.icon) && (
         <span className="mc-today-tile" aria-hidden="true">
-          {card.tile}
+          <TopicIcon topic={card.icon} size={20} />
         </span>
-      ) : (
-        card.icon !== undefined && (
-          <span className="mc-today-tile" aria-hidden="true">
-            <TopicIcon topic={card.icon} size={20} />
-          </span>
-        )
       )}
       <div className="mc-today-pick-text">
         {card.name && <p className="mc-today-pick-name">{card.name}</p>}

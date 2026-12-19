@@ -22,7 +22,7 @@
 | `src/components/` | [Shared parts](#shared-parts) that several screens draw: the status dot and the review step |
 | `src/shell/` | The [sidebar](#the-sidebar), the problem's bar and its [update button](#the-update-button), the [Settings page](#settings), the [data change](#changing-all-the-data), the [sandbox notice](#the-sandbox-notice), the error boundary, the loading, empty and error states, `useLoad`, and the [desktop bridge](desktop.md#the-bridge) (`desktop.ts`, a copy of the shell's file; `useDesktop()` is `null` without it), and the [text sizes](#text-sizes) |
 | `src/screens/` | One file per screen, with a folder beside it for a screen's parts |
-| `src/topics/` | A topic's [drawing](#topic-icons), by name, and the open frame any other topic gets |
+| `src/topics/` | A topic's [drawing](#topic-icons), by name; a topic with none gets no icon |
 | `src/api/` | The client, the SSE reader, the mock server, the generated `schema.d.ts` |
 | `src/theme/` | The theme loader and `ThemeProvider` |
 | `codegen/` | The type generator, a package of its own |
@@ -480,10 +480,10 @@ From the top:
   **Solve <next problem>**, the first problem of the topic in its order that is not solved; with
   every problem solved there is no Solve button. Open lesson is the topic's
   [lesson](#a-lesson), `#/learn/<topic>` (`lessonPath`), and is left out for a topic with no
-  lesson. The 36 px tile holds the topic's own drawing, [`TopicIcon`](#topic-icons) at 20 px (the
-  open frame for a half-done problem whose topic is hidden). With
-  every topic done it says so and offers **Browse problems**. When no pack has a path the section is
-  left out.
+  lesson. The 36 px tile holds the topic's own drawing, [`TopicIcon`](#topic-icons) at 20 px; a
+  topic with no drawing, and a half-done problem whose topic is hidden, has no tile at all
+  (`hasTopicIcon`), so the text starts at the card's padding. With every topic done it says so
+  and offers **Browse problems**. When no pack has a path the section is left out.
   - **The card's states** are `PickUpState` in `today/model.ts` (`pickUpState`: `start`, `next` and
     `done`, from the path) and Continue (from `useHalfDone`, which comes first). Each makes a `Card`
     of its own heading, tile, words and buttons (`pathCard` and `continueCard` in `PickUp.tsx`),
@@ -494,10 +494,10 @@ From the top:
     gets **Solve <first problem>** in its place.
   - **System design's card** (S13, `designCard`): with a System design pack installed and its path's
     current topic in progress, a second card under the first, 8 px apart (`.mc-today-pick-list`):
-    the `layers` tile, "Continue Caching", "System design · 1 of 4 lesson parts read · 6 of 14 cards
-    known", **Open lesson** (`#/sd/learn/<topic>`) and **Study 3 cards** (`studyAddress`; **Study
-    cards**, every card, when none is due). It is left out when nothing there is started, and with one
-    subject it is never read.
+    no tile (System design's topics have no drawing), "Continue Caching", "System design · 1 of 4
+    lesson parts read · 6 of 14 cards known", **Open lesson** (`#/sd/learn/<topic>`) and **Study 3
+    cards** (`studyAddress`; **Study cards**, every card, when none is due). It is left out when
+    nothing there is started, and with one subject it is never read.
   - **One primary button** on the page: Start review while something is due. `Today` passes
     `primary={false}` to the card then, so its Solve or Continue is an ordinary button; with
     nothing due the card's one main button (Read, Solve, Continue, Browse problems) is the primary.
@@ -833,7 +833,7 @@ old addresses [redirect](#addresses). The roadmap's routes, `GET /api/roadmaps` 
   (the spec has four tabs): opening it is noted as the Solution tab was. **Lesson**
   (`LessonTab.tsx`) is the [lesson](#a-lesson) of the problem's main topic (`topics[0]`), read from
   `GET /api/path` (read once for the problem, `ProblemPath.tsx`): its name, **Open the lesson** (to the part shown,
-  on its own screen), its parts as a row of underlined tabs, always (buttons with `aria-pressed`: a part has no address
+  on its own screen), its parts as the folded contents, always (buttons with `aria-pressed`: a part has no address
   here; ticks on the parts read; see [a lesson](#a-lesson)), the part's
   page (`LessonPart`) and **Read**. A `wiki:` link in it opens the panel, as on the rest of this
   side. A topic that is not on the path, or has no page, says so; with [topics
@@ -1338,30 +1338,40 @@ other part at its own (`partPath`). From the top:
 
 - The [paused timer](#the-timer) when there is one, and the breadcrumb "Learn / Two
   Pointers" (`nav` "Breadcrumb", the first part a link to `#/learn`).
-- A 44 px tile on the chrome's fill and line holding the topic's own drawing (`TopicIcon`, 24 px,
-  by the topic's name; a topic with none gets the open frame), the title (32 px, 700), and the
-  **facts**, one `p` of 14 px muted text under it (`Facts`): "Core patterns · 8 min read ·
+- No icon over the title (P2): the title (32 px, 700) comes straight after the breadcrumb, then
+  the **facts**, one `p` of 14 px muted text under it (`Facts`): "Core patterns · 8 min read ·
   builds on Two Pointers · 2 of 5 solved" (no place out of the total, B13; the lesson's `minutes`,
-  or "No lesson yet"; the topics it builds on as links; "No problems" for none; the count in the success text). A group or a topic
-  before it that the topic has not is left out, not said.
+  or "No lesson yet"; the topics it builds on as links; "No problems" for none; the count in the
+  success text). A group or a topic before it that the topic has not is left out, not said.
 - **Parts** (`Parts` in `learn/LessonParts.tsx`, a `nav` named "Parts"), when there are two or more
-  (S14): Overview, then each page by its `order`. One part is one link on a lesson's page (the one
+  (S14, P1): Overview, then each page by its `order`. One part is one link on a lesson's page (the one
   shown has `aria-current="page"`) and one button beside a problem (`aria-pressed`, `onPick`; the
-  Lesson tab). A part read has a tick in the action colour before its name (and ", read" for a
-  screen reader). They have two forms, one component:
-  - **Contents** (`form="contents"`), where the window is at least 1250 px wide (`useContentsBeside`,
+  Lesson tab). A part read has a tick in the action colour (and ", read" for a screen reader). They
+  have two forms, one component:
+  - **Contents** (`form="contents"`), where the window is at least 1000 px wide (`useContentsBeside`,
     `matchMedia`; a browser without it, as the tests' jsdom, is narrow): a column `aside` beside the
     text, 192 px wide and 40 px right of it, `position: sticky` (24 px from the top of the page's
     box) so it stays in view while the page scrolls. `.mc-lesson-layout` is a grid of the 760 px
     text column and that column, centred together (`.mc-lesson-inner-beside` widens the page to
-    hold both). "In this lesson" (12 px, 600, muted), a line per part (14 px, secondary text) on a
-    1 px line at the left, the open one in Ink, 600, with a 2 px action line over it, and under it
-    "2 of 4 read" (12 px, muted). Pressing a part opens it, as a tab does.
-  - **Tabs** (`form="tabs"`), in a narrower window and always in a problem's Lesson tab (its pane
-    is narrow): a row of plain text (15 px, 500, muted) on a 1 px line across the column, the open
-    one in Ink, 600, with a 2 px action underline, and the same ticks. It sits under the facts.
-  A lesson of one part, or none, draws neither. The keys are the browser's: Tab walks the parts and
-  Enter opens one, in both forms. Every colour is a `--mc-*` variable.
+    hold both; the text column gives way first, `minmax(0, 760px)`). "In this lesson" (12 px, 600,
+    muted), a line per part (14 px, secondary text) on a 1 px line at the left, a tick before the
+    name, the open one in Ink, 600, with a 2 px action line over it, and under it "2 of 4 read"
+    (12 px, muted). Pressing a part opens it.
+  - **Folded** (`form="folded"`), in a narrower window and always in a problem's Lesson tab: under
+    the facts, one button across the column (`.mc-lesson-folded-bar`, on the callout fill with a
+    1 px `--mc-color-outline` line, radius 10 px) with "In this lesson" (13 px, 600, muted), the open
+    part numbered and in 600 ("2. Networking", cut with an ellipsis when it is long), "1 of 11 read"
+    (13 px, muted) at the right, and a chevron (down folded, up open). It has `aria-expanded` and
+    `aria-controls` naming the list. The list under it (a `nav` named "Parts", or a `group` of
+    `aria-pressed` buttons in the Lesson tab, `hidden` while folded) numbers every part, in two CSS
+    columns, or one when its box is under 480 px (a container query on `.mc-lesson-folded`, not the
+    window's width); the open one has the 2 px action line at the left, Ink, 600; a tick follows a
+    part read. It is folded by default, is folded again on the part picked (it is open for one part
+    only, so a part asked for from outside, as Stuck does, finds it folded too), and Escape folds
+    it, with focus back on the button.
+  A lesson of one part, or none, draws neither. The keys are the browser's: Tab reaches the button
+  and then the parts in order, Enter or Space opens the list or a part. No lesson has a row of
+  underlined tabs. Every colour is a `--mc-*` variable.
 - **The page** (`LessonPart`): the part's Markdown (`GET /api/wiki/{slug}`), 15 px at a line of 1.7
   with 20 px headings, and the [visuals](#wiki-pages) where they stand. A paragraph that starts
   "**Key idea.**" is a callout with an amber lightbulb (`Markdown.tsx`, `.mc-key-idea`, on the
@@ -1498,7 +1508,13 @@ part is the topic's own page or there is none), and its end has no **Study every
   and in the bar "Card 4 of 14 · 3 due" (the session's `due`: its part's, its deck's, or its
   section's, now),
   then "· 1 wrong so far" once a card has been answered wrong. The right ones are in the card's
-  number already. Under the card, only the keys: "Space shows the answer", then "1 wrong · 2 right".
+  number already.
+- **The keys** are shown once, on the button each presses (the `Key` component, a `<kbd>` after the
+  button's words, drawn in `currentColor` so that it is readable on the primary button in both
+  themes): **Show answer** `Space`, **I got it wrong** `1` and **I got it right** `2` (on the name's
+  line, not on the one under it). No hint line is kept under the card, so nothing moves when the
+  answer shows. Each button that has a key carries `aria-keyshortcuts` (`Space`, `1`, `2`) and its
+  `<kbd>` is `aria-hidden`, so a screen reader reads the name once and the shortcut from the attribute.
 - **The end** (`over`): "Session complete", the cards right, the wrong answers given, when the next card
   is due ("Tomorrow"), then **Back to <where it came from>** (primary) and **Study every card again**,
   which studies the same part again for a part's session.
@@ -1519,7 +1535,10 @@ part is the topic's own page or there is none), and its end has no **Study every
   them). Keys **A to D** pick, **Enter** (or **Check**) checks it: `POST /api/quizzes/{slug}/check`
   marks the right choice in Action and a wrong pick in Hard, and shows **Right.** or **Not quite.**,
   why, and "Reread <part>", a link to the lesson part the question names (`wiki` slug and optional
-  `#section`, resolved with the path, `partLink`). Enter again, or **Next question →**, goes on.
+  `#section`, resolved with the path, `partLink`). Enter again, or **Next question** (**See the
+  score** on the last), goes on. **A key is shown once, on the button it presses** (the `Key`
+  component, a `<kbd>` after the button's words): **Check**, **Next question** and **See the score**
+  show `Enter`, the choices show their letters, and no line of hints is kept under the card.
 - **The bar** says "Question 3 of 10 · 2 right so far".
 - **The last answer** scores the attempt (`POST /api/quizzes/{slug}/attempts`, the choices in order):
   "Passed" or "Not passed yet", the score, the best score (the server's, which keeps the best), what
@@ -1538,8 +1557,10 @@ The mock API answers both (`api/mockCards.ts` with its sample cards in `mockDeck
 
 `topics/TopicIcon.tsx` holds one drawing for each topic of the bundled learning path, keyed by
 the topic's name, which is the name the pack writes: a drawing is never found by a slug, an
-abbreviation or a hue. Any other topic, such as a user's pack may have, gets the open frame, so a
-name is never left without its drawing. The drawings are the approved sheet's, copied as they are:
+abbreviation or a hue. Any other topic, such as a user's pack may have, or System design's, has no
+drawing and `TopicIcon` renders `null` for it: there is no stand-in, since the only candidate
+looked like the app's logo. A caller that wraps the icon in a box (Today's tile) leaves the box
+out when `hasTopicIcon(name)` is false. The drawings are the approved sheet's, copied as they are:
 a 24 × 24 viewBox, stroked at 1.8, with the rest of the drawing in the text's colour
 (`currentColor`) and the part the sheet gives the accent in the accent. Copying one, changing one,
 or adding a topic:
@@ -1558,8 +1579,8 @@ or adding a topic:
 
 The icon is decoration, always with the name and never instead of it: every one is `aria-hidden`
 with no label, so a heading, a pill, a row or a link keeps the accessible name it had. It is
-15 px beside a name in the problem list and the problem page's pills, and 20 px in the 36 px tile of
-Today's Pick up and Start here.
+15 px beside a name in the problem page's pills, and 20 px in the 36 px tile of Today's Pick up
+and Start here. A lesson's page has none over its title.
 
 ## Settings
 
@@ -1575,11 +1596,18 @@ switch in Appearance instead (Problems' "Topics are hidden" leads to it), which 
 
 - **Appearance** (`settings/Appearance.tsx`). The theme as a segmented control, **System | Paper |
   Paper dark** (System follows the computer), in the quick panel's order and words (`themeLabel`,
-  which the panel uses too; B7); **Editor font size**, 12, 13, 14 or 16 px; and **Hide topics until
-  solved** ([what it does](#hidden-topics)), a switch that can be pressed once the setting is read
-  (B11). Each applies at once and is saved with `PATCH /api/settings`; if the server refuses, the
-  previous value comes back with the refusal (`useThemePick` and `useBlindSwitch`,
-  `settings/hooks.ts`, which the quick panel uses too).
+  which the panel uses too; B7); under it **Primary colour** ([the themes](#themes)): five 30 px
+  round swatches 10 px apart, **Green** (the default), **Blue**, **Purple**, **Rose** and
+  **Graphite**, drawn in the shades of the theme on screen. The note names the chosen one ("Buttons,
+  progress and the open tab. Blue is chosen."). The chosen swatch has a 2 px outline of
+  `--mc-color-ink`, 2 px out, and a check mark in its text colour; each has a 1 px inset line in
+  `--mc-color-paper`, so that a light one shows on Paper dark. It is a `radiogroup` labelled by its title, each swatch a
+  radio named by its colour; the arrows, Home and End move the choice and the focus together, and
+  only the chosen swatch is in the tab order. Then **Editor font size**, 12, 13, 14 or 16 px; and
+  **Hide topics until solved** ([what it does](#hidden-topics)), a switch that can be pressed once
+  the setting is read (B11). Each applies at once and is saved with `PATCH /api/settings`; if the
+  server refuses, the previous value comes back with the refusal (`useThemePick`, `usePrimaryPick`
+  and `useBlindSwitch`, `settings/hooks.ts`, which the quick panel uses too).
 - **Your progress** (`settings/Progress.tsx`, with `settings/backup.ts`). Three rows. **Export…**
   saves everything to a file: in a browser the answer of `GET /api/backup` is downloaded under its
   `Content-Disposition` name (`morecode-backup-<date>.db`); in the desktop app `data.saveBackup()`
@@ -1712,6 +1740,24 @@ The choice is `system` (Paper or Paper dark, as the desktop is) or a theme's nam
 from `GET /api/settings`; a copy in `localStorage` avoids a flash on the next start. `useTheme()`
 gives `choice`, `theme` and `setChoice`, which changes the screen only: saving the setting is the
 caller's job.
+
+**The primary colour** (P7). Each theme has `color.primaries`, a map of `green`, `blue`, `purple`,
+`rose` and `graphite` to a `{ fill, hover, text }` like `color.action`, in a shade for that theme
+(Paper's and Paper dark's). `color.action` stays the default, the green. The
+choice is the `primary` setting (`green` by default; the server refuses any other word with
+`invalid_primary`, and `morecode config set primary blue` and the MCP tool `update_settings` set it
+too). `themeVars(theme, primary)` (`theme/vars.ts`) does not turn the map into variables of its own:
+it sets `--mc-color-action-fill`, `-hover` and `-text` from the entry named `primary`, and from
+`color.action` when the theme has none of that name or has no `primaries` at all, so a theme added
+later may leave them out. `useTheme()` also gives `primary`, `setPrimary` and `adoptPrimary` (as
+`setChoice` and `adopt`, so a slow settings answer cannot undo a pick), and `theme/primary.ts` has
+the five names, their labels and the `localStorage` copy (`morecode.primary`) that spares the first
+paint a flash. What follows the choice is whatever uses `--mc-color-action-*`: the main buttons, the
+progress bars, the open tab's underline, the done dots and the read ticks. What does not: the
+success colours (`success`, `successSoft`, `successText`, `successBorder`: "solved", "2 of 6
+solved", right answers counted), which stay green because they say *correct*, and the accent (links
+and topic pills). `ui/scripts/themes.test.mjs` holds every primary of every theme to 4.5:1 for its
+text on its fill and on its hover, and 3:1 for its fill on the page.
 
 `scripts/check-colours.mjs`, part of `npm run lint`, rejects hex colours, colour functions and named
 colours in `src/`. A test rejects a `--mc-*` variable that some theme does not define.

@@ -9,6 +9,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { cachedPrimary, cachePrimary, type Primary } from "./primary";
 import { cachedSizes, cacheSizes, type Sizes, withTextSize } from "./sizes";
 import {
   cacheChoice,
@@ -34,6 +35,11 @@ export interface ThemeControl {
   /** As `setChoice` and `adopt`, for the sizes. */
   readonly setSizes: (sizes: Sizes) => void;
   readonly adoptSizes: (sizes: Sizes) => void;
+  /** The primary colour in use: one of a theme's `color.primaries`. */
+  readonly primary: Primary;
+  /** As `setChoice` and `adopt`, for the primary colour. */
+  readonly setPrimary: (primary: Primary) => void;
+  readonly adoptPrimary: (primary: Primary) => void;
 }
 
 const ThemeContext = createContext<ThemeControl | null>(null);
@@ -46,10 +52,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     () => withTextSize(resolveTheme(choice, prefersDark), sizes.app),
     [choice, prefersDark, sizes.app],
   );
+  const [primary, setPrimaryState] = useState(cachedPrimary);
   const picked = useRef(false);
   const sized = useRef(false);
+  const coloured = useRef(false);
 
-  useLayoutEffect(() => applyTheme(theme), [theme]);
+  useLayoutEffect(() => applyTheme(theme, document.documentElement, primary), [theme, primary]);
 
   const show = useCallback((next: ThemeChoice) => {
     cacheChoice(next);
@@ -87,9 +95,49 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     [showSizes],
   );
 
+  const showPrimary = useCallback((next: Primary) => {
+    cachePrimary(next);
+    setPrimaryState(next);
+  }, []);
+  const setPrimary = useCallback(
+    (next: Primary) => {
+      coloured.current = true;
+      showPrimary(next);
+    },
+    [showPrimary],
+  );
+  const adoptPrimary = useCallback(
+    (next: Primary) => {
+      if (!coloured.current) showPrimary(next);
+    },
+    [showPrimary],
+  );
+
   const control = useMemo(
-    () => ({ choice, theme, setChoice, adopt, sizes, setSizes, adoptSizes }),
-    [choice, theme, setChoice, adopt, sizes, setSizes, adoptSizes],
+    () => ({
+      choice,
+      theme,
+      setChoice,
+      adopt,
+      sizes,
+      setSizes,
+      adoptSizes,
+      primary,
+      setPrimary,
+      adoptPrimary,
+    }),
+    [
+      choice,
+      theme,
+      setChoice,
+      adopt,
+      sizes,
+      setSizes,
+      adoptSizes,
+      primary,
+      setPrimary,
+      adoptPrimary,
+    ],
   );
   return <ThemeContext value={control}>{children}</ThemeContext>;
 }

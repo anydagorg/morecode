@@ -3,6 +3,7 @@
  * A screen that needs a route adds it here (or per test with `on`), typed by the schema.
  */
 import { index, inListOrder } from "../screens/problems/filters";
+import { PRIMARIES, type Primary } from "../theme/primary";
 import type { Fetch, Schemas } from "./client";
 import { mockCards } from "./mockCards";
 import { type MockDeckProgress, mockDeck, SYSTEM_DESIGN_DECKS } from "./mockDecks";
@@ -1104,6 +1105,13 @@ function updateSettings(
     if (update.theme != null && !["system", "paper", "paper-dark"].includes(update.theme)) {
       return refuse(422, "invalid_theme", `There is no theme called ${update.theme}.`);
     }
+    if (update.primary != null && !PRIMARIES.includes(update.primary as Primary)) {
+      return refuse(
+        422,
+        "invalid_primary",
+        "primary must be green, blue, purple, rose or graphite",
+      );
+    }
     const { code_size_px, app_text_percent, blind, remember_place, timer_on_typing } = update;
     const { folded_sections, open_decks } = update;
     const deckName = /^(algorithms|system-design)\/[a-z0-9-]+$/;
@@ -1127,6 +1135,7 @@ function updateSettings(
     if (code_size_px != null) data.settings.code_size_px = code_size_px;
     if (app_text_percent != null) data.settings.app_text_percent = app_text_percent;
     if (update.theme != null) data.settings.theme = update.theme;
+    if (update.primary != null) data.settings.primary = update.primary;
     if (blind != null) data.settings.blind = blind;
     if (remember_place != null) data.settings.remember_place = remember_place;
     if (timer_on_typing != null) data.settings.timer_on_typing = timer_on_typing;
@@ -1272,6 +1281,7 @@ export function createMockApi(
     sets: sets(),
     settings: {
       theme: "system",
+      primary: "green",
       code_size_px: 13,
       app_text_percent: 100,
       blind: false,

@@ -145,6 +145,9 @@ test("Today: the decks are rows of the queue, Pick up has a card per section, an
   expect(within(card).getByRole("link", { name: "Open lesson" }).getAttribute("href")).toBe(
     "/sd/learn/caching",
   );
+  // Foundations' kin have no drawing, so System design's card has no tile (P2).
+  expect(card.querySelector(".mc-today-tile")).toBeNull();
+  expect(card.firstElementChild?.classList).toContain("mc-today-pick-text");
   // Start review is the one primary: System design's Study is an ordinary button.
   const study = within(card).getByRole("link", { name: "Study 3 cards" });
   expect(study.classList.contains("mc-button-primary")).toBe(false);
@@ -224,4 +227,13 @@ test("with only Algorithms installed, Today, Review and Ctrl K are as they were"
   const lesson = await option(list, "Sliding Window");
   expect(lesson.textContent).not.toContain("Algorithms");
   expect(within(list).queryByRole("group", { name: "Cards & quizzes" })).toBeNull();
+});
+
+test("a System design lesson has no icon over its title (P2)", async () => {
+  open("/sd/learn/caching", withDecks());
+  const title = await screen.findByRole("heading", { level: 1, name: "Caching", hidden: true });
+  const head = title.closest(".mc-lesson-head") as HTMLElement;
+  expect(head.firstElementChild).toBe(title);
+  expect(head.querySelector(".mc-topic-icon")).toBeNull();
+  expect(document.querySelector(".mc-lesson-tile")).toBeNull();
 });

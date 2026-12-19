@@ -121,6 +121,72 @@
   outline-offset: 1px;
 }
 
+/* The primary colour: five round swatches, each in the colours the theme on screen gives it. */
+.mc-settings-swatches {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  padding: 4px;
+}
+
+.mc-settings-swatch {
+  position: relative;
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
+}
+
+.mc-settings-swatch input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.mc-settings-swatch span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: var(--swatch-fill);
+  color: var(--swatch-text);
+  /* A thin line in the page's colour, so that a light swatch shows on the dark theme. */
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mc-color-paper) 22%, transparent);
+  pointer-events: none;
+}
+
+.mc-settings-swatch span svg.lucide {
+  width: 16px;
+  height: 16px;
+  color: var(--swatch-text);
+  stroke-width: 2.4;
+  visibility: hidden;
+}
+
+.mc-settings-swatch input:checked + span {
+  outline: 2px solid var(--mc-color-ink);
+  outline-offset: 2px;
+}
+
+.mc-settings-swatch input:checked + span svg.lucide {
+  visibility: visible;
+}
+
+.mc-settings-swatch input:focus-visible + span {
+  outline: 2px solid var(--mc-color-accent);
+  outline-offset: 2px;
+}
+
+.mc-settings-swatch input:checked:focus-visible + span {
+  outline: 2px solid var(--mc-color-ink);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--mc-color-paper) 22%, transparent),
+    0 0 0 5px var(--mc-color-accent);
+}
+
 .mc-settings-select {
   min-height: calc(30px * var(--mc-text-scale));
   padding: 0 var(--mc-ui-space-2);

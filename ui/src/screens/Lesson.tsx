@@ -19,7 +19,6 @@ import {
 } from "../addresses";
 import { type Status, StatusDot } from "../components/StatusDot";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
-import { TopicIcon } from "../topics/TopicIcon";
 import {
   bestLabel,
   type DeckPart,
@@ -387,8 +386,8 @@ function LessonScreen({
     (slug: string) => lessonOf(path.topics, slug, subject)?.address ?? null,
     [path.topics, subject],
   );
-  // The parts are a list beside the text in a wide window, and tabs over it in a narrow one; a
-  // lesson of one part has neither (S14).
+  // The parts are a list beside the text from 1000 px of window, and folded to one line over it
+  // in a narrower one; a lesson of one part has neither (S14, P1).
   const beside = useContentsBeside() && topic.lesson.parts.length > 1;
   return (
     <WikiAddressProvider address={address}>
@@ -406,13 +405,10 @@ function LessonScreen({
                 <span aria-current="page">{topic.name}</span>
               </nav>
               <header className="mc-lesson-head">
-                <span className="mc-lesson-tile" aria-hidden="true">
-                  <TopicIcon topic={topic.name} size={24} />
-                </span>
                 <h1 className="mc-lesson-title">{topic.name}</h1>
                 <Facts topic={topic} subject={subject} />
                 {part && !beside && (
-                  <Parts topic={topic} current={part} form="tabs" subject={subject} />
+                  <Parts topic={topic} current={part} form="folded" subject={subject} />
                 )}
               </header>
               {part ? (
