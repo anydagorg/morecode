@@ -336,13 +336,14 @@ due" at the right where Run and Submit are. In the middle, at most 640px wide: a
 with "4 of 14", then the card (Callout fill and border, radius 10, padding 28px 32px): its part
 (12px, 600, Muted), the question (20px, 600, Ink) and **Show answer** (Space). Shown, the answer
 sits under a Rule (16px, Secondary) and two buttons fill the width: **✕ I got it wrong** ("again
-before you finish") and **✓ I got it right** (primary, "back in 3 days"), keys 1 and 2. The end of
-the session says how many were right and offers the way back.
+before you finish") and **✓ I got it right** (primary, "back in 3 days"), keys 1 and 2. Each key is
+shown once, in a small box after the words of the button it presses; no line of hints is kept under
+the card. The end of the session says how many were right and offers the way back.
 
 **A quiz (S8, S10).** The same frame: "/ Quiz: Choosing a cache" and "Question 3 of 10 · 2 right so
 far". The question (20px, 600), then four options as rows (radius 8, a lettered circle A to D);
 **Check** (Enter) marks the right one in Action and a wrong pick in Hard, then shows "**Right.**"
-or "**Not quite.**" and why, with a link to the lesson part, and **Next question →**. The last
+or "**Not quite.**" and why, with a link to the lesson part, and **Next question** (Enter). The last
 question gives the score, "passed" at 8 of 10, and the best score.
 
 **Today and Review (S11, S12, S13).** A deck with due cards is a row of the due list on both: its

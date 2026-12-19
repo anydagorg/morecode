@@ -274,35 +274,25 @@ function Taking({ quiz, path, back }: { quiz: Quiz; path: Path | null; back: Pro
           </p>
         )}
         <div className="mc-quiz-foot" ref={foot}>
-          <p className="mc-session-hint">
-            {checked ? (
-              <>
-                <Key>Enter</Key> {last ? "scores the quiz" : "goes on"}
-              </>
-            ) : (
-              <>
-                <Key>{`A–${LETTERS[question.choices.length - 1] ?? "D"}`}</Key> choose ·{" "}
-                <Key>Enter</Key> checks
-              </>
-            )}
-          </p>
           {checked ? (
             <button
               type="button"
               className="mc-button mc-button-primary"
+              aria-keyshortcuts="Enter"
               disabled={busy}
               onClick={next}
             >
-              {last ? "See the score" : "Next question"} →
+              {last ? "See the score" : "Next question"} <Key>Enter</Key>
             </button>
           ) : (
             <button
               type="button"
               className="mc-button mc-button-primary"
+              aria-keyshortcuts="Enter"
               disabled={picked === null || busy}
               onClick={check}
             >
-              Check
+              Check <Key>Enter</Key>
             </button>
           )}
         </div>
