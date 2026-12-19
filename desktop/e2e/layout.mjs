@@ -174,10 +174,11 @@ const SECTIONED = [
   ["Learn, under its section", "/learn", (page) => page.locator(".mc-learn-row").nth(19).waitFor()],
   ["System design's Learn", "/sd/learn", (page) => page.locator(".mc-learn-row").nth(3).waitFor()],
   ["a System design lesson", "/sd/learn/caching", lesson],
-  ["a part of a System design lesson", "/sd/learn/caching/cache-eviction", lesson],
+  ["a part of a System design lesson", "/sd/learn/caching/cache-invalidation", lesson],
   [
+    // Caching's parts, by their `order`: the overview, Invalidation, then Eviction.
     "the last part of a System design lesson, with its Practice section",
-    "/sd/learn/caching/cache-invalidation",
+    "/sd/learn/caching/cache-eviction",
     async (page) => {
       await lesson(page);
       await page.getByRole("region", { name: "Practice this topic" }).waitFor();
