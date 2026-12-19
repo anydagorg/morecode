@@ -246,7 +246,7 @@ at `/api/openapi.json`. What is worth saying beyond it:
   optional `elapsed_seconds`; it is kept only when the verdict is Accepted. A Run never stores one.
   A negative time is 422 `invalid_body`, as is one over a week (604800 seconds).
 - `GET /api/reviews`: the [review queue](core.md#reviews), as `{queue, due, today, coming,
-  mastered}`, each in order. `queue` is today's queue, both subjects in one ([S11](core.md#in-the-review-queue)):
+  mastered}`, each in order. `queue` is today's queue, both subjects in one ([S11](core.md#flashcards)):
   each row tagged by its `kind`, `problem` (a review of `today`, as below) or `deck` (a deck of
   `GET /api/decks` with cards due, one row however many), the most overdue first; `due` is how many
   rows it has, a deck counted once, the Review badge (S12). Without decks `queue` is `today`. `today` has at most five, less those done today, and `coming` goes on where it ends: what is
