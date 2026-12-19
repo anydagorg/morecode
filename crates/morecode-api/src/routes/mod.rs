@@ -13,6 +13,7 @@ mod meta;
 mod path;
 mod problems;
 mod progress;
+mod quizzes;
 mod reviews;
 mod runs;
 mod sets;
@@ -89,6 +90,10 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(cards::start))
         .routes(routes!(cards::get_session))
         .routes(routes!(cards::answer))
+        .routes(routes!(quizzes::list))
+        .routes(routes!(quizzes::get_one))
+        .routes(routes!(quizzes::check))
+        .routes(routes!(quizzes::attempt))
         .routes(routes!(settings::get_settings, settings::patch))
         .routes(routes!(machine::get_machine))
         .routes(routes!(agents::get_agents))

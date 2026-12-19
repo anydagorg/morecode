@@ -1045,6 +1045,153 @@ pub fn wiki_page(page: &Value, now: i64) -> String {
     shown
 }
 
+/// The letter of choice `index` (from 0): `A`, `B`, …
+fn letter(index: &Value) -> String {
+    let index = index.as_u64().unwrap_or(0);
+    u8::try_from(index)
+        .ok()
+        .and_then(|i| b'A'.checked_add(i))
+        .map_or_else(|| index.to_string(), |b| char::from(b).to_string())
+}
+
+/// A quiz's best score and whether it is passed: "best 8 of 10, passed", or "not taken".
+fn quiz_standing(quiz: &Value) -> String {
+    let best = &quiz["best"];
+    if !best.is_object() {
+        return "not taken".to_owned();
+    }
+    let mut standing = format!(
+        "best {} of {}",
+        best["score"].as_u64().unwrap_or(0),
+        best["questions"].as_u64().unwrap_or(0)
+    );
+    if quiz["passed"] == true {
+        standing.push_str(", passed");
+    }
+    standing
+}
+
+/// How many right answers pass a quiz of `questions` at `percent`.
+fn pass_line(questions: u64, percent: u64) -> u64 {
+    (questions * percent).div_ceil(100)
+}
+
+/// The quizzes, each with its topic, its questions and the best score.
+pub fn quizzes(found: &Value) -> String {
+    let rows: Vec<_> = items(found)
+        .map(|quiz| {
+            vec![
+                text(&quiz["slug"]).to_owned(),
+                text(&quiz["title"]).to_owned(),
+                format!(
+                    "{} · {}",
+                    text(&quiz["topic"]),
+                    subject_name(text(&quiz["subject"]))
+                ),
+                format!("{} questions", quiz["question_count"].as_u64().unwrap_or(0)),
+                quiz_standing(quiz),
+            ]
+        })
+        .collect();
+    if rows.is_empty() {
+        "  no quiz matches".to_owned()
+    } else {
+        table(&rows)
+    }
+}
+
+/// A quiz's questions, each with its choices by letter, and how to answer them.
+pub fn quiz(quiz: &Value) -> String {
+    let slug = text(&quiz["slug"]);
+    let questions = quiz["questions"].as_array().map_or(0, Vec::len) as u64;
+    let percent = quiz["pass_percent"].as_u64().unwrap_or(80);
+    let mut shown = format!(
+        "{} ({slug})\n{} · {questions} questions · {} · passed at {} of {questions}",
+        text(&quiz["title"]),
+        text(&quiz["topic"]),
+        quiz_standing(quiz),
+        pass_line(questions, percent),
+    );
+    for question in items(&quiz["questions"]) {
+        let _ = write!(
+            shown,
+            "\n\n{}. {}",
+            question["number"].as_u64().unwrap_or(0),
+            text(&question["question"])
+        );
+        for (at, choice) in items(&question["choices"]).enumerate() {
+            let _ = write!(shown, "\n   {}. {}", letter(&at.into()), text(choice));
+        }
+    }
+    let _ = write!(
+        shown,
+        "\n\nAnswer them all with `morecode quiz take {slug} <a letter each>`, or check one with \
+         `morecode quiz check {slug} <number> <letter>`."
+    );
+    shown
+}
+
+/// Why the right choice is right, and the lesson part to read.
+fn why(checked: &Value) -> String {
+    let mut shown = text(&checked["why"]).to_owned();
+    if let Some(part) = checked["part"].as_str() {
+        let page = part.split_once('#').map_or(part, |(page, _)| page);
+        let _ = write!(shown, "\nRead more: morecode wiki {page}");
+    }
+    shown
+}
+
+/// One answer, checked.
+pub fn quiz_check(checked: &Value) -> String {
+    let verdict = if checked["right"] == true {
+        "Right.".to_owned()
+    } else {
+        format!("Not quite: the answer is {}.", letter(&checked["answer"]))
+    };
+    format!("{verdict}\n{}", why(checked))
+}
+
+/// An attempt: its score, the best, and each question.
+pub fn quiz_result(result: &Value) -> String {
+    let attempt = &result["attempt"];
+    let quiz = &result["quiz"];
+    let mut shown = format!(
+        "{} of {}, {}",
+        attempt["score"].as_u64().unwrap_or(0),
+        attempt["questions"].as_u64().unwrap_or(0),
+        if attempt["passed"] == true {
+            "passed"
+        } else {
+            "not passed"
+        },
+    );
+    let _ = write!(
+        shown,
+        ". {}{}.",
+        capitalised(&quiz_standing(quiz)),
+        if result["new_best"] == true {
+            " (a new best)"
+        } else {
+            ""
+        }
+    );
+    for checked in items(&result["results"]) {
+        let number = checked["number"].as_u64().unwrap_or(0);
+        if checked["right"] == true {
+            let _ = write!(shown, "\n\n✓ {number}. {}", letter(&checked["answer"]));
+        } else {
+            let _ = write!(
+                shown,
+                "\n\n✕ {number}. {}, but the answer is {}",
+                letter(&checked["choice"]),
+                letter(&checked["answer"])
+            );
+        }
+        shown.push_str(&indented(&why(checked)));
+    }
+    shown
+}
+
 /// How to add MoreCode to each agent, or to `only` that one (`claude-code`, `opencode` or
 /// `other`). With every agent, the AppImage's link comes first, when there is one, and the last
 /// use at the end.

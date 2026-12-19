@@ -77,6 +77,9 @@ fn fill(store: &Store) {
     store
         .answer_card(session.id, "caching-1", true, |_, _| true)
         .unwrap();
+    store
+        .record_quiz_attempt("choosing-a-cache", &[0, 1], 1, 2)
+        .unwrap();
     // Code that was never run goes to `not_run` when the next draft replaces it.
     store
         .save_draft_keeping("valid-anagram", "python", "never run", "starter")
@@ -142,13 +145,14 @@ fn data(store: &Store) -> String {
         .collect();
     let sets = own_sets(store);
     format!(
-        "{submissions:?}\n{drafts:?}\n{cases:?}\n{not_run:?}\n{sets:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}",
+        "{submissions:?}\n{drafts:?}\n{cases:?}\n{not_run:?}\n{sets:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}",
         store.all_progress().unwrap(),
         store.starred().unwrap(),
         store.settings().unwrap(),
         store.review_history("two-sum").unwrap(),
         store.lesson_reads().unwrap(),
         store.card_answers().unwrap().len(),
+        store.quiz_records().unwrap(),
     )
 }
 
@@ -196,6 +200,7 @@ const DECIDED: &[(&str, bool)] = &[
     ("lesson_reads", false),
     ("not_run", false),
     ("progress", false),
+    ("quiz_attempts", false),
     ("review_dates", false),
     ("set_items", true),
     ("sets", true),
@@ -248,6 +253,7 @@ fn a_reset_clears_all_progress_keeps_the_settings_and_a_restore_brings_it_back()
     assert_eq!(reset.cleared["lesson_reads"], 1);
     assert_eq!(reset.cleared["card_sessions"], 1);
     assert_eq!(reset.cleared["card_answers"], 1);
+    assert_eq!(reset.cleared["quiz_attempts"], 1);
     assert!(!reset.cleared.contains_key("settings"));
 
     // Every table is empty but the ones kept, and those keep what they had.
@@ -263,6 +269,7 @@ fn a_reset_clears_all_progress_keeps_the_settings_and_a_restore_brings_it_back()
     assert!(store.custom_cases("two-sum").unwrap().is_empty());
     assert!(store.lesson_reads().unwrap().is_empty());
     assert!(store.card_answers().unwrap().is_empty());
+    assert!(store.quiz_records().unwrap().is_empty());
     assert!(store.review_history("two-sum").unwrap().dates.is_empty());
     assert_eq!(
         store.settings().unwrap(),
@@ -304,6 +311,7 @@ enum Op {
     Draft(u8),
     Star(bool),
     Read(u8),
+    Quiz(u32),
     Hint,
     Date(u8),
 }
@@ -315,6 +323,7 @@ fn ops() -> impl Strategy<Value = Vec<Op>> {
             (0u8..3).prop_map(Op::Draft),
             any::<bool>().prop_map(Op::Star),
             (0u8..3).prop_map(Op::Read),
+            (0u32..=3).prop_map(Op::Quiz),
             Just(Op::Hint),
             (0u8..30).prop_map(Op::Date),
         ],
@@ -340,6 +349,7 @@ proptest! {
                 Op::Draft(n) => store.save_draft("two-sum", "python", &format!("draft {n}")).unwrap(),
                 Op::Star(on) => store.set_starred("two-sum", *on).unwrap(),
                 Op::Read(n) => store.mark_lesson_read(&format!("page-{n}")).map(|_| ()).unwrap(),
+                Op::Quiz(score) => store.record_quiz_attempt("quiz", &[0, 1, 2], *score, 3).map(|_| ()).unwrap(),
                 Op::Hint => store.note_opened("two-sum", Happened::Hint, None).unwrap(),
                 Op::Date(d) => store
                     .set_review_date("two-sum", DateChoice::Day(Date::new(2027, 1, 1 + *d % 28).unwrap()))
@@ -351,6 +361,7 @@ proptest! {
         prop_assert!(store.submissions(None, None).unwrap().is_empty());
         prop_assert!(store.all_progress().unwrap().is_empty());
         prop_assert!(store.lesson_reads().unwrap().is_empty());
+        prop_assert!(store.quiz_records().unwrap().is_empty());
         prop_assert!(store.starred().unwrap().is_empty());
         prop_assert_eq!(
             store.settings().unwrap(),

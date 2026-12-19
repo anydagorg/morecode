@@ -78,7 +78,7 @@ adds System design from the sample pack. `Catalog::has_subject` says whether one
 ### Reload and the index
 
 `Catalog::reload` hashes what a load reads of each pack: `pack.toml` and the `problems/`, `wiki/`,
-`sets/`, `roadmaps/` and `cards/` trees (hidden entries apart); of a bundled pack's `problems/`, the names
+`sets/`, `roadmaps/`, `cards/` and `quizzes/` trees (hidden entries apart); of a bundled pack's `problems/`, the names
 there and each one's four index files. It reads again only the packs that are new or whose hash
 changed, and forgets those that are gone. The index
 tables are rewritten, in one transaction, only when they differ from what the packs now give, so a
@@ -296,6 +296,26 @@ Where the user is in a deck is [core's](core.md#flashcards) (`morecode_core::car
 every deck with its counts, in its subject's path order (`Catalog::topic_on_path` gives a topic's
 place and group), the decks of topics off the path after; `deck` gives one with its cards, and a
 card's part with its title (`Catalog::page_title`).
+
+### Quizzes
+
+A pack's [quizzes](content.md#quizzes) (`quizzes/<slug>.toml`) load with their pack, each checked
+on its own by `pack::validate`, and are resolved after every pack has (`src/catalog/quizzes.rs`),
+since what a quiz names may be in another pack:
+
+- **Its topic is a topic of a path of its subject**: one of the topics of a `roadmaps/` file of a
+  pack of the same subject. A quiz on any other topic is skipped (`skipped: topic `Message queues` is
+  on no learning path of System design; …`). A topic of the other subject does not count.
+- **Its slug is unique across packs**: the first pack to have it wins, as with sets.
+- **A `part` names a wiki page some pack has**, of either subject (S15: lessons may link across
+  sections). One no pack has is left out of its question, which stays (`question 3: left out the
+  link to `x`: no pack has that wiki page`).
+
+All three are diagnostics, after the packs' own and before the sets'. The catalog holds each quiz
+whole (`PackQuiz`), as they are small: `Catalog::pack_quizzes()` lists them in load order,
+`Catalog::quiz(slug)` finds one, and `Catalog::quizzes(store, subject, topic)` lists them with the
+user's attempts, subject by subject and topic by topic in the path's order, a topic named in any
+case. Scoring and the best score are [core's](core.md#quizzes). `tests/quizzes.rs` covers them.
 
 ### Reading a problem
 

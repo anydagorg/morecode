@@ -62,6 +62,7 @@ Times are milliseconds since the Unix epoch (UTC). Durations carry their unit in
 | `attempt_events` | user | `id`, `slug`, `what` (`review_started`/`hint`/`solution`/`submission`: what was started or opened), `made_at` (only with `submission`: when the code that was opened was recorded), `at` |
 | `not_run` | user | `id` (only grows), `slug`, `language`, `code`, `created_at`: code that was in the editor and [never run](#code-that-was-never-run) |
 | `lesson_reads` | user | `id` (only grows), `slug`, `read_at`: one row each time a wiki page is [marked read](#lesson-read-marks); no foreign key, and no index table is read to write it |
+| `quiz_attempts` | user | `id` (only grows), `quiz` (the quiz's slug), `answers` (a JSON array: the choice picked for each question, from 0), `score` (how many were right, at most `questions`), `questions` (how many the quiz had then, at least 1), `taken_at`: one row each time a [quiz](#quizzes) is taken to the end; no foreign key |
 | `card_sessions` | user | `id` (only grows), `subject`, `topic` (the deck's topic as a slug), `every_card` (0 or 1), `cards` (the ids it started with, a JSON array in the order to show them), `started_at`: a [flashcard session](#flashcards) |
 | `card_answers` | user | `id` (only grows), `session` (deleted with it), `card` (the card's id; no foreign key), `right` (0 or 1), `at`: each answer to a card, one row each |
 | `problems` | index | `slug`, `pack`, `position` (display order in the pack), `title`, `title_folded` (lowercase, for search and sorting), `topic_list` (the topics as a JSON array, in the pack's order, the main one first, so listing needs no query per problem), `difficulty` (`easy`/`medium`/`hard`), `limits` (JSON), `hash` |
@@ -124,8 +125,8 @@ adds `submissions.solve_time_seconds`, which
 stays `NULL` for a submission recorded before it and for every submission that is not an accepted
 Submit; version 5 adds `review_dates`, `attempt_events` and `not_run`, and the index
 `submits_by_slug`, which holds all the [review queue](#reviews) reads of a Submit; version 6 adds
-`lesson_reads`, empty for a store that had none; version 7 adds `card_sessions` and `card_answers`
-([flashcards](#flashcards)), empty for a store that had none.
+`lesson_reads`, empty for a store that had none; version 7 adds `quiz_attempts`, likewise; version 8
+adds `card_sessions` and `card_answers` ([flashcards](#flashcards)), likewise.
 
 Foreign keys are off while migrations run because SQLite cannot turn them off inside a
 transaction, and with them on, its recipe for changing a table (create `t_new`, copy the rows,
@@ -227,8 +228,9 @@ order, and in one write transaction, like a restore's last step:
 
 What goes: submissions and their cases, solves and their times, stars (`progress`), drafts, the code
 that was [never run](#code-that-was-never-run), custom cases, review dates and the record of what
-was opened (`review_dates`, `attempt_events`), the wiki's read marks (`lesson_reads`), and the flashcard sessions and answers (`card_sessions`,
-`card_answers`). The ids
+was opened (`review_dates`, `attempt_events`), the wiki's read marks (`lesson_reads`), the quiz
+attempts with their best scores (`quiz_attempts`), and the flashcard sessions and answers
+(`card_sessions`, `card_answers`). The ids
 that only grow are **not** reset, so a number is never given to something else after a reset. The
 index tables are not touched: the same packs are there, so the app is as on a first start with them.
 
@@ -398,6 +400,38 @@ a page is marked, with its `slug` and `read_at` (milliseconds, from the store's 
 
 #357's case studies build on this table, and so does the activity of Home.
 
+### Quizzes
+
+A quiz (S8) is multiple-choice questions on one topic, from a pack's `quizzes/`
+([content](content.md#quizzes)). The catalog holds every quiz whole, as quizzes are small, once
+their topics and parts are resolved ([catalog](catalog.md#quizzes)); `quiz_attempts` (module
+`store::quiz_attempts`) keeps what the user did with them.
+
+- **An attempt answers every question once**, in order, each with the index of a choice from 0.
+  `Catalog::take_quiz(store, slug, answers)` checks the answers against the quiz (an answer per
+  question, each naming one of its choices: `AnswerError` otherwise, and nothing is recorded),
+  scores them, records the attempt (`Store::record_quiz_attempt`) and gives `Taken`: the attempt,
+  each question checked (`Checked`: the choice, the right one, `why` and the lesson `part`), the
+  quiz with its record, and `new_best`.
+- **One answer can be checked at once** with `Catalog::check_answer(slug, number, choice)`, the
+  question numbered from 1: the right choice and why, as the quiz screen shows after each question.
+  It records nothing; only a whole attempt counts.
+- **The best score is worked out, never stored**: `QuizRecord::of(attempts)` gives the number of
+  attempts, the last, and the best, the attempt with the most right for its number of questions
+  (`QuizAttempt::beats` compares by cross-multiplying, so a quiz whose length changed still
+  compares), the first of equals. An attempt keeps `questions`, so its score keeps its meaning if
+  the quiz changes. `Store::quiz_records()` gives each quiz's record, by slug.
+- **8 of 10 passes**: `passes(score, questions)` is true at `PASS_PERCENT` (80) or more right, and a
+  quiz is passed when its best attempt is. A property test holds the rule to the 80 % line, and
+  another holds the best to beat no attempt.
+- **A quiz is practice only.** It changes no topic's state (S6: a System design topic is done on
+  its lesson and its cards) and never comes back in Review (S8): neither [the path](#the-current-topic)
+  nor [the review queue](#reviews) reads `quiz_attempts`, and an attempt is not work on a topic for
+  the current topic. `tests/quizzes.rs` checks both with the sample pack's quiz.
+- Like `lesson_reads`, **the slug refers to no table**: a quiz that leaves every pack keeps its
+  attempts and has its best score again when it comes back. It is a user table, so backups carry it,
+  and a reset clears it.
+
 ### The current topic
 
 The [learning path](catalog.md#the-learning-path)'s current topic (`LearningPath::current`, what
@@ -477,6 +511,7 @@ answers "unknown problem" itself (`Catalog::contains`) where the function takes 
 | `stats` | `stats` (`count_stats` over `Store::stats_input`) |
 | `today` | `today::today` (reviews, `Store::worked_on`, `Catalog::path` of Algorithms, `progress::usual_times`) |
 | `path`, `subjects` | `Catalog::path(store, subject)`, `Catalog::subjects` (with `Catalog::has_subject` for `unknown_subject`) |
+| `quizzes`, `quiz`, `quiz-check`, `quiz-attempt` | `Catalog::quizzes(store, subject, topic)`, `Catalog::quiz` with `Catalog::quiz_summary`, `Catalog::check_answer`, `Catalog::take_quiz` ([quizzes](#quizzes)) |
 | `activity` | `activity::activity` (`reviews::rule::solves`, `Store::lesson_read_days`) |
 | `stars` | `set_star`, `starred` (and `Catalog::search` with `starred`) |
 | `decks`, `deck` | `cards::decks` (with `due_only`, which decks have due cards and how many), `cards::deck` |
@@ -614,8 +649,9 @@ walks random answer sequences over random days and checks each step against this
 ### Sessions
 
 `cards::start(store, catalog, subject, topic, every_card)` starts a session of a deck: its **due**
-cards (never answered, their day come, or their last answer wrong), or with `every_card` all of
-them, in the deck's order. Asking for the due ones when none is refused (`CardError::NothingDue`),
+cards (their day come, or their last answer wrong), or with `every_card` all of them, in the deck's
+order. A card never answered is **new**, not due, as a problem never solved is not: a deck is
+started the first time with `every_card`, and a new deck is not among those with cards due. Asking for the due ones when none is refused (`CardError::NothingDue`),
 so a session always has a card. The session keeps that list (`card_sessions.cards`): cards added to
 the deck later are not in it, and one that leaves every pack is left out of it as it is read.
 

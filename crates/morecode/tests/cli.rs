@@ -1933,3 +1933,84 @@ fn a_deck_is_studied_with_study_and_a_wrong_card_comes_back() {
         &["2. Load balancing     in progress  lesson not read  1 min  3/3 known"],
     );
 }
+
+/// The sample pack's quiz, from the CLI: listed, read, one answer checked, then taken twice, 7 of
+/// 10 then 8 of 10, the pass line. Its right answers are `ABCABCBACB`.
+#[test]
+fn a_quiz_is_listed_read_checked_and_taken() {
+    if !has_runtime() {
+        return;
+    }
+    // The sample pack as a user pack, beside the starter pack.
+    let home = Home::new();
+    let sample =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/dev-packs/system-design");
+    copy_dir(&sample, &home.path().join("packs/system-design"));
+    contains(
+        &home.ok(&["quizzes"]),
+        &["  choosing-a-cache  Choosing a cache  Caching · System design  10 questions  not taken"],
+    );
+    assert_eq!(
+        home.ok(&["quizzes", "--topic", "requirements"]),
+        "  no quiz matches\n"
+    );
+
+    let shown = home.ok(&["quiz", "show", "choosing-a-cache"]);
+    contains(
+        &shown,
+        &[
+            "Choosing a cache (choosing-a-cache)\nCaching · 10 questions · not taken · passed at \
+             8 of 10",
+            "\n\n1. What does a cache keep?\n   A. A copy of what is read often, nearer to the \
+             reader\n   B. The only copy of the data\n",
+            "morecode quiz take choosing-a-cache <a letter each>",
+        ],
+    );
+    assert!(!shown.contains("A cache holds copies"), "the answers show");
+
+    contains(
+        &home.ok(&["quiz", "check", "choosing-a-cache", "2", "a"]),
+        &[
+            "Not quite: the answer is B.\nA copy pays for itself",
+            "Read more: morecode wiki caching\n",
+        ],
+    );
+    assert!(
+        home.ok(&["quiz", "check", "choosing-a-cache", "2", "B"])
+            .starts_with("Right.\n")
+    );
+
+    let seven = home.ok(&["quiz", "take", "choosing-a-cache", "BCAABCBACB"]);
+    contains(
+        &seven,
+        &[
+            "7 of 10, not passed. Best 7 of 10.",
+            "\n\n✕ 1. B, but the answer is A\n    A cache holds copies",
+            "\n\n✓ 4. A\n",
+        ],
+    );
+    let eight = home.ok(&["quiz", "take", "choosing-a-cache", "B C C A B C B A C B"]);
+    assert!(
+        eight.starts_with("8 of 10, passed. Best 8 of 10, passed (a new best)."),
+        "{eight}"
+    );
+    let listed = home.json(&["quizzes", "--subject", "system-design"]);
+    assert_eq!(listed[0]["attempts"], 2);
+    assert_eq!(listed[0]["best"]["score"], 8);
+    assert_eq!(listed[0]["passed"], true);
+
+    // Answers that do not fit are refused, here or by the server.
+    contains(
+        &home.refused(&["quiz", "take", "choosing-a-cache", "ABZ"]),
+        &["`Z` is not a choice: give each by its letter, A to F"],
+    );
+    contains(
+        &home.refused(&["quiz", "take", "choosing-a-cache", "ABC"]),
+        &["the quiz has 10 questions, and 3 answers were given"],
+    );
+    contains(
+        &home.refused(&["quiz", "show", "nope"]),
+        &["there is no quiz `nope`"],
+    );
+    assert_eq!(home.json(&["quizzes"])[0]["attempts"], 2);
+}

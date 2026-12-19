@@ -18,6 +18,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../src/store/migrations/0004_solve_times.sql"),
     include_str!("../src/store/migrations/0005_reviews.sql"),
     include_str!("../src/store/migrations/0006_lesson_reads.sql"),
+    include_str!("../src/store/migrations/0007_quiz_attempts.sql"),
     include_str!("../src/store/migrations/0008_cards.sql"),
 ];
 
@@ -57,12 +58,13 @@ fn data(store: &Store) -> String {
         .map(|slug| store.draft(slug, "python").unwrap().map(|draft| draft.code));
     let sets = sets_of(store);
     format!(
-        "{submissions:?}\n{drafts:?}\n{:?}\n{sets:?}\n{:?}\n{:?}\n{:?}\n{:?}",
+        "{submissions:?}\n{drafts:?}\n{:?}\n{sets:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}",
         store.starred().unwrap(),
         store.settings().unwrap(),
         store.review_history("two-sum").unwrap().dates,
         store.lesson_reads().unwrap(),
         cards_of(store),
+        store.quiz_records().unwrap(),
     )
 }
 
@@ -154,6 +156,9 @@ fn fill(store: &Store) {
     store
         .answer_card(session.id, "caching-1", false, |_, _| true)
         .unwrap();
+    store
+        .record_quiz_attempt("choosing-a-cache", &[0, 1, 0], 2, 3)
+        .unwrap();
 }
 
 fn change(store: &Store) {
@@ -174,6 +179,9 @@ fn change(store: &Store) {
     store.mark_lesson_read("hashing").unwrap();
     store
         .answer_card(1, "caching-1", true, |_, _| true)
+        .unwrap();
+    store
+        .record_quiz_attempt("choosing-a-cache", &[0, 1, 2], 3, 3)
         .unwrap();
 }
 
@@ -204,6 +212,7 @@ fn a_restore_puts_everything_back_and_keeps_what_was_there() {
     assert_eq!(restored.rows["lesson_reads"], 2);
     assert_eq!(restored.rows["card_sessions"], 1);
     assert_eq!(restored.rows["card_answers"], 1);
+    assert_eq!(restored.rows["quiz_attempts"], 1);
     assert!(
         restored
             .before_restore

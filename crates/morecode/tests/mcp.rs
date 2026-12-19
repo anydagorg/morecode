@@ -1471,3 +1471,60 @@ fn subjects_and_the_path_and_wiki_of_one_are_the_routes() {
     assert_eq!(mcp.ok("list_wiki_pages", json!({})), json!([]));
     mcp.close();
 }
+
+/// The sample pack's quiz, through MCP: listed, read without its answers, one answer checked,
+/// and two attempts, the second past the pass line. Its right answers are 0 1 2 0 1 2 1 0 2 1.
+#[test]
+fn an_agent_lists_reads_checks_and_submits_a_quiz() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let sample =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/dev-packs/system-design");
+    copy_dir(&sample, &home.path().join("packs/system-design"));
+    let (mut mcp, _) = Mcp::start(&home);
+    let listed = mcp.ok("list_quizzes", json!({"subject": "system-design"}));
+    assert_eq!(listed[0]["slug"], "choosing-a-cache");
+    assert_eq!(listed[0]["best"], Value::Null);
+    assert_eq!(mcp.ok("list_quizzes", json!({"topic": "CACHING"})), listed);
+    assert_eq!(
+        mcp.ok("list_quizzes", json!({"subject": "algorithms"})),
+        json!([])
+    );
+
+    let quiz = mcp.ok("get_quiz", json!({"slug": "choosing-a-cache"}));
+    assert_eq!(quiz["questions"].as_array().unwrap().len(), 10);
+    assert!(quiz["questions"][0].get("why").is_none());
+
+    let checked = mcp.ok(
+        "check_quiz_answer",
+        json!({"slug": "choosing-a-cache", "number": 3, "choice": 2}),
+    );
+    assert_eq!(checked["right"], true);
+    assert_eq!(checked["part"], "requirements#what-it-must-be");
+
+    let seven = mcp.ok(
+        "submit_quiz",
+        json!({"slug": "choosing-a-cache", "answers": [1, 2, 0, 0, 1, 2, 1, 0, 2, 1]}),
+    );
+    assert_eq!(seven["attempt"]["score"], 7);
+    assert_eq!(seven["attempt"]["passed"], false);
+    let eight = mcp.ok(
+        "submit_quiz",
+        json!({"slug": "choosing-a-cache", "answers": [1, 2, 2, 0, 1, 2, 1, 0, 2, 1]}),
+    );
+    assert_eq!(eight["attempt"]["score"], 8);
+    assert_eq!(eight["attempt"]["passed"], true);
+    assert_eq!(eight["new_best"], true);
+    assert_eq!(eight["quiz"]["attempts"], 2);
+
+    let refused = mcp.refused(
+        "submit_quiz",
+        json!({"slug": "choosing-a-cache", "answers": [0]}),
+    );
+    assert_eq!(refused["code"], "invalid_answers");
+    let refused = mcp.refused("get_quiz", json!({"slug": "nope"}));
+    assert_eq!(refused["code"], "unknown_quiz");
+    mcp.close();
+}

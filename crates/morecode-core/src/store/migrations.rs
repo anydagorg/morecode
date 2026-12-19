@@ -49,6 +49,10 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     },
     Migration {
         version: 7,
+        sql: include_str!("migrations/0007_quiz_attempts.sql"),
+    },
+    Migration {
+        version: 8,
         sql: include_str!("migrations/0008_cards.sql"),
     },
 ];
@@ -580,10 +584,10 @@ mod tests {
         assert_eq!(store.lesson_read_at("big-o").unwrap(), Some(at));
     }
 
-    /// A store from before flashcards is at version 6. It opens with no card answered, keeps what it
-    /// had, and an answer made after that is kept across a reopen.
+    /// A store at version 6 (0.5 and 0.6) opens with no quiz taken, keeps its read marks, and an
+    /// attempt made after that is kept across a reopen.
     #[test]
-    fn a_database_from_before_cards_opens_and_a_card_can_be_answered() {
+    fn a_database_at_version_6_opens_and_a_quiz_can_be_taken() {
         use crate::store::{DataDir, Store};
         let tmp = tempfile::TempDir::new().unwrap();
         let dir = DataDir::new(tmp.path());
@@ -596,6 +600,52 @@ mod tests {
 
         let store = Store::open(DataDir::new(tmp.path())).unwrap();
         assert_eq!(store.open_report().from_version, 6);
+        assert_eq!(store.open_report().to_version, LATEST_VERSION);
+        assert_eq!(store.lesson_read_at("caching").unwrap(), Some(43));
+        assert!(store.quiz_records().unwrap().is_empty());
+        let attempt = store
+            .record_quiz_attempt("choosing-a-cache", &[0, 2, 1], 2, 3)
+            .unwrap();
+        drop(store);
+        let store = Store::open(DataDir::new(tmp.path())).unwrap();
+        assert_eq!(store.quiz_attempts("choosing-a-cache").unwrap(), [attempt]);
+    }
+
+    /// An attempt's answers are a JSON array and its score is within its questions.
+    #[test]
+    fn a_quiz_attempt_that_makes_no_sense_is_refused_by_the_table() {
+        let conn = Connection::open_in_memory().unwrap();
+        migrate_with(&conn, Path::new(":memory:"), MIGRATIONS).unwrap();
+        let insert = |answers: &str, score: i64, questions: i64| {
+            conn.execute(
+                "INSERT INTO quiz_attempts (quiz, answers, score, questions, taken_at) \
+                 VALUES ('q', ?1, ?2, ?3, 1)",
+                rusqlite::params![answers, score, questions],
+            )
+        };
+        assert!(insert("[0, 1]", 1, 2).is_ok());
+        assert!(insert("{}", 1, 2).is_err());
+        assert!(insert("not json", 1, 2).is_err());
+        assert!(insert("[0]", 3, 2).is_err());
+        assert!(insert("[]", 0, 0).is_err());
+    }
+
+    /// A store from before flashcards is at version 7. It opens with no card answered, keeps what it
+    /// had, and an answer made after that is kept across a reopen.
+    #[test]
+    fn a_database_from_before_cards_opens_and_a_card_can_be_answered() {
+        use crate::store::{DataDir, Store};
+        let tmp = tempfile::TempDir::new().unwrap();
+        let dir = DataDir::new(tmp.path());
+        let conn = Connection::open(dir.db_path()).unwrap();
+        migrate_with(&conn, &dir.db_path(), &MIGRATIONS[..7]).unwrap();
+        assert_eq!(user_version(&conn).unwrap(), 7);
+        conn.execute_batch("INSERT INTO lesson_reads (slug, read_at) VALUES ('caching', 43);")
+            .unwrap();
+        drop(conn);
+
+        let store = Store::open(DataDir::new(tmp.path())).unwrap();
+        assert_eq!(store.open_report().from_version, 7);
         assert_eq!(store.open_report().to_version, LATEST_VERSION);
         assert!(store.open_report().pre_migration_backup.is_some());
         assert_eq!(store.lesson_read_at("caching").unwrap(), Some(43));

@@ -11,6 +11,7 @@ use super::case::Case;
 use super::image::{image_references, locate_image};
 use super::manifest::{Manifest, is_slug};
 use super::meta::{Checker, Meta};
+use super::quiz::{QuizFile, load_quizzes};
 use super::roadmap::{RoadmapFile, load_roadmaps};
 use super::set::ProblemSet;
 use super::statement::{defines_expected, defines_method, parse_hints, statement_errors};
@@ -54,6 +55,9 @@ pub struct Pack<P = Problem> {
     pub roadmaps: Vec<RoadmapFile>,
     /// The valid decks of `cards/`, by file name: a topic's flashcards.
     pub decks: Vec<Deck>,
+    /// The valid quizzes of `quizzes/`, by slug. Whether their topics and parts exist is not
+    /// checked: they may be in another pack.
+    pub quizzes: Vec<QuizFile>,
 }
 
 /// A valid problem, read in full.
@@ -115,6 +119,7 @@ impl Pack {
             sets: self.sets,
             roadmaps: self.roadmaps,
             decks: self.decks,
+            quizzes: self.quizzes,
         }
     }
 }
@@ -162,8 +167,8 @@ pub fn load(dir: &Path) -> Result<Pack, Vec<Diagnostic>> {
     }
 }
 
-/// Reads as much of the pack in `dir` as is valid: the pack with every valid problem, wiki page
-/// and set, and the [`Diagnostic`]s of everything left out or wrong, sorted by path. A pack with no
+/// Reads as much of the pack in `dir` as is valid: the pack with every valid problem, wiki page,
+/// set, roadmap and quiz, and the [`Diagnostic`]s of everything left out or wrong, sorted by path. A pack with no
 /// diagnostics is
 /// exactly what [`load`] returns.
 ///
@@ -238,6 +243,7 @@ fn read_pack<'a, P: Slugged>(
         topics.extend(problems.iter().flat_map(|p| p.topics().iter().cloned()));
     }
     let decks = load_decks(dir, &topics, &wiki, &mut diagnostics);
+    let quizzes = load_quizzes(dir, &mut diagnostics);
     if found.as_ref().is_some_and(|(names, _)| names.is_empty()) && wiki.is_empty() {
         diagnostics.push(Diagnostic {
             path: PathBuf::from(PROBLEMS_DIR),
@@ -267,6 +273,7 @@ fn read_pack<'a, P: Slugged>(
         sets,
         roadmaps,
         decks,
+        quizzes,
     };
     Ok((pack, diagnostics))
 }

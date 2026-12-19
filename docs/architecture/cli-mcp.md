@@ -62,6 +62,8 @@ their answers into text. `--help` on any command lists its arguments.
 | `decks [--subject S] [--due]`, `deck <topic> [--subject S]` | `GET /api/decks`, `GET /api/decks/{subject}/{topic}` |
 | `study <topic> [--subject S] [--all]`, `study show <session>` | `POST /api/decks/{subject}/{topic}/sessions`, `GET /api/card-sessions/{id}` |
 | `study answer <session> <card> right\|wrong` | `POST /api/card-sessions/{id}/answers` |
+| `quizzes [--subject S] [--topic T]`, `quiz show <slug>` | `GET /api/quizzes`, `GET /api/quizzes/{slug}` |
+| `quiz check <slug> <number> <letter>`, `quiz take <slug> <letters>…` | `POST /api/quizzes/{slug}/check`, `POST /api/quizzes/{slug}/attempts` |
 | `config get [key]`, `config set <key> <value>` | `/api/settings` |
 | `machine` | `GET /api/machine` |
 | `backup [file] [--force]`, `restore <file> [--yes]` | `GET /api/backup`, `POST /api/restore` |
@@ -72,7 +74,7 @@ their answers into text. `--help` on any command lists its arguments.
 | `mcp setup [--agent claude-code\|opencode\|other]` | `GET /api/agents` |
 
 `serve`, `doctor` and `mcp` (which serves MCP) are not features, nor are the parents `draft`, `case`, `set`,
-`config` and `pack`: `doctor` reads the sandbox itself, with no server.
+`config`, `pack` and `quiz`: `doctor` reads the sandbox itself, with no server.
 
 - A `<file>` of `-` is standard input.
 - `show` ends with the problem's wiki pages (`Wiki: two-pointers`), when it has any; `wiki <slug>`
@@ -108,6 +110,15 @@ their answers into text. `--help` on any command lists its arguments.
   `deck` and `study` take System design's decks unless `--subject` says otherwise. Since `show` and
   `answer` are subcommands, no deck can be studied with `study <topic>` when its slug is `show` or
   `answer`.
+- `quizzes` lists the [quizzes](core.md#quizzes), one a line: slug, title, topic and subject,
+  `10 questions`, and `best 8 of 10, passed` or `not taken`; of every subject unless `--subject`
+  names one. `quiz show <slug>` prints its questions with their choices lettered `A.`, `B.`, … and
+  no answer. A choice is given by its letter, in any case: `quiz check <slug> 3 B` says `Right.` or
+  `Not quite: the answer is C.`, then why and `Read more: morecode wiki <page>`, and keeps nothing;
+  `quiz take <slug> ABCA…` (one letter a question, in one word or several) is an attempt: its score,
+  whether it passed, the best score (`(a new best)`), and each question as `✓` or `✕` with why. A
+  letter past `F`, or answers that do not fit the quiz, are refused. The API and MCP name a choice
+  by its index from 0, and a question by its number from 1.
 - `pick` prints the title, difficulty and slug of a problem that is not solved, at random; with none
   left it says so and exits 1.
 - `backup` writes `morecode-backup-YYYY-MM-DD.db` in the working directory, the name the server
@@ -304,6 +315,8 @@ another.
 | `list_decks`, `get_deck` | [`subject`, `due`]; `topic` [`subject`] | `GET /api/decks`, `GET /api/decks/{subject}/{topic}` |
 | `start_card_session`, `get_card_session` | `topic` [`subject`, `every_card`]; `session` | `POST /api/decks/{subject}/{topic}/sessions`, `GET /api/card-sessions/{id}` |
 | `answer_card` | `session`, `card`, `right` | `POST /api/card-sessions/{id}/answers` |
+| `list_quizzes`, `get_quiz` | [`subject`, `topic`]; `slug` | `GET /api/quizzes`, `GET /api/quizzes/{slug}` |
+| `check_quiz_answer`, `submit_quiz` | `slug`, `number`, `choice`; `slug`, `answers[]` | `POST /api/quizzes/{slug}/check`, `POST /api/quizzes/{slug}/attempts` |
 | `star_problem`, `unstar_problem` | `slug` | `/api/stars/{slug}` |
 | `list_sets`, `get_set` | ; `id` [`show_topics`] | `GET /api/sets`, `GET /api/sets/{id}` |
 | `get_settings`, `update_settings` | [`theme`, `code_size_px`, `app_text_percent`, `blind`, `remember_place`, `timer_on_typing`] to update | `/api/settings` |

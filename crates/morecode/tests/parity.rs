@@ -233,7 +233,7 @@ fn not_features(door: Door) -> &'static [&'static str] {
     match door {
         Door::Rest => &["GET /api/health", "GET /api/openapi.json"],
         Door::Cli => &[
-            "serve", "doctor", "mcp", "draft", "case", "set", "config", "pack",
+            "serve", "doctor", "mcp", "draft", "case", "set", "config", "pack", "quiz",
         ],
         Door::Mcp => &[],
     }

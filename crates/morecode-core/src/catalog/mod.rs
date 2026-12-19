@@ -16,12 +16,13 @@ mod decks;
 mod hash;
 mod locations;
 mod path;
+mod quizzes;
 mod scaffold;
 mod sets;
 mod subjects;
 mod wiki;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::fmt;
 use std::fs;
@@ -40,6 +41,7 @@ pub use path::{
     LearningPath, Lesson, Part, PathTopic, TopicCounts, TopicRef, TopicState, WORDS_PER_MINUTE,
     current_topic, topic_slug,
 };
+pub use quizzes::{AnswerError, Checked, PackQuiz, QuizSummary, TakeError, Taken};
 pub use scaffold::{CreateError, LOCAL_PACK, NewProblem, create_problem};
 pub use sets::PackSet;
 pub use subjects::SubjectSummary;
@@ -195,6 +197,8 @@ struct ReadPack {
     paths: Vec<pack::RoadmapFile>,
     /// Its decks of flashcards, from `cards/`.
     decks: Vec<pack::Deck>,
+    /// Its valid quizzes, with every topic and part they name, known or not.
+    quizzes: Vec<pack::QuizFile>,
     diagnostics: Vec<pack::Diagnostic>,
 }
 
@@ -211,6 +215,7 @@ impl ReadPack {
             sets: Vec::new(),
             paths: Vec::new(),
             decks: Vec::new(),
+            quizzes: Vec::new(),
             diagnostics: Vec::new(),
         };
         let loaded = match depth {
@@ -232,6 +237,7 @@ impl ReadPack {
                 read.sets = pack.sets;
                 read.paths = pack.roadmaps;
                 read.decks = pack.decks;
+                read.quizzes = pack.quizzes;
                 read.diagnostics = diagnostics;
             }
             Err(diagnostics) => read.diagnostics = diagnostics,
@@ -287,6 +293,8 @@ pub struct Catalog {
     subjects: BTreeMap<Subject, Vec<String>>,
     /// The topics' decks of flashcards, from the packs' `cards/`.
     decks: Vec<Deck>,
+    /// The packs' quizzes, resolved against the paths and the wiki.
+    quizzes: Vec<quizzes::PackQuiz>,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -302,6 +310,7 @@ impl Catalog {
             paths: Vec::new(),
             subjects: BTreeMap::new(),
             decks: Vec::new(),
+            quizzes: Vec::new(),
             diagnostics: Vec::new(),
         };
         catalog.reload(store)?;
@@ -458,7 +467,19 @@ impl Catalog {
                 .or_default()
                 .push(pack.name.clone());
         }
-        // After the sort: what is wrong with the sets comes last.
+        // After the sort: what is wrong with the quizzes and the sets comes last.
+        let known_topics: BTreeSet<(Subject, &str)> = topic_order.iter().copied().collect();
+        let quizzes = quizzes::resolve(
+            kept.iter().map(|pack| quizzes::Source {
+                dir: &pack.dir,
+                pack: &pack.name,
+                subject: pack.subject,
+                quizzes: &pack.quizzes,
+            }),
+            &known_topics,
+            |slug| wiki.page(slug).is_some(),
+            &mut diagnostics,
+        );
         let sets = sets::resolve(
             kept.into_iter().map(|pack| sets::Source {
                 dir: &pack.dir,
@@ -475,6 +496,7 @@ impl Catalog {
         }
 
         drop(sources);
+        drop(known_topics);
         self.packs = packs;
         self.slugs = slugs;
         self.wiki = wiki;
@@ -482,6 +504,7 @@ impl Catalog {
         self.paths = paths;
         self.subjects = subjects;
         self.decks = decks;
+        self.quizzes = quizzes;
         self.diagnostics = diagnostics;
         Ok(Reload {
             read,
@@ -490,7 +513,7 @@ impl Catalog {
     }
 
     /// Everything the last load left out: pack by pack in the order they were loaded, then what
-    /// was wrong with their sets.
+    /// was wrong with their quizzes and their sets.
     pub fn diagnostics(&self) -> &[Diagnostic] {
         &self.diagnostics
     }

@@ -187,6 +187,18 @@ pub enum Command {
         #[command(subcommand)]
         command: Option<StudyCommand>,
     },
+    /// List the quizzes, with your best score on each and whether it is passed (8 of 10).
+    Quizzes {
+        /// Only this subject's; every subject's when left out (`morecode subjects`).
+        #[arg(long, ignore_case = true)]
+        subject: Option<Subject>,
+        /// Only the quizzes on this topic, named in any case.
+        #[arg(long)]
+        topic: Option<String>,
+    },
+    /// Take a quiz: read its questions, check one answer, or answer them all to be scored.
+    #[command(subcommand)]
+    Quiz(QuizCommand),
     /// Star a problem.
     Star { slug: String },
     /// Unstar a problem.
@@ -293,6 +305,28 @@ pub enum WikiCommand {
         /// Take the mark away.
         #[arg(long)]
         undo: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum QuizCommand {
+    /// Read a quiz's questions and their choices, lettered A, B, C…, without the answers.
+    Show { slug: String },
+    /// Check one answer at once: whether it is right, the right one and why. Nothing is kept.
+    Check {
+        slug: String,
+        /// The question, from 1.
+        number: u32,
+        /// The choice, by its letter.
+        choice: String,
+    },
+    /// Answer every question, in order, to be scored: one letter each (`ABCA…` or `A B C A …`).
+    /// The attempt is kept, and so is your best score.
+    Take {
+        slug: String,
+        /// A letter per question, in one word or several.
+        #[arg(required = true)]
+        answers: Vec<String>,
     },
 }
 

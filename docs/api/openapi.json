@@ -1170,6 +1170,175 @@
         }
       }
     },
+    "/api/quizzes": {
+      "get": {
+        "tags": [
+          "quizzes"
+        ],
+        "summary": "List the quizzes, with your best score on each and whether it is passed",
+        "operationId": "listQuizzes",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "query",
+            "description": "Only the quizzes of this subject; every subject's when left out. One no installed pack\nteaches is 404 `unknown_subject`.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Subject"
+            }
+          },
+          {
+            "name": "topic",
+            "in": "query",
+            "description": "Only the quizzes on this topic, named in any case.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Subject by subject, topic by topic in the learning path's order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/QuizSummary"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/quizzes/{slug}": {
+      "get": {
+        "tags": [
+          "quizzes"
+        ],
+        "summary": "Read a quiz: its questions and their choices, without the answers",
+        "operationId": "getQuiz",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The quiz",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quiz"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/quizzes/{slug}/attempts": {
+      "post": {
+        "tags": [
+          "quizzes"
+        ],
+        "summary": "Submit an attempt at a quiz: every question answered; it is scored and kept",
+        "operationId": "submitQuizAttempt",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewAttempt"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The score, each question checked, and the best score",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuizResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/quizzes/{slug}/check": {
+      "post": {
+        "tags": [
+          "quizzes"
+        ],
+        "summary": "Check one answer as it is given: the right choice and why; nothing is kept",
+        "operationId": "checkQuizAnswer",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerToCheck"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The question, checked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckedAnswer"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/reset": {
       "post": {
         "tags": [
@@ -2147,6 +2316,29 @@
           }
         }
       },
+      "AnswerToCheck": {
+        "type": "object",
+        "description": "One answer to check.",
+        "required": [
+          "number",
+          "choice"
+        ],
+        "properties": {
+          "choice": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The choice picked, from 0.",
+            "minimum": 0
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The question, from 1.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
       "Area": {
         "type": "object",
         "required": [
@@ -2550,6 +2742,52 @@
           },
           "verdict": {
             "$ref": "#/components/schemas/Verdict"
+          }
+        }
+      },
+      "CheckedAnswer": {
+        "type": "object",
+        "description": "One question, checked.",
+        "required": [
+          "number",
+          "choice",
+          "answer",
+          "right",
+          "why"
+        ],
+        "properties": {
+          "answer": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The right choice, from 0.",
+            "minimum": 0
+          },
+          "choice": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The choice picked, from 0.",
+            "minimum": 0
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The question, from 1.",
+            "minimum": 0
+          },
+          "part": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The lesson part it links to: a wiki page's slug (`GET /api/wiki/{slug}`) with an optional\n`#section`; null when there is none."
+          },
+          "right": {
+            "type": "boolean",
+            "description": "Whether the choice picked is the right one."
+          },
+          "why": {
+            "type": "string",
+            "description": "Why the right choice is right, in Markdown."
           }
         }
       },
@@ -3516,6 +3754,25 @@
           "run",
           "submit"
         ]
+      },
+      "NewAttempt": {
+        "type": "object",
+        "description": "An attempt: the choice picked for each question.",
+        "required": [
+          "answers"
+        ],
+        "properties": {
+          "answers": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "One per question, in the quiz's order: the index of the choice picked, from 0."
+          }
+        },
+        "additionalProperties": false
       },
       "NewCardSession": {
         "type": "object",
@@ -4578,6 +4835,154 @@
           }
         }
       },
+      "Quiz": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/QuizSummary"
+          },
+          {
+            "type": "object",
+            "required": [
+              "questions"
+            ],
+            "properties": {
+              "questions": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/QuizQuestion"
+                }
+              }
+            }
+          }
+        ],
+        "description": "A quiz to take: its questions without their answers, which `check` and `attempts` give."
+      },
+      "QuizQuestion": {
+        "type": "object",
+        "description": "One question as it is asked, without its answer.",
+        "required": [
+          "number",
+          "question",
+          "choices"
+        ],
+        "properties": {
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The choices in the order to show them, in Markdown; an answer names one by its index, from\n0."
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its place in the quiz, from 1.",
+            "minimum": 0
+          },
+          "question": {
+            "type": "string",
+            "description": "What is asked, in Markdown."
+          }
+        }
+      },
+      "QuizResult": {
+        "type": "object",
+        "description": "An attempt, scored and kept.",
+        "required": [
+          "quiz",
+          "attempt",
+          "new_best",
+          "results"
+        ],
+        "properties": {
+          "attempt": {
+            "$ref": "#/components/schemas/Score",
+            "description": "This attempt's score."
+          },
+          "new_best": {
+            "type": "boolean",
+            "description": "Whether this attempt beat every earlier one; false on the first."
+          },
+          "quiz": {
+            "$ref": "#/components/schemas/QuizSummary",
+            "description": "The quiz with this attempt counted: its attempts, best score and whether it is passed."
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckedAnswer"
+            },
+            "description": "Each question, checked, in order."
+          }
+        }
+      },
+      "QuizSummary": {
+        "type": "object",
+        "description": "A quiz as a list shows it, with the user's attempts at it.",
+        "required": [
+          "slug",
+          "pack",
+          "subject",
+          "title",
+          "topic",
+          "question_count",
+          "attempts",
+          "passed",
+          "pass_percent"
+        ],
+        "properties": {
+          "attempts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many times it was taken to the end.",
+            "minimum": 0
+          },
+          "best": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Score",
+                "description": "The best attempt: the most right for its number of questions, the first of equals; null\nwhen it was never taken."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pack": {
+            "type": "string"
+          },
+          "pass_percent": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The share of right answers, in percent, at which it passes: 80.",
+            "minimum": 0
+          },
+          "passed": {
+            "type": "boolean",
+            "description": "Whether the best attempt passed."
+          },
+          "question_count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many questions it has.",
+            "minimum": 0
+          },
+          "slug": {
+            "type": "string"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/Subject",
+            "description": "What its pack teaches."
+          },
+          "title": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string",
+            "description": "The topic it is on, as the subject's learning path names it."
+          }
+        }
+      },
       "ResetAnswer": {
         "type": "object",
         "description": "What a reset did.",
@@ -5073,6 +5478,39 @@
           "container",
           "degraded"
         ]
+      },
+      "Score": {
+        "type": "object",
+        "description": "An attempt's score.",
+        "required": [
+          "score",
+          "questions",
+          "passed",
+          "taken_at"
+        ],
+        "properties": {
+          "passed": {
+            "type": "boolean",
+            "description": "Whether it passed: 80 % or more right, 8 of 10."
+          },
+          "questions": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many questions the quiz had.",
+            "minimum": 0
+          },
+          "score": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many questions were answered right.",
+            "minimum": 0
+          },
+          "taken_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it was taken, in milliseconds since the Unix epoch."
+          }
+        }
       },
       "SetCounts": {
         "type": "object",

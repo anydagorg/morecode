@@ -363,6 +363,42 @@ struct MarkRead {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+struct QuizFilter {
+    /// Only this subject's quizzes; every subject's when left out.
+    subject: Option<Subject>,
+    /// Only the quizzes on this topic, named in any case, such as `Caching`.
+    topic: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Quiz {
+    /// The quiz, such as `choosing-a-cache`.
+    slug: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct QuizAnswer {
+    /// The quiz, such as `choosing-a-cache`.
+    slug: String,
+    /// The question, from 1.
+    number: u32,
+    /// The choice picked: its index in the question's `choices`, from 0.
+    choice: u32,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct QuizAttempt {
+    /// The quiz, such as `choosing-a-cache`.
+    slug: String,
+    /// One per question, in order: the index of the choice picked in its `choices`, from 0.
+    answers: Vec<u32>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct Slug {
     /// The problem, such as `two-sum`.
     slug: String,
@@ -1159,7 +1195,8 @@ impl Server {
 
     #[tool(
         description = "Start a flashcard session of a topic's deck: its due cards, or every card \
-                       with `every_card`. To study with the user, show the `next` card's question, \
+                       with `every_card`. A card never answered is `new`, not due, so a deck's \
+                       first session needs `every_card`. To study with the user, show the `next` card's question, \
                        wait for their answer, show the card's answer, and ask whether they got it \
                        right; then `answer_card`. A card answered wrong comes back before the \
                        session ends and starts its days again; a right one comes back on day 1, 3, \
@@ -1220,6 +1257,91 @@ impl Server {
             client.post(
                 &path(&["card-sessions", &session.to_string(), "answers"]),
                 &serde_json::json!({ "card": card, "right": right }),
+            )
+        })
+        .await
+    }
+
+    #[tool(
+        description = "List the quizzes, of one subject or all (see `list_subjects`), and of one \
+                       topic or all, in the learning path's order. Each has its slug, title, \
+                       topic, `question_count`, `attempts`, the `best` attempt (`score` of \
+                       `questions`, `passed`, `taken_at`; null when never taken) and `passed`: \
+                       80 % right or more, 8 of 10. A quiz changes no topic's state and is not \
+                       reviewed.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn list_quizzes(
+        &self,
+        Parameters(QuizFilter { subject, topic }): Parameters<QuizFilter>,
+    ) -> CallToolResult {
+        call(move |client| {
+            let subject = subject.map(word);
+            let query: Vec<(&str, &str)> = subject
+                .iter()
+                .map(|it| ("subject", it.as_str()))
+                .chain(topic.iter().map(|it| ("topic", it.as_str())))
+                .collect();
+            client.get(&path(&["quizzes"]), &query)
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Read a quiz to take: its questions, each with its `number` (from 1) and \
+                       its `choices` (an answer names one by its index, from 0), without the \
+                       answers, and the best score so far. Ask the user each question; \
+                       `check_quiz_answer` checks one at once, and `submit_quiz` scores them all.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn get_quiz(&self, Parameters(Quiz { slug }): Parameters<Quiz>) -> CallToolResult {
+        call(move |client| client.get(&path(&["quizzes", &slug]), &[])).await
+    }
+
+    #[tool(
+        description = "Check one answer of a quiz at once, as the app does after each question: \
+                       whether it is `right`, the right choice (`answer`, from 0), `why`, and the \
+                       lesson `part` to read (a wiki page's slug for `get_wiki_page`, with an \
+                       optional `#section`). Nothing is kept: `submit_quiz` records an attempt.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn check_quiz_answer(
+        &self,
+        Parameters(QuizAnswer {
+            slug,
+            number,
+            choice,
+        }): Parameters<QuizAnswer>,
+    ) -> CallToolResult {
+        call(move |client| {
+            client.post(
+                &path(&["quizzes", &slug, "check"]),
+                &json!({"number": number, "choice": choice}),
+            )
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Submit an attempt at a quiz: the choice picked for every question, in \
+                       order. It is scored and kept: the answer has the `attempt` (`score` of \
+                       `questions`, `passed` at 8 of 10), `new_best`, the quiz with its best \
+                       score, and each question checked (`right`, `answer`, `why`, `part`). \
+                       Submit only the user's own answers.",
+        annotations(
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
+    )]
+    async fn submit_quiz(
+        &self,
+        Parameters(QuizAttempt { slug, answers }): Parameters<QuizAttempt>,
+    ) -> CallToolResult {
+        call(move |client| {
+            client.post(
+                &path(&["quizzes", &slug, "attempts"]),
+                &json!({"answers": answers}),
             )
         })
         .await

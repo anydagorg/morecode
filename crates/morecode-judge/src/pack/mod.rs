@@ -21,6 +21,7 @@
 //!   sets/<id>.toml             optional problem sets: title, description, slugs from any pack
 //!   roadmaps/<id>.toml         optional topic graphs: Roadmap
 //!   cards/<topic>.toml         optional: a topic's deck of flashcards, DeckFile
+//!   quizzes/<slug>.toml        optional quizzes: Quiz, multiple-choice questions on one topic
 //! ```
 //!
 //! A problem is one method called once per case, a design problem (a class driven by a sequence
@@ -38,6 +39,7 @@ mod image;
 mod load;
 mod manifest;
 mod meta;
+mod quiz;
 mod roadmap;
 mod set;
 mod statement;
@@ -59,6 +61,7 @@ pub use load::{
 };
 pub use manifest::{FORMAT, Manifest, Source, Subject, is_slug};
 pub use meta::{Checker, DEFAULT_TOLERANCE, Difficulty, Limits, Meta, Param, Signature};
+pub use quiz::{Choice, MAX_CHOICES, MIN_CHOICES, Question, Quiz, QuizFile};
 pub use roadmap::{Roadmap, RoadmapFile, RoadmapTopic};
 pub use set::{ProblemSet, SetSection};
 pub use statement::{defines_expected, defines_method, parse_hints, statement_errors};
@@ -97,3 +100,5 @@ pub const TESTS_DIR: &str = "tests";
 pub const ROADMAPS_DIR: &str = "roadmaps";
 /// The optional directory of decks of flashcards, one file per topic.
 pub const CARDS_DIR: &str = "cards";
+/// The optional directory of quizzes.
+pub const QUIZZES_DIR: &str = "quizzes";

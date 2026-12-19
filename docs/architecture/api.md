@@ -86,6 +86,16 @@ at `/api/openapi.json`. What is worth saying beyond it:
 - `GET /api/subjects`: the [subjects](catalog.md#subjects) the installed packs teach, Algorithms
   first, each `{ id, name, packs, topics, topics_done, pages, pages_read, problems, solved }`. With
   the bundled packs alone it is Algorithms; a debug build adds System design from the sample pack.
+- `GET /api/quizzes`: the [quizzes](core.md#quizzes), of `subject` (every subject's when left out;
+  one no installed pack teaches is 404 `unknown_subject`) and of `topic` (named in any case), each
+  `{ slug, pack, subject, title, topic, question_count, attempts, best, passed, pass_percent }`,
+  where `best` is `{ score, questions, passed, taken_at }` or null. `GET /api/quizzes/{slug}` is the
+  same with `questions`, each `{ number, question, choices }` and no answer. `POST
+  /api/quizzes/{slug}/check` takes `{ number, choice }` (the question from 1, the choice from 0) and
+  gives `{ number, choice, answer, right, why, part }`, keeping nothing; `POST
+  /api/quizzes/{slug}/attempts` takes `{ answers }`, one choice a question, and answers 201 with
+  `{ quiz, attempt, new_best, results }`. Answers that do not fit the quiz are 422
+  `invalid_answers`, and a quiz no pack has is 404 `unknown_quiz`.
 - `GET /api/path`: the [learning path](catalog.md#the-learning-path) of `subject` (`algorithms`
   when left out; one no installed pack teaches is 404 `unknown_subject`), in one answer for the
   sidebar, Learn, a lesson, Today and Problems:
@@ -270,7 +280,8 @@ at `/api/openapi.json`. What is worth saying beyond it:
     "days": 3}` or `{"kind": "mastered"}`. 404 `unknown_deck` when no pack has it.
   - `POST /api/decks/{subject}/{topic}/sessions` (201) starts a session of its due cards, or with
     `{"every_card": true}` of all of them; the body may be left out. With nothing due and not every
-    card asked for it is 422 `nothing_due`. A session is `{id, deck, every_card, started_at, cards,
+    card asked for it is 422 `nothing_due`; a card never answered is `new`, not due, so a deck's first
+    session asks for every card. A session is `{id, deck, every_card, started_at, cards,
     left, next, right, wrong, over}`: `cards` in its order as they stand now, `left` the ids still
     to answer, `next` the first of them or null, `right` how many cards were last answered right in
     it, `wrong` how many wrong answers it had, and `over` when nothing is left.
