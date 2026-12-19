@@ -2,6 +2,32 @@
 
 Generated from the commit subjects by `scripts/release.py` (see `docs/RELEASING.md`).
 
+## 0.7.0
+
+### Features
+
+- **catalog:** subjects in packs, and a sample system design pack for debug builds (S2, S16) (#464)
+- **content:** the system design pack, with its Foundations lesson (S16) (#473)
+- **progress:** the current topic is the one worked on last, with Continue on Learn (#450)
+- **progress:** quizzes and their best score (S8) (#465)
+- **progress:** flashcards, their days and the topic states (S6, S7) (#467)
+- **progress:** Study the N due is one session over every due card of the section (S9) (#472)
+- **ui:** the timer starts on the first change to the code (#437)
+- **ui:** one back on a problem, named after where it came from, and Stuck opens the Lesson tab (#438)
+- **ui:** a lesson part ends with its next part, and the lesson's facts fit on one line (#439)
+- **ui:** Problems always opens the list, and the half-done problem is found on the list, in Ctrl K and on Today (#440)
+- **ui:** Ctrl K finds lessons and their parts (#441)
+- **ui:** Learn and Problems say each state once (#442)
+- **ui:** Today and Review show only what they alone have (#444)
+- **ui:** the logo without its tile, Today in the sidebar, and Settings in one place (#445)
+- **ui:** topics have no numbers, and keep their order as a suggestion (B13) (#451)
+- **ui:** the sidebar has no learning path (#452)
+- **ui:** a lesson's parts as contents beside the text (S14) (#463)
+- **ui:** a sidebar section per subject, and System design's Learn (S1, S3, S4, S5) (#466)
+- **ui:** Cards & quizzes, and a lesson's Practice section (S9) (#468)
+- **ui:** Today, Review and Ctrl K with both subjects (S11, S12, S13, S15) (#470)
+- **ui:** the card session and the quiz, full screen (S7, S8, S10) (#471)
+
 ## 0.5.0
 
 ### Breaking changes
