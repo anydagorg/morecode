@@ -25,8 +25,9 @@
 
 MoreCode is a desktop app with the whole loop in one window: pick a problem, write Python, run it
 against real test cases, see exactly what failed, fix it, and watch your progress grow. It comes
-with the NeetCode 150, a judge that runs on your machine, and a wiki that explains each technique
-step by step. It is free and open source, and there is no account to make.
+with the NeetCode 150 and System design's Foundations lesson, a judge that runs on your machine, and
+a wiki that explains each technique step by step. It is free and open source, and there is no
+account to make.
 
 ## Who it is for
 
@@ -79,15 +80,15 @@ Arrays & Hashing comes first, and each topic leads to the next.
 
 ### Start from today
 
-The app opens on Today: one line with your streak and your numbers (solved, in review, mastered),
-the problems due for review with their step, the topic of the learning path to pick up with its next
-problem, your progress by topic, and this week's seven days with your best streak. No daily goal: a
-day counts when you solve a problem, do a review or read a lesson.
+The app opens on Today: one line with your streak and your numbers (solved, in review, mastered,
+cards known), the problems and decks due for review with their topic, the topic to pick up in each
+subject, your progress by topic, and this week's seven days with your best streak. No daily goal: a
+day counts when you solve a problem, do a review, answer a card or read a lesson.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/home-dark.png">
-    <img src="docs/assets/home.png" alt="Today: a streak and one line of numbers, the problems due for review with their topic, the topic to pick up with its next problem, and this week's seven days">
+    <img src="docs/assets/home.png" alt="Today: a streak and one line of numbers that counts the cards known too, problems and a System design deck due for review with their topics, the two topics to pick up, and this week's seven days">
   </picture>
 </p>
 
@@ -151,6 +152,35 @@ The same pages open beside a problem, so you can read without leaving your code.
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/wiki-beside-dark.png">
     <img src="docs/assets/wiki-beside.png" alt="A problem with the wiki page Variable window open under its statement, beside the code, with the solve timer running">
+  </picture>
+</p>
+
+### Study system design
+
+System design has its own section beside Algorithms: a lesson path, flashcards and quizzes, all in
+the same Today and Review. The **Foundations** lesson covers networking, API design, data modeling,
+database indexing, caching, sharding, consistent hashing, CAP theorem, back-of-the-envelope
+estimation and the interview guide. Its parts are read one at a time, then practised with a deck of
+50 cards and ten quizzes.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/system-design-lesson-dark.png">
+    <img src="docs/assets/system-design-lesson.png" alt="A part of the Foundations lesson: Caching, with the lesson's parts beside the text and its progress">
+  </picture>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/system-design-cards-dark.png">
+    <img src="docs/assets/system-design-cards.png" alt="Cards & quizzes for System design: the Foundations deck with its 50 cards, 12 known, 3 due and a Study button">
+  </picture>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/system-design-quiz-dark.png">
+    <img src="docs/assets/system-design-quiz.png" alt="A Foundations quiz after checking an answer: the right choice marked, the explanation and a link back to the Caching part">
   </picture>
 </p>
 
@@ -389,8 +419,8 @@ checkout, the checks, and how changes are agreed.
 One Rust binary, `morecode`, is the server, the command line and the MCP server. The server holds the
 catalog, the judge and your progress; the app, the commands and the tools all call the same HTTP
 routes, so they can do the same things. The screens are React, and Electron only draws the window.
-Problems are plain files in [packs](packs/), and your progress is in SQLite. Python and ruff are
-bundled, so the app never uses your system's Python.
+Problems, System design lessons, decks and quizzes are plain files in [packs](packs/), and your
+progress is in SQLite. Python and ruff are bundled, so the app never uses your system's Python.
 
 [`docs/plan.md`](docs/plan.md) has the design, and [`docs/architecture/`](docs/architecture/README.md)
 one page for each part.
@@ -402,5 +432,5 @@ one page for each part.
 solutions and lists, [openleetcode](https://github.com/mbucko/openleetcode) (MIT) for statements and
 test cases, and [LeetCodeDataset](https://huggingface.co/datasets/newfacade/LeetCodeDataset)
 (Apache-2.0) for test inputs. Each pack's `NOTICE` says what came from where:
-[starter](packs/starter/NOTICE), [neetcode-150](packs/neetcode-150/NOTICE). MoreCode is not affiliated
-with NeetCode or LeetCode.
+[starter](packs/starter/NOTICE), [neetcode-150](packs/neetcode-150/NOTICE). The System design pack is
+original material under the same licence. MoreCode is not affiliated with NeetCode or LeetCode.

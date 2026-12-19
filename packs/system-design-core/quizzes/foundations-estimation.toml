@@ -1,0 +1,57 @@
+title = "Back-of-the-envelope estimation"
+topic = "Foundations"
+
+[[questions]]
+question = "When should you run a back-of-the-envelope calculation in an interview?"
+choices = [
+  { text = "At the start of every design, for every component in the system" },
+  { text = "Only when the result could change a design decision", right = true },
+  { text = "Only after the design is complete, to confirm exact numbers" },
+  { text = "Whenever the interviewer asks for an exact figure" },
+]
+why = "Estimates turn requirements into sizes and rates to check whether a design works, aiming for the right order of magnitude. Skip arithmetic that cannot change the architecture."
+part = "back-of-the-envelope"
+
+[[questions]]
+question = "Which power of two is approximately one trillion bytes, or 1 TB?"
+choices = [
+  { text = "2^30" },
+  { text = "2^50" },
+  { text = "2^20" },
+  { text = "2^40", right = true },
+]
+why = "2^10 is a thousand (KB), 2^20 a million (MB), 2^30 a billion (GB), 2^40 a trillion (TB) and 2^50 a quadrillion (PB). Label units every time you write a number."
+part = "back-of-the-envelope"
+
+[[questions]]
+question = "Roughly how much downtime does a 99.99% availability target allow per month?"
+choices = [
+  { text = "43.8 minutes" },
+  { text = "7.31 hours" },
+  { text = "4.38 minutes", right = true },
+  { text = "26.3 seconds" },
+]
+why = "99.99% availability allows 4.38 minutes per month, or 52.60 minutes per year. 43.8 minutes is the monthly allowance at 99.9%, and each extra nine cuts downtime by 10x."
+part = "back-of-the-envelope"
+
+[[questions]]
+question = "Which latency is closest to a round trip within a datacenter?"
+choices = [
+  { text = "0.5 to 1 ms", right = true },
+  { text = "50 to 150 ms" },
+  { text = "100 ns" },
+  { text = "2 to 10 seconds" },
+]
+why = "A round trip within a datacenter is about 0.5 to 1 ms. 50 to 150 ms is a cross-region round trip such as California to the Netherlands, and 100 ns is closer to a main memory reference."
+part = "back-of-the-envelope"
+
+[[questions]]
+question = "In the Twitter-style worked example with 150M daily active users and 2 tweets per user per day, what is the approximate average QPS?"
+choices = [
+  { text = "350" },
+  { text = "7,000" },
+  { text = "35,000" },
+  { text = "3,500", right = true },
+]
+why = "150M users times 2 tweets is 300M tweets per day. Dividing by 86,400 seconds gives about 3,500 average QPS, and peak QPS at 2x average is about 7,000."
+part = "back-of-the-envelope"

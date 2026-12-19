@@ -155,12 +155,14 @@ const foldedAs = (folded) => async (page) => {
   await page.getByRole("button", { name: /^Algorithms/ }).waitFor();
 };
 
-const STUDY = "/study/system-design/caching?all=1";
-const QUIZ = "/quiz/choosing-a-cache";
+const STUDY = "/study/system-design/foundations?all=1";
+const QUIZ = "/quiz/foundations-caching";
+const DECK_CARDS = 50;
+const QUIZ_QUESTIONS = 5;
 
-/** Answers each card of the sample deck right, by the keyboard alone, to the summary. */
+/** Answers each card of the Foundations deck right, by the keyboard alone, to the summary. */
 const endOfSession = async (page) => {
-  for (let card = 0; card < 5; card += 1) {
+  for (let card = 0; card < DECK_CARDS; card += 1) {
     await page.getByRole("button", { name: /Show answer/ }).waitFor();
     await page.keyboard.press("Space");
     await page.getByRole("button", { name: /I got it right/ }).waitFor();
@@ -169,10 +171,12 @@ const endOfSession = async (page) => {
   await page.getByRole("heading", { level: 1, name: "Session complete" }).waitFor();
 };
 
-/** Answers the ten questions of the sample quiz (choice A each), by the keyboard alone, to the score. */
+/** Answers the five questions of the Caching quiz (choice A each), by the keyboard alone, to the score. */
 const endOfQuiz = async (page) => {
-  for (let question = 1; question <= 10; question += 1) {
-    await page.locator(".mc-bar-count", { hasText: `Question ${question} of 10` }).waitFor();
+  for (let question = 1; question <= QUIZ_QUESTIONS; question += 1) {
+    await page
+      .locator(".mc-bar-count", { hasText: `Question ${question} of ${QUIZ_QUESTIONS}` })
+      .waitFor();
     await page.keyboard.press("a");
     await page.keyboard.press("Enter");
     await page.getByText(/^(Right|Not quite)\.$/).waitFor();
@@ -198,17 +202,20 @@ const SECTIONED = [
     (page) => page.locator(".mc-section-label").waitFor(),
   ],
   ["Learn, under its section", "/learn", (page) => page.locator(".mc-learn-row").nth(19).waitFor()],
-  ["System design's Learn", "/sd/learn", (page) => page.locator(".mc-learn-row").nth(3).waitFor()],
-  ["a System design lesson", "/sd/learn/caching", lesson],
-  ["a part of a System design lesson", "/sd/learn/caching/cache-invalidation", lesson],
+  ["System design's Learn", "/sd/learn", (page) => page.locator(".mc-learn-row").first().waitFor()],
+  ["a System design lesson", "/sd/learn/foundations", lesson],
+  ["a part of a System design lesson", "/sd/learn/foundations/networking", lesson],
   [
-    // Caching's parts, by their `order`: the overview, Invalidation, then Eviction.
+    // Foundations ends with The interview guide, which carries the Practice section.
     "the last part of a System design lesson, with its Practice section",
-    "/sd/learn/caching/cache-eviction",
+    "/sd/learn/foundations/interview-guide",
     async (page) => {
       await lesson(page);
       await page.getByRole("region", { name: "Practice this topic" }).waitFor();
-      await page.getByRole("link", { name: /Quiz: / }).waitFor();
+      await page
+        .getByRole("link", { name: /Quiz: / })
+        .first()
+        .waitFor();
     },
   ],
   [
@@ -228,6 +235,7 @@ const SECTIONED = [
       await page
         .getByRole("tabpanel")
         .getByRole("link", { name: /^(Take|Retake) / })
+        .first()
         .waitFor();
     },
   ],
@@ -651,7 +659,7 @@ await step("A problem that was left for another screen is as it was", async () =
 
     // Another screen, and back by Today's Continue, which leads to the problem left half done.
     const tab = (name) =>
-      page.getByRole("navigation", { name: "Main" }).getByRole("link", { name });
+      page.getByRole("navigation", { name: "Main" }).getByRole("link", { name }).first();
     const back = async () => {
       await tab(/^(Home|Today)$/).click();
       await page.getByRole("link", { name: /^Continue / }).click();

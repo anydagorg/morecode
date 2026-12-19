@@ -1,7 +1,7 @@
 # Content
 
-The pack format (`morecode-judge::pack`), the starter pack (`packs/starter/`) and the sample System
-design pack (`testdata/dev-packs/system-design/`).
+The pack format (`morecode-judge::pack`), the starter pack (`packs/starter/`), the System design pack
+(`packs/system-design-core/`) and the sample System design pack (`testdata/dev-packs/system-design/`).
 
 ## Decisions
 
@@ -55,11 +55,48 @@ which are also their `topics`. `NOTICE` credits the sources with their licences.
   submitting its cases with their `expected` left out must be accepted with the derived values equal
   to the stored ones.
 
+## The System design pack
+
+`packs/system-design-core/` is the shipped System design pack (`subject = "system-design"`, no
+`problems/`). Its learning path, `roadmaps/system-design.toml`, has one topic, **Foundations**, with
+11 wiki parts, a deck and ten quizzes:
+
+| Order | Page | Title |
+|---|---|---|
+| overview | `foundations` | Foundations |
+| 1 | `networking` | Networking |
+| 2 | `api-design` | API design |
+| 3 | `data-modeling` | Data modeling |
+| 4 | `database-indexing` | Database indexing |
+| 5 | `caching-basics` | Caching |
+| 6 | `sharding` | Sharding |
+| 7 | `consistent-hashing-basics` | Consistent hashing |
+| 8 | `cap-theorem` | CAP theorem |
+| 9 | `back-of-the-envelope` | Back-of-the-envelope estimation |
+| 10 | `interview-guide` | The interview guide |
+
+- `cards/foundations.toml` is the deck of 50 cards, five for each of the ten ordered parts, each
+  naming its part.
+- `quizzes/foundations-*.toml` are ten quizzes, one per part, five questions each on Foundations.
+- The pack is named `system-design-core` because `testdata/dev-packs/system-design` holds the name
+  `system-design`, which a pack of `packs/` may not reuse. Slugs are unique across packs, so a name
+  the sample pack already uses is changed here: the wiki pages `caching-basics` and
+  `consistent-hashing-basics`, the roadmap id `system-design`, the quiz slugs `foundations-*` and
+  the card ids `foundations-*`. Both packs load in a debug build without a diagnostic.
+- The lessons are prose for System design interviews, not code: the judge's Python-example, visual
+  and template tests in `content_packs` cover the algorithm packs only.
+- The prose comes from the maintainer's own notes and supplementary notes; no third-party
+  attribution is needed, and the pack has no `NOTICE`.
+- `crates/morecode-judge/tests/system_design_pack.rs` holds this shape: the pack validates, the
+  eleven parts have one overview and orders 1 to 10, the deck has fifty cards grouped five per
+  part, and the ten quizzes have five questions each with one right choice and a part.
+
 ## The sample pack
 
-`testdata/dev-packs/system-design/` stands in for the System design subject (S2, S16) until the real
-pack is written: a pack with `subject = "system-design"`, no `problems/`, and four topics in two
-groups, each a lesson of two to four parts and a [deck](#cardstopictoml) of three to five cards:
+`testdata/dev-packs/system-design/` is the sample System design pack (S2, S16). Only a debug build
+and the tests load it, beside the shipped pack: a pack with `subject = "system-design"`, no
+`problems/`, and four topics in two groups, each a lesson of two to four parts and a
+[deck](#cardstopictoml) of three to five cards:
 
 | Group | Topic | Parts | Deck |
 |---|---|---|---|
@@ -77,14 +114,16 @@ groups, each a lesson of two to four parts and a [deck](#cardstopictoml) of thre
   bundled ones, from the checkout a debug build knows (`Locations::dev_packs`,
   [catalog](catalog.md#where-packs-come-from)), and only while `$MORECODE_PACKS` is unset: setting it
   names the packs to load. A release binary has no checkout, so it never loads them, wherever it
-  runs. `cargo run -p morecode -- serve` and `npm run desktop:dev` show System design; `scripts/e2e.sh`
-  checks that the release binary lists Algorithms alone (`morecode subjects`).
+  runs. `cargo run -p morecode -- serve` and `npm run desktop:dev` show System design from the
+  shipped pack and the sample pack; `scripts/e2e.sh` checks the release binary ships System design
+  from `system-design-core` and drives it end to end.
 - **No package ships it.** The AppImage, the .deb and the Docker image ship `packs/` only.
   `morecode-judge`'s `dev_packs` test keeps every development pack valid and the sample pack's shape
   as above (a deck per topic among them), and fails if a pack of `packs/` takes a development pack's name or if
-  `desktop/electron-builder.yml`, the `Dockerfile` or `.dockerignore` names `testdata/`. So a release
-  without the real pack shows no System design anywhere.
-- **The real pack replaces it**, in `packs/`, as the last step of 0.7.0.
+  `desktop/electron-builder.yml`, the `Dockerfile` or `.dockerignore` names `testdata/`. The sample
+  pack stays for development and tests; it is in no package.
+- **The shipped pack is `packs/system-design-core/`** (above), and does not share a name, page slug,
+  roadmap id, quiz slug or card id with the sample pack.
 
 ## Building packs
 
@@ -1055,7 +1094,7 @@ after = ["Arrays & Hashing"]
 The graph has no cycle. Unknown keys are an error. A roadmap names topics, not problems, so it takes
 in the problems of any pack of its pack's [subject](#packtoml), each under its [main
 topic](#topics), and the wiki pages of that subject. A topic with no problem is allowed: it is a
-lesson on its own, as Big-O is, and as every topic of the sample System design pack is.
+lesson on its own, as Big-O is, and as every topic of the System design packs is.
 
 **The file's order is the learning path's order**, so `pack::validate` also refuses a roadmap that
 lists a topic before one it comes after (`topic `a` is listed before `b`, which it comes after`).
@@ -1153,7 +1192,8 @@ drops a `part` no pack has. A quiz is practice only: it never changes a topic's 
 comes back in Review ([core](core.md#quizzes)); 8 of 10 (80 %) or more passes.
 
 The sample pack's [`choosing-a-cache`](../../testdata/dev-packs/system-design/quizzes/choosing-a-cache.toml)
-is a whole quiz.
+is a whole quiz. The shipped pack's ten quizzes are its `quizzes/foundations-*.toml` files, each
+five questions on a part of Foundations.
 
 ### Validation
 

@@ -1823,7 +1823,7 @@ fn subjects_list_algorithms_alone_without_the_sample_pack() {
 
 /// A debug build, with no `$MORECODE_PACKS`, loads the checkout's packs and its sample pack.
 #[test]
-fn a_debug_build_teaches_system_design_from_the_sample_pack() {
+fn a_debug_build_teaches_system_design_from_the_shipped_pack_and_the_sample_pack() {
     if !has_runtime() {
         return;
     }
@@ -1839,25 +1839,30 @@ fn a_debug_build_teaches_system_design_from_the_sample_pack() {
     };
     let subjects: Value = serde_json::from_str(&run(&["subjects", "--json"])).unwrap();
     assert_eq!(subjects[1]["id"], "system-design", "{subjects}");
-    assert_eq!(subjects[1]["packs"], json!(["system-design"]));
+    assert_eq!(
+        subjects[1]["packs"],
+        json!(["system-design-core", "system-design"])
+    );
     contains(
         &run(&["subjects"]),
-        &["\n  System design  system-design  0 of 4 topics done, 0 of 11 pages read"],
+        &["\n  System design  system-design  0 of 1 topics done, 0 of 22 pages read"],
     );
 
+    // The bundled pack's path comes before the sample pack's.
     let path = run(&["path", "--subject", "system-design"]);
     contains(
         &path,
         &[
-            "  Learning path of System design: 0 of 4 topics done, now 1. Requirements",
-            "\n\n  Building blocks\n",
-            "3. Caching            not started  lesson not read",
+            "  Learning path of System design: 0 of 1 topics done, now 1. Foundations",
+            "\n\n  Foundations\n",
+            "1. Foundations  not started  lesson not read",
         ],
     );
     let pages: Value =
         serde_json::from_str(&run(&["wiki", "--subject", "system-design", "--json"])).unwrap();
-    assert_eq!(pages.as_array().unwrap().len(), 11);
+    assert_eq!(pages.as_array().unwrap().len(), 22);
     assert_eq!(pages[0]["subject"], "system-design");
+    assert_eq!(pages[0]["slug"], "foundations");
     // Left out, the subject is Algorithms.
     let algorithms: Value = serde_json::from_str(&run(&["wiki", "--json"])).unwrap();
     assert!(

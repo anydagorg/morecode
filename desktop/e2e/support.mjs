@@ -1,7 +1,7 @@
 /* What the end-to-end scripts share: waiting, budgets, the steps' log, a server and an MCP client. */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -57,18 +57,12 @@ export async function step(name, body) {
 }
 
 /**
- * The bundled packs and the sample System design pack (`testdata/dev-packs/`) in one directory, for
- * `MORECODE_PACKS`: a release binary loads no development pack, so a run that needs the second
- * subject installs it as a pack of its own, the way a user's would be. `remove` deletes the links.
+ * The repository's bundled packs, including the shipped System design pack, for `MORECODE_PACKS`.
+ * The tests that need System design beside Algorithms use it; `remove` is there for the callers.
  */
 export function withSystemDesign() {
-  const repo = resolve(import.meta.dirname, "../..");
-  const dir = mkdtempSync(join(tmpdir(), "morecode-e2e-packs-"));
-  for (const entry of readdirSync(join(repo, "packs"), { withFileTypes: true })) {
-    if (entry.isDirectory()) symlinkSync(join(repo, "packs", entry.name), join(dir, entry.name));
-  }
-  symlinkSync(join(repo, "testdata/dev-packs/system-design"), join(dir, "system-design"));
-  return { dir, remove: () => rmSync(dir, { recursive: true, force: true }) };
+  const dir = resolve(import.meta.dirname, "../..", "packs");
+  return { dir, remove: () => {} };
 }
 
 /**

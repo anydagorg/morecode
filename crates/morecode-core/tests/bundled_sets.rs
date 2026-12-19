@@ -23,7 +23,9 @@ fn the_wiki_lists_the_topics_in_the_learning_paths_order() {
         user: world.user(),
     };
     let catalog = Catalog::load(dirs, &world.store).unwrap();
-    let pages = catalog.wiki(&world.store, None, None).unwrap();
+    let pages = catalog
+        .wiki(&world.store, None, Some(Subject::Algorithms))
+        .unwrap();
     let mut topics: Vec<&str> = pages.iter().filter_map(|page| page.topic()).collect();
     topics.dedup();
     assert_eq!(

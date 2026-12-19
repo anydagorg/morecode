@@ -1,0 +1,301 @@
+# Foundations deck: 5 cards per wiki part, in learning-path order.
+
+[[cards]]
+id = "foundations-networking-layers"
+part = "networking"
+question = "Which three network layers matter in system design, and what does each do?"
+answer = "L3, the network layer, is IP for addressing and routing. L4, transport, carries TCP, UDP and QUIC: TCP adds reliability, ordering and flow control, UDP skips them for speed, and QUIC builds a faster transport over UDP. L7, application, is HTTP, WebSockets, gRPC, WebRTC and DNS."
+
+[[cards]]
+id = "foundations-networking-udp-when"
+part = "networking"
+question = "When does UDP suit a workload better than TCP?"
+answer = "UDP is connectionless, with no handshake, delivery guarantee or ordering. Its lower latency suits realtime work where a late packet is worse than a lost one, such as gaming, video calls, live video and telemetry."
+
+[[cards]]
+id = "foundations-networking-lb-l4-l7"
+part = "networking"
+question = "How does an L4 load balancer differ from an L7 load balancer?"
+answer = "L4 routes by IP and port without inspecting packets, and a connection maps to one server for its lifetime, which fits WebSockets. L7 expects an HTTP request and routes on URL, headers or cookies, terminating the client connection and opening a new one to the backend; it costs more CPU and is the default for HTTP."
+
+[[cards]]
+id = "foundations-networking-backoff-jitter"
+part = "networking"
+question = "How should a client retry a failed request?"
+answer = "Retry only transient failures and only idempotent operations, using exponential backoff that waits longer after each failure, typically doubling. Add jitter, a random delay, so clients do not retry in lockstep."
+
+[[cards]]
+id = "foundations-networking-circuit-breaker"
+part = "networking"
+question = "What does a circuit breaker do when a dependency keeps failing?"
+answer = "After requests to the dependency fail repeatedly, it opens and fails calls automatically until a timeout or another condition passes. Then it lets a trial request through and closes if it succeeds, giving the dependency room to recover and returning fast failures."
+
+[[cards]]
+id = "foundations-api-idempotency-key"
+part = "api-design"
+question = "What is an idempotency key and what problem does it solve?"
+answer = "A unique ID the client generates per logical operation and sends in a header. The server stores it with the first request's result and returns that stored response on a retry, so a timed-out booking or payment `POST` is not processed twice."
+
+[[cards]]
+id = "foundations-api-rest-resources"
+part = "api-design"
+question = "In REST, how do you name resources and handle required versus optional relationships?"
+answer = "Name resources with plural nouns and let HTTP verbs express the action, exposing `/bookings` rather than `/getUserBookings`. Nest a child under its parent when the relationship is required, as in `/events/{id}/tickets`, and use a query parameter for optional filters, as in `/tickets?event_id=123`."
+
+[[cards]]
+id = "foundations-api-error-envelope"
+part = "api-design"
+question = "How should an API shape its error responses?"
+answer = "Return a consistent envelope with a stable machine-readable `code` and a human `message`, paired with the right status code. Clients branch on `code`, while `message` stays free to change."
+
+[[cards]]
+id = "foundations-api-graphql-n-plus-one"
+part = "api-design"
+question = "What is the N+1 problem in GraphQL and how do you fix it?"
+answer = "A query for 100 events and their venues can run one query for the events and then one query per event for its venue, 101 round trips. Batch the child lookups into one query, for example with DataLoader."
+
+[[cards]]
+id = "foundations-api-cursor-pagination"
+part = "api-design"
+question = "When should you use cursor pagination instead of page-and-limit pagination?"
+answer = "For large or fast-changing datasets: the cursor is typically the last item's ID or sort key, so rows inserted while a client pages do not duplicate or skip results. The tradeoff is that jumping to page 5 is hard."
+
+[[cards]]
+id = "foundations-data-model-default"
+part = "data-modeling"
+question = "Which database model is the default, and when do you pick a document store instead?"
+answer = "Relational, usually PostgreSQL, unless the requirements clearly call for something else. Pick a document store only for rapidly evolving schemas, deeply nested data or records with very different shapes."
+
+[[cards]]
+id = "foundations-data-model-drivers"
+part = "data-modeling"
+question = "Which three factors from the requirements decide every schema choice?"
+answer = "Data volume, access patterns and consistency requirements. Access patterns matter most, so start from what each API endpoint queries."
+
+[[cards]]
+id = "foundations-data-model-primary-key"
+part = "data-modeling"
+question = "What makes a good primary key?"
+answer = "A stable, system-generated ID such as `user_id` or `post_id`, not business data such as an email address that can change."
+
+[[cards]]
+id = "foundations-data-model-denormalization"
+part = "data-modeling"
+question = "What does denormalization cost, and when does it pay off?"
+answer = "It deliberately duplicates data to make reads cheap, copying `username` into every post row so a feed needs no join. The cost moves to writes: a rename must update every copy, and one missed row leaves inconsistent data."
+
+[[cards]]
+id = "foundations-data-model-shard-key"
+part = "data-modeling"
+question = "How do you choose a shard key when one database is too big?"
+answer = "Shard on the primary access pattern, so one user's posts stay on one shard if the common query is posts by user. Avoid time-range sharding, which sends every new write to the latest range, and treat the shard key as permanent."
+
+[[cards]]
+id = "foundations-indexing-what"
+part = "database-indexing"
+question = "What is an index?"
+answer = "A separate structure that maps values to row locations, so the database can jump straight to the pages it needs instead of scanning every page of the heap file."
+
+[[cards]]
+id = "foundations-indexing-cost"
+part = "database-indexing"
+question = "What does an index cost?"
+answer = "Disk space for its own copy of the indexed values plus pointers, and write cost: every insert, update or delete must also update each index on the table, called write amplification."
+
+[[cards]]
+id = "foundations-indexing-btree"
+part = "database-indexing"
+question = "Why is the B-tree the default index in most databases?"
+answer = "Nodes are sized to fit one disk page, which keeps the tree shallow and I/O low. Sorted keys let it serve equality lookups, range queries and `ORDER BY`, and its height stays predictable as data grows."
+
+[[cards]]
+id = "foundations-indexing-lsm"
+part = "database-indexing"
+question = "How does an LSM tree trade read speed for write throughput?"
+answer = "Writes go into an in-memory sorted memtable backed by an append-only log, then flush to disk as immutable sorted SSTables, and background compaction merges them. Writes are fast and sequential, but a read may check several SSTables, which Bloom filters and compaction keep under control."
+
+[[cards]]
+id = "foundations-indexing-composite-order"
+part = "database-indexing"
+question = "In a composite index like `(user_id, created_at)`, why does column order matter?"
+answer = "The index serves queries that filter on a leftmost prefix: `user_id` alone, or `user_id` plus a range on `created_at`, but not `created_at` alone. Put equality columns first and the range or sort column last."
+
+[[cards]]
+id = "foundations-caching-external-in-process"
+part = "caching-basics"
+question = "What is the difference between an external cache and an in-process cache?"
+answer = "An external cache such as Redis or Memcached is a separate service shared over the network by every application server, costing one network hop. An in-process cache lives in the server's own RAM, skips the network, but each instance keeps its own copy, which hurts horizontal scaling."
+
+[[cards]]
+id = "foundations-caching-write-through-vs-behind"
+part = "caching-basics"
+question = "What is the difference between write-through and write-behind caching?"
+answer = "Write-through writes through the cache, which synchronously writes to the database before the write completes, keeping the two in sync at the cost of slower writes. Write-behind writes only to the cache and flushes to the database asynchronously, which is fast but loses data if the cache dies before flushing."
+
+[[cards]]
+id = "foundations-caching-stampede"
+part = "caching-basics"
+question = "What is a cache stampede and how do you prevent it?"
+answer = "A popular key expires and many requests miss at once, sending hundreds or thousands of queries to the database in place of one. Request coalescing lets one request rebuild the entry while the others wait, and cache warming refreshes popular keys before they expire."
+
+[[cards]]
+id = "foundations-caching-eviction"
+part = "caching-basics"
+question = "Which cache eviction policy is the usual default, and when does LFU fit better?"
+answer = "LRU evicts the item untouched longest and is the usual default. LFU evicts the item with the fewest accesses, which fits skewed traffic where a few items stay popular, such as trending videos."
+
+[[cards]]
+id = "foundations-caching-hot-key"
+part = "caching-basics"
+question = "What is a hot key in a cache, and how do you spread its load?"
+answer = "A hot key takes far more traffic than the rest and can overload one Redis node or shard. Store copies on several cache nodes and load balance reads among them, keep an in-process copy on each application server, and add rate limiting."
+
+[[cards]]
+id = "foundations-sharding-partitioning-vs-sharding"
+part = "sharding"
+question = "What is the difference between partitioning and sharding?"
+answer = "Partitioning splits a large table into smaller pieces inside one database instance. Sharding is horizontal partitioning across separate machines, where each shard is a standalone database with its own CPU, memory, storage and connection pool."
+
+[[cards]]
+id = "foundations-sharding-key-properties"
+part = "sharding"
+question = "What three properties make a good shard key?"
+answer = "High cardinality, even distribution and alignment with queries, so common reads and writes touch one shard. A key like `user_id` gives millions of values and keeps a user's profile and orders together."
+
+[[cards]]
+id = "foundations-sharding-modulo"
+part = "sharding"
+question = "Why does `hash(key) % shard_count` break when the shard count changes?"
+answer = "Changing the divisor remaps almost every key: going from 4 shards to 5 turns `% 4` into `% 5` and forces a mass move. Consistent hashing minimizes movement when shards are added or removed."
+
+[[cards]]
+id = "foundations-sharding-saga"
+part = "sharding"
+question = "How does the saga pattern handle a cross-shard transaction?"
+answer = "It breaks the operation into local steps, each with a reversible compensating action: if step 3 fails, steps 2 and 1 are reversed. This gives eventual consistency without the distributed lock of two-phase commit."
+
+[[cards]]
+id = "foundations-sharding-cross-shard-query"
+part = "sharding"
+question = "What happens to a query that does not include the shard key?"
+answer = "It has to fan out to every shard, wait for every response and merge the results, which multiplies calls and adds latency. Cache the result with a TTL, denormalize related data onto the same shard, or precompute it."
+
+[[cards]]
+id = "foundations-ch-ring"
+part = "consistent-hashing-basics"
+question = "How does consistent hashing assign a key to a server?"
+answer = "Servers and keys are both hashed into the same fixed space, usually 0 to 2^32 - 1, and treated as points on a ring. A key belongs to the first server encountered moving clockwise from its position, wrapping around at the top."
+
+[[cards]]
+id = "foundations-ch-virtual-nodes"
+part = "consistent-hashing-basics"
+question = "What do virtual nodes fix, and what do they not fix?"
+answer = "Virtual nodes place each server at many ring positions so each owns many small ranges, spreading a failed server's ranges across several neighbors and fixing uneven key distribution. They do not fix uneven traffic from hot spots."
+
+[[cards]]
+id = "foundations-ch-hot-spot"
+part = "consistent-hashing-basics"
+question = "How do you handle a hot spot under consistent hashing?"
+answer = "Read replicas, the most common approach, copy the hot key onto several nodes and balance reads among the copies. Key-space salting appends a suffix so copies hash to different nodes, and adaptive rebalancing moves ranges off overloaded nodes at the cost of operational complexity."
+
+[[cards]]
+id = "foundations-ch-failure-replication"
+part = "consistent-hashing-basics"
+question = "Does consistent hashing move data when a node fails?"
+answer = "Consistent hashing decides where data should live; most distributed databases pair it with replication so a failure needs no data movement, only a replica promotion. Data moves mainly on planned changes such as adding capacity, bounded to the range the node owns."
+
+[[cards]]
+id = "foundations-ch-modulo-failure"
+part = "consistent-hashing-basics"
+question = "What happens to keys under modulo hashing when a database fails?"
+answer = "The pool shrinks and the divisor changes, so nearly every key maps somewhere new. Data has to move between the remaining databases, and in a cache most of those keys miss and fall through to the database behind it."
+
+[[cards]]
+id = "foundations-cap-definition"
+part = "cap-theorem"
+question = "What does the CAP theorem say?"
+answer = "A distributed system can guarantee only two of three properties at once: consistency, availability and partition tolerance. Partition tolerance is mandatory in practice, so the real choice is consistency or availability during a partition."
+
+[[cards]]
+id = "foundations-cap-consistency-vs-acid"
+part = "cap-theorem"
+question = "How does CAP consistency differ from ACID consistency?"
+answer = "CAP consistency means all nodes see the same data at the same moment, so every read after a write returns that value. ACID consistency means a transaction moves the database from one valid state to another while respecting its constraints."
+
+[[cards]]
+id = "foundations-cap-availability"
+part = "cap-theorem"
+question = "If a system chooses availability during a partition, what does it return and how does data converge?"
+answer = "It returns the copy it has instead of an error, which may be stale. Writes replicate asynchronously so the data converges later, which is eventual consistency."
+
+[[cards]]
+id = "foundations-cap-feature-split"
+part = "cap-theorem"
+question = "Does a system have to pick one CAP property globally?"
+answer = "No. Break the design down by feature and ask whether brief inconsistency would be catastrophic: Ticketmaster needs consistency for booking a seat but can favor availability for browsing event details."
+
+[[cards]]
+id = "foundations-cap-read-your-writes"
+part = "cap-theorem"
+question = "What does read-your-writes consistency guarantee?"
+answer = "A user sees their own updates immediately while other users may still see older versions. An example is a user who edits their profile and sees the change right away."
+
+[[cards]]
+id = "foundations-boe-latency-gaps"
+part = "back-of-the-envelope"
+question = "Which latency gaps should shape a design?"
+answer = "Memory is fast and disk is slow, so avoid disk seeks, and compression is cheap, so compress before sending data over the internet. Cross-region round trips cost 50 to 150 ms, so keep them off the request path."
+
+[[cards]]
+id = "foundations-boe-nines"
+part = "back-of-the-envelope"
+question = "How much downtime does 99.9% availability allow?"
+answer = "About 43.8 minutes per month and 8.76 hours per year. Each extra nine cuts allowed downtime by 10x."
+
+[[cards]]
+id = "foundations-boe-qps-anchors"
+part = "back-of-the-envelope"
+question = "What anchors turn daily traffic into requests per second?"
+answer = "A day has 86,400 seconds, which rounds to 100,000. So 1 million requests per day is about 12 QPS and 1 billion per day is about 12,000 QPS."
+
+[[cards]]
+id = "foundations-boe-when-to-estimate"
+part = "back-of-the-envelope"
+question = "When should you run an estimate in an interview?"
+answer = "Only when the answer can change your design: trending topics over 100 posts need one min-heap on one instance, but over 100 million the heap has to be sharded. Otherwise skip the arithmetic and spend the time on architecture."
+
+[[cards]]
+id = "foundations-boe-single-machine"
+part = "back-of-the-envelope"
+question = "Why do old capacity numbers lead to over-engineering?"
+answer = "A modern general-purpose server has 512 GiB of RAM and 128 vCPUs, and memory-optimized instances reach 24 TB. Check these limits before calling something too big for one machine: a few-TB working set may fit on one node, and a large database may fit on one host's local SSDs."
+
+[[cards]]
+id = "foundations-interview-timeline"
+part = "interview-guide"
+question = "What is the step sequence and rough timing for a 45-minute system design interview?"
+answer = "Requirements about 5 minutes, core entities about 2, API contract about 5, optional data flow about 5, high-level design 10 to 15, and deep dives about 10. That takes about 40 minutes, leaving time for a wrap-up."
+
+[[cards]]
+id = "foundations-interview-requirements"
+part = "interview-guide"
+question = "How do functional and non-functional requirements differ?"
+answer = "Functional requirements are the core features, written as \"Users should be able to...\" statements and kept to three or four prioritized features, with obvious out-of-scope features named. Non-functional requirements are qualities such as CAP, latency, scale and durability, written as \"The system should...\" and quantified, like a feed rendering in under 200 ms."
+
+[[cards]]
+id = "foundations-interview-core-entities"
+part = "interview-guide"
+question = "What goes in the core entities step, and what is left out?"
+answer = "List the main entities the system exchanges and stores, such as User, Tweet and Follow, as a short first draft. Leave the full data model and fields for later, when the request paths show which fields each operation writes."
+
+[[cards]]
+id = "foundations-interview-high-level"
+part = "interview-guide"
+question = "How should you build the high-level design?"
+answer = "Start with the simplest design that supports the API, then address its limitations one by one, so a working system is on the board at all times. Go endpoint by endpoint and draw only the components on that request's path."
+
+[[cards]]
+id = "foundations-interview-deep-dives"
+part = "interview-guide"
+question = "What should you do in the deep dives step?"
+answer = "Harden the design against the non-functional requirements by addressing each item, then look for bottlenecks and edge cases such as hot keys, traffic spikes, node failure and duplicate writes. When the interviewer gives feedback, state the tradeoff: what the change gains, what it costs and when the other choice wins."

@@ -1,0 +1,57 @@
+title = "Caching"
+topic = "Foundations"
+
+[[questions]]
+question = "What is a key limitation of an in-process cache?"
+choices = [
+  { text = "Each server keeps its own copy, so updates are invisible to other instances", right = true },
+  { text = "Every read pays a network hop to a shared central service" },
+  { text = "It cannot store configuration values, feature flags or rate-limit counters" },
+  { text = "It only serves static media from edge locations near users" },
+]
+why = "An in-process cache lives in the server's own RAM and each instance keeps its own copy, so an update on one server is invisible to the others and the cache is tied to that server, which hurts horizontal scaling."
+part = "caching-basics"
+
+[[questions]]
+question = "What is the main tradeoff of write-through caching?"
+choices = [
+  { text = "Writes are asynchronous and data is lost if the cache dies before flushing" },
+  { text = "The cache and database never stay in sync because writes skip the database and only refresh entries when they expire" },
+  { text = "Writes are slower, the cache fills with data that may never be read, and one side of the dual write can fail", right = true },
+  { text = "Every read pays a network hop before checking the database" },
+]
+why = "Write-through makes the cache synchronously write to the database before the write completes, keeping them in sync, but writes get slower, the cache fills with data that may never be read, and one side of the dual write can fail while the other succeeds."
+part = "caching-basics"
+
+[[questions]]
+question = "A cache stores trending videos, where a small set of items stays popular while most are read once. Which eviction policy fits best?"
+choices = [
+  { text = "LRU, because it evicts the item untouched longest" },
+  { text = "LFU, because it evicts the item with the fewest accesses", right = true },
+  { text = "FIFO, because it evicts items by insertion time" },
+  { text = "TTL, because it is an eviction policy that counts accesses" },
+]
+why = "LFU evicts the item with the fewest accesses, which suits skewed traffic where a few items stay popular. TTL is an expiry time rather than an eviction policy and usually pairs with LRU or LFU."
+part = "caching-basics"
+
+[[questions]]
+question = "A popular homepage key expires under heavy traffic and thousands of requests miss at once. Which fix prevents the stampede?"
+choices = [
+  { text = "Set the TTL to zero so the key is always fresh" },
+  { text = "Turn off eviction so the key can never be dropped" },
+  { text = "Move the cache in-process so every miss skips the network hop" },
+  { text = "Let one request rebuild the entry while the others wait", right = true },
+]
+why = "That is a cache stampede: many requests miss at once and send the database thousands of queries instead of one. Request coalescing, or single flight, lets one request rebuild the entry while the others wait for its result."
+part = "caching-basics"
+
+[[questions]]
+question = "A single hot key such as `user:taylorswift` sends millions of requests per second to one Redis node. What helps?"
+choices = [
+  { text = "Replicate the key on several nodes and spread reads across them", right = true },
+  { text = "Give the key a longer TTL so it is requested less often" },
+  { text = "Shard the profile into many keys so each request reads a different field" },
+  { text = "Switch to FIFO eviction so the hot key is evicted and rebuilt on another node" },
+]
+why = "A hot key can overload one cache node or shard. Store copies of the key on several cache nodes and load balance reads, keep an in-process copy as a fallback, and add rate limiting for abusive traffic."
+part = "caching-basics"

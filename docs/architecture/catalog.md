@@ -63,8 +63,9 @@ says `system-design`. `Catalog::subjects(&store)` (`src/catalog/subjects.rs`) li
 loaded pack teaches, in `Subject::ALL`'s order (Algorithms first), each with its packs in load order
 and its counts: the topics on its [learning path](#the-learning-path) and how many are done, its
 wiki pages and how many are read, its problems and how many are solved. A subject no loaded pack
-teaches is not listed, so with only the bundled packs there is Algorithms alone (S2); a debug build
-adds System design from the sample pack. `Catalog::has_subject` says whether one is loaded.
+teaches is not listed, so with the starter pack alone there is Algorithms alone (S2); the shipped
+`system-design-core` pack adds System design, and a debug build also loads the sample pack.
+`Catalog::has_subject` says whether one is loaded.
 
 - **A wiki page and a path file are of their pack's subject**, and a [problem](#reading-a-problem)
   too. A topic is a topic of one subject: Caching of System design and a Caching of Algorithms are

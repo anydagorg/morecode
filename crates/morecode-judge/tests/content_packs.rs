@@ -211,6 +211,27 @@ fn wiki_pages() -> Vec<WikiPage> {
     pages
 }
 
+/// The wiki pages of the packs that teach code. The System design wiki is prose lessons, with no
+/// Python examples, visuals or templates, so the tests of those read only this list.
+fn algorithm_wiki_pages() -> Vec<WikiPage> {
+    let mut pages = Vec::new();
+    for dir in all_packs() {
+        let manifest = std::fs::read_to_string(dir.join(pack::PACK_FILE)).unwrap();
+        let table: toml::Table = manifest.parse().unwrap();
+        if table.get("subject").and_then(toml::Value::as_str) == Some("system-design") {
+            continue;
+        }
+        let (found, diagnostics) = pack::load_wiki(&dir);
+        assert!(
+            diagnostics.is_empty(),
+            "{}: {diagnostics:#?}",
+            dir.display()
+        );
+        pages.extend(found);
+    }
+    pages
+}
+
 /// A code block fenced as `python`, or as `python example`: a page's example, with its results.
 #[derive(serde::Serialize)]
 struct Block {
@@ -394,7 +415,7 @@ for name, blocks in json.load(sys.stdin):
 #[test]
 fn every_wiki_page_has_an_example_that_gives_what_it_shows() {
     let runtime = Runtime::resolve().expect("the bundled runtime: run scripts/fetch-runtime.sh");
-    let pages: Vec<(String, Vec<Block>)> = wiki_pages()
+    let pages: Vec<(String, Vec<Block>)> = algorithm_wiki_pages()
         .into_iter()
         .map(|page| (format!("{}.md", page.slug), blocks(&page.body)))
         .collect();
@@ -574,7 +595,7 @@ fn written_topics(pages: &[WikiPage]) -> BTreeMap<&str, Vec<&WikiPage>> {
 
 #[test]
 fn the_pages_of_a_written_topic_have_a_visual_and_a_place() {
-    let pages = wiki_pages();
+    let pages = algorithm_wiki_pages();
     let topics = written_topics(&pages);
     assert!(topics.contains_key("Sliding Window"), "{:?}", topics.keys());
     let mut wrong = Vec::new();
@@ -661,7 +682,7 @@ print('\\n'.join(name for name in parts if name not in reached))
 #[test]
 fn every_template_of_a_written_topic_solves_a_problem_it_is_for() {
     let runtime = Runtime::resolve().expect("the bundled runtime: run scripts/fetch-runtime.sh");
-    let pages = wiki_pages();
+    let pages = algorithm_wiki_pages();
     let problems: BTreeMap<String, Problem> = all_packs()
         .iter()
         .flat_map(|dir| {
