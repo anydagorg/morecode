@@ -87,7 +87,7 @@ design's JetBrains Mono is not used. The text-size settings keep scaling all of 
   "Not started").
 
 **Copy rules.** One word for the action everywhere: **Review** (never Re-solve). Today's title is
-**Today**, and so is its sidebar item, with its numbers in one line under it, and its main button is **Start review**.
+**Today**, and so is its sidebar item, with its numbers in one line under it, and its main button is **Start review · 6**, as on Review (C12).
 
 ## The sidebar (M2, M11, B12)
 
@@ -125,23 +125,30 @@ lesson at that part. The problem left half done (see Problems) comes first among
 it matches. With nothing typed there are problems only, so the first row is the problem to go on
 with. Names only: no screens or settings; Problems keeps its own search.
 
-## Today (`/today`; M6, M7)
+## Today (`/today`; M6, M7, C12)
 
 From the top:
-- The date (13px, Muted: "Thursday 17 December"), the title **Today**, and **Start review** at the
-  right (primary, a play icon), which goes through the due problems in order. No button when nothing
-  is due.
+- The date (13px, Muted: "Thursday 17 December"), the title **Today**, and **Start review · 6** at the
+  right (primary, a play icon), Review's own button: it goes through what is due in the queue's
+  order. No button when nothing is due.
 - One line (14px, Secondary), with a Rule under it (B7): the flame and "**6-day streak**. One review
   today keeps it." (or "Solve a problem today to keep it." when nothing is due, or "Start a streak
-  today." at 0), "**3** due today", "**13** in review", and "**23** of 150 solved · **6** mastered"
-  (in Easy text). "In review" is every problem with a day, so it is read beside "due today", not
-  as the day's work.
-- **Due for review** · 4 · about 25 min, with "View queue" (13px, Muted, to `/review`). A list, one
-  row for each problem with no header (B6): its title, its Topic (pill) at the right, and
-  the chevron: the row opens the review (C3). No column leaves, as the name has room; in two lines the
-  Topic is under the name (C1). The
-  step, the difficulty and when it was last solved are on Review. Empty: "Nothing to review today.
-  Solve a new problem and it comes back tomorrow." with a **Find a problem** button to `/problems`, an ordinary one: Pick up has the action.
+  today." at 0), "**6** due · about 116 min" (no time when nothing is due), "**23** of 150 solved"
+  (in Easy text), and with flashcards "**12** of 50 cards known" (S13). What is in review and what is
+  mastered are the counts on Review's tabs, not here.
+- **Due for review**, with nothing beside it: how many are due is in the line and on the button, and
+  nowhere else (rule 3). A list with no header (B6), each row with a chevron: the row opens the
+  review (C3).
+  - **A problem:** its title and its Topic (pill) at the right.
+  - **A deck:** its name, then "15 cards due" (13px, Muted), and no pill: a blue pill is a topic
+    (rule 5).
+  - **A group per subject** when two have something due, with Review's labels, order and gap (C2):
+    "**Algorithms** · 5 problems", "**System design** · 1 deck". With one subject due there is no
+    label, whatever is installed: its count would be the line's again.
+  - No column leaves, as the name has room. In two lines the Topic, or "15 cards due", is under the
+    name (C1). The step, the difficulty and when it was last solved are on Review.
+  - Empty: "Nothing to review today. Solve a new problem and it comes back tomorrow." with a
+    **Find a problem** button to `/problems`, an ordinary one: Pick up has the action.
 - **Pick up where you left off**: a Callout row with, for a topic that has a drawing
   (`topics/TopicIcon.tsx`), a 36px white tile holding it, and no tile for a topic without one or
   while its topic is hidden (P2: no fallback; the text then starts at the card's padding), the
@@ -443,9 +450,9 @@ or "**Not quite.**" and why, with a link to the lesson part, and **Next question
 question gives the score, "passed" at 8 of 10, and the best score.
 
 **Today and Review (S11, S12, S13).** A deck with due cards is a row of the due list on both: its
-topic's name, and on Today the pill "System design · 3 cards"; the row opens its card session at the
-due cards (C3). On Review it is in System design's group, with columns of its own (C2).
-The badge and "N due today" count rows. Pick up shows a card per section with
+topic's name, and on Today "3 cards due" after it (C12); the row opens its card session at the
+due cards (C3). It is in System design's group, on Review with columns of its own (C2).
+The badge, Start review and Today's "N due" count rows. Pick up shows a card per section with
 something half done, the second under the first (8px apart); System design's says "Continue
 Caching", "System design · 1 of 4 lesson parts read · 6 of 14 cards known", with **Open lesson**
 and **Study 3 cards**. The line of numbers adds "**32** of 160 cards known".

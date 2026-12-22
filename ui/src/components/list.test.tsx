@@ -47,7 +47,7 @@ const tab = (name: RegExp) => async () => click(await main().findByRole("tab", {
 
 const startsWith = (name: string) => (said: string) => said.startsWith(name);
 
-/** The list that has a row of this name: Review has one per subject (C2). */
+/** The list that has a row of this name: Review and Today have one per subject (C2, C12). */
 const listOf = (name: string) =>
   main()
     .getAllByRole("link", { name: startsWith(name) })[0]
@@ -64,7 +64,8 @@ const hides = (cell: Element) =>
   kind(cell).includes("leaves") ? kind(cell).replace(/mc-list-(state|due|end)/, "") : "";
 
 describe.each([
-  ["Today", "/today", async () => {}, [PROBLEM, DECK], ["", "fact", "end"]],
+  ["Today, the problems due", "/today", async () => {}, [PROBLEM], ["", "fact", "end"]],
+  ["Today, the decks due", "/today", async () => {}, [DECK], ["", "end"]],
   [
     "Review, the problems due",
     "/review",

@@ -384,12 +384,12 @@ try {
     await launch({ args: argsFor(spare.profile), env: { ...env, MORECODE_HOME: spare.home } });
     await quit();
     budget("cold start to Home", await launch(), 1500);
-    // A first start: no streak and nothing in review, and Start here with the path's first topic.
+    // A first start: no streak and nothing due, and Start here with the path's first topic.
     const main = page.getByRole("main");
     await main.getByText("Start a streak today.").waitFor();
     assert.equal(
       await main.getByRole("list", { name: "Your numbers" }).getByRole("listitem").count(),
-      5,
+      4,
     );
     await main.getByText("Nothing to review today.").waitFor();
     await main.getByRole("heading", { name: "Start here" }).waitFor();
@@ -945,7 +945,7 @@ try {
 
       // Today has it due, and starts the review. The window is a new one, and so is its main.
       main = page.getByRole("main");
-      const start = main.getByRole("link", { name: /^Start review/ });
+      const start = main.getByRole("link", { name: "Start review · 1", exact: true });
       await start.waitFor();
       await main.getByRole("link", { name: `${TITLE}, review` }).waitFor();
       await start.click();

@@ -6,7 +6,6 @@
 import type { Schemas } from "../../api/client";
 
 export type Review = Schemas["Review"];
-export type Reviews = Schemas["Reviews"];
 export type Path = Schemas["Path"];
 export type PathItem = Schemas["PathItem"];
 export type Day = Schemas["Day"];
@@ -81,12 +80,6 @@ export function streakWords(
     rest: due > 0 ? "One review today keeps it." : "Solve a problem today to keep it.",
   };
 }
-
-/** The problems in review: they have a day, and are not mastered or told never to come back. */
-export const inReview = (reviews: Pick<Reviews, "today" | "coming">): number =>
-  [...reviews.today, ...reviews.coming].filter(
-    (one) => one.state === "due" || one.state === "coming",
-  ).length;
 
 /** "about 25 min", at least a minute; empty when the server has no estimate. */
 export function aboutMinutes(seconds: number | null | undefined): string {

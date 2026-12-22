@@ -1,0 +1,13 @@
+/* Start review, on Review and on Today (StartReview.tsx; C12). Theme variables only. */
+
+.mc-start-review {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mc-start-review .lucide {
+  width: calc(14px * var(--mc-text-scale));
+  height: calc(14px * var(--mc-text-scale));
+  fill: currentColor;
+}

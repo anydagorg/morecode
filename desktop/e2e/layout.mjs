@@ -533,14 +533,14 @@ const listTab = (name) => async (page) => {
   await page.locator(".mc-list-table").waitFor();
 };
 const list = (page) => page.locator(".mc-list-table").waitFor();
-/** Review's due list has a list per subject, each under its label (C2). */
+/** The due list of Review and of Today has a list per subject, each under its label (C2, C12). */
 const groups = async (page) => {
   await page.getByRole("heading", { name: "Algorithms · 5 problems" }).waitFor();
   await page.getByRole("heading", { name: "System design · 1 deck" }).waitFor();
   assert.equal(await page.locator(".mc-list-table").count(), 2);
 };
 const LISTS = [
-  ["Today's due list", "/today", list],
+  ["Today's due list", "/today", groups],
   ["Review's due list", "/review", groups],
   ["Review's Upcoming", "/review", listTab(/^Upcoming/)],
   ["Review's Mastered", "/review", listTab(/^Mastered/)],

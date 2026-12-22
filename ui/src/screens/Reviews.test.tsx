@@ -67,7 +67,7 @@ const list = () => screen.findByRole("table");
 
 const click = (element: Element) => act(async () => fireEvent.click(element));
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
-const startReview = () => screen.queryByRole("link", { name: "Start review" });
+const startReview = () => screen.queryByRole("link", { name: /^Start review/ });
 /** Today, with the problems due read. */
 const today = () => screen.findByRole("heading", { level: 2, name: "Due for review" });
 const dueRows = () =>
@@ -466,7 +466,7 @@ test("the review step, the notice and the date select are named", async () => {
   const mock = withReviews({ "two-sum": 0 });
   mock.data.submissions.unshift(submission(1, "two-sum", 0));
   show("/today", mock);
-  const begin = await screen.findByRole("link", { name: "Start review" });
+  const begin = await screen.findByRole("link", { name: /^Start review/ });
   begin.focus();
   expect(document.activeElement).toBe(begin);
   await click(begin);

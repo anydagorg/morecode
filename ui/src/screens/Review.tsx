@@ -1,4 +1,4 @@
-import { ChevronRight, Play } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -46,6 +46,7 @@ import {
   TABS,
   type Tab,
 } from "./review/queue";
+import { StartReview } from "./review/StartReview";
 import "../components/list.css";
 import "./review/review.css";
 
@@ -337,7 +338,6 @@ function Queue({ reviews }: { reviews: Reviews }) {
   const tabs = useRef<HTMLDivElement>(null);
   // Today's queue, in the server's order: a deck with cards due is one row of it (S11, S12).
   const due = reviews.queue;
-  const first = due[0];
   const listed = tab === "due" ? due : inTab(reviews, tab);
   const cards = useSubjects().some((subject) => subject.id === SYSTEM_DESIGN);
 
@@ -361,12 +361,7 @@ function Queue({ reviews }: { reviews: Reviews }) {
     <>
       <header className="mc-rv-head">
         <h1 className="mc-page-title">Review</h1>
-        {first && (
-          <Link className="mc-button mc-button-primary mc-rv-start" to={rowAddress(first)}>
-            <Play aria-hidden="true" />
-            Start review · {due.length}
-          </Link>
-        )}
+        <StartReview queue={due} />
       </header>
       <HowItWorks open={how} cards={cards} onToggle={() => setHow((was) => !was)} />
       <div className="mc-rv-tabs" role="tablist" aria-label="Reviews" ref={tabs} onKeyDown={move}>
