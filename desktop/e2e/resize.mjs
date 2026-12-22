@@ -331,6 +331,28 @@ try {
     await line.click();
     await page.getByText(/^Line 3, column/).waitFor();
   });
+
+  // The mark, Reset and Settings are icons for this name to have their room (C10).
+  await step("A long name is whole at 1280 px, and is what gives way at 800 px", async () => {
+    await resize(page, [1280, 800]);
+    await page.goto(`${origin}/#/problems/longest-substring`);
+    await page.getByRole("button", { name: "Start the timer" }).click();
+    await page.getByRole("button", { name: "Reset the timer" }).waitFor();
+    const look = () =>
+      page.locator(".mc-app-bar").evaluate((bar) => {
+        const { scrollWidth, clientWidth } = bar.querySelector(".mc-bar-name");
+        const pills = [...bar.querySelectorAll(".mc-bar-pills .mc-pill")];
+        return {
+          height: bar.offsetHeight,
+          cut: scrollWidth > clientWidth,
+          pillRows: new Set(pills.map((pill) => pill.offsetTop)).size,
+        };
+      });
+    const wide = await look();
+    assert.deepEqual(wide, { height: wide.height, cut: false, pillRows: 1 });
+    await resize(page, [800, 800]);
+    assert.deepEqual(await look(), { ...wide, cut: true });
+  });
 } finally {
   await browser?.close();
   await stop();

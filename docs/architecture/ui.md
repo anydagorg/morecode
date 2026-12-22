@@ -72,20 +72,23 @@ An unknown address shows "No such screen" in the shell. `App.test.tsx` holds eac
 ### The shell
 
 `shell/Shell.tsx` draws the [sidebar](#the-sidebar) beside the screen on every address but a problem,
-and on a problem the **workspace bar** (`shell/WorkspaceBar.tsx`) above it: the brand (the mark alone, as in the sidebar), the problem's
+and on a problem the **workspace bar** (`shell/WorkspaceBar.tsx`) above it: the mark alone (`<Brand markAlone />`, C10: its
+accessible name is "MoreCode", which only the sidebar writes), the problem's
 **one back** (the workspace says what it is, with `useBarBack`: "‹ Problems", "‹ Review" or "‹ Fixed
 window · lesson", after where the [problem was opened from](#a-problem); until it has read that the
 place is empty, and with no workspace it is the list as it was left), then the problem's own part (`/`, its name, the difficulty and the topics, the star)
-and its actions (the timer, Reset, Run, Submit), and at the right end Settings and the [update
+and its actions (the timer, Reset, Run, Submit), and at the right end Settings (`SettingsButton`, an icon
+with its name as its tooltip and its `aria-label`, `.mc-app-bar-settings`) and the [update
 button](#the-update-button). The problem's two parts are not drawn by the shell: `WorkspaceBar` has
 a slot for each, and the workspace fills them with `BarPortal` (`createPortal`, through a
 `BarSlotsProvider` that wraps the app in `Shell.tsx`), so `Workspace.tsx` and `CodePane.tsx` keep
-the state they draw from. The bar wraps rather than clipping, and is one row at 1280 px with the
-timer running (`desktop/e2e/resize.mjs`). A problem has the design's 14 px text like every other
+the state they draw from. The bar wraps rather than clipping (as it does while Reset asks, in a window too
+narrow for the question), and is one row at 1280 px, with the name whole and the timer running, and at
+800 px, where the name is what is cut (`desktop/e2e/resize.mjs`). A problem has the design's 14 px text like every other
 screen. Settings is a screen, [a page](#settings): the sidebar's Settings is a link to it, and the
 bar's button opens the [quick panel](#the-quick-panel) first, whose **All settings** goes to the page.
 
-A **card session and a quiz** have this bar too (`isSessionPath`, S10): the same brand and one back, then
+A **card session and a quiz** have this bar too (`isSessionPath`, S10): the same mark, Settings icon and one back, then
 "/", the screen's name (**Flashcards**, **Quiz: Choosing a cache**) and its pills (the subject, the
 topic, and a part's session its part as a third pill, P5), and where the timer, Run and Submit are,
 the counter ("Card 4 of 14 · 3 due", "Question 3 of 10 · 2 right so far"). `screens/session/SessionBar.tsx`
@@ -171,8 +174,8 @@ Both work **only with the [desktop bridge](desktop.md#the-bridge)** (`useDesktop
 (`--mc-color-mutedBorder`) at its right. From the top:
 
 - **The brand**, the mark alone (`Mark`, 20 px, `.mc-mark`: the frame in the ink of its surroundings,
-  the dot in `--mc-color-accent`, no tile, B10) and "MoreCode", a link to Today (`Brand`, which the
-  workspace bar shows too). The mark is the app icon's drawing (`desktop/build/icon.svg`) without
+  the dot in `--mc-color-accent`, no tile, B10) and "MoreCode", a link to Today (`Brand`; the
+  workspace bar has it without the word, `markAlone`). The mark is the app icon's drawing (`desktop/build/icon.svg`) without
   the icon's tile; no theme has a `brandTile` key any more.
 - **Search**, a button with `Ctrl K` in mono at its right (`aria-keyshortcuts="Control+K"`);
   it opens the [jump box](#the-jump-box), and no longer navigates to the list. In the rail it is the
@@ -857,8 +860,9 @@ old addresses [redirect](#addresses). The roadmap's routes, `GET /api/roadmaps` 
   accent's soft background with the accent's text, and the star (the Problems screen's `useStars`,
   "Star <title>", `aria-pressed`, "Could not star …" as an alert). `topics` may be empty. With
   [the topics hidden](#hidden-topics) the pills are one "Topic hidden" with a **Show** button. The
-  name gives way first, with an ellipsis and the whole name in its tooltip, so that the pills stay
-  on one row; they wrap only when what the name (8em), the slash and the star leave is too narrow,
+  name is cut only when the bar has no room left (C10), and gives way first, with an ellipsis and the
+  whole name in its tooltip, so that the pills stay
+  on one row; they wrap only when what the name (2em), the slash and the star leave is too narrow,
   and never below their widest pill.
 - **The back and the order row** (`LeftPane.tsx`, `workspace/setNavigation.ts`). A problem has **one
   back**, in the workspace bar, named after where it was opened from, and it goes to the place it
@@ -905,7 +909,8 @@ old addresses [redirect](#addresses). The roadmap's routes, `GET /api/roadmaps` 
   [`wiki:` link](#wiki-pages) opens that page in [the panel](#a-problem), and web links open outside it;
   any other link does nothing, as the hash holds the app's route. The video is a link with the
   problem's title, and plain text while the browser says it is offline.
-- **Actions** (`CodePane.tsx`, in the bar's second slot): [the timer](#the-timer), Reset (asks
+- **Actions** (`CodePane.tsx`, in the bar's second slot): [the timer](#the-timer), Reset (its icon alone,
+  `.mc-bar-icon`, 32 px wide, named by `aria-label` and `title`; it asks
   first, in line: "Replace your code with the starter code?" with **Reset code** and **Cancel**), Run
   and Submit, the primary button, with no icon. The [console](#the-console) is under the editor. The
   save state ("Saved", "Saving…", "Not saved: …" with **Retry now**, a status region) and **Format**

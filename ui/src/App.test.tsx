@@ -65,13 +65,39 @@ test("Search opens the jump box, and stays on the screen behind it", async () =>
   expect(router.state.location.pathname).toBe("/review");
 });
 
+test.each([
+  ["a card session", "/study/system-design/caching?all=1", "Flashcards"],
+  ["a quiz", "/quiz/choosing-a-cache", "Quiz: Choosing a cache"],
+])("%s has the mark alone and the Settings icon in its bar", async (_, path, name) => {
+  open(path, createMockApi({ subjects: ["algorithms", "system-design"] }));
+  const bar = screen.getByRole("banner");
+  expect(await within(bar).findByText(name)).toBeTruthy();
+  expect(within(bar).getByRole("link", { name: "MoreCode" }).textContent).toBe("");
+  const settings = within(bar).getByRole("button", { name: "Settings" });
+  expect(settings.textContent).toBe("");
+  expect(settings.title).toBe("Settings");
+  expect(within(bar).queryByRole("button", { name: "Reset" })).toBeNull();
+});
+
 test("a problem has its own bar, which leads back to the problems", async () => {
   const { router } = open("/problems/two-sum");
   expect(await screen.findByRole("heading", { level: 1, name: "Two Sum" })).toBeTruthy();
   expect(screen.queryByRole("link", { name: "Review" })).toBeNull();
   const bar = screen.getByRole("banner");
-  expect(within(bar).getByRole("link", { name: "MoreCode" })).toBeTruthy();
-  expect(within(bar).getByRole("button", { name: "Settings" })).toBeTruthy();
+  // The mark, Reset and Settings are drawings with a name and a tooltip; no word is written (C10).
+  const brand = within(bar).getByRole("link", { name: "MoreCode" });
+  expect(brand.querySelector("svg.mc-mark")).not.toBeNull();
+  expect(brand.title).toBe("MoreCode: Today");
+  const reset = await within(bar).findByRole("button", { name: "Reset" });
+  const settings = within(bar).getByRole("button", { name: "Settings" });
+  for (const [icon, name] of [[reset, "Reset"] as const, [settings, "Settings"] as const]) {
+    expect(icon.title).toBe(name);
+    expect(icon.querySelector("svg")).not.toBeNull();
+  }
+  for (const icon of [brand, reset, settings]) expect(icon.textContent).toBe("");
+  for (const word of ["Run", "Submit"]) {
+    expect(within(bar).getByRole("button", { name: word }).textContent).toBe(word);
+  }
   fireEvent.click(within(bar).getByRole("link", { name: "Problems" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/problems"));
   await act(() => router.navigate("/nowhere"));
