@@ -1,14 +1,14 @@
 //! The theme, the primary colour, the text sizes, whether topics are hidden, whether the app opens where you left off,
-//! whether the timer starts when you type, which sidebar sections are folded and which decks are
-//! open into their parts.
+//! whether the timer starts when you type, which sidebar sections are folded and which decks
+//! and topics are open into their parts.
 
 use std::ops::RangeInclusive;
 
 use axum::Json;
 use axum::extract::State;
 use morecode_core::store::{
-    BLIND_SETTING, FOLDED_SECTIONS_SETTING, OPEN_DECKS_SETTING, REMEMBER_PLACE_SETTING, Store,
-    TIMER_ON_TYPING_SETTING,
+    BLIND_SETTING, FOLDED_SECTIONS_SETTING, OPEN_DECKS_SETTING, OPEN_TOPICS_SETTING,
+    REMEMBER_PLACE_SETTING, Store, TIMER_ON_TYPING_SETTING,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -36,8 +36,8 @@ const DEFAULT_APP_TEXT: u32 = 100;
 /// The steps the screens are drawn and checked at; the UI has the same ones.
 const APP_TEXTS: [u32; 5] = [90, 100, 110, 125, 150];
 
-/// The most decks kept open: far more than any pack has.
-const OPEN_DECKS_LIMIT: usize = 500;
+/// The most decks, or topics, kept open: far more than any pack has.
+const OPEN_LIMIT: usize = 500;
 
 #[derive(Serialize, ToSchema)]
 pub(crate) struct Settings {
@@ -67,6 +67,12 @@ pub(crate) struct Settings {
     /// slug>` (`system-design/foundations`) and listed once, in the order they were opened. None by
     /// default; a deck no installed pack has stays listed, and opens again if it comes back.
     open_decks: Vec<String>,
+    /// The topics of Learn that are open into their lesson parts, each as `<subject>/<topic slug>`
+    /// (`system-design/foundations`) and listed once, in the order they were opened. Null until one
+    /// was opened or folded: Learn then has the current topic open. A topic no installed pack has
+    /// stays listed.
+    #[schema(required = true)]
+    open_topics: Option<Vec<String>>,
 }
 
 /// Only the settings given are changed.
@@ -88,6 +94,9 @@ pub(crate) struct SettingsUpdate {
     /// The decks to keep open into their parts, each as `<subject>/<topic slug>`, replacing the
     /// list: `[]` folds every one. Anything else is 422 `invalid_open_decks`.
     open_decks: Option<Vec<String>>,
+    /// The topics to keep open into their parts on Learn, each as `<subject>/<topic slug>`,
+    /// replacing the list: `[]` folds every one. Anything else is 422 `invalid_open_topics`.
+    open_topics: Option<Vec<String>>,
 }
 
 fn theme(store: &Store) -> Result<String, morecode_core::store::StoreError> {
@@ -158,9 +167,10 @@ fn folded(store: &Store) -> Result<Vec<Subject>, morecode_core::store::StoreErro
     Ok(sections)
 }
 
-/// Whether `deck` names a deck as `<subject>/<topic slug>`, whether or not a pack has it.
-fn is_deck_name(deck: &str) -> bool {
-    deck.split_once('/').is_some_and(|(subject, topic)| {
+/// Whether `name` names a topic, and so its deck, as `<subject>/<topic slug>`, whether or not a
+/// pack has it.
+fn is_topic_name(name: &str) -> bool {
+    name.split_once('/').is_some_and(|(subject, topic)| {
         serde_json::from_value::<Subject>(serde_json::Value::from(subject)).is_ok()
             && !topic.is_empty()
             && topic.len() <= THEME_LIMIT
@@ -170,25 +180,31 @@ fn is_deck_name(deck: &str) -> bool {
     })
 }
 
-/// `decks` each once, as they were first opened.
-fn once(decks: &[String]) -> Vec<&str> {
+/// `names` each once, as they were first opened.
+fn once(names: &[String]) -> Vec<&str> {
     let mut once: Vec<&str> = Vec::new();
-    for deck in decks {
-        if !once.contains(&deck.as_str()) {
-            once.push(deck);
+    for name in names {
+        if !once.contains(&name.as_str()) {
+            once.push(name);
         }
     }
     once
 }
 
-/// The open decks the store keeps, each once, those that name no deck left out.
-fn open_decks(store: &Store) -> Result<Vec<String>, morecode_core::store::StoreError> {
-    let kept = store.open_decks()?;
-    Ok(once(&kept)
+/// The names a kept list has, each once, those that name no topic left out.
+fn named(kept: &[String]) -> Vec<String> {
+    once(kept)
         .into_iter()
-        .filter(|deck| is_deck_name(deck))
+        .filter(|name| is_topic_name(name))
         .map(str::to_owned)
-        .collect())
+        .collect()
+}
+
+/// Whether `asked` is a list of topics that may be kept; one not given is.
+fn may_be_kept(asked: Option<&[String]>) -> bool {
+    asked.is_none_or(|names| {
+        names.len() <= OPEN_LIMIT && names.iter().all(|name| is_topic_name(name))
+    })
 }
 
 fn current(app: &App) -> Result<Settings, ApiError> {
@@ -203,7 +219,8 @@ fn current(app: &App) -> Result<Settings, ApiError> {
         remember_place: app.store(Store::remember_place)?,
         timer_on_typing: app.store(Store::timer_on_typing)?,
         folded_sections: app.store(folded)?,
-        open_decks: app.store(open_decks)?,
+        open_decks: named(&app.store(Store::open_decks)?),
+        open_topics: app.store(Store::open_topics)?.as_deref().map(named),
     })
 }
 
@@ -230,7 +247,7 @@ fn is_theme_name(name: &str) -> bool {
 
 #[utoipa::path(
     patch, path = "/api/settings", operation_id = "updateSettings", tag = "settings",
-    summary = "Change the theme, the primary colour, the text sizes, whether topics are hidden, whether places are kept, whether the timer starts when you type, which sidebar sections are folded or which decks are open",
+    summary = "Change the theme, the primary colour, the text sizes, whether topics are hidden, whether places are kept, whether the timer starts when you type, which sidebar sections are folded or which decks and topics are open",
     request_body = SettingsUpdate,
     responses((status = 200, description = "The settings now", body = Settings), Failures),
 )]
@@ -263,12 +280,17 @@ pub(crate) async fn patch(
                 "invalid_code_size_px",
                 "code_size_px must be from 10 to 28",
             )?;
-            if let Some(decks) = &update.open_decks
-                && (decks.len() > OPEN_DECKS_LIMIT || !decks.iter().all(|deck| is_deck_name(deck)))
-            {
+            if !may_be_kept(update.open_decks.as_deref()) {
                 return Err(ApiError::refused(
                     "invalid_open_decks",
                     "open_decks is a list of decks, each as `<subject>/<topic slug>` \
+                     (`system-design/foundations`)",
+                ));
+            }
+            if !may_be_kept(update.open_topics.as_deref()) {
+                return Err(ApiError::refused(
+                    "invalid_open_topics",
+                    "open_topics is a list of topics, each as `<subject>/<topic slug>` \
                      (`system-design/foundations`)",
                 ));
             }
@@ -317,6 +339,13 @@ pub(crate) async fn patch(
                         .open_decks
                         .as_deref()
                         .map(|decks| serde_json::json!(once(decks))),
+                ),
+                (
+                    OPEN_TOPICS_SETTING,
+                    update
+                        .open_topics
+                        .as_deref()
+                        .map(|topics| serde_json::json!(once(topics))),
                 ),
             ]
             .into_iter()
