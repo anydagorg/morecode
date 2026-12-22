@@ -37,6 +37,10 @@ async function open(
 const key = (name: string) => fireEvent.keyDown(document.body, { key: name });
 const bar = () => within(screen.getByRole("banner"));
 const count = () => document.querySelector(".mc-bar-count")?.textContent;
+/** How far along the quiz is, which only the progress line says. */
+const position = () => document.querySelector(".mc-session-position")?.textContent;
+const at = (question: number, of = 10) =>
+  screen.findByText(`${question} of ${of}`, { selector: ".mc-session-position" });
 const letter = (choice: number) => "abcd"[choice] ?? "a";
 
 /** Picks and checks the choice of question `at` (from 1) by the keyboard, and waits for the why. */
@@ -48,21 +52,26 @@ async function answer(choice: number) {
 
 /** Answers every question, wrong ones for those in `wrongAt` (from 1), by keyboard alone. */
 async function takeAll(wrongAt: readonly number[] = []) {
-  for (const [at, right] of RIGHT.entries()) {
-    await screen.findByText(`Question ${at + 1}`, { selector: ".mc-card-part" });
-    await answer(wrongAt.includes(at + 1) ? (right + 1) % 3 : right);
+  for (const [index, right] of RIGHT.entries()) {
+    await at(index + 1);
+    await answer(wrongAt.includes(index + 1) ? (right + 1) % 3 : right);
     key("Enter");
   }
 }
 
-test("has the problem's bar with the quiz's name, its pills and the counter", async () => {
+test("has the problem's bar with the quiz's name, and says the count once", async () => {
   await open([QUIZ]);
   await screen.findByRole("radiogroup", { name: "Choices" });
   expect(screen.queryByRole("navigation", { name: "Sidebar" })).toBeNull();
   expect(bar().getByText("Quiz: Choosing a cache")).toBeTruthy();
-  expect(bar().getByText("System design")).toBeTruthy();
-  expect(bar().getByText("Caching")).toBeTruthy();
-  expect(count()).toBe("Question 1 of 10 · 0 right so far");
+  // No pills, and no score before the first answer: the progress line alone says the count (C7).
+  expect(document.querySelector(".mc-app-bar .mc-pill")).toBeNull();
+  expect(count()).toBe("");
+  expect(document.body.textContent?.match(/of 10/g)).toHaveLength(1);
+  expect(position()).toBe("1 of 10");
+  expect(screen.queryByText(/^Question 1/)).toBeNull();
+  // A screen reader still has the card's number.
+  expect(screen.getByRole("region", { name: "Question 1" })).toBeTruthy();
   expect(screen.getAllByRole("radio")).toHaveLength(4);
 });
 
@@ -75,6 +84,7 @@ test("checks a choice at once: marks the right one, says why and links to the le
 
   await answer(1);
   expect(screen.getByText("Not quite.")).toBeTruthy();
+  expect(count()).toBe("0 right so far");
   expect(screen.getByText(/A cache holds copies/)).toBeTruthy();
   const choices = document.querySelectorAll(".mc-choice");
   expect(choices[0]?.classList.contains("mc-choice-right")).toBe(true);
@@ -87,15 +97,15 @@ test("checks a choice at once: marks the right one, says why and links to the le
   );
 
   key("Enter");
-  await screen.findByText("Question 2", { selector: ".mc-card-part" });
-  expect(count()).toBe("Question 2 of 10 · 0 right so far");
+  await at(2);
+  expect(count()).toBe("0 right so far");
   await answer(1);
   expect(screen.getByText("Right.")).toBeTruthy();
   // A link to a section of a part keeps the section.
   expect(screen.getByRole("link", { name: "Reread Caching" }).getAttribute("href")).toBe(
     "/sd/learn/caching#when-it-helps",
   );
-  expect(count()).toBe("Question 2 of 10 · 1 right so far");
+  expect(count()).toBe("1 right so far");
 });
 
 test("a key is shown once, on the button it presses, and no line names it", async () => {
@@ -124,12 +134,12 @@ test("a key is shown once, on the button it presses, and no line names it", asyn
 
 test("the last question's button, See the score, shows Enter and Enter scores the quiz", async () => {
   await open([QUIZ]);
-  for (const [at, right] of RIGHT.slice(0, 9).entries()) {
-    await screen.findByText(`Question ${at + 1}`, { selector: ".mc-card-part" });
+  for (const [index, right] of RIGHT.slice(0, 9).entries()) {
+    await at(index + 1);
     await answer(right);
     key("Enter");
   }
-  await screen.findByText("Question 10", { selector: ".mc-card-part" });
+  await at(10);
   await answer(RIGHT[9] ?? 0);
   const score = screen.getByRole("button", { name: "See the score" });
   expect(score.querySelector("kbd")?.textContent).toBe("Enter");
@@ -147,7 +157,7 @@ test("works by mouse: pick a choice, Check, Next question", async () => {
   fireEvent.click(check);
   await screen.findByText("Right.");
   fireEvent.click(screen.getByRole("button", { name: /Next question/ }));
-  await screen.findByText("Question 2", { selector: ".mc-card-part" });
+  await at(2);
 });
 
 test("ends with the score, the best score and passed, and Try again starts over", async () => {
@@ -163,8 +173,8 @@ test("ends with the score, the best score and passed, and Try again starts over"
   expect(count()).toBe("Finished · 10 of 10 right");
 
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-  await screen.findByText("Question 1", { selector: ".mc-card-part" });
-  expect(count()).toBe("Question 1 of 10 · 0 right so far");
+  await at(1);
+  expect(count()).toBe("");
 });
 
 test("7 of 10 does not pass, and the best score stays the better one", async () => {
@@ -207,7 +217,7 @@ test("goes to a lesson part and comes back to the same question, checked", async
   await screen.findByRole("radiogroup", { name: "Choices" });
   await answer(0);
   key("Enter");
-  await screen.findByText("Question 2", { selector: ".mc-card-part" });
+  await at(2);
   await answer(0);
   expect(screen.getByText("Not quite.")).toBeTruthy();
 
@@ -217,7 +227,8 @@ test("goes to a lesson part and comes back to the same question, checked", async
     await router.navigate(-1);
   });
   await screen.findByText("Not quite.");
-  expect(count()).toBe("Question 2 of 10 · 1 right so far");
+  expect(position()).toBe("2 of 10");
+  expect(count()).toBe("1 right so far");
   // Still opened from where it was first: the lesson was a trip, not the way in.
   expect(bar().getByRole("link", { name: "Cards & quizzes" }).getAttribute("href")).toBe("/cards");
 });

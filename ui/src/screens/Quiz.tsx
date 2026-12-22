@@ -1,9 +1,9 @@
 /*
  * `#/quiz/<slug>`: a quiz (S8, S10; docs/design/mvp.md, "System design"), full screen under the
- * problem's bar. One question at a time with its choices (keys A to D); **Check** (Enter) marks the
- * right choice at once, says why and links to the lesson part, **Next question →** goes on. The
- * last answer scores the attempt, which the server keeps (`POST …/attempts`): the score, the best
- * score and whether it passed (80 %), and Try again.
+ * problem's bar, which says the score so far (C7). One question at a time with its choices (keys A
+ * to D); **Check** (Enter) marks the right choice at once, says why and links to the lesson part,
+ * **Next question →** goes on. The last answer scores the attempt, which the server keeps (`POST
+ * …/attempts`): the score, the best score and whether it passed (80 %), and Try again.
  */
 import { Check, FileQuestion, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -17,7 +17,7 @@ import { lessonOf, type Path, readPath } from "./learn/path";
 import { useSessionBar } from "./session/back";
 import { FRESH, type KeptQuiz, keepQuiz, keptQuiz } from "./session/keptQuiz";
 import { Frame, Key, Progress, useScreenKeys } from "./session/parts";
-import { SessionBar } from "./session/SessionBar";
+import { rightSoFar, SessionBar } from "./session/SessionBar";
 import { wikiPath } from "./wiki/links";
 import { Markdown } from "./workspace/Markdown";
 import type { ProblemBack } from "./workspace/setNavigation";
@@ -188,18 +188,11 @@ function Taking({ quiz, path, back }: { quiz: Quiz; path: Path | null; back: Pro
   }, [question, pick, check, next, checked, result]);
   useScreenKeys(keys);
 
-  const rightSoFar = rights.filter(Boolean).length + (checked?.right ? 1 : 0);
+  const right = rights.filter(Boolean).length + (checked?.right ? 1 : 0);
   const count = result
     ? `Finished · ${result.attempt.score} of ${result.attempt.questions} right`
-    : `Question ${index + 1} of ${total} · ${rightSoFar} right so far`;
-  const bar = (
-    <SessionBar
-      title={`Quiz: ${quiz.title}`}
-      subject={quiz.subject}
-      topic={quiz.topic}
-      count={count}
-    />
-  );
+    : rightSoFar(right, index > 0 || checked !== null);
+  const bar = <SessionBar title={`Quiz: ${quiz.title}`} count={count} />;
 
   if (result) {
     return (
@@ -217,7 +210,6 @@ function Taking({ quiz, path, back }: { quiz: Quiz; path: Path | null; back: Pro
       <Frame>
         <Progress at={index + 1} of={total} label="Questions in this quiz" />
         <section className="mc-card" aria-label={`Question ${question.number}`}>
-          <p className="mc-card-part">Question {question.number}</p>
           <div className="mc-card-question">
             <Markdown text={question.question} />
           </div>

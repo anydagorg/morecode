@@ -1,11 +1,12 @@
 /*
- * A card session and a quiz (docs/design/mvp.md, "System design"): the problem's bar with a counter
- * where Run and Submit are, and a column at most 640 px wide under it. The screen's box scrolls by
- * itself in a short window; the document never does. Every colour comes from a theme: only
- * `--mc-*` variables here (scripts/check-colours.mjs).
+ * A card session and a quiz (docs/design/mvp.md, "System design"): the problem's bar with the score
+ * where Run and Submit are, and a column at most 640 px wide under it. The page is the theme's page
+ * surface (white in Paper), from `.mc-main`, so the card is a callout on it (C7). The screen's box
+ * scrolls by itself in a short window; the document never does. Every colour comes from a theme:
+ * only `--mc-*` variables here (scripts/check-colours.mjs).
  */
 
-/* The bar: what is left of the problem's "Run" and "Submit" says how far along the screen is. */
+/* The bar: where the problem has "Run" and "Submit", the score so far. */
 .mc-bar-count {
   color: var(--mc-color-muted);
   font-size: calc(13px * var(--mc-text-scale));
@@ -18,7 +19,6 @@
   box-sizing: border-box;
   height: 100%;
   overflow: auto;
-  background: var(--mc-color-paper);
 }
 
 .mc-session-inner {
