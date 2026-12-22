@@ -136,21 +136,36 @@ test("Review: a group per subject with its own columns, and the badge counts a d
   expect(where()).toBe("/study/system-design/caching?from=review");
 });
 
-test("Today: the decks are rows of the queue, Pick up has a card per section, and the cards known are counted", async () => {
+test("Today: the queue in a group per subject, each deck with its cards due and no pill, Pick up has a card per section, and the cards known are counted", async () => {
   const { where } = open("/today", withDecks());
-  const table = await main().findByRole("table");
-  await waitFor(() => expect(rowNames(table)).toHaveLength(4));
-  expect(rowNames(table)).toEqual([
-    "Two Sum",
-    "Caching",
-    "Longest Substring Without Repeating Characters",
-    "Requirements",
+  const algorithms = await main().findByRole("region", { name: "Algorithms · 2 problems" });
+  expect(
+    main()
+      .getAllByRole("heading", { level: 3 })
+      .map((label) => label.textContent),
+  ).toEqual(["Algorithms · 2 problems", "System design · 2 decks"]);
+  const problems = within(algorithms).getByRole("table");
+  expect(rowNames(problems)).toEqual(["Two Sum", "Longest Substring Without Repeating Characters"]);
+  expect(headsOf(problems)).toEqual(["Problem", "Topic", "Open"]);
+  const decks = within(main().getByRole("region", { name: "System design · 2 decks" })).getByRole(
+    "table",
+  );
+  expect(headsOf(decks)).toEqual(["Deck", "Open"]);
+  expect(
+    [...decks.querySelectorAll(".mc-list-name")].map((cell) =>
+      [...cell.children].map((part) => part.textContent),
+    ),
+  ).toEqual([
+    ["Caching", "3 cards due"],
+    ["Requirements", "2 cards due"],
   ]);
-  expect(within(table).getByText("System design · 3 cards")).toBeTruthy();
-  expect(within(table).getByText("System design · 2 cards")).toBeTruthy();
+  // A pill is a topic: none names a subject.
+  const pills = [...document.querySelectorAll(".mc-today-topic")].map((pill) => pill.textContent);
+  expect(pills).toEqual(["Arrays & Hashing", "Sliding Window"]);
   const numbers = await main().findByRole("list", { name: "Your numbers" });
   await waitFor(() => expect(numbers.textContent).toContain("3 of 17 cards known"));
-  expect(numbers.textContent).toContain("4 due today");
+  expect(numbers.textContent).toMatch(/4 due(?! today)/);
+  expect(main().getByRole("link", { name: "Start review · 4" })).toBeTruthy();
 
   const pick = await main().findByRole("region", { name: "Pick up where you left off" });
   const design = await within(pick).findByText("Continue Caching");
@@ -171,6 +186,16 @@ test("Today: the decks are rows of the queue, Pick up has a card per section, an
 
   await click(main().getByRole("link", { name: /^Start review/ }));
   expect(where()).toBe("/problems/two-sum?from=review");
+});
+
+test("Today: with one subject due the list has no label, though both are installed", async () => {
+  const mock = createMockApi({ subjects: BOTH });
+  mock.data.reviews.clear();
+  mock.data.reviews.set("two-sum", mockReview(0, { step: 0 }));
+  open("/today", mock);
+  await sidebar().findByRole("group", { name: "System design" });
+  await waitFor(() => expect(rowNames(main().getByRole("table"))).toEqual(["Two Sum"]));
+  expect(main().queryByRole("heading", { level: 3 })).toBeNull();
 });
 
 test("Ctrl K finds System design's lesson, deck and quiz, each labelled with its section", async () => {
@@ -220,7 +245,7 @@ test("with only Algorithms installed, Today, Review and Ctrl K are as they were"
   await waitFor(() => expect(rowNames(table)).toHaveLength(2));
   expect(rowNames(table)).toEqual(["Two Sum", "Longest Substring Without Repeating Characters"]);
   const numbers = await main().findByRole("list", { name: "Your numbers" });
-  await waitFor(() => expect(numbers.textContent).toContain("2 due today"));
+  await waitFor(() => expect(numbers.textContent).toMatch(/2 due(?! today)/));
   expect(numbers.textContent).not.toContain("cards known");
   expect(main().queryByText(/^Continue Caching/)).toBeNull();
   expect(await badge()).toContain("2");

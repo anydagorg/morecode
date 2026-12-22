@@ -1,6 +1,4 @@
-import { Play } from "lucide-react";
 import { useCallback, useEffect } from "react";
-import { Link } from "react-router";
 import { SYSTEM_DESIGN } from "../addresses";
 import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
@@ -10,7 +8,7 @@ import { ErrorState, Loading } from "../shell/states";
 import { useSubjects } from "../shell/subjects";
 import { useLoad } from "../shell/useLoad";
 import { readPath } from "./learn/path";
-import { rowAddress } from "./review/queue";
+import { StartReview } from "./review/StartReview";
 import { DueForReview } from "./today/DueTable";
 import { Numbers } from "./today/Numbers";
 import { PickUp } from "./today/PickUp";
@@ -35,9 +33,10 @@ function Waiting({
 
 /**
  * `#/today`, where the app opens (docs/design/mvp.md, "Today"): the date, Today and Start review;
- * one line of numbers; the problems due; where the learning path stands (or Start here, on a first
- * start); and this week. The one primary button is Start review while something is due, else Pick
- * up's. The reviews, the path, the activity and the totals load apart, so one failing still
+ * one line of numbers; what is due, in a group per subject; where the learning path stands (or
+ * Start here, on a first start); and this week. How many are due is in the line of numbers and on
+ * the button, and nowhere else (C12). The one primary button is Start review while something is due,
+ * else Pick up's. The reviews, the path, the activity and the totals load apart, so one failing still
  * shows the rest; all are read each time the screen opens, and the reviews again when the topics are
  * hidden or shown over it (each problem says whether its topics are hidden).
  */
@@ -100,7 +99,6 @@ export function Today() {
           total: totals.data.areas.reduce((all, area) => all + area.cards, 0),
         }
       : undefined;
-  const first = due[0];
 
   return (
     <div className="mc-page mc-today">
@@ -108,12 +106,7 @@ export function Today() {
         <p className="mc-today-date">{todayHeading(now)}</p>
         <div className="mc-today-title">
           <h1 className="mc-page-title">Today</h1>
-          {first && (
-            <Link className="mc-button mc-button-primary mc-today-start" to={rowAddress(first)}>
-              <Play className="lucide" aria-hidden="true" />
-              Start review
-            </Link>
-          )}
+          <StartReview queue={due} />
         </div>
 
         <div className="mc-today-line">
@@ -122,7 +115,8 @@ export function Today() {
           totals.status === "ready" ? (
             <Numbers
               streak={activity.data.streak}
-              reviews={reviews.data}
+              due={due.length}
+              estimateSeconds={estimate}
               solved={totals.data.areas.reduce((all, area) => all + area.solved, 0)}
               total={totals.data.areas.reduce((all, area) => all + area.total, 0)}
               cards={cards}
@@ -133,7 +127,7 @@ export function Today() {
         </div>
 
         {reviews.status === "ready" ? (
-          <DueForReview due={reviews.data.queue} estimateSeconds={estimate} />
+          <DueForReview due={due} />
         ) : (
           <Waiting what="the problems due" load={reviews} />
         )}
@@ -142,7 +136,7 @@ export function Today() {
           <PickUp
             path={path.data}
             design={designPath.status === "ready" ? designPath.data : null}
-            primary={first === undefined}
+            primary={due.length === 0}
           />
         ) : (
           <Waiting what="your path" load={path} />
