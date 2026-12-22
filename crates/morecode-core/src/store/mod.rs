@@ -116,7 +116,7 @@ pub use clock::{Clock, Date, ManualClock, SystemClock};
 pub use custom_cases::{CaseOrigin, CustomCase, NewCustomCase};
 pub use drafts::{Draft, Worked};
 pub use error::{Result, StoreError};
-pub use folds::{FOLDED_SECTIONS_SETTING, OPEN_DECKS_SETTING};
+pub use folds::{FOLDED_SECTIONS_SETTING, OPEN_DECKS_SETTING, OPEN_TOPICS_SETTING};
 pub use index::{Difficulty, IndexProblem};
 pub use migrations::LATEST_VERSION;
 pub use not_run::NotRun;

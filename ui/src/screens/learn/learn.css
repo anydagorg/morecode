@@ -61,6 +61,11 @@
   font-size: calc(13px * var(--mc-text-scale));
 }
 
+.mc-learn-done b {
+  color: var(--mc-color-ink);
+  font-weight: 600;
+}
+
 .mc-learn-group + .mc-learn-group {
   margin-top: 24px;
 }
@@ -113,8 +118,89 @@
   font-weight: 500;
 }
 
+/* A part of a topic that folds open (C6) is lighter than the topic over it. */
+.mc-learn-part .mc-learn-name {
+  font-weight: 400;
+}
+
+/* The current topic, and the row Continue is on, which may be one of its parts. */
+.mc-learn-row[data-within] .mc-learn-name,
 .mc-learn-row[data-current] .mc-learn-name {
   font-weight: 600;
+}
+
+/*
+ * A topic that folds open into its parts (C6): the chevron before its name, as a deck's on Cards &
+ * quizzes, and "11 parts" after it. The fold is a button, so the row cannot be one link: the name's
+ * link covers the row, and the button lies over it.
+ */
+.mc-learn-folding {
+  position: relative;
+}
+
+.mc-learn-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.mc-learn-link::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.mc-learn-link:focus-visible {
+  outline: none;
+}
+
+.mc-learn-link:focus-visible::after {
+  outline: 2px solid var(--mc-color-accent);
+  outline-offset: -2px;
+}
+
+.mc-learn-chevron {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(20px * var(--mc-text-scale));
+  height: calc(20px * var(--mc-text-scale));
+  margin: 0 6px 0 -4px;
+  padding: 0;
+  border: none;
+  border-radius: var(--mc-ui-radius-control);
+  background: none;
+  color: var(--mc-color-muted);
+  vertical-align: -4px;
+  cursor: pointer;
+}
+
+.mc-learn-chevron:hover {
+  background: var(--mc-color-paper200);
+  color: var(--mc-color-ink);
+}
+
+.mc-learn-chevron .lucide {
+  width: calc(14px * var(--mc-text-scale));
+  height: calc(14px * var(--mc-text-scale));
+}
+
+.mc-learn-parts {
+  margin-left: 8px;
+  color: var(--mc-color-muted);
+  font-size: calc(13px * var(--mc-text-scale));
+}
+
+.mc-learn-part-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A part's name, indented under its topic's. */
+.mc-learn-part .mc-learn-title {
+  padding-left: calc(26px * var(--mc-text-scale));
 }
 
 .mc-learn-time,

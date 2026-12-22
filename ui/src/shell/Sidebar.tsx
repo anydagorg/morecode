@@ -46,12 +46,20 @@ import { UpdateCard } from "./UpdateCard";
 import { type DueCount, useDueCount } from "./useDueCount";
 import "./Sidebar.css";
 
-/** The brand: the mark alone, as the app icon draws it without its tile, then the name; a link to Today. */
-export function Brand() {
+/**
+ * The brand: the mark, as the app icon draws it without its tile, then the name; a link to Today. A
+ * problem's bar has the mark alone (C10), and the name is then only the link's accessible name.
+ */
+export function Brand({ markAlone = false }: { markAlone?: boolean }) {
   return (
-    <Link className="mc-brand" to={TODAY} title="MoreCode: Today">
+    <Link
+      className="mc-brand"
+      to={TODAY}
+      title="MoreCode: Today"
+      aria-label={markAlone ? "MoreCode" : undefined}
+    >
       <Mark />
-      <span className="mc-side-text">MoreCode</span>
+      {!markAlone && <span className="mc-side-text">MoreCode</span>}
     </Link>
   );
 }

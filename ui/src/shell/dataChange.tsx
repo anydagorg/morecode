@@ -13,6 +13,7 @@ import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { setFoldedSections } from "../foldedSections";
 import { setOpenDecks } from "../openDecks";
+import { setOpenTopics } from "../openTopics";
 import { customCases } from "../screens/workspace/customCases";
 import { discardDrafts, holdDrafts } from "../screens/workspace/drafts";
 import { forgetPlace } from "../screens/workspace/place";
@@ -75,6 +76,7 @@ export function useDataChange(): <T>(request: () => Promise<T>) => Promise<T> {
         setTimerOnTyping(api, settings.timer_on_typing);
         setFoldedSections(api, settings.folded_sections);
         setOpenDecks(api, settings.open_decks);
+        setOpenTopics(api, settings.open_topics);
       } catch {
         // The settings stay as they are on screen; the change was made all the same.
       }

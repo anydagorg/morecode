@@ -210,7 +210,7 @@ The Progress tab goes; its review queue was the old place for this.
 
 The List | Roadmap switch, the Roadmap graph and the own-lists menu go.
 
-## Learn (`/learn`; M9, M10)
+## Learn (`/learn`; M9, M10, C6)
 
 - Title **Learn** (B7), "20 topics, easiest first. Start with any one: read its lesson, then solve
   its problems." (B13), and a 240px Action bar with "3 of 20 topics done".
@@ -221,6 +221,20 @@ The List | Roadmap switch, the Roadmap graph and the own-lists menu go.
   in 600 and a **Continue** pill after it, the same as the half-done problem's Open pill on Problems
   (Action fill, white text, 12.5px, 600, radius 4, padding 1px 7px). The row has no status chip
   (B6): the dot and the bar say the state, once.
+- **A topic folds open into its parts** (C6) when two or more of them have cards or a quiz of their
+  own, as a deck does (P5). Algorithms' topics have neither, so its Learn is as above. A 14px chevron
+  comes before the topic's name (a button of its own; the rest of the row still opens the lesson)
+  and "11 parts" (13px, Muted) after it. Open, each part is a row under it, to the part's page: the
+  dot (done when read, empty when not), its name (400) indented 26px, "6 min read", and the 60px
+  Progress bar with "4 of 5 known", or "5 cards" when none was studied; nothing for a part with no
+  cards. **Continue**, with the fill and the 600 name, is on the current topic's next unread part
+  while the topic is open, and on the topic's row when it is folded or every part is read. The
+  current topic is open until a topic is opened or folded; from then on what is open is kept across
+  restarts.
+- **The words follow** (C6): where topics fold open the line is "4 topics in 14 parts, easiest first.
+  Start with any one: read a part, then study its cards." and the counter "**6** of 11 parts read".
+  One topic is "1 topic in 11 parts. Read a part, then study its cards." A group that holds one topic
+  of its own name has no label.
 
 ## A lesson (`/learn/:topic`; M8)
 
@@ -271,14 +285,20 @@ are lessons in Foundations.
 
 The workspace keeps everything it does today (ruff, find and replace, resizable panes, the diff,
 the timer). What changes:
-- The top bar: Chrome fill, 48px, a Chrome line under it. At the left the problem's one back,
+- The top bar: Chrome fill, 48px, a Chrome line under it. At the left the mark alone, a link to
+  Today (B10, C10: "MoreCode" is its accessible name and is not written), then the problem's one back,
   named after where it was opened from: "‹ Fixed window · lesson" (the part of the lesson it came
   from), "‹ Review", or "‹ Problems" (the list with its filters, also for a problem opened from
   nowhere), then "/", the name (600), its Difficulty and Topic pills, and the star (amber
   when starred). At the right the timer in a mono pill (Not started colours; after an accepted
   Submit, Easy colours with a tick and the time it took; it starts on the first change to the code,
-  and its time is then in the accent colour while it runs), **Reset**, **Run** (an outlined play icon)
-  and **Submit** (primary).
+  and its time is then in the accent colour while it runs), **Reset** (its icon alone, a 32px button; it
+  asks before it resets), **Run** (an outlined play icon and its word), **Submit** (primary, its word),
+  and **Settings** (its icon alone). The two icons have their names as tooltips and accessible names.
+- The name has all the room the rest leaves: at 1280px "Longest Substring Without Repeating
+  Characters" is whole, with the timer running too. In a narrower window the name is what gives way,
+  and the bar stays on one line down to 800px; the Question tab's heading has the name whole. A card
+  session and a quiz have the same mark and Settings icon.
 - The left pane's tabs: **Question**, **Hints**, **Lesson** (the topic's lesson), **Submissions**.
 - Under the statement, a Callout: "Stuck? Reread **Hash maps: When to reach for it**". It opens
   the Lesson tab at that part, beside the code, and the problem is not left. The Question tab has
@@ -341,9 +361,10 @@ sidebar still fits 460px of height with both sections open. A section shows only
 its subject is installed (S2).
 
 **A section's places (S4).** Problems, both Learns and Cards & quizzes have the section's name over
-their title (12px, 600, Muted). System design's Learn is Learn's screen (S5): "14 topics, easiest
-first. Start with any one: read its lesson, then study its cards.", groups, plain dots, Continue,
-and "6 of 14 known" with its 60px bar where Algorithms has "2 of 6 solved". A lesson is the lesson
+their title (12px, 600, Muted). System design's Learn is Learn's screen (S5): groups, plain dots,
+Continue, and "6 of 14 known" with its 60px bar where Algorithms has "2 of 6 solved". Its topics
+fold open into their parts, and the line and the counter under the title count parts (C6; "Learn"
+above): "1 topic in 11 parts. Read a part, then study its cards." and "6 of 11 parts read". A lesson is the lesson
 screen: breadcrumb "System design / Caching", facts "Building blocks · 12 min read · builds on
 Requirements and estimates · 6 of 14 cards known", the parts as above (S14). Every part ends with
 **Practice this part** (P5): the part's flashcards and, when one is its, its quiz. Its last part's

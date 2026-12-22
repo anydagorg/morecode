@@ -5,6 +5,7 @@ import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { setFoldedSections } from "../foldedSections";
 import { setOpenDecks } from "../openDecks";
+import { setOpenTopics } from "../openTopics";
 import { PROBLEM_PATH } from "../screens/practice/address";
 import { visitedProblems } from "../screens/problems/lastOpened";
 import { primaryOf } from "../theme/primary";
@@ -44,6 +45,7 @@ function useSavedTheme() {
         setTimerOnTyping(api, settings.timer_on_typing);
         setFoldedSections(api, settings.folded_sections);
         setOpenDecks(api, settings.open_decks);
+        setOpenTopics(api, settings.open_topics);
       })
       .catch(() => {});
     return () => controller.abort();

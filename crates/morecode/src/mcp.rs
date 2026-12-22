@@ -571,6 +571,10 @@ struct SettingsUpdate {
     /// slug>` (`system-design/foundations`), replacing the list; `[]` folds every one.
     #[serde(skip_serializing_if = "Option::is_none")]
     open_decks: Option<Vec<String>>,
+    /// The topics of Learn to keep open into their lesson parts, each as `<subject>/<topic slug>`
+    /// (`system-design/foundations`), replacing the list; `[]` folds every one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    open_topics: Option<Vec<String>>,
 }
 
 #[derive(Deserialize, Serialize, JsonSchema)]
@@ -1470,8 +1474,10 @@ impl Server {
                        topics are hidden until it is solved, `remember_place`, whether the app \
                        opens where the user left off, `timer_on_typing`, whether the solve timer \
                        starts on the first change to the code, `folded_sections`, the \
-                       sidebar's sections folded to their name, and `open_decks`, the decks of \
-                       Cards & quizzes open into their lesson parts.",
+                       sidebar's sections folded to their name, `open_decks`, the decks of \
+                       Cards & quizzes open into their lesson parts, and `open_topics`, the \
+                       topics of Learn open into theirs (null until one was opened or folded: the \
+                       current topic is then open).",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_settings(&self) -> CallToolResult {

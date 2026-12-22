@@ -72,20 +72,23 @@ An unknown address shows "No such screen" in the shell. `App.test.tsx` holds eac
 ### The shell
 
 `shell/Shell.tsx` draws the [sidebar](#the-sidebar) beside the screen on every address but a problem,
-and on a problem the **workspace bar** (`shell/WorkspaceBar.tsx`) above it: the brand (the mark alone, as in the sidebar), the problem's
+and on a problem the **workspace bar** (`shell/WorkspaceBar.tsx`) above it: the mark alone (`<Brand markAlone />`, C10: its
+accessible name is "MoreCode", which only the sidebar writes), the problem's
 **one back** (the workspace says what it is, with `useBarBack`: "‹ Problems", "‹ Review" or "‹ Fixed
 window · lesson", after where the [problem was opened from](#a-problem); until it has read that the
 place is empty, and with no workspace it is the list as it was left), then the problem's own part (`/`, its name, the difficulty and the topics, the star)
-and its actions (the timer, Reset, Run, Submit), and at the right end Settings and the [update
+and its actions (the timer, Reset, Run, Submit), and at the right end Settings (`SettingsButton`, an icon
+with its name as its tooltip and its `aria-label`, `.mc-app-bar-settings`) and the [update
 button](#the-update-button). The problem's two parts are not drawn by the shell: `WorkspaceBar` has
 a slot for each, and the workspace fills them with `BarPortal` (`createPortal`, through a
 `BarSlotsProvider` that wraps the app in `Shell.tsx`), so `Workspace.tsx` and `CodePane.tsx` keep
-the state they draw from. The bar wraps rather than clipping, and is one row at 1280 px with the
-timer running (`desktop/e2e/resize.mjs`). A problem has the design's 14 px text like every other
+the state they draw from. The bar wraps rather than clipping (as it does while Reset asks, in a window too
+narrow for the question), and is one row at 1280 px, with the name whole and the timer running, and at
+800 px, where the name is what is cut (`desktop/e2e/resize.mjs`). A problem has the design's 14 px text like every other
 screen. Settings is a screen, [a page](#settings): the sidebar's Settings is a link to it, and the
 bar's button opens the [quick panel](#the-quick-panel) first, whose **All settings** goes to the page.
 
-A **card session and a quiz** have this bar too (`isSessionPath`, S10): the same brand and one back, then
+A **card session and a quiz** have this bar too (`isSessionPath`, S10): the same mark, Settings icon and one back, then
 "/", the screen's name (**Flashcards**, **Quiz: Choosing a cache**) and its pills (the subject, the
 topic, and a part's session its part as a third pill, P5), and where the timer, Run and Submit are,
 the counter ("Card 4 of 14 · 3 due", "Question 3 of 10 · 2 right so far"). `screens/session/SessionBar.tsx`
@@ -171,8 +174,8 @@ Both work **only with the [desktop bridge](desktop.md#the-bridge)** (`useDesktop
 (`--mc-color-mutedBorder`) at its right. From the top:
 
 - **The brand**, the mark alone (`Mark`, 20 px, `.mc-mark`: the frame in the ink of its surroundings,
-  the dot in `--mc-color-accent`, no tile, B10) and "MoreCode", a link to Today (`Brand`, which the
-  workspace bar shows too). The mark is the app icon's drawing (`desktop/build/icon.svg`) without
+  the dot in `--mc-color-accent`, no tile, B10) and "MoreCode", a link to Today (`Brand`; the
+  workspace bar has it without the word, `markAlone`). The mark is the app icon's drawing (`desktop/build/icon.svg`) without
   the icon's tile; no theme has a `brandTile` key any more.
 - **Search**, a button with `Ctrl K` in mono at its right (`aria-keyshortcuts="Control+K"`);
   it opens the [jump box](#the-jump-box), and no longer navigates to the list. In the rail it is the
@@ -917,8 +920,9 @@ old addresses [redirect](#addresses). The roadmap's routes, `GET /api/roadmaps` 
   accent's soft background with the accent's text, and the star (the Problems screen's `useStars`,
   "Star <title>", `aria-pressed`, "Could not star …" as an alert). `topics` may be empty. With
   [the topics hidden](#hidden-topics) the pills are one "Topic hidden" with a **Show** button. The
-  name gives way first, with an ellipsis and the whole name in its tooltip, so that the pills stay
-  on one row; they wrap only when what the name (8em), the slash and the star leave is too narrow,
+  name is cut only when the bar has no room left (C10), and gives way first, with an ellipsis and the
+  whole name in its tooltip, so that the pills stay
+  on one row; they wrap only when what the name (2em), the slash and the star leave is too narrow,
   and never below their widest pill.
 - **The back and the order row** (`LeftPane.tsx`, `workspace/setNavigation.ts`). A problem has **one
   back**, in the workspace bar, named after where it was opened from, and it goes to the place it
@@ -965,7 +969,8 @@ old addresses [redirect](#addresses). The roadmap's routes, `GET /api/roadmaps` 
   [`wiki:` link](#wiki-pages) opens that page in [the panel](#a-problem), and web links open outside it;
   any other link does nothing, as the hash holds the app's route. The video is a link with the
   problem's title, and plain text while the browser says it is offline.
-- **Actions** (`CodePane.tsx`, in the bar's second slot): [the timer](#the-timer), Reset (asks
+- **Actions** (`CodePane.tsx`, in the bar's second slot): [the timer](#the-timer), Reset (its icon alone,
+  `.mc-bar-icon`, 32 px wide, named by `aria-label` and `title`; it asks
   first, in line: "Replace your code with the starter code?" with **Reset code** and **Cancel**), Run
   and Submit, the primary button, with no icon. The [console](#the-console) is under the editor. The
   save state ("Saved", "Saving…", "Not saved: …" with **Retry now**, a status region) and **Format**
@@ -1319,8 +1324,10 @@ held time is Continue, Back to <title> or Back, not Problems.
 
 ## Learn
 
-`#/learn`: `screens/Learn.tsx` (M9, M10; `docs/design/mvp.md`, "Learn"), the whole of `GET /api/path`
-([api.md](api.md)) in one page that scrolls (`.mc-page`). `screens/learn/path.ts` has what Learn and a
+`#/learn`: `screens/Learn.tsx` (M9, M10, C6; `docs/design/mvp.md`, "Learn"), the whole of
+`GET /api/path` ([api.md](api.md)) in one page that scrolls (`.mc-page`), read together with
+`GET /api/decks` and `GET /api/quizzes` of its subject, which say which parts have cards or a quiz of
+their own (`useLearn` in `screens/learn/folds.ts`). `screens/learn/path.ts` has what Learn and a
 lesson ask of the path (`usePath`, `lessonOf`, `partPath`, `groupsOf`, `nextUnsolved`, with property
 tests); the server decides every state, and nothing here counts one.
 
@@ -1328,7 +1335,8 @@ tests); the server decides every state, and nothing here counts one.
   problems." (B13: the order is the roadmap's, easiest first, a suggestion; a learner may start
   with any topic, so no topic has a number), and a 240 px bar in the action colour with "3 of 20 topics done" (`done` of `total`).
 - **The groups**: the path's topics in its order, cut into runs of the same `group` (`groupsOf`), each
-  a heading in the label style over a list; a path without groups is one list with no heading.
+  a heading in the label style over a list; a path without groups is one list with no heading,
+  and a group that holds one topic of its own name draws none (`repeatsTopic`, C6).
 - **A row** (40 px, a link to the topic's [lesson](#a-lesson)): the 16 px
   [status dot](#shared-parts), with no number, whose accessible name is the state (B6: the row has no
   chip to say it again); the name (500, 600 for the path's `current`, whose row is on the row-hover fill and
@@ -1338,6 +1346,27 @@ tests); the server decides every state, and nothing here counts one.
   ([core.md](core.md#the-current-topic)), has a **Continue** [action pill](#shared-parts) right
   after its name (`.mc-learn-title` holds the two), so exactly one row has it, and none when every
   topic is done (`current` is null). The server decides which; Learn only draws it.
+- **A topic folds open into its parts** (C6) when two or more of its lesson's parts have cards or a
+  quiz of their own (`foldsInto`, the test of a [deck](#cards--quizzes)). None of Algorithms' has, so
+  its Learn has none of this. The topic's row (`FoldingRow`, `.mc-learn-folding`) is then not one
+  link: a chevron before the name (`.mc-learn-chevron`, a button with `aria-expanded`, "Show the
+  parts of Foundations") lies over the name's link, which covers the rest of the row, and "11 parts"
+  follows the name. Open, an `ol` ("The parts of Foundations") has a row per part (`LessonPartRow`,
+  `.mc-learn-part`), a link to the part's address (`partPath`): the dot, done when the part is read;
+  its name, indented 26 px; its `minutes`; and the bar with "4 of 5 known", or "5 cards" while none
+  of them was answered, from the deck's part. A part with no cards has nothing there.
+- **Continue in an open topic** (`continueIn`) is on its first part not read, whose row then has the
+  fill and is the `aria-current="step"`, in place of the topic's row, whose name stays 600
+  (`data-within`). Folded, or with every part read
+  and only cards left, it is on the topic's row.
+- **Which topics are open** is the `open_topics` setting (`openTopics.ts`, kept as `open_decks` is): a
+  list of `<subject>/<topic>` saved with `PATCH /api/settings`, read at the start and after a reset or
+  restore. It is null until a topic is opened or folded, and the current topic is then the one
+  open; the first press saves what is on screen, with that change. An empty list is every topic
+  folded, the current one too.
+- **The words** (`lede`): where a topic folds open, the head counts parts, "4 topics in 14 parts,
+  easiest first. Start with any one: read a part, then study its cards." and "**6** of 11 parts read"
+  (`partsRead`, over every lesson of the path). One topic is "1 topic", with no order to start in.
 - No path (none in any pack) is an empty state; a failed read, an error with Try again. The
   [paused timer](#the-timer) shows above it all.
 
@@ -1345,7 +1374,7 @@ tests); the server decides every state, and nothing here counts one.
 `usePath(subject)` reads `GET /api/path?subject=system-design` (Algorithms' read has no query, as
 before), `lessonPath` and `partPath` take the subject for their addresses, and what differs is said in
 one place each: the label "System design" over the title ([sections](#sections-s1)), "…then study its
-cards." in the lede, and **"2 of 6 known"** where Algorithms says "2 of 6 solved" (`knownOf` in
+cards." in the lede, topics that fold open into their parts (C6), and **"2 of 6 known"** where Algorithms says "2 of 6 solved" (`knownOf` in
 `learn/path.ts`; "No cards yet" for a topic with no deck): the cards of its deck whose last answer
 was right, the path's `known` of `cards`; a lesson's facts say "2 of 6 cards known". The mock API
 gives the sample pack's decks and answers them (`api/mockCards.ts`; `createMockApi({ cards })` says

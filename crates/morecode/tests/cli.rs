@@ -1004,6 +1004,7 @@ fn settings_and_the_machine() {
             "timer_on_typing",
             "folded_sections",
             "open_decks",
+            "open_topics",
         ],
     );
     assert_eq!(home.ok(&["config", "get", "theme"]), "system\n");
@@ -2030,6 +2031,16 @@ fn study_part_studies_the_cards_of_one_lesson_part() {
     assert_eq!(
         home.ok(&["config", "set", "open_decks", "none"]),
         "open_decks = []\n"
+    );
+    // So is which topics are open on Learn.
+    assert_eq!(home.ok(&["config", "get", "open_topics"]), "null\n");
+    assert_eq!(
+        home.ok(&["config", "set", "open_topics", "system-design/caching"]),
+        "open_topics = [\"system-design/caching\"]\n"
+    );
+    assert_eq!(
+        home.ok(&["config", "set", "open_topics", "none"]),
+        "open_topics = []\n"
     );
 }
 

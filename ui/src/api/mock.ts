@@ -1113,13 +1113,20 @@ function updateSettings(
       );
     }
     const { code_size_px, app_text_percent, blind, remember_place, timer_on_typing } = update;
-    const { folded_sections, open_decks } = update;
+    const { folded_sections, open_decks, open_topics } = update;
     const deckName = /^(algorithms|system-design)\/[a-z0-9-]+$/;
     if (open_decks != null && !open_decks.every((deck) => deckName.test(deck))) {
       return refuse(
         422,
         "invalid_open_decks",
         "open_decks is a list of decks, each as `<subject>/<topic slug>`",
+      );
+    }
+    if (open_topics != null && !open_topics.every((topic) => deckName.test(topic))) {
+      return refuse(
+        422,
+        "invalid_open_topics",
+        "open_topics is a list of topics, each as `<subject>/<topic slug>`",
       );
     }
     if (code_size_px != null && (code_size_px < 10 || code_size_px > 28)) {
@@ -1142,6 +1149,7 @@ function updateSettings(
     // Each once, as the first fold left it.
     if (folded_sections != null) data.settings.folded_sections = [...new Set(folded_sections)];
     if (open_decks != null) data.settings.open_decks = [...new Set(open_decks)];
+    if (open_topics != null) data.settings.open_topics = [...new Set(open_topics)];
     return json(data.settings);
   });
 }
@@ -1289,6 +1297,7 @@ export function createMockApi(
       timer_on_typing: true,
       folded_sections: [],
       open_decks: [],
+      open_topics: null,
     } as Schemas["Settings"],
     machine: machine(),
     agents: agents(),

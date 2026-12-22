@@ -211,18 +211,17 @@ test("in the rail a label is a line and still folds its section", async () => {
 
 test("System design's Learn is Learn's screen, with what is known where problems were solved", async () => {
   open("/sd/learn");
-  await screen.findByText(/ topics done$/);
-  expect(
-    main().getByText(/^4 topics, easiest first\. Start with any one: read its lesson, then/),
-  ).toBeTruthy();
-  expect(main().getByText("0 of 4 topics done")).toBeTruthy();
+  // Its topics fold open into their parts (C6; Learn.folds.test.tsx), so it counts parts.
+  await screen.findByText(
+    /^4 topics in \d+ parts, easiest first\. Start with any one: read a part, then study its cards\.$/,
+  );
   // Groups, in the path's order.
   expect(
     main()
       .getAllByRole("heading", { level: 2 })
       .map((one) => one.textContent),
   ).toEqual(["Foundations", "Building blocks"]);
-  const rows = main().getAllByRole("link");
+  const rows = [...document.querySelectorAll<HTMLElement>(".mc-learn-folding")];
   expect(rows.map((one) => one.querySelector(".mc-learn-name")?.textContent)).toEqual([
     "Requirements",
     "Load balancing",
@@ -232,11 +231,11 @@ test("System design's Learn is Learn's screen, with what is known where problems
   // Cards known: none of Caching's five is answered.
   const caching = rows[2];
   expect(caching?.querySelector(".mc-learn-solved")?.textContent).toBe("0 of 5 known");
-  expect(caching?.getAttribute("href")).toBe("/sd/learn/caching");
+  expect(caching?.querySelector("a")?.getAttribute("href")).toBe("/sd/learn/caching");
   expect(main().queryByText(/solved/)).toBeNull();
-  // Continue is on the first topic not started (B14), and the dots are plain.
-  expect(main().getAllByText("Continue")).toHaveLength(1);
-  expect(rows[0]?.querySelector(".mc-action-pill")?.textContent).toBe("Continue");
+  // Continue is in the first topic not started (B14), open on its first part.
+  const pill = main().getByText("Continue");
+  expect(rows[0]?.parentElement?.contains(pill)).toBe(true);
 });
 
 test("a part read starts a topic, but only its cards are known", async () => {
@@ -250,13 +249,13 @@ test("a part read starts a topic, but only its cards are known", async () => {
   });
   cleanup();
   open("/sd/learn", mock);
-  await screen.findByText(/ topics done$/);
-  const row = main()
-    .getAllByRole("link")
-    .find((one) => one.getAttribute("href") === "/sd/learn/caching") as HTMLElement;
+  const name = await main().findByRole("link", { name: "Caching" });
+  const row = name.closest("li") as HTMLElement;
   expect(row.querySelector(".mc-learn-solved")?.textContent).toBe("0 of 5 known");
-  // Worked on last, so the one to continue.
-  expect(row.querySelector(".mc-action-pill")?.textContent).toBe("Continue");
+  // Worked on last, so the one to continue, at its next part.
+  const next = main().getByRole("link", { current: "step" });
+  expect(row.contains(next)).toBe(true);
+  expect(next.getAttribute("href")).toBe("/sd/learn/caching/cache-invalidation");
 });
 
 test("a System design lesson names its section, and every address stays in it", async () => {
