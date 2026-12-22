@@ -1,6 +1,6 @@
 import { FileQuestion } from "lucide-react";
 import { type RouteObject, useRouteError } from "react-router";
-import { SYSTEM_DESIGN } from "./addresses";
+import { ALGORITHMS, SYSTEM_DESIGN } from "./addresses";
 import { Cards } from "./screens/Cards";
 import { Learn } from "./screens/Learn";
 import { Lesson } from "./screens/Lesson";
@@ -11,6 +11,7 @@ import { QuizScreen } from "./screens/Quiz";
 import { Review } from "./screens/Review";
 import { Settings } from "./screens/Settings";
 import { Study } from "./screens/Study";
+import { NamedSubject, SubjectPage } from "./screens/SubjectPage";
 import { Today } from "./screens/Today";
 import { Workspace } from "./screens/Workspace";
 import { Shell } from "./shell/Shell";
@@ -33,14 +34,48 @@ export const routes: RouteObject[] = [
       { index: true, element: <StartPlace /> },
       { path: "today", element: <Today /> },
       { path: "review", element: <Review /> },
-      { path: "problems", element: <Problems /> },
+      // A subject's places are the tabs of its page (C9), at the addresses they had before it.
+      {
+        element: <SubjectPage key={ALGORITHMS} subject={ALGORITHMS} />,
+        children: [
+          { path: "learn", element: <Learn /> },
+          { path: "problems", element: <Problems /> },
+        ],
+      },
       { path: "problems/:slug", element: <Workspace /> },
-      { path: "learn", element: <Learn /> },
       { path: "learn/:topic/:part?", element: <Lesson /> },
-      // System design's section: the same screens, fed its subject's path (S5).
-      { path: "sd/learn", element: <Learn subject={SYSTEM_DESIGN} /> },
+      // System design has the same screens, fed its subject's path (S5).
+      {
+        element: <SubjectPage key={SYSTEM_DESIGN} subject={SYSTEM_DESIGN} />,
+        children: [
+          { path: "sd/learn", element: <Learn subject={SYSTEM_DESIGN} /> },
+          { path: "cards", element: <Cards /> },
+        ],
+      },
       { path: "sd/learn/:topic/:part?", element: <Lesson subject={SYSTEM_DESIGN} /> },
-      { path: "cards", element: <Cards /> },
+      // And so has every other subject a pack teaches, under its id.
+      {
+        path: "subjects/:subject",
+        element: (
+          <NamedSubject>
+            {(subject) => <SubjectPage key={subject} subject={subject} />}
+          </NamedSubject>
+        ),
+        children: [
+          {
+            path: "learn",
+            element: <NamedSubject>{(subject) => <Learn subject={subject} />}</NamedSubject>,
+          },
+          {
+            path: "cards",
+            element: <NamedSubject>{(subject) => <Cards subject={subject} />}</NamedSubject>,
+          },
+        ],
+      },
+      {
+        path: "subjects/:subject/learn/:topic/:part?",
+        element: <NamedSubject>{(subject) => <Lesson subject={subject} />}</NamedSubject>,
+      },
       // A card session and a quiz are full screen, with a bar of their own, as a problem is (S10).
       { path: "study/:subject", element: <Study /> },
       { path: "study/:subject/:topic", element: <Study /> },

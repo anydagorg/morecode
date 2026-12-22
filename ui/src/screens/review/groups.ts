@@ -4,9 +4,9 @@
  * queue's order inside their group.
  */
 import type { SubjectId } from "../../addresses";
-import type { SubjectSummary } from "../../shell/subjects";
+import { type SubjectSummary, subjectName } from "../../shell/subjects";
 import { plural } from "../cards/cards";
-import { type DeckRow, type QueueRow, SUBJECT_NAMES } from "./queue";
+import type { DeckRow, QueueRow } from "./queue";
 
 export type ProblemRow = Extract<QueueRow, { kind: "problem" }>;
 
@@ -30,7 +30,7 @@ export function dueGroups(
   const order = new Set([...subjects.map(({ id }) => id), ...rows.map(subjectOf)]);
   return [...order].flatMap((subject) => {
     const own = rows.filter((row) => subjectOf(row) === subject);
-    const name = subjects.find(({ id }) => id === subject)?.name ?? SUBJECT_NAMES[subject];
+    const name = subjects.find(({ id }) => id === subject)?.name ?? subjectName(subject);
     return own.length > 0 ? [{ subject, name, rows: own }] : [];
   });
 }

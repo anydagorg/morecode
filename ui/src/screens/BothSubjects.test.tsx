@@ -193,14 +193,14 @@ test("Today: with one subject due the list has no label, though both are install
   mock.data.reviews.clear();
   mock.data.reviews.set("two-sum", mockReview(0, { step: 0 }));
   open("/today", mock);
-  await sidebar().findByRole("group", { name: "System design" });
+  await sidebar().findByRole("link", { name: "System design" });
   await waitFor(() => expect(rowNames(main().getByRole("table"))).toEqual(["Two Sum"]));
   expect(main().queryByRole("heading", { level: 3 })).toBeNull();
 });
 
 test("Ctrl K finds System design's lesson, deck and quiz, each labelled with its section", async () => {
   const { where, router } = open("/today", withDecks());
-  await sidebar().findByRole("group", { name: "System design" });
+  await sidebar().findByRole("link", { name: "System design" });
   await click(sidebar().getByRole("button", { name: "Search" }));
   const input = screen.getByRole("combobox", { name: "Search" });
   await act(async () => fireEvent.change(input, { target: { value: "cach" } }));
@@ -224,7 +224,7 @@ test("Ctrl K finds System design's lesson, deck and quiz, each labelled with its
   await act(async () => {
     await router.navigate("/today");
   });
-  await sidebar().findByRole("group", { name: "System design" });
+  await sidebar().findByRole("link", { name: "System design" });
   await click(sidebar().getByRole("button", { name: "Search" }));
   const again = screen.getByRole("combobox", { name: "Search" });
   await act(async () => fireEvent.change(again, { target: { value: "sliding window" } }));

@@ -1,5 +1,6 @@
 import { Link, useLocation } from "react-router";
-import { ALGORITHMS, learnPath, SYSTEM_DESIGN } from "../../addresses";
+import { ALGORITHMS, learnPath } from "../../addresses";
+import { useSubjectName } from "../../shell/subjects";
 import { useWikiPage, WikiArticle } from "../wiki/WikiArticle";
 import { WikiTimerBar } from "../wiki/WikiTimer";
 import "../problems/problems.css";
@@ -15,15 +16,14 @@ export function LoosePage({ slug }: { slug: string }) {
   const { hash, key } = useLocation();
   const load = useWikiPage(slug);
   const subject = load.status === "ready" ? load.data.subject : ALGORITHMS;
+  const name = useSubjectName(subject);
   return (
     <div className="mc-page mc-lesson">
       <article className="mc-page-inner mc-lesson-inner mc-lesson-loose">
         <WikiTimerBar />
         <nav className="mc-lesson-crumbs" aria-label="Breadcrumb">
-          {/* Under the Learn of the page's own subject (S4). */}
-          <Link to={learnPath(subject)}>
-            {subject === SYSTEM_DESIGN ? "System design" : "Learn"}
-          </Link>
+          {/* Under the page's own subject (C9). */}
+          <Link to={learnPath(subject)}>{name}</Link>
           {load.status === "ready" && (
             <>
               <span aria-hidden="true"> / </span>

@@ -3,7 +3,6 @@ import { Outlet, useLocation } from "react-router";
 import { isSessionPath } from "../addresses";
 import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
-import { setFoldedSections } from "../foldedSections";
 import { setOpenDecks } from "../openDecks";
 import { setOpenTopics } from "../openTopics";
 import { PROBLEM_PATH } from "../screens/practice/address";
@@ -43,7 +42,6 @@ function useSavedTheme() {
         adoptPrimary(primaryOf(settings.primary));
         setRememberPlace(api, settings.remember_place);
         setTimerOnTyping(api, settings.timer_on_typing);
-        setFoldedSections(api, settings.folded_sections);
         setOpenDecks(api, settings.open_decks);
         setOpenTopics(api, settings.open_topics);
       })

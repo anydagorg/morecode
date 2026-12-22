@@ -83,12 +83,13 @@ async function take(mock: Mock, slug: string, answers: number[]) {
   return ((await answer.json()) as Schemas["QuizResult"]).quiz;
 }
 
-test("one list, with no tabs: a row per topic in Learn's order, with its counts", async () => {
+test("one list, under its subject's tab: a row per topic in Learn's order, with its counts", async () => {
   await open();
-  expect(main().getByRole("heading", { level: 1, name: "Cards & quizzes" })).toBeTruthy();
-  // The section's name over the title (S4).
-  expect(main().getByText("System design")).toBeTruthy();
-  expect(main().queryByRole("tab")).toBeNull();
+  // The page's title is the subject, and the place is its tab, with what is due (C9).
+  expect(main().getByRole("heading", { level: 1, name: "System design" })).toBeTruthy();
+  expect(main().queryByRole("heading", { name: "Cards & quizzes" })).toBeNull();
+  const tab = main().getByRole("tab", { selected: true });
+  await waitFor(() => expect(tab.textContent).toBe("Cards & quizzes 5 due"));
   expect(
     main()
       .getAllByRole("columnheader")

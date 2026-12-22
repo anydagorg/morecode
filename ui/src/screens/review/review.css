@@ -85,7 +85,7 @@
   color: var(--mc-color-successText);
 }
 
-/* The tabs. */
+/* The tabs: buttons here, and links to the places of a subject on its page (`../subject.css`; C9). */
 .mc-rv-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -93,7 +93,7 @@
   margin-top: var(--mc-ui-space-5);
 }
 
-.mc-rv-tabs button {
+.mc-rv-tabs :is(button, a) {
   height: calc(32px * var(--mc-text-scale));
   padding: 0 10px;
   border: 0;
@@ -105,17 +105,17 @@
   cursor: pointer;
 }
 
-.mc-rv-tabs button:hover {
+.mc-rv-tabs :is(button, a):hover {
   background: var(--mc-color-paper);
 }
 
-.mc-rv-tabs button[aria-selected="true"] {
+.mc-rv-tabs :is(button, a)[aria-selected="true"] {
   background: var(--mc-color-paper100);
   color: var(--mc-color-ink);
   font-weight: var(--mc-ui-weight-strong);
 }
 
-.mc-rv-tabs button[aria-selected="true"] .mc-rv-count {
+.mc-rv-tabs :is(button, a)[aria-selected="true"] .mc-rv-count {
   color: var(--mc-color-slate);
 }
 

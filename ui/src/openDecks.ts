@@ -2,7 +2,7 @@
  * The setting `open_decks` (P5): the decks of Cards & quizzes that are open into their parts. The
  * screen is the UI's; the server keeps the list, so that it follows the user's data (a reset leaves
  * it, a backup carries it) and the command line and the MCP tools change the same one. Like
- * `folded_sections`, the page keeps what the server last said, read at the start and again after the
+ * `remember_place`, the page keeps what the server last said, read at the start and again after the
  * data is replaced, and an open or a fold is shown at once and saved behind it.
  */
 import { useSyncExternalStore } from "react";

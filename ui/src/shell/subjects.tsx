@@ -1,11 +1,12 @@
 /*
- * The subjects the installed packs teach (`GET /api/subjects`; S1, S2): the sidebar has a section
- * for each when there is more than one, and the screens of a section say it over their title (S4).
- * With one, the app is as it was before subjects: no sections and no label. Read when the shell
- * opens and again each time the whole data changed (Reset, Import).
+ * The subjects the installed packs teach (`GET /api/subjects`; S2, C9): their order, their names and
+ * their icons, for the sidebar's rows, a subject's page and every screen that names one. The server
+ * says which there are and in what order. Read when the shell opens and again each time the whole
+ * data changed (Reset, Import).
  */
+import { BookOpen, ChartLine, Code, Database, type LucideIcon, Network } from "lucide-react";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
-import type { SubjectId } from "../addresses";
+import { ALGORITHMS, type SubjectId } from "../addresses";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { useDataVersion } from "./dataChange";
@@ -29,7 +30,7 @@ export function SubjectsProvider({ children }: { children: ReactNode }) {
         (found) => {
           if (!controller.signal.aborted) setSubjects(found);
         },
-        // Not known: the app is as it is with one subject.
+        // Not known: the sidebar has Algorithms' row alone.
         () => {},
       );
     return () => controller.abort();
@@ -40,14 +41,38 @@ export function SubjectsProvider({ children }: { children: ReactNode }) {
 /** The subjects that are known, or none. */
 export const useSubjects = (): readonly SubjectSummary[] => useContext(Subjects) ?? [];
 
-/** Whether there is a section per subject (S1): more than one subject is taught. */
-export const useSectioned = (): boolean => useSubjects().length > 1;
+/** What the UI knows of a subject by itself: one it does not know needs nothing here to have a page. */
+interface Look {
+  /** Its name until the server has said it. */
+  readonly name: string;
+  readonly icon: LucideIcon;
+}
+
+const LOOKS: Readonly<Record<string, Look>> = {
+  algorithms: { name: "Algorithms", icon: Code },
+  "system-design": { name: "System design", icon: Network },
+  "data-engineering": { name: "Data engineering", icon: Database },
+  "machine-learning": { name: "Machine learning", icon: ChartLine },
+};
+
+/** A subject's icon, or the one of every subject the UI does not know. */
+export const subjectIcon = (subject: SubjectId): LucideIcon => LOOKS[subject]?.icon ?? BookOpen;
+
+/** A subject's name where the server's list is not at hand; a component has `useSubjectName`. */
+export const subjectName = (subject: SubjectId): string => LOOKS[subject]?.name ?? subject;
+
+/** A subject's name as the server says it, and the UI's own until it has. */
+export function useSubjectName(subject: SubjectId): string {
+  return useSubjects().find((one) => one.id === subject)?.name ?? subjectName(subject);
+}
+
+const UNKNOWN = [{ id: ALGORITHMS, name: subjectName(ALGORITHMS) }] as const;
 
 /**
- * The name of `subject` for the small label over the title of its places (S4): null while the app
- * has one subject, which needs none.
+ * The rows of the sidebar (C9): the subjects, in the server's order. Algorithms alone until it has
+ * said, or when it could not, as there is always a way to the problems.
  */
-export function useSectionName(subject: SubjectId): string | null {
+export function useSubjectRows(): readonly Pick<SubjectSummary, "id" | "name">[] {
   const subjects = useSubjects();
-  return subjects.length > 1 ? (subjects.find((one) => one.id === subject)?.name ?? null) : null;
+  return subjects.length > 0 ? subjects : UNKNOWN;
 }

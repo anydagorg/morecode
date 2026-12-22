@@ -1,5 +1,6 @@
 /*
- * `#/learn` and `#/sd/learn`: Learn, the learning path's screen (M9, M10, B6, B7, S5;
+ * `#/learn` and `#/sd/learn`: Learn, the first tab of a subject's page (C9; `SubjectPage.tsx`), which
+ * has the title and the tabs. The learning path's screen (M9, M10, B6, B7, S5;
  * docs/design/mvp.md, "Learn"; docs/architecture/ui.md, "Learn"). Every topic of `GET /api/path`
  * in its order, under the group the pack gives it, each a row to its lesson with its status dot,
  * its read time and its problems solved. The dot says the state, once. Topics have no number: the
@@ -11,13 +12,13 @@
  */
 import { BookOpen, ChevronDown, ChevronRight } from "lucide-react";
 import { Link } from "react-router";
-import { ALGORITHMS, lessonPath, type SubjectId, SYSTEM_DESIGN } from "../addresses";
+import { ALGORITHMS, lessonPath, type SubjectId } from "../addresses";
 import { useApi } from "../api/context";
 import { ActionPill } from "../components/ActionPill";
-import { SectionLabel } from "../components/SectionLabel";
 import { STATUS_OF, StatusDot } from "../components/StatusDot";
 import { openTopic, useOpenTopics } from "../openTopics";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
+import { useSubjectName } from "../shell/subjects";
 import { plural } from "./cards/cards";
 import { continueIn, type PartRow, partsRead, repeatsTopic, useLearn } from "./learn/folds";
 import { groupsOf, knownOf, partName, partPath, percent, type Topic } from "./learn/path";
@@ -34,9 +35,9 @@ export function Bar({ value, className }: { value: number; className: string }) 
   );
 }
 
-/** What Learn counts of a topic: the problems solved, or for System design what is known (S5). */
+/** What Learn counts of a topic: Algorithms' problems solved, any other subject's cards known (S5). */
 function Count({ topic, subject }: { topic: Topic; subject: SubjectId }) {
-  if (subject === SYSTEM_DESIGN) {
+  if (subject !== ALGORITHMS) {
     const { known, total } = knownOf(topic);
     return total > 0 ? (
       <>
@@ -200,26 +201,21 @@ function lede(topics: number, parts: number | null, subject: SubjectId): string 
   const first = plural(topics, "topic") + (parts === null ? "" : ` in ${plural(parts, "part")}`);
   const order = topics === 1 ? ". " : ", easiest first. Start with any one: ";
   const read = parts === null ? "read its lesson" : "read a part";
-  const then = subject === SYSTEM_DESIGN ? "study its cards" : "solve its problems";
+  const then = subject === ALGORITHMS ? "solve its problems" : "study its cards";
   return `${first}${order}${topics === 1 ? read.replace("r", "R") : read}, then ${then}.`;
 }
 
 export function Learn({ subject = ALGORITHMS }: { subject?: SubjectId }) {
   const api = useApi();
+  const name = useSubjectName(subject);
   const kept = useOpenTopics(api);
   const result = useLearn(subject);
-  if (result.status === "loading") {
-    return (
-      <>
-        <h1 className="mc-sr-only">Learn</h1>
-        <Loading label="Reading the learning path…" />
-      </>
-    );
-  }
+  if (result.status === "loading") return <Loading label="Reading the learning path…" />;
   if (result.status === "error") {
     return (
       <ErrorState
         title="Could not read the learning path"
+        heading="h2"
         error={result.error}
         onRetry={result.reload}
       />
@@ -228,12 +224,8 @@ export function Learn({ subject = ALGORITHMS }: { subject?: SubjectId }) {
   const { path, folds } = result.data;
   if (path.topics.length === 0) {
     return (
-      <EmptyState icon={BookOpen} title="Learn">
-        <p>
-          {subject === SYSTEM_DESIGN
-            ? "No system design pack has a learning path to show."
-            : "No problem pack has a learning path to show."}
-        </p>
+      <EmptyState icon={BookOpen} title="No topics yet" heading="h2">
+        <p>No {name} pack has a learning path to show.</p>
       </EmptyState>
     );
   }
@@ -249,69 +241,57 @@ export function Learn({ subject = ALGORITHMS }: { subject?: SubjectId }) {
   const done = parts ? parts.read : path.done;
   const total = parts ? parts.total : path.total;
   return (
-    <div className="mc-page mc-learn">
-      <div className="mc-page-inner">
-        <WikiTimerBar />
-        <header className="mc-learn-head">
-          <div>
-            <SectionLabel subject={subject} />
-            <h1 className="mc-page-title">Learn</h1>
-          </div>
-          <p className="mc-learn-lede">{lede(path.total, parts?.total ?? null, subject)}</p>
-          <p className="mc-learn-done">
-            <Bar className="mc-share-action" value={percent(done, total)} />
-            {parts ? (
-              <span>
-                <b>{done}</b> of {plural(total, "part")} read
-              </span>
-            ) : (
-              `${done} of ${plural(total, "topic")} done`
-            )}
-          </p>
-        </header>
-        {groupsOf(path.topics).map(({ group, topics }) => {
-          const [first] = topics;
-          const labelled = group !== null && !repeatsTopic(group, topics);
-          const id = `mc-learn-group-${first?.slug ?? "none"}`;
-          return (
-            <section
-              key={id}
-              className="mc-learn-group"
-              aria-labelledby={labelled ? id : undefined}
-            >
-              {labelled && (
-                <h2 className="mc-learn-label" id={id}>
-                  {group}
-                </h2>
-              )}
-              <ol className="mc-learn-list">
-                {topics.map((topic) => {
-                  const own = folds.get(topic.slug);
-                  const current = topic.slug === path.current;
-                  if (!own) {
-                    return (
-                      <Row key={topic.slug} topic={topic} current={current} subject={subject} />
-                    );
-                  }
-                  const key = keyOf(topic.slug);
-                  const shown = open.includes(key);
-                  return (
-                    <FoldingRow
-                      key={topic.slug}
-                      topic={topic}
-                      parts={own}
-                      current={current}
-                      open={shown}
-                      onToggle={() => void openTopic(api, key, !shown, open).catch(() => {})}
-                      subject={subject}
-                    />
-                  );
-                })}
-              </ol>
-            </section>
-          );
-        })}
+    <div className="mc-learn">
+      <WikiTimerBar />
+      <div className="mc-learn-head">
+        <p className="mc-learn-lede">{lede(path.total, parts?.total ?? null, subject)}</p>
+        <p className="mc-learn-done">
+          <Bar className="mc-share-action" value={percent(done, total)} />
+          {parts ? (
+            <span>
+              <b>{done}</b> of {plural(total, "part")} read
+            </span>
+          ) : (
+            `${done} of ${plural(total, "topic")} done`
+          )}
+        </p>
       </div>
+      {groupsOf(path.topics).map(({ group, topics }) => {
+        const [first] = topics;
+        const labelled = group !== null && !repeatsTopic(group, topics);
+        const id = `mc-learn-group-${first?.slug ?? "none"}`;
+        return (
+          <section key={id} className="mc-learn-group" aria-labelledby={labelled ? id : undefined}>
+            {labelled && (
+              <h2 className="mc-learn-label" id={id}>
+                {group}
+              </h2>
+            )}
+            <ol className="mc-learn-list">
+              {topics.map((topic) => {
+                const own = folds.get(topic.slug);
+                const current = topic.slug === path.current;
+                if (!own) {
+                  return <Row key={topic.slug} topic={topic} current={current} subject={subject} />;
+                }
+                const key = keyOf(topic.slug);
+                const shown = open.includes(key);
+                return (
+                  <FoldingRow
+                    key={topic.slug}
+                    topic={topic}
+                    parts={own}
+                    current={current}
+                    open={shown}
+                    onToggle={() => void openTopic(api, key, !shown, open).catch(() => {})}
+                    subject={subject}
+                  />
+                );
+              })}
+            </ol>
+          </section>
+        );
+      })}
     </div>
   );
 }

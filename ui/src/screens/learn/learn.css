@@ -261,7 +261,8 @@
   overflow-wrap: anywhere;
 }
 
-/* The paused timer, above it all, in the column. */
+/* The paused timer: over a lesson, and over Learn's list. */
+.mc-learn > .mc-wiki-timer,
 .mc-page-inner > .mc-wiki-timer {
   border: var(--mc-metric-line-hair) solid var(--mc-color-accent);
   border-radius: 8px;
@@ -689,9 +690,8 @@
   gap: var(--mc-ui-space-2);
 }
 
-/* A narrow window: the path and the lesson keep their width for the text. */
+/* A narrow window: the lesson keeps its width for the text, as a subject's page does. */
 @media (max-width: 759px) {
-  .mc-learn > .mc-page-inner,
   .mc-page-inner.mc-lesson-inner {
     padding: 28px 20px 24px;
   }

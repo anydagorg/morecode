@@ -35,8 +35,9 @@ test("the sidebar leads to every screen, and Settings is at its foot", () => {
   const places = within(nav)
     .getAllByRole("link")
     .map((link) => link.textContent)
-    .slice(0, 5);
-  expect(places).toEqual(["MoreCode", "Today", "Review", "Problems", "Learn"]);
+    .slice(0, 4);
+  // A row per subject, and no place of one: those are the tabs of its page (C9).
+  expect(places).toEqual(["MoreCode", "Today", "Review", "Algorithms"]);
   expect(within(nav).getByRole("button", { name: "Search" })).toBeTruthy();
   // Settings is a link to the page, last in the sidebar; the panel is the problem's bar's.
   expect(within(nav).getAllByRole("link").at(-1)?.textContent).toBe("Settings");
@@ -44,8 +45,7 @@ test("the sidebar leads to every screen, and Settings is at its foot", () => {
   expect(screen.queryByRole("link", { name: "Progress" })).toBeNull();
   for (const [name, path, title] of [
     ["Review", "/review", "Review"],
-    ["Learn", "/learn", "Learn"],
-    ["Problems", "/problems", "Problems"],
+    ["Algorithms", "/learn", "Algorithms"],
     ["Today", "/today", "Today"],
     ["Settings", "/settings", "Settings"],
   ] as const) {
@@ -132,14 +132,14 @@ test.each(["/home", "/practice", "/practice/two-sum"])("%s is no screen", (from)
   expect(heading()).toBe("No such screen");
 });
 
-test("a wiki page's section is kept on the way to its lesson, and Learn is lit there", async () => {
+test("a wiki page's section is kept on the way to its lesson, and its subject is lit there", async () => {
   const { router } = open("/wiki/two-pointers#traps");
   expect(await screen.findByRole("heading", { level: 1, name: "Two Pointers" })).toBeTruthy();
   expect(router.state.location.pathname).toBe("/learn/two-pointers");
   expect(router.state.location.hash).toBe("#traps");
-  // The lesson's breadcrumb says Learn too, so the sidebar's link is the one in the main navigation.
+  // The lesson's breadcrumb says Algorithms too, so the sidebar's link is the one in the main navigation.
   const side = within(screen.getByRole("navigation", { name: "Main" }));
-  expect(side.getByRole("link", { name: "Learn" }).getAttribute("aria-current")).toBe("page");
+  expect(side.getByRole("link", { name: "Algorithms" }).getAttribute("aria-current")).toBe("page");
 });
 
 test("shows the theme saved in the mock server's settings", async () => {
