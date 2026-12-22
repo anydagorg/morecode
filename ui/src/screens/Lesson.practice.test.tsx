@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter } from "react-router";
 import { afterEach, expect, test } from "vitest";
 import { App } from "../App";
@@ -20,11 +20,18 @@ afterEach(() => {
   localStorage.clear();
 });
 
+/** A part's page is titled with the part, the overview with the topic (C5). */
+const TITLES: Record<string, string> = {
+  "cache-eviction": "Eviction",
+  "cache-invalidation": "Invalidation",
+};
+
 async function open(path: string, cards: MockDecks = STUDIED) {
+  const title = TITLES[path.split("/").at(-1) ?? ""] ?? "Caching";
   const mock = createMockApi({ subjects: BOTH, cards });
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
-  await screen.findByRole("heading", { level: 1, name: "Caching" });
+  await screen.findByRole("heading", { level: 1, name: title });
 }
 
 const main = () => within(screen.getByRole("main"));
@@ -124,6 +131,53 @@ test("the topic's first part ends with its flashcards too", async () => {
   expect(deck.getAttribute("href")).toBe(
     "/study/system-design/caching?part=caching&from=wiki&page=caching",
   );
+});
+
+const facts = () => document.querySelector(".mc-lesson-facts")?.textContent;
+
+test("a part's facts are its place, its minutes and its own cards, as the deck's part has them (C5)", async () => {
+  await open("/sd/learn/caching/cache-invalidation");
+  await waitFor(() =>
+    expect(facts()).toMatch(/^Part 3 of 3 · \d+ min read · \d of 2 cards known$/),
+  );
+  const mock = createMockApi({ subjects: BOTH, cards: STUDIED });
+  const { data } = await createApi({ baseUrl: "http://mock", fetch: mock.fetch }).client.GET(
+    "/api/decks/{subject}/{topic}",
+    { params: { path: { subject: "system-design", topic: "caching" } } },
+  );
+  const own = data?.deck.parts.find((one) => one.slug === "cache-invalidation");
+  expect(facts()).toContain(`${own?.known} of ${own?.cards} cards known`);
+  const crumbs = within(main().getByRole("navigation", { name: "Breadcrumb" }));
+  expect(crumbs.getByRole("link", { name: "Caching" }).getAttribute("href")).toBe(
+    "/sd/learn/caching",
+  );
+});
+
+test("the overview keeps the topic's title and totals (C5)", async () => {
+  await open("/sd/learn/caching");
+  expect(facts()).toMatch(/ min read · .*2 of 5 cards known$/);
+  expect(facts()).not.toContain("Part ");
+});
+
+test("a part with no cards says nothing of them (C5)", async () => {
+  const mock = createMockApi({ subjects: BOTH, cards: STUDIED });
+  const { data } = await createApi({ baseUrl: "http://mock", fetch: mock.fetch }).client.GET(
+    "/api/decks/{subject}/{topic}",
+    { params: { path: { subject: "system-design", topic: "caching" } } },
+  );
+  if (!data) throw new Error("no deck");
+  const parts = data.deck.parts.filter((one) => one.slug !== "cache-eviction");
+  mock.on("GET /api/decks/{subject}/{topic}", () =>
+    Response.json({ ...data, deck: { ...data.deck, parts } }),
+  );
+  const router = createMemoryRouter(routes, {
+    initialEntries: ["/sd/learn/caching/cache-eviction"],
+  });
+  render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
+  // Its quiz is read as the deck is, so the deck has answered once Practice is there.
+  await main().findByRole("region", { name: "Practice this part" });
+  await waitFor(() => expect(mock.requests).toContain("GET /api/decks/system-design/caching"));
+  expect(facts()).toMatch(/^Part 2 of 3 · \d+ min read$/);
 });
 
 test("a topic with no deck and no quiz has no Practice section", async () => {

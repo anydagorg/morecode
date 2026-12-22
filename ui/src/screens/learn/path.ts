@@ -111,6 +111,20 @@ export function neighbours(
     : { previous: parts[at - 1], next: parts[at + 1] };
 }
 
+/**
+ * A part that has a page of its own, with its number in the lesson: any part after the first (C5).
+ * Null for the first, which is the topic's own page and has its title and totals, and for a part the
+ * lesson does not have.
+ */
+export function pageOf<P extends Pick<Part, "slug">>(
+  topic: { readonly lesson: { readonly parts: readonly P[] } },
+  part: Pick<Part, "slug"> | undefined,
+): { part: P; number: number } | null {
+  const at = topic.lesson.parts.findIndex((one) => one.slug === part?.slug);
+  const own = topic.lesson.parts[at];
+  return own && at > 0 ? { part: own, number: at + 1 } : null;
+}
+
 /** The path's topics in runs of the same group, in the path's order. A run's group may be null. */
 export function groupsOf<T extends Pick<Topic, "group">>(
   topics: readonly T[],

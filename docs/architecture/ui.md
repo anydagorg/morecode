@@ -853,8 +853,9 @@ old addresses [redirect](#addresses). The roadmap's routes, `GET /api/roadmaps` 
   hidden. There is no list of related reading: the lesson holds the pages. **Hints** are one fold each and end with **Solution**, a fold of its own
   (the spec has four tabs): opening it is noted as the Solution tab was. **Lesson**
   (`LessonTab.tsx`) is the [lesson](#a-lesson) of the problem's main topic (`topics[0]`), read from
-  `GET /api/path` (read once for the problem, `ProblemPath.tsx`): its name, **Open the lesson** (to the part shown,
-  on its own screen), its parts as the folded contents, always (buttons with `aria-pressed`: a part has no address
+  `GET /api/path` (read once for the problem, `ProblemPath.tsx`): the title and [facts](#a-lesson) of the part shown (C5; on a part after the
+  overview the topic's name is a button over the title, `.mc-ws-lesson-crumb`, that shows the overview
+  and takes the focus to the title), **Open the lesson** (to the part shown, on its own screen), its parts as the folded contents, always (buttons with `aria-pressed`: a part has no address
   here; ticks on the parts read; see [a lesson](#a-lesson)), the part's
   page (`LessonPart`) and **Read**. A `wiki:` link in it opens the panel, as on the rest of this
   side. A topic that is not on the path, or has no page, says so; with [topics
@@ -1321,7 +1322,7 @@ before), `lessonPath` and `partPath` take the subject for their addresses, and w
 one place each: the label "System design" over the title ([sections](#sections-s1)), "…then study its
 cards." in the lede, topics that fold open into their parts (C6), and **"2 of 6 known"** where Algorithms says "2 of 6 solved" (`knownOf` in
 `learn/path.ts`; "No cards yet" for a topic with no deck): the cards of its deck whose last answer
-was right, the path's `known` of `cards`; a lesson's facts say "2 of 6 cards known". The mock API
+was right, the path's `known` of `cards`; a lesson's facts say "2 of 6 cards known" on its overview. The mock API
 gives the sample pack's decks and answers them (`api/mockCards.ts`; `createMockApi({ cards })` says
 where they stand at the start, and the dev server seeds two). The groups, the plain dots, easiest first and Continue are the server's
 and the same. **Cards & quizzes** is its section's other place, [below](#cards--quizzes).
@@ -1384,12 +1385,22 @@ lesson"), at most 760 px wide, with its parts in `screens/learn/`. `<topic>` is 
 other part at its own (`partPath`). From the top:
 
 - The [paused timer](#the-timer) when there is one, and the breadcrumb "Learn / Two
-  Pointers" (`nav` "Breadcrumb", the first part a link to `#/learn`).
+  Pointers" (`nav` "Breadcrumb", the first part a link to `#/learn`). On a part after the first the
+  topic is a link too, to the lesson's overview, as the title is the part's.
 - No icon over the title (P2): the title (32 px, 700) comes straight after the breadcrumb, then
-  the **facts**, one `p` of 14 px muted text under it (`Facts`): "Core patterns · 8 min read ·
-  builds on Two Pointers · 2 of 5 solved" (no place out of the total, B13; the lesson's `minutes`,
-  or "No lesson yet"; the topics it builds on as links; "No problems" for none; the count in the
-  success text). A group or a topic before it that the topic has not is left out, not said.
+  the **facts**, one `p` of 14 px muted text under it (`Facts` in `learn/LessonFacts.tsx`, which the
+  Lesson tab shows too). Both are of the page that is open (C5), which `pageOf` in `learn/path.ts`
+  decides:
+  - **The first part** (the overview), and a topic with no lesson: the topic's name, and "Core
+    patterns · 8 min read · builds on Two Pointers · 2 of 5 solved" (no place out of the total, B13;
+    the lesson's `minutes`, or "No lesson yet"; the topics it builds on as links; "No problems" for
+    none; the count in the success text). A group or a topic before it that the topic has not is left
+    out, not said, and so is a group that has the topic's own name.
+  - **Any other part**: the part's `title`, and "Part 6 of 11 · 6 min read · 0 of 5 cards known":
+    its place, its `minutes`, and in System design the `known` of `cards` of its part of the deck
+    (`useDeck`, as Practice this part reads them). The cards are left out for a part with none, until
+    the deck is read, and when it cannot be. An algorithms part never has them, and its deck is not
+    read for this line.
 - **Parts** (`Parts` in `learn/LessonParts.tsx`, a `nav` named "Parts"), when there are two or more
   (S14, P1): Overview, then each page by its `order`. One part is one link on a lesson's page (the one
   shown has `aria-current="page"`) and one button beside a problem (`aria-pressed`, `onPick`; the
@@ -1467,7 +1478,7 @@ other part at its own (`partPath`). From the top:
   subject="system-design" />`): every address it draws (parts, the way on, "builds on", links in the
   text, the redirects below) stays under `/sd/learn`; the breadcrumb is "System design / Caching",
   its first part a link to `#/sd/learn` (B3: it names the section, as Algorithms' says "Learn"); the
-  facts say "6 of 14 cards known" in place of the problems solved; and a topic with no problem has no
+  overview's facts say "6 of 14 cards known" in place of the problems solved, and a part's its own; and a topic with no problem has no
   Solve button, and its Practice section is its [deck and quizzes](#a-lesson) above. A page of the other subject that a lesson links to opens
   through `#/wiki/<slug>`.
 - **Links** go straight to the lesson that shows the page: the screen gives `WikiLink` the path's
