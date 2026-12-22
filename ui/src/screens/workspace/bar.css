@@ -9,9 +9,9 @@
 }
 
 /*
- * The name is cut only when the bar has no room left, and it is what gives way (C10), down to a few
- * letters, so that the pills stay on one row beside it; the pills wrap only when they are wider than
- * what those letters, the slash and the star leave. The Question tab's heading has the name whole.
+ * The name is cut only when the bar has no room left, and it is what gives way (C10), down to two or
+ * three letters, so that the pills stay on one row beside it; the pills wrap only when they are wider
+ * than what those letters, the slash and the star leave. The Question tab's heading has the name whole.
  */
 .mc-bar-name {
   flex: 0 1 auto;
@@ -28,7 +28,7 @@
   flex: none;
   /* Never narrower than its widest pill: below that the name gives way again. */
   min-width: min-content;
-  max-width: calc(100% - 3em - var(--mc-ui-control-md) - 4 * var(--mc-ui-space-2));
+  max-width: calc(100% - 2em - var(--mc-ui-control-md) - 4 * var(--mc-ui-space-2));
   flex-wrap: wrap;
   align-items: center;
   gap: var(--mc-ui-space-1);

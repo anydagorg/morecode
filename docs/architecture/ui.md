@@ -862,7 +862,7 @@ old addresses [redirect](#addresses). The roadmap's routes, `GET /api/roadmaps` 
   [the topics hidden](#hidden-topics) the pills are one "Topic hidden" with a **Show** button. The
   name is cut only when the bar has no room left (C10), and gives way first, with an ellipsis and the
   whole name in its tooltip, so that the pills stay
-  on one row; they wrap only when what the name (3em), the slash and the star leave is too narrow,
+  on one row; they wrap only when what the name (2em), the slash and the star leave is too narrow,
   and never below their widest pill.
 - **The back and the order row** (`LeftPane.tsx`, `workspace/setNavigation.ts`). A problem has **one
   back**, in the workspace bar, named after where it was opened from, and it goes to the place it
