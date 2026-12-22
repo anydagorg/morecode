@@ -68,7 +68,7 @@ test.each([/^Flashcards, Caching/, /^Quizzes/])(
     const router = await open("/sd/learn/caching/cache-invalidation");
     const row = await within(await whole()).findByRole("link", { name });
     await act(async () => void fireEvent.click(row));
-    await main().findByRole("heading", { level: 1, name: "Cards & quizzes" });
+    await main().findByRole("tab", { name: /^Cards & quizzes/, selected: true });
     await main().findByRole("button", { name: "Hide the parts of Caching" });
     const { pathname, search } = router.state.location;
     expect(`${pathname}${search}`).toBe("/cards?topic=caching");

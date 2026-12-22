@@ -57,12 +57,13 @@ test("shows each problem with its dot, name, topic, difficulty and a star", asyn
   expect(screen.queryByText("1.2 ms")).toBeNull();
 });
 
-test("says its count once, beside the title, and nothing under the list", async () => {
+test("says its count once, over the filters, and nothing under the list", async () => {
   await open();
   const line = () => screen.getByRole("status");
   expect(line().textContent).toBe("3 problems · 1 solved");
-  // It is beside the title, and the list has no count of its own.
-  expect(line().previousElementSibling?.textContent).toBe("Problems");
+  // It is the screen's first line, under the tabs, and the list has no count of its own.
+  expect(screen.getByRole("tabpanel").contains(line())).toBe(true);
+  expect(line().previousElementSibling).toBeNull();
   expect(document.querySelector(".mc-count")).toBeNull();
   await type("sort");
   expect(line().textContent).toBe("1 of 3 problems · 1 solved");
@@ -260,12 +261,16 @@ test("reads a topic from the address, as the sidebar's learning path writes it",
   expect(chosen("Topic")).toBe("Linked List");
 });
 
-test("Problems, pressed on the list, does nothing: the topic, the search and the filters stay", async () => {
+test("Algorithms and its Problems tab, pressed on the list, do nothing: the topic, the search and the filters stay", async () => {
   const list = "?difficulty=medium&topic=Sliding+Window&text=long";
   const { router } = await open(`/problems${list}`);
   expect(titles()).toEqual([LONGEST]);
-  await click(screen.getByRole("link", { name: "Problems" }));
+  const { key } = router.state.location;
+  await click(screen.getByRole("link", { name: "Algorithms" }));
+  await click(screen.getByRole("tab", { name: /^Problems/ }));
   expect(router.state.location.search).toBe(list);
+  // No move at all, not even to the same address.
+  expect(router.state.location.key).toBe(key);
   expect(searchBox().value).toBe("long");
   expect(chosen("Difficulty")).toBe("medium");
   expect(titles()).toEqual([LONGEST]);

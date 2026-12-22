@@ -34,12 +34,12 @@ test("a page that no lesson shows opens by itself, under the learning path", asy
   await heading("On the day");
   expect(at()).toBe("/wiki/interview-day");
   const crumbs = within(screen.getByRole("navigation", { name: "Breadcrumb" }));
-  expect(crumbs.getByRole("link", { name: "Learn" }).getAttribute("href")).toBe("/learn");
-  // Learn is lit in the sidebar: the page is the learning path's.
-  const learn = within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", {
-    name: "Learn",
+  expect(crumbs.getByRole("link", { name: "Algorithms" }).getAttribute("href")).toBe("/learn");
+  // Its subject is lit in the sidebar: the page is the learning path's.
+  const subject = within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", {
+    name: "Algorithms",
   });
-  expect(learn.getAttribute("aria-current")).toBe("page");
+  expect(subject.getAttribute("aria-current")).toBe("page");
 });
 
 test("says when there is no such page, or no answer", async () => {

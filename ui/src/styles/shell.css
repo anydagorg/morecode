@@ -107,19 +107,6 @@ a {
   line-height: 1.2;
 }
 
-/* A list's title with its count beside it, on its baseline (C8); the count wraps under it. */
-.mc-title-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: 14px;
-}
-
-.mc-title-count {
-  margin: 0;
-  color: var(--mc-color-slate);
-}
-
 /* The one main button of a screen. Doubled, so that `.mc-button` below it does not win. */
 .mc-button.mc-button-primary {
   border-color: var(--mc-color-action-fill);
@@ -210,7 +197,7 @@ a.mc-button:not(.mc-button-primary) {
   color: var(--mc-color-muted);
 }
 
-.mc-state h1 {
+.mc-state :is(h1, h2) {
   margin: 0;
   color: var(--mc-color-ink);
   font-size: var(--mc-ui-text-title);

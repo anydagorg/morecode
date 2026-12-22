@@ -81,9 +81,3 @@ export const rowAddress = (row: QueueRow): string =>
   row.kind === "deck"
     ? openedFrom(studyAddress(row.subject, row.topic), { from: "review" })
     : problemPath(row.problem.slug, { from: "review" });
-
-/** The name of a subject, for a screen that is not told it by the server. */
-export const SUBJECT_NAMES: Readonly<Record<Schemas["Subject"], string>> = {
-  algorithms: "Algorithms",
-  "system-design": "System design",
-};

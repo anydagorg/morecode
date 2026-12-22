@@ -21,6 +21,7 @@ import {
 import { RowChevron, RowLink } from "../components/RowLink";
 import { type Status, StatusDot } from "../components/StatusDot";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
+import { useSubjectName } from "../shell/subjects";
 import {
   bestLabel,
   type DeckPart,
@@ -371,6 +372,7 @@ function LessonScreen({
   onChange: () => Promise<void>;
 }) {
   const { hash, key } = useLocation();
+  const name = useSubjectName(subject);
   const address = useCallback(
     (slug: string) => lessonOf(path.topics, slug, subject)?.address ?? null,
     [path.topics, subject],
@@ -387,10 +389,8 @@ function LessonScreen({
           <div className="mc-lesson-layout">
             <div className="mc-lesson-main">
               <nav className="mc-lesson-crumbs" aria-label="Breadcrumb">
-                {/* System design's lessons say their section, as its Learn does (S4). */}
-                <Link to={learnPath(subject)}>
-                  {subject === SYSTEM_DESIGN ? "System design" : "Learn"}
-                </Link>
+                {/* The subject, whose page opens at its Learn tab (C9). */}
+                <Link to={learnPath(subject)}>{name}</Link>
                 <span aria-hidden="true"> / </span>
                 {/* On a part the title is the part, so the topic is a link to its overview (C5). */}
                 {page ? (

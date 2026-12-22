@@ -1,11 +1,9 @@
 import { EyeOff, List, Search, Star } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { ALGORITHMS } from "../addresses";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { blindSettled, onBlindChange, orderHidden } from "../blind";
-import { SectionLabel } from "../components/SectionLabel";
 import { SandboxNotice } from "../shell/SandboxNotice";
 import { SettingsLink } from "../shell/SettingsLink";
 import { listenKeys } from "../shell/shortcuts";
@@ -37,7 +35,8 @@ import "./problems/problems.css";
 type Problem = Schemas["ProblemSummary"];
 
 /**
- * `#/problems`: every problem in the learning path's order, with the search, the Set, Topic,
+ * `#/problems`: the second tab of Algorithms' page (C9; `SubjectPage.tsx`, which has the title and the
+ * tabs): every problem in the learning path's order, with the search, the Set, Topic,
  * Difficulty and Status filters and Starred only, all kept in the address (docs/architecture/ui.md,
  * "Problems").
  */
@@ -65,22 +64,16 @@ export function Problems() {
     return (
       <ErrorState
         title="Could not load the problems"
+        heading="h2"
         error={result.error}
         onRetry={result.reload}
       />
     );
   }
-  if (result.status === "loading") {
-    return (
-      <>
-        <h1 className="mc-sr-only">Problems</h1>
-        <Loading />
-      </>
-    );
-  }
+  if (result.status === "loading") return <Loading />;
   if (result.data.problems.length === 0) {
     return (
-      <EmptyState icon={List} title="Problems">
+      <EmptyState icon={List} title="No problems yet" heading="h2">
         <p>No problem pack has a problem to show.</p>
       </EmptyState>
     );
@@ -162,7 +155,7 @@ function ProblemsScreen({
     if (filters.topic) names.add(filters.topic);
     return [...names].sort((a, b) => a.localeCompare(b));
   }, [loaded, filters.topic]);
-  // The one count, beside the title (B6, C8): what is shown of every problem, and how many of the
+  // The one count, over the filters (B6, C8): what is shown of every problem, and how many of the
   // set or the path are solved.
   const solved = useMemo(
     () => shown.filter((one) => one.problem.status === "solved").length,
@@ -199,158 +192,150 @@ function ProblemsScreen({
   return (
     <div className="mc-problems">
       <SandboxNotice />
-      <div className="mc-problems-inner">
-        <div>
-          <SectionLabel subject={ALGORITHMS} />
-          <div className="mc-title-line">
-            <h1 className="mc-page-title">Problems</h1>
-            <p className="mc-title-count" role="status">
-              {count}
-            </p>
-          </div>
-        </div>
-        <div className="mc-filters">
-          <span className="mc-search">
-            <Search aria-hidden="true" />
-            <input
-              ref={searchBox}
-              type="search"
-              aria-label="Search problems"
-              aria-keyshortcuts="/"
-              placeholder="Search by name"
-              autoComplete="off"
-              spellCheck={false}
-              value={filters.text}
-              onChange={(event) => setFilters({ ...filters, text: event.target.value })}
-            />
-          </span>
-          {listed.length > 0 && (
-            <FilterSelect
-              name="Set"
-              value={filters.set}
-              onChange={(set) => setFilters({ ...filters, set })}
-            >
-              {listed.map((one) => (
-                <option key={one.id} value={one.id}>
-                  {one.title}
-                </option>
-              ))}
-              {/* A set from the address that no pack has still shows as what is selected. */}
-              {filters.set && !listed.some((one) => one.id === filters.set) && (
-                <option value={filters.set}>{filters.set}</option>
-              )}
-            </FilterSelect>
-          )}
-          {!blind && (
-            <FilterSelect
-              name="Topic"
-              value={filters.topic}
-              onChange={(topic) => setFilters({ ...filters, topic })}
-            >
-              {topics.map((topic) => (
-                <option key={topic} value={topic}>
-                  {topic}
-                </option>
-              ))}
-            </FilterSelect>
-          )}
+      <p className="mc-problems-count" role="status">
+        {count}
+      </p>
+      <div className="mc-filters">
+        <span className="mc-search">
+          <Search aria-hidden="true" />
+          <input
+            ref={searchBox}
+            type="search"
+            aria-label="Search problems"
+            aria-keyshortcuts="/"
+            placeholder="Search by name"
+            autoComplete="off"
+            spellCheck={false}
+            value={filters.text}
+            onChange={(event) => setFilters({ ...filters, text: event.target.value })}
+          />
+        </span>
+        {listed.length > 0 && (
           <FilterSelect
-            name="Difficulty"
-            value={filters.difficulties.length > 1 ? "several" : (filters.difficulties[0] ?? "")}
-            onChange={(value) =>
-              setFilters({ ...filters, difficulties: value ? [value as Difficulty] : [] })
-            }
+            name="Set"
+            value={filters.set}
+            onChange={(set) => setFilters({ ...filters, set })}
           >
-            {(Object.keys(DIFFICULTIES) as Difficulty[]).map((difficulty) => (
-              <option key={difficulty} value={difficulty}>
-                {DIFFICULTIES[difficulty]}
+            {listed.map((one) => (
+              <option key={one.id} value={one.id}>
+                {one.title}
               </option>
             ))}
-            {/* An address can name more than one: the select says so until another is chosen. */}
-            {filters.difficulties.length > 1 && (
-              <option value="several">
-                {filters.difficulties.map((one) => DIFFICULTIES[one]).join(", ")}
-              </option>
+            {/* A set from the address that no pack has still shows as what is selected. */}
+            {filters.set && !listed.some((one) => one.id === filters.set) && (
+              <option value={filters.set}>{filters.set}</option>
             )}
           </FilterSelect>
+        )}
+        {!blind && (
           <FilterSelect
-            name="Status"
-            value={filters.status}
-            onChange={(status) => setFilters({ ...filters, status: status as StatusFilter | "" })}
+            name="Topic"
+            value={filters.topic}
+            onChange={(topic) => setFilters({ ...filters, topic })}
           >
-            {(Object.keys(STATUS_FILTERS) as StatusFilter[]).map((status) => (
-              <option key={status} value={status}>
-                {STATUS_FILTERS[status]}
+            {topics.map((topic) => (
+              <option key={topic} value={topic}>
+                {topic}
               </option>
             ))}
           </FilterSelect>
+        )}
+        <FilterSelect
+          name="Difficulty"
+          value={filters.difficulties.length > 1 ? "several" : (filters.difficulties[0] ?? "")}
+          onChange={(value) =>
+            setFilters({ ...filters, difficulties: value ? [value as Difficulty] : [] })
+          }
+        >
+          {(Object.keys(DIFFICULTIES) as Difficulty[]).map((difficulty) => (
+            <option key={difficulty} value={difficulty}>
+              {DIFFICULTIES[difficulty]}
+            </option>
+          ))}
+          {/* An address can name more than one: the select says so until another is chosen. */}
+          {filters.difficulties.length > 1 && (
+            <option value="several">
+              {filters.difficulties.map((one) => DIFFICULTIES[one]).join(", ")}
+            </option>
+          )}
+        </FilterSelect>
+        <FilterSelect
+          name="Status"
+          value={filters.status}
+          onChange={(status) => setFilters({ ...filters, status: status as StatusFilter | "" })}
+        >
+          {(Object.keys(STATUS_FILTERS) as StatusFilter[]).map((status) => (
+            <option key={status} value={status}>
+              {STATUS_FILTERS[status]}
+            </option>
+          ))}
+        </FilterSelect>
+        <button
+          type="button"
+          className="mc-starred-only"
+          aria-label="Starred only"
+          title="Starred only"
+          aria-pressed={filters.starred}
+          onClick={() => setFilters({ ...filters, starred: !filters.starred })}
+        >
+          <Star aria-hidden="true" />
+        </button>
+      </div>
+      {blind && (
+        <p className="mc-topics-hidden">
+          <EyeOff aria-hidden="true" />
+          Topics are hidden.
+          <SettingsLink section="blind">Change in Settings</SettingsLink>
+        </p>
+      )}
+      {error && (
+        <p className="mc-problems-error" role="alert">
+          {error}
+        </p>
+      )}
+      {filters.set && !set && picked.failure ? (
+        <div className="mc-no-match">
+          <p role="alert">Could not open this set: {picked.failure.message}</p>
+          <button type="button" className="mc-button" onClick={reload}>
+            Try again
+          </button>
           <button
             type="button"
-            className="mc-starred-only"
-            aria-label="Starred only"
-            title="Starred only"
-            aria-pressed={filters.starred}
-            onClick={() => setFilters({ ...filters, starred: !filters.starred })}
+            className="mc-button"
+            onClick={() => setFilters({ ...filters, set: "" })}
           >
-            <Star aria-hidden="true" />
+            Show all problems
           </button>
         </div>
-        {blind && (
-          <p className="mc-topics-hidden">
-            <EyeOff aria-hidden="true" />
-            Topics are hidden.
-            <SettingsLink section="blind">Change in Settings</SettingsLink>
-          </p>
-        )}
-        {error && (
-          <p className="mc-problems-error" role="alert">
-            {error}
-          </p>
-        )}
-        {filters.set && !set && picked.failure ? (
-          <div className="mc-no-match">
-            <p role="alert">Could not open this set: {picked.failure.message}</p>
-            <button type="button" className="mc-button" onClick={reload}>
-              Try again
-            </button>
-            <button
-              type="button"
-              className="mc-button"
-              onClick={() => setFilters({ ...filters, set: "" })}
-            >
-              Show all problems
-            </button>
-          </div>
-        ) : waiting ? (
-          <Loading />
-        ) : (
-          <>
-            <ProblemTable
-              ref={table}
-              problems={found}
-              setId={filters.set}
-              scrollKey={filters}
-              restoreScroll={restoreScroll}
-              onScrollTop={remember}
-              onStar={toggle}
-              openSlug={openSlug}
-            />
-            {found.length === 0 &&
-              (noStars ? (
-                <div className="mc-no-match">
-                  <p>No starred problems yet. Star a problem to find it here later.</p>
-                </div>
-              ) : (
-                <div className="mc-no-match">
-                  <p>No problems match these filters.</p>
-                  <button type="button" className="mc-button" onClick={clear}>
-                    Clear filters
-                  </button>
-                </div>
-              ))}
-          </>
-        )}
-      </div>
+      ) : waiting ? (
+        <Loading />
+      ) : (
+        <>
+          <ProblemTable
+            ref={table}
+            problems={found}
+            setId={filters.set}
+            scrollKey={filters}
+            restoreScroll={restoreScroll}
+            onScrollTop={remember}
+            onStar={toggle}
+            openSlug={openSlug}
+          />
+          {found.length === 0 &&
+            (noStars ? (
+              <div className="mc-no-match">
+                <p>No starred problems yet. Star a problem to find it here later.</p>
+              </div>
+            ) : (
+              <div className="mc-no-match">
+                <p>No problems match these filters.</p>
+                <button type="button" className="mc-button" onClick={clear}>
+                  Clear filters
+                </button>
+              </div>
+            ))}
+        </>
+      )}
     </div>
   );
 }

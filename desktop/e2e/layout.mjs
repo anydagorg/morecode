@@ -143,19 +143,12 @@ const SCREENS = [
   ],
 ];
 
-/** Opens `screen` with the sections folded as `folded` says, which the server keeps (S1). */
-const foldedAs = (folded) => async (page) => {
-  await page.evaluate(async (folded_sections) => {
-    const saved = await fetch("/api/settings", {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ folded_sections }),
-    });
-    if (!saved.ok) throw new Error(await saved.text());
-  }, folded);
-  await page.reload();
-  await page.getByRole("button", { name: /^Algorithms/ }).waitFor();
-};
+/** A subject's row in the sidebar (C9). */
+const subjectRow = (page, name) =>
+  page.getByRole("navigation", { name: "Main" }).getByRole("link", { name, exact: true });
+
+/** The tab of a subject's page that is open. */
+const openTab = (page, name) => page.getByRole("tab", { name, selected: true });
 
 const STUDY = "/study/system-design/foundations?all=1";
 const QUIZ = "/quiz/foundations-caching";
@@ -188,22 +181,15 @@ const endOfQuiz = async (page) => {
 };
 
 /**
- * With System design installed the sidebar has a section per subject, which the screens of the
- * first list are walked with too; and System design's own places (S1, S3, S5). The sections open,
- * both folded, and the open ones again at the end, so that the sidebar fits 460 px with both.
+ * With System design installed the sidebar has a row for it too (C9), and its page has its own places
+ * (S3, S5).
  */
-const SECTIONED = [
+const BOTH_SUBJECTS = [
   [
-    "today, with a section per subject",
+    "today, with a row per subject",
     "/today",
-    (page) => page.getByRole("button", { name: /^System design/ }).waitFor(),
+    (page) => subjectRow(page, "System design").waitFor(),
   ],
-  [
-    "the problems, under its section",
-    "/problems",
-    (page) => page.locator(".mc-section-label").waitFor(),
-  ],
-  ["Learn, under its section", "/learn", (page) => page.locator(".mc-learn-row").nth(19).waitFor()],
   ["System design's Learn", "/sd/learn", (page) => page.locator(".mc-learn-row").first().waitFor()],
   ["a System design lesson", "/sd/learn/foundations", lesson],
   ["a part of a System design lesson", "/sd/learn/foundations/networking", lesson],
@@ -222,7 +208,7 @@ const SECTIONED = [
     "Cards & quizzes, opened at a topic",
     "/cards?topic=foundations",
     async (page) => {
-      await page.getByRole("heading", { level: 1, name: "Cards & quizzes" }).waitFor();
+      await openTab(page, /^Cards & quizzes/).waitFor();
       await page.getByRole("button", { name: "Hide the parts of Foundations" }).waitFor();
       await page
         .getByRole("link", { name: /^Quiz: / })
@@ -254,9 +240,6 @@ const SECTIONED = [
     },
   ],
   ["the score of a quiz", QUIZ, endOfQuiz],
-  ["the sections folded", "/sd/learn", foldedAs(["algorithms", "system-design"])],
-  ["System design folded", "/problems", foldedAs(["system-design"])],
-  ["the sections open again", "/sd/learn", foldedAs([])],
 ];
 
 /** The part of the shell's bridge that the Settings screen asks, for a browser. */
@@ -425,17 +408,13 @@ await step("The window never scrolls, with System design installed too, in a bro
     const page = await browser.newPage();
     await page.addInitScript(bridge);
     await page.goto(address);
-    await page.getByRole("button", { name: /^System design/ }).waitFor();
+    await subjectRow(page, "System design").waitFor();
     await walk(
       page,
       new URL(address).origin,
       (width, height) => page.setViewportSize({ width, height }),
-      SECTIONED,
+      BOTH_SUBJECTS,
     );
-    // The folds were kept by the server: a page that reads them again finds the last, none.
-    await page.reload();
-    await page.getByRole("button", { name: /^Algorithms/ }).waitFor();
-    assert.equal(await page.locator('.mc-sidebar [aria-expanded="false"]').count(), 0);
   } finally {
     await browser?.close();
     await stop();
@@ -572,7 +551,7 @@ await step("A list never cuts a long name, and its two lines keep their columns"
     const page = await browser.newPage();
     await page.addInitScript(bridge);
     await page.goto(address);
-    await page.getByRole("button", { name: /^System design/ }).waitFor();
+    await subjectRow(page, "System design").waitFor();
     await withLongNames(page);
     const { origin } = new URL(address);
     const resize = (width, height) => page.setViewportSize({ width, height });
@@ -693,7 +672,7 @@ await step("A click anywhere on a row opens it, and its link is its one tab stop
     const renamed = await browser.newPage();
     for (const page of [named, renamed]) {
       await page.goto(address);
-      await page.getByRole("button", { name: /^System design/ }).waitFor();
+      await subjectRow(page, "System design").waitFor();
     }
     await withLongNames(renamed);
     const { origin } = new URL(address);
@@ -775,7 +754,7 @@ await step("Cards & quizzes opened at a topic has it open and in view, once a vi
     // Too short a window for the topic's rows: its own is at the top of them.
     const page = await browser.newPage({ viewport: { width: 1280, height: 460 } });
     await page.goto(address);
-    await page.getByRole("button", { name: /^System design/ }).waitFor();
+    await subjectRow(page, "System design").waitFor();
     await page.goto(`${new URL(address).origin}/#/cards?topic=foundations`);
     const fold = page.getByRole("button", { name: "Hide the parts of Foundations" });
     await fold.waitFor();
@@ -835,7 +814,7 @@ await step(
       });
       const page = await browser.newPage();
       await page.goto(address);
-      await page.getByRole("button", { name: /^System design/ }).waitFor();
+      await subjectRow(page, "System design").waitFor();
       await withLongNames(page);
       const { origin } = new URL(address);
       const tip = page.getByRole("tooltip");
@@ -1001,7 +980,7 @@ await step(
         "/settings",
       ]) {
         await page.goto(`${origin}/#${path}`);
-        const inner = page.locator(".mc-page-inner, .mc-problems-inner");
+        const inner = page.locator(".mc-page-inner");
         await inner.locator("h1").waitFor();
         const top = await inner.evaluate(
           (box) => box.firstElementChild.getBoundingClientRect().top,
@@ -1227,6 +1206,143 @@ await step("The update card fits the sidebar and its rail", async () => {
   }
 });
 
+/** The subjects the sidebar has to have room for (C9): the packs' two, and four that are to come. */
+const MORE_SUBJECTS = [
+  ["data-engineering", "Data engineering"],
+  ["machine-learning", "Machine learning"],
+  ["operating-systems", "Operating systems and computer networks"],
+  ["behavioural", "Behavioural"],
+];
+
+await step("The sidebar has room for six subjects, in the smallest window", async () => {
+  const packs = withSystemDesign();
+  const { address, stop } = await serve({ MORECODE_PACKS: packs.dir });
+  let browser = null;
+  try {
+    browser = await chromium.launch({
+      ...(executablePath ? { executablePath } : { channel: "chrome" }),
+    });
+    // The update card at its highest leaves room for them too, but at the largest text.
+    for (const [update, shell, texts, sizes] of [
+      [
+        "no update",
+        bridge,
+        TEXT,
+        [
+          [1280, 460],
+          [800, 460],
+          [900, 640],
+          [900, 641],
+          [901, 641],
+          [1280, 800],
+        ],
+      ],
+      [
+        "an update that failed",
+        failedBridge,
+        [100, 90],
+        [
+          [1280, 460],
+          [1280, 641],
+        ],
+      ],
+    ]) {
+      const page = await browser.newPage();
+      await page.addInitScript(shell);
+      await page.route(
+        (url) => url.pathname === "/api/subjects",
+        async (route) => {
+          const response = await route.fetch();
+          const subjects = await response.json();
+          const more = MORE_SUBJECTS.map(([id, name]) => ({ ...subjects[1], id, name }));
+          await route.fulfill({ response, json: [...subjects, ...more] });
+        },
+      );
+      await page.goto(address);
+      await subjectRow(page, "Behavioural").waitFor();
+      assert.equal(await page.locator(".mc-side-subjects a").count(), 6);
+      const settled = (path) => async () => {
+        await subjectRow(page, "Behavioural").waitFor();
+        assert.equal(await page.locator(".mc-sidebar [aria-current]").count(), 1, path);
+      };
+      await walk(
+        page,
+        new URL(address).origin,
+        (width, height) => page.setViewportSize({ width, height }),
+        ["/today", "/learn", "/cards"].map((path) => [
+          `six subjects, ${update}, on ${path}`,
+          path,
+          settled(path),
+        ]),
+        { texts, sizes },
+      );
+      await page.close();
+    }
+  } finally {
+    await browser?.close();
+    await stop();
+    packs.remove();
+  }
+});
+
+await step("A subject's tabs keep the title, the focus and the way back", async () => {
+  const packs = withSystemDesign();
+  const { address, stop } = await serve({ MORECODE_PACKS: packs.dir });
+  let browser = null;
+  try {
+    browser = await chromium.launch({
+      ...(executablePath ? { executablePath } : { channel: "chrome" }),
+    });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 600 } });
+    await page.goto(address);
+    const hash = () => page.evaluate(() => location.hash);
+    const titleTop = () =>
+      page
+        .locator("h1")
+        .evaluate((title) => [title.textContent, title.getBoundingClientRect().top]);
+    for (const [subject, first, second, shown] of [
+      ["Algorithms", "#/learn", "#/problems", ".mc-row"],
+      ["System design", "#/sd/learn", "#/cards", ".mc-list-table"],
+    ]) {
+      await subjectRow(page, subject).click();
+      await page.locator(".mc-learn-row").first().waitFor();
+      assert.equal(await hash(), first, `${subject} opens at Learn the first time`);
+      const title = await titleTop();
+      // By the keyboard: into the tabs, to the other one, which keeps the focus.
+      await openTab(page, "Learn").focus();
+      await page.keyboard.press("ArrowRight");
+      await page.locator(shown).first().waitFor();
+      assert.equal(await hash(), second);
+      assert.deepEqual(await titleTop(), title, "the title moved with the tab");
+      assert.equal(
+        await page.evaluate(() => document.activeElement.getAttribute("aria-selected")),
+        "true",
+        "the tab that opened has no focus",
+      );
+      await page.goBack();
+      await page.locator(".mc-learn-row").first().waitFor();
+      assert.equal(await hash(), first);
+      // Learn scrolled to its end leaves the other tab at its top.
+      await page.locator(".mc-subject").evaluate((box) => {
+        box.scrollTop = box.scrollHeight;
+      });
+      await page.getByRole("tab", { name: /^(Problems|Cards)/ }).evaluate((tab) => tab.click());
+      await page.locator(shown).first().waitFor();
+      assert.deepEqual(await titleTop(), title, "the other tab does not start at its top");
+      // From elsewhere the row opens the tab that was left.
+      await page.getByRole("link", { name: "Today", exact: true }).click();
+      await page.getByRole("heading", { name: "Due for review" }).waitFor();
+      await subjectRow(page, subject).click();
+      await page.locator(shown).first().waitFor();
+      assert.equal(await hash(), second);
+    }
+  } finally {
+    await browser?.close();
+    await stop();
+    packs.remove();
+  }
+});
+
 /** Where a problem is: what must be the same after a visit elsewhere. */
 const place = (page) =>
   page.evaluate(() => ({
@@ -1274,21 +1390,21 @@ await step("A problem that was left for another screen is as it was", async () =
     const tab = (name) =>
       page.getByRole("navigation", { name: "Main" }).getByRole("link", { name }).first();
     const back = async () => {
-      await tab(/^(Home|Today)$/).click();
+      await tab("Today").click();
       await page.getByRole("link", { name: /^Continue / }).click();
     };
     const away = async () => {
-      // The brand in the problem's bar leads to Today, then the sidebar to the Learn screen.
+      // The brand in the problem's bar leads to Today, then the sidebar to its subject.
       await page.getByRole("banner").getByRole("link", { name: "MoreCode" }).click();
       await page.getByRole("heading", { name: "Due for review" }).waitFor();
-      await tab("Learn").click();
-      await page.locator(".mc-learn").waitFor();
+      await tab("Algorithms").click();
+      await page.getByRole("tablist", { name: "Algorithms" }).waitFor();
     };
     await away();
     await back();
     await page.locator(".cm-editor").waitFor();
     await scrolledTo(page, left.code);
-    assert.deepEqual(await place(page), left, "back from Learn");
+    assert.deepEqual(await place(page), left, "back from its subject");
 
     // A draft that got shorter, as the command line can make it.
     await away();
@@ -1369,7 +1485,7 @@ await step(
         },
       });
       const page = await app.firstWindow();
-      await page.getByRole("button", { name: /^System design/ }).waitFor();
+      await subjectRow(page, "System design").waitFor();
       await app.evaluate(({ BrowserWindow }) =>
         BrowserWindow.getAllWindows()[0].setMinimumSize(1, 1),
       );
@@ -1381,7 +1497,7 @@ await step(
             ({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setContentSize(w, h),
             [width, height],
           ),
-        SECTIONED,
+        BOTH_SUBJECTS,
       );
     } finally {
       const closed = app?.waitForEvent("close");

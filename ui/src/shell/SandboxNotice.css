@@ -56,10 +56,9 @@
   color: var(--mc-color-ink);
 }
 
-/* On the Problems screen it sits above the filters; in the workspace, under the buttons. */
+/* On Problems it is over the filters, as wide as they are; in the workspace, under the buttons. */
 .mc-problems > .mc-sandbox-notice {
   flex: none;
-  margin: var(--mc-ui-space-3) var(--mc-ui-space-4) 0;
 }
 
 .mc-ws-right > .mc-sandbox-notice {

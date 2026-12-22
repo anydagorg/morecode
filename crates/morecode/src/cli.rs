@@ -529,11 +529,10 @@ pub enum Config {
     /// Change a setting: `theme`, `primary` (`green`, `blue`, `purple`, `rose` or `graphite`), `code_size_px`, `app_text_percent`, `blind` (`on` or `off`),
     /// which hides a problem's topics until you solve it, `remember_place` (`on` or `off`),
     /// whether the app opens where you left off, `timer_on_typing` (`on` or `off`), whether the
-    /// solve timer starts on the first change to the code, `folded_sections` (subjects such as
-    /// `system-design`, comma-separated, or `none`), the sidebar's sections folded to their name,
-    /// `open_decks` (decks as `system-design/foundations`, comma-separated, or `none`), the
-    /// decks of Cards & quizzes open into their lesson parts, or `open_topics` (topics, written the
-    /// same way), the topics of Learn open into theirs.
+    /// solve timer starts on the first change to the code, `open_decks` (decks as
+    /// `system-design/foundations`, comma-separated, or `none`), the decks of Cards & quizzes open
+    /// into their lesson parts, or `open_topics` (topics, written the same way), the topics of
+    /// Learn open into theirs.
     Set { key: String, value: String },
 }
 

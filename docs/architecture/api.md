@@ -183,15 +183,14 @@ at `/api/openapi.json`. What is worth saying beyond it:
   ([ui.md](ui.md#where-you-left-off)); the server keeps the switch only. `timer_on_typing` (`true` or
   `false`, `true` until set) is whether the solve timer starts on the first change to the code
   ([ui.md](ui.md#the-timer-starts-on-the-first-change-to-the-code)); the timer is the app's, the
-  server keeps the switch only. `folded_sections` (a list of subjects, `[]` until set) is the
-  sidebar's sections that are folded to their name ([ui.md](ui.md#sections-s1)); each is kept once
-  in the order it was folded, a value that is not a list of subjects is 422 `invalid_body`, and a
-  `PATCH` with a list replaces the list. `open_decks` (`[]` until set) and `open_topics` (`null`
-  until set, as [Learn](ui.md#learn) then has the current topic open) are the decks of Cards &
-  quizzes and the topics of Learn open into their lesson parts, each as `<subject>/<topic slug>` and
-  replaced the same way; a name of another form is 422 `invalid_open_decks` or
-  `invalid_open_topics`. Settings are kept by a reset and travel in a backup, so the
-  fold follows the user's data.
+  server keeps the switch only. `open_decks` (`[]` until set) and `open_topics` (`null` until set,
+  as [Learn](ui.md#learn) then has the current topic open) are the decks of Cards & quizzes and the
+  topics of Learn open into their lesson parts, each as `<subject>/<topic slug>`; each is kept once,
+  in the order it was opened, a `PATCH` with a list replaces the list, and a name of another form is
+  422 `invalid_open_decks` or `invalid_open_topics`. Settings are kept by a reset and travel in a
+  backup, so what is open follows the user's data. `folded_sections`, the sidebar's folded sections,
+  went in 0.9.0 with the sections (C9): a value an older version kept is not read, and a `PATCH` with
+  it is 422 `invalid_body` like any unknown field.
 - `GET /api/agents`: `setup`, how to add MoreCode to Claude Code, OpenCode and any other MCP client
   (each `{agent, name, steps}`, a step `{what, kind, text}` with `kind` `command` or `json`);
   `link`, only when `APPIMAGE` is set in the server's environment, the two commands that link the

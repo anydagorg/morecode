@@ -27,6 +27,8 @@ function open(path: string, mock: Mock = createMockApi()) {
 
 const click = (element: Element) => act(async () => fireEvent.click(element));
 const main = () => within(screen.getByRole("main"));
+/** Learn is drawn: the first tab of its subject's page, whose title is the subject (C9). */
+const onLearn = () => screen.findByText(/^\d+ of \d+ topics done$/);
 const heading = (name: string) => screen.findByRole("heading", { level: 1, name });
 /** Learn's row of a topic, by its name. */
 const row = (name: string) => {
@@ -42,7 +44,7 @@ const readButton = () => screen.getByRole("button", { name: "Read" });
 
 test("Learn lists every topic of the path under its group, each row to its lesson", async () => {
   open("/learn");
-  await heading("Learn");
+  await onLearn();
   expect(
     main().getByText(
       "20 topics, easiest first. Start with any one: read its lesson, then solve its problems.",
@@ -96,7 +98,7 @@ test("a lesson has its breadcrumb, its facts, its parts, its problems and the wa
   const { at } = open("/learn/sliding-window");
   await heading("Sliding Window");
   const crumbs = within(main().getByRole("navigation", { name: "Breadcrumb" }));
-  expect(crumbs.getByRole("link", { name: "Learn" }).getAttribute("href")).toBe("/learn");
+  expect(crumbs.getByRole("link", { name: "Algorithms" }).getAttribute("href")).toBe("/learn");
   expect(crumbs.queryByRole("link", { name: "Learning path" })).toBeNull();
 
   // The facts are one line under the title, the topic before it a link.
@@ -221,7 +223,7 @@ test("Read marks every part of the lesson, and the topic's state follows on Lear
   expect(main().queryByRole("link", { name: /^Solve / })).toBeNull();
 
   await act(() => router.navigate("/learn"));
-  await heading("Learn");
+  await onLearn();
   expect(state("Arrays & Hashing")).toBe("Done");
   expect(main().getByText("1 of 20 topics done")).toBeTruthy();
 
@@ -232,7 +234,7 @@ test("Read marks every part of the lesson, and the topic's state follows on Lear
   await waitFor(() => expect(readButton().getAttribute("aria-pressed")).toBe("false"));
   expect(mock.requests).toContain("DELETE /api/wiki/hash-map-lookup/read");
   await act(() => router.navigate("/learn"));
-  await heading("Learn");
+  await onLearn();
   expect(state("Arrays & Hashing")).toBe("In progress");
 });
 
@@ -252,7 +254,7 @@ test("Read marks each part of a lesson of several, and only those not read yet",
   ]);
   // Read, with a problem not solved: in progress, not done.
   await act(() => router.navigate("/learn"));
-  await heading("Learn");
+  await onLearn();
   expect(state("Sliding Window")).toBe("In progress");
 });
 
@@ -265,7 +267,7 @@ test("a lesson with no problem is done once it is read", async () => {
   await click(readButton());
   await waitFor(() => expect(readButton().getAttribute("aria-pressed")).toBe("true"));
   await act(() => router.navigate("/learn"));
-  await heading("Learn");
+  await onLearn();
   expect(state("Big-O")).toBe("Done");
 });
 
@@ -388,7 +390,7 @@ test("says when there is no such topic, no path at all, or no answer", async () 
     } satisfies Schemas["Path"]),
   );
   open("/learn", empty);
-  expect(await screen.findByText("No problem pack has a learning path to show.")).toBeTruthy();
+  expect(await screen.findByText("No Algorithms pack has a learning path to show.")).toBeTruthy();
 
   document.body.replaceChildren();
   const broken = createMockApi();

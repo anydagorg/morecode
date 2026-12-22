@@ -1,24 +1,21 @@
 /* The Problems screen (docs/design/mvp.md, "Problems"). Colours come from the theme, as everywhere. */
 
-/* The window never scrolls: the page is as high as the pane, and only the table scrolls in it. */
+/*
+ * Algorithms' page is as high as the pane while Problems is open (`../subject.css`), and only the table
+ * scrolls in it.
+ */
 .mc-problems {
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-}
-
-.mc-problems-inner {
-  box-sizing: border-box;
   display: flex;
   flex: 1;
   flex-direction: column;
   gap: var(--mc-ui-space-3);
-  width: 100%;
   min-height: 0;
-  max-width: calc(880px + 96px);
-  margin: 0 auto;
-  padding: 28px 48px 20px;
+}
+
+/* What the filters keep, and how much of it is solved. */
+.mc-problems-count {
+  margin: 0;
+  color: var(--mc-color-slate);
 }
 
 /*

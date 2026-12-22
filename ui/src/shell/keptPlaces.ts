@@ -1,8 +1,9 @@
 /*
  * Open where you left off (#364). With the setting `remember_place` on, the list's place (its
- * address and scroll) and the problem last opened beside it are also written to `localStorage`, as
- * the split sizes and the theme are: after a restart Problems in the sidebar opens the list there
- * again, and the problem left half done is still found on the list, in Ctrl K and on Today (the app
+ * address and scroll), the problem last opened beside it and the tab last open in each subject (C9)
+ * are also written to `localStorage`, as the split sizes and the theme are: after a restart a
+ * subject's row in the sidebar opens that tab, Problems opens the list there again, and the problem
+ * left half done is still found on the list, in Ctrl K and on Today (the app
  * itself opens on Today). With it off nothing is written and what was kept is cleared. The setting
  * is the server's (the CLI and MCP change it too); the place is the browser's. Only this shape,
  * version 3, is read. See docs/architecture/ui.md#where-you-left-off.
@@ -29,6 +30,7 @@ import {
   type OpenedProblem,
   rememberOpened,
 } from "../screens/problems/lastOpened";
+import { forgetTabs, type LastTabs, lastTabs, setLastTabs } from "./places";
 
 /** The one key; the version is for a later shape to tell an older one apart. */
 export const KEPT_KEY = "morecode.places";
@@ -40,6 +42,8 @@ interface Kept {
   readonly v: typeof VERSION;
   readonly opened?: OpenedProblem;
   readonly practice: PracticePlace;
+  /** The tab last open in each subject; none from before a subject had a page. */
+  readonly tabs?: LastTabs;
 }
 
 /* What the page knows of the setting: nothing until the server has said. */
@@ -67,10 +71,12 @@ export function startedPlaces(api: Api): void {
 
 function snapshot(api: Api): Kept {
   const opened = lastOpened(api);
+  const tabs = lastTabs(api);
   return {
     v: VERSION,
     ...(opened && { opened }),
     practice: practicePlace(api),
+    ...(Object.keys(tabs).length > 0 && { tabs }),
   };
 }
 
@@ -128,13 +134,14 @@ export function keepPlaces(api: Api): () => void {
 }
 
 /**
- * Forgets the list's place and the open problem, in memory and in storage: the data they pointed
- * into was cleared or replaced, and a problem opened from a filter that no longer holds it, or a
+ * Forgets the list's place, the open problem and the tabs, in memory and in storage: the data they
+ * pointed into was cleared or replaced, and a problem opened from a filter that no longer holds it, or a
  * scroll into a list that has changed, would lead nowhere.
  */
 export function dropPlaces(api: Api): void {
   forgetPractice(api);
   forgetOpened(api);
+  forgetTabs(api);
   try {
     localStorage.removeItem(KEPT_KEY);
   } catch {
@@ -169,6 +176,15 @@ function readOpened(found: unknown): OpenedProblem | undefined {
   return undefined;
 }
 
+const PLACE_IDS: readonly unknown[] = ["learn", "problems", "cards"];
+
+/** The tabs that name a place; which subject has which is for the sidebar to say. */
+function readTabs(found: unknown): LastTabs | undefined {
+  if (!found || typeof found !== "object") return undefined;
+  const tabs = Object.entries(found).filter(([, place]) => PLACE_IDS.includes(place));
+  return tabs.length > 0 ? Object.fromEntries(tabs) : undefined;
+}
+
 /**
  * What storage holds as the list's place, or null for nothing or anything that is not a place of
  * this version. An older one (only the nightlies of 16 and 17 December wrote them) is dropped, not
@@ -189,10 +205,12 @@ export function readKept(): Kept | null {
     return null;
   }
   const opened = readOpened(kept.opened);
+  const tabs = readTabs(kept.tabs);
   return {
     v: VERSION,
     ...(opened && { opened }),
     practice: { search: practice.search, list: { key: list.key, scrollTop: list.scrollTop } },
+    ...(tabs && { tabs }),
   };
 }
 
@@ -216,8 +234,7 @@ export function saveRememberPlace(api: Api, on: boolean): Promise<void> {
 }
 
 /**
- * Fills the list's memory with what was kept and is still there, for Problems in the sidebar to
- * lead to. Nothing may be said of a place that cannot be read or checked: it then leads to the list.
+ * Fills the memory of the places with what was kept and is still there, for the sidebar to lead to. Nothing may be said of a place that cannot be read or checked: it then leads to the list.
  */
 export async function restorePlaces(api: Api, signal: AbortSignal): Promise<void> {
   try {
@@ -232,6 +249,8 @@ export async function restorePlaces(api: Api, signal: AbortSignal): Promise<void
 }
 
 async function restore(api: Api, kept: Kept, signal: AbortSignal): Promise<void> {
+  // A subject has its tabs whatever the packs hold: nothing to check.
+  if (kept.tabs) setLastTabs(api, kept.tabs);
   const sets = await api.client.GET("/api/sets", { signal }).then(unwrap);
   const setIds = new Set(sets.map((one) => one.id));
 

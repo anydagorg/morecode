@@ -5,7 +5,8 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--mc-ui-space-3);
+  gap: var(--mc-ui-space-2) var(--mc-ui-space-3);
+  margin-bottom: var(--mc-ui-space-3);
 }
 
 .mc-cards-study {
@@ -16,7 +17,7 @@
 }
 
 .mc-cards-line {
-  margin: var(--mc-ui-space-2) 0 var(--mc-ui-space-4);
+  margin: 0;
 }
 
 .mc-cards-line b {

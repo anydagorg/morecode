@@ -5,13 +5,12 @@
  * (a save on its way could land after the change), and once the server has changed, the drafts and
  * their copies in storage, the solve timer, the kept places and the problem as it was left are
  * dropped, the theme, the primary colour, the text sizes and the settings for where you left off, for the timer and for
- * the folded sections are read again, and the sidebar is asked again.
+ * what is open are read again, and the sidebar is asked again.
  * Every other screen reads its data when it opens. See docs/architecture/ui.md#changing-all-the-data.
  */
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useReducer } from "react";
 import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
-import { setFoldedSections } from "../foldedSections";
 import { setOpenDecks } from "../openDecks";
 import { setOpenTopics } from "../openTopics";
 import { customCases } from "../screens/workspace/customCases";
@@ -74,7 +73,6 @@ export function useDataChange(): <T>(request: () => Promise<T>) => Promise<T> {
         setSizes(sizesOf(settings));
         setRememberPlace(api, settings.remember_place);
         setTimerOnTyping(api, settings.timer_on_typing);
-        setFoldedSections(api, settings.folded_sections);
         setOpenDecks(api, settings.open_decks);
         setOpenTopics(api, settings.open_topics);
       } catch {

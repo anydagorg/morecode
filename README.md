@@ -73,8 +73,8 @@ solution in the editor, then:
 
 Stuck? Open a hint, one at a time, or the solution.
 
-**3. Follow the learning path.** Once Two Sum says **Accepted**, open **Learn** in the sidebar:
-Arrays & Hashing comes first, and each topic leads to the next.
+**3. Follow the learning path.** Once Two Sum says **Accepted**, open **Algorithms** in the sidebar, at its
+**Learn** tab: Arrays & Hashing comes first, and each topic leads to the next.
 
 ## What it does
 
@@ -157,7 +157,7 @@ The same pages open beside a problem, so you can read without leaving your code.
 
 ### Study system design
 
-System design has its own section beside Algorithms: a lesson path, flashcards and quizzes, all in
+System design has its own page beside Algorithms: a lesson path, flashcards and quizzes, all in
 the same Today and Review. The **Foundations** lesson covers networking, API design, data modeling,
 database indexing, caching, sharding, consistent hashing, CAP theorem, back-of-the-envelope
 estimation and the interview guide. Its parts are read one at a time, then practised with a deck of

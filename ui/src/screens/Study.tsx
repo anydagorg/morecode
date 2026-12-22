@@ -17,11 +17,12 @@ import { type Api, ApiError, type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { dayLabel } from "../reviews";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
+import { subjectName } from "../shell/subjects";
 import { useLoad } from "../shell/useLoad";
 import { lessonOf, usePath } from "./learn/path";
 import { useSessionBar } from "./session/back";
 import { Frame, Key, Progress, useScreenKeys } from "./session/parts";
-import { rightSoFar, SessionBar, SUBJECT_NAMES } from "./session/SessionBar";
+import { rightSoFar, SessionBar } from "./session/SessionBar";
 import { WikiAddressProvider } from "./wiki/WikiLink";
 import { Markdown } from "./workspace/Markdown";
 import type { ProblemBack } from "./workspace/setNavigation";
@@ -153,7 +154,7 @@ function StudyDeck({
           <EmptyState title="No card is due here">
             <p>
               Every card of{" "}
-              {topic === undefined ? SUBJECT_NAMES[subject] : part ? "this part" : "this deck"} has
+              {topic === undefined ? subjectName(subject) : part ? "this part" : "this deck"} has
               its day still to come.
             </p>
             <div className="mc-session-actions">
@@ -376,7 +377,7 @@ function Summary({
   back: ProblemBack | null;
   again: (() => void) | null;
 }) {
-  const name = session.deck?.name ?? SUBJECT_NAMES[session.subject];
+  const name = session.deck?.name ?? subjectName(session.subject);
   const coming = session.cards
     .filter((card) => card.state === "coming" && card.days !== null && card.day !== null)
     .sort((a, b) => (a.days ?? 0) - (b.days ?? 0))[0];

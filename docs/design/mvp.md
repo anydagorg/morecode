@@ -89,7 +89,7 @@ design's JetBrains Mono is not used. The text-size settings keep scaling all of 
 **Copy rules.** One word for the action everywhere: **Review** (never Re-solve). Today's title is
 **Today**, and so is its sidebar item, with its numbers in one line under it, and its main button is **Start review · 6**, as on Review (C12).
 
-## The sidebar (M2, M11, B12)
+## The sidebar (M2, M11, B12, C9)
 
 Replaces the top bar on every screen but the workspace, which keeps its own bar (see Solve). Chrome
 fill, a Chrome line on its right, 232 to 248px wide, padding 10px 8px, items 1px apart.
@@ -99,13 +99,15 @@ fill, a Chrome line on its right, 232 to 248px wide, padding 10px 8px, items 1px
    bar shows the same.
 2. **Search**, a button styled as an item, with `Ctrl K` in mono at its right. It opens the
    jump box (M11).
-3. **Today** (`/today`), **Review** (`/review`) with the number due on an Action badge (12px, 600,
-   white, radius 4, padding 0 6px; no badge at 0), **Problems** (`/problems`), **Learn** (`/learn`),
-   each with its Lucide icon. Each always opens its own screen (B1): Problems opens the list as it
-   was left (set, filters, scroll), from every screen and from a problem's "‹ Problems", and does
-   nothing on the list. None goes "one level up" or back to a problem.
-4. With a pack of a second subject installed, the places below Review are in a section per
-   subject (S1): see "System design". Without one, the sidebar is as written here.
+3. **Today** (`/today`) and **Review** (`/review`) with the number due on an Action badge (12px, 600,
+   white, radius 4, padding 0 6px; no badge at 0), each with its Lucide icon.
+4. A 1px Chrome line, then **one row per subject installed** (C9), in the server's order: its icon
+   and its name, with no count. Algorithms has Lucide `code`, System design `network`, Data
+   engineering `database`, Machine learning `chart-line`, any other subject `book-open`. A row is lit
+   while any place or lesson of its subject is open, and one row at most is lit. It opens the
+   subject's page (below) at the tab that was open last in it, as it was left, also after a restart;
+   the first time, at Learn. On the page itself it does nothing. None goes "one level up" or back to
+   a problem (B1).
 5. No learning path (B12, which replaces M3): the sidebar names places only, so it needs no order
    of topics. Learn lists them all, and Today's Pick up and Ctrl K reach any one.
 6. At the bottom, **Settings**, which opens the Settings page (B6). The quick panel is the problem's
@@ -113,7 +115,7 @@ fill, a Chrome line on its right, 232 to 248px wide, padding 10px 8px, items 1px
    status line and the page set the code size).
 
 Under 900px of window width it folds to a 56px rail of icons with their names as tooltips. It
-fits any window height without scrolling, Settings always in view (B12). The window never scrolls
+fits a window 460px high without scrolling, with six subjects, Settings always in view (B12, C9). The window never scrolls
 (the e2e resizes every screen).
 
 **The jump box (M11, B9).** Ctrl K from anywhere, or Search: a dialog with one input, the
@@ -210,10 +212,24 @@ Coming up is cut (B6): Upcoming has the same days.
 
 The Progress tab goes; its review queue was the old place for this.
 
+## A subject's page (C9)
+
+- Title: the subject, **Algorithms** or **System design**, the only title on the page. Nothing is
+  written over it.
+- Under it, 16px below, its places as tabs in Review's style, each a link to the place's own address,
+  with its count: **Learn** and **Problems** ("152") for Algorithms; **Learn** and **Cards &
+  quizzes** ("15 due", and nothing when none is) for System design and every other subject.
+- Under the tabs, 16px below, the screen of the place that is open, with no title of its own:
+  Problems, Learn, and Cards & quizzes, as written below. The title and the tabs stay where they are
+  from one tab to the other.
+- By the keyboard the tabs are one stop, as Review's are; the arrows, Home and End open another.
+- A lesson is not on this page: it has its own title, and its breadcrumb goes back to the subject's
+  Learn tab.
+
 ## Problems (`/problems`; M5, M12, stars)
 
-- Title **Problems** with its count beside it, on its baseline and 14px after it, in Secondary (C8).
-  It is the one place the count is said (B6): "152 problems · 48 solved", "75 of 152 problems · 30
+- Algorithms' second tab (C9). Its first line is its count, in Secondary (C8). It is the one place
+  that says how many are solved, and how many the filters keep (B6): "152 problems · 48 solved", "75 of 152 problems · 30
   solved" with a set or another filter, "12 starred · 9 solved" with Starred only. Solved counts the
   picked set's problems, or all of them. The list has no count under it.
 - One row of filters down to 1000px of window with the sidebar open, a Rule under it (C8). Each
@@ -242,7 +258,7 @@ The List | Roadmap switch, the Roadmap graph and the own-lists menu go.
 
 ## Learn (`/learn`; M9, M10, C6)
 
-- Title **Learn** (B7), "20 topics, easiest first. Start with any one: read its lesson, then solve
+- A subject's first tab (C9), with no title of its own. "20 topics, easiest first. Start with any one: read its lesson, then solve
   its problems." (B13), and a 240px Action bar with "3 of 20 topics done".
 - The seven groups, each a label-style heading and a list: Foundations, Core patterns, Data
   structures, Search and graphs, Ranges and choices, Dynamic programming, Extras. A row (40px, to the
@@ -271,12 +287,12 @@ The List | Roadmap switch, the Roadmap graph and the own-lists menu go.
 At most 760px wide.
 - No icon over the title (P2): the breadcrumb (13px, Muted), then the title (32px, 700), and the
   facts in **one line** under it (14px, Muted). They name what is open and say its own facts (C5):
-  - **On the overview**, the first page of a lesson, they are the topic's: breadcrumb "Learn / Hash
-    maps" (Learn a link), title "Hash maps", facts "Core patterns · 9 min read · builds on Two
+  - **On the overview**, the first page of a lesson, they are the topic's: breadcrumb "Algorithms /
+    Hash maps" (Algorithms a link, to its Learn tab, C9), title "Hash maps", facts "Core patterns · 9 min read · builds on Two
     Pointers · 1 of 6 solved" (no place number, B13), the topic before it a link and the count in
     Easy text. What a topic has not (a group, a topic before it) is left out of the line, and so is
     a group that has the topic's own name (Foundations in Foundations).
-  - **On any other part** they are the part's: breadcrumb "Learn / Sliding Window", both links, the
+  - **On any other part** they are the part's: breadcrumb "Algorithms / Sliding Window", both links, the
     topic's to the lesson's overview; title "Fixed window"; facts "Part 2 of 4 · 3 min read". In
     System design the part's own cards follow, "Part 6 of 11 · 6 min read · 0 of 5 cards known", the
     count in Easy text; a part with no cards leaves them out, as every part in Algorithms does. No
@@ -391,19 +407,14 @@ What 0.7.0 adds, as the plan's mock-ups show it (https://claude.ai/artifact/BQjA
 Everything else is as written above. Sample names (Caching, Requirements and estimates) are the
 mock's; the app shows the pack's.
 
-**The sidebar (S1, S3).** Search, Today, Review as now. Then a label per section, in the label
-style (12px, 600, Muted, `letter-spacing: .02em`, padding 0 8px, 16px above it), with a 14px
-chevron at its right: **Algorithms** over Problems and Learn; **System design** over **Cards &
-quizzes** (Lucide `layers`) and Learn. A click on the label folds the section to that one line,
-with what is due in it before the chevron ("3 due", "2 decks due"), and the fold is remembered.
-In the rail a label is a 28px Chrome line between the icons. Settings stays at the foot and the
-sidebar still fits 460px of height with both sections open. A section shows only when a pack of
-its subject is installed (S2).
+**The sidebar and the page (C9, which replaces S1, S3 and S4).** System design has its row in the
+sidebar and its page, like every subject ("The sidebar" and "A subject's page" above): the title
+**System design**, then the tabs **Learn** and **Cards & quizzes**. The row shows only when a pack of
+the subject is installed (S2). No label is over a title, and nothing in the sidebar folds.
 
-**A section's places (S4).** Problems, both Learns and Cards & quizzes have the section's name over
-their title (12px, 600, Muted). System design's Learn is Learn's screen (S5): groups, plain dots,
+System design's Learn is Learn's screen (S5): groups, plain dots,
 Continue, and "6 of 14 known" with its 60px bar where Algorithms has "2 of 6 solved". Its topics
-fold open into their parts, and the line and the counter under the title count parts (C6; "Learn"
+fold open into their parts, and the line and the counter over them count parts (C6; "Learn"
 above): "1 topic in 11 parts. Read a part, then study its cards." and "6 of 11 parts read". A lesson is the lesson
 screen: on its overview the breadcrumb "System design / Caching" and the facts "Building blocks ·
 12 min read · builds on Requirements and estimates · 6 of 14 cards known"; on a part, the part's
@@ -416,9 +427,9 @@ quizzes at the topic, open and in view (C4), and no quiz is listed there, as eac
 its own. A topic with no quiz has the flashcards row only. Its primary button is **Study 3 cards**
 (or **Study cards** when none is due).
 
-**Cards & quizzes (`/cards`; S9, C4).** The section label, the title **Cards & quizzes** and **Study
-the 15 due** (the one primary button; none when nothing is due) at the right; the line "**12** of 50
-cards known · **2** of 10 quizzes passed". Then one list, with no tabs: a row per topic, in the path's
+**Cards & quizzes (`/cards`; S9, C4).** The page's second tab. The line "**12** of 50 cards known ·
+**2** of 10 quizzes passed", and at its right **Study the 15 due** (the one primary button; none when
+nothing is due). Then one list, with no tabs of its own: a row per topic, in the path's
 order, which folds open into its lesson parts (P5). Its columns are the state dot, **Topic and
 part**, **Cards known**, **Quiz**, the due pill and the chevron.
 
@@ -465,12 +476,12 @@ question gives the score, "passed" at 8 of 10, and the best score.
 **Today and Review (S11, S12, S13).** A deck with due cards is a row of the due list on both: its
 topic's name, and on Today "3 cards due" after it (C12); the row opens its card session at the
 due cards (C3). It is in System design's group, on Review with columns of its own (C2).
-The badge, Start review and Today's "N due" count rows. Pick up shows a card per section with
+The badge, Start review and Today's "N due" count rows. Pick up shows a card per subject with
 something half done, the second under the first (8px apart); System design's says "Continue
 Caching", "System design · 1 of 4 lesson parts read · 6 of 14 cards known", with **Open lesson**
 and **Study 3 cards**. The line of numbers adds "**32** of 160 cards known".
 
-**Ctrl K (S15).** System design's topics, parts and decks are found too, each row with its section
+**Ctrl K (S15).** System design's topics, parts and decks are found too, each row with its subject
 ("Caching · System design · lesson").
 
 ## Rules for every screen (C1 to C12)
