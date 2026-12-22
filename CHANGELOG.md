@@ -2,6 +2,12 @@
 
 Generated from the commit subjects by `scripts/release.py` (see `docs/RELEASING.md`).
 
+## 0.9.1
+
+### Fixes
+
+- **desktop:** find updates after the repository's address changes (#526)
+
 ## 0.9.0
 
 ### Features
