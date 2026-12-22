@@ -13,6 +13,7 @@
  *                      two-line row. Its header has the same classes: a header that is not gone
  *                      with its cells would name the cells of the next column.
  *   mc-list-due        a due pill: at the right, before the end, in both forms
+ *   mc-list-word       in a fact, a word its header says: written in two lines only, which have none
  *   mc-list-end        the row's chevron (rowLink.css) or star: at the right, in both forms
  *
  * What a screen may set, on the table or on a row: `--list-end-width`, the width of what is in
@@ -68,6 +69,10 @@
 
 .mc-list-muted {
   color: var(--mc-color-muted);
+}
+
+.mc-list-word {
+  display: none;
 }
 
 /* A fact that is a name of its own (a topic): it is cut, as the row's name never is. */
@@ -214,6 +219,10 @@
   /* The gap is the space between them. */
   .mc-list-table .mc-list-fact > * {
     margin-inline: 0;
+  }
+
+  .mc-list-table .mc-list-word {
+    display: inline;
   }
 
   .mc-list-table .mc-list-fact:empty {

@@ -11,16 +11,24 @@ import "./rowLink.css";
 export function RowLink({
   to,
   does,
+  describedBy,
   children: name,
 }: {
   to: string;
   /** What the row says and what opening it does: "quiz, best 5 of 5, take again". */
   does: string;
+  /** The id of what else to say of the row, after its name: its step's tooltip (StepTip.tsx). */
+  describedBy?: string | undefined;
   /** The row's name, which its accessible name starts with. */
   children: string;
 }) {
   return (
-    <Link className="mc-row-link" to={to} aria-label={`${name}, ${does}`}>
+    <Link
+      className="mc-row-link"
+      to={to}
+      aria-label={`${name}, ${does}`}
+      aria-describedby={describedBy}
+    >
       {name}
     </Link>
   );

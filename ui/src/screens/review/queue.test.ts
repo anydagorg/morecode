@@ -2,7 +2,7 @@ import fc from "fast-check";
 import { expect, test } from "vitest";
 import { mockReview } from "../../api/mockReviews";
 import type { Review } from "../../reviews";
-import { firstReviewDone, ifPassedLabel, lastSolvedLabel } from "./queue";
+import { firstReviewDone, ifPassedTip, lastSolvedLabel } from "./queue";
 
 const NOW = new Date(2026, 11, 18, 12);
 const DAY = 86_400_000;
@@ -23,19 +23,25 @@ const review = (days: number, more: Parameters<typeof mockReview>[1] = {}): Revi
   },
 });
 
-test("If you pass is the next step's wait, or Mastered at the last step and for a date set by hand", () => {
-  expect(ifPassedLabel({ if_passed: { kind: "next_step", days: 3 } })).toBe("Back in 3 days");
-  expect(ifPassedLabel({ if_passed: { kind: "next_step", days: 30 } })).toBe("Back in 30 days");
-  expect(ifPassedLabel({ if_passed: { kind: "next_step", days: 1 } })).toBe("Back in 1 day");
-  expect(ifPassedLabel({ if_passed: { kind: "mastered" } })).toBe("Mastered");
+test("the step's tooltip says the next step's wait, or that it is mastered at the last step and for a date set by hand", () => {
+  expect(ifPassedTip({ if_passed: { kind: "next_step", days: 3 } })).toBe(
+    "Pass and it comes back in 3 days",
+  );
+  expect(ifPassedTip({ if_passed: { kind: "next_step", days: 30 } })).toBe(
+    "Pass and it comes back in 30 days",
+  );
+  expect(ifPassedTip({ if_passed: { kind: "next_step", days: 1 } })).toBe(
+    "Pass and it comes back in 1 day",
+  );
+  expect(ifPassedTip({ if_passed: { kind: "mastered" } })).toBe("Pass and it is mastered");
   // A mastered problem the user gave a date by hand has no step and so no `if_passed`.
-  expect(ifPassedLabel(review(2, { step: null, by_hand: true }))).toBe("Mastered");
+  expect(ifPassedTip(review(2, { step: null, by_hand: true }))).toBe("Pass and it is mastered");
   // The mock gives each step what the server does.
-  expect([0, 1, 2, 3].map((step) => ifPassedLabel(review(0, { step })))).toEqual([
-    "Back in 3 days",
-    "Back in 7 days",
-    "Back in 30 days",
-    "Mastered",
+  expect([0, 1, 2, 3].map((step) => ifPassedTip(review(0, { step })))).toEqual([
+    "Pass and it comes back in 3 days",
+    "Pass and it comes back in 7 days",
+    "Pass and it comes back in 30 days",
+    "Pass and it is mastered",
   ]);
 });
 

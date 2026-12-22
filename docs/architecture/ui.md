@@ -358,7 +358,8 @@ What #391 to #402 build on, with its rules in one place. Each has a test beside 
   for a number out of range, and a screen then draws none. Four bars, done ones in the action
   colour, the current one on `--mc-color-step-current`, later ones on `--mc-color-step-future`, then
   "Day 3"; its accessible name counts from 1, as people do: step 1 is "Day 3 review, step 2 of 4"
-  (`stepLabel`). `segments(step)` is the rule.
+  (`stepLabel`). `segments(step)` is the rule. `components/StepTip.tsx` is the same step with a
+  [tooltip](#a-row-that-is-a-link).
 - **The action pill** (`components/ActionPill.tsx`, `.mc-action-pill`): a word in the action's
   colours (`--mc-color-action-fill`, `--mc-color-action-text`), 12.5 px, 600, radius 4, padding
   1 px 7 px, 10 px after the name it follows. The half-done problem's **Open** on
@@ -391,6 +392,7 @@ the window does. The cells say what they are, and a screen writes no rule for ei
 | `mc-list-fact` | a fact: a column when wide, on the second line when narrow |
 | `mc-list-leaves-1` … `-4` | a column that leaves, 1 first. One that is not also a `mc-list-fact` is in no two-line row |
 | `mc-list-due` | the due pill: before the end, at the right in both forms |
+| `mc-list-word` | in a fact, a word its header says ("15 cards **due**"): written in two lines only |
 | `mc-list-end` | the chevron or the star, at the right; `--list-end-width` is its width in two lines (16 px, the chevron's, unless said) |
 
 - **Columns** from 760 px of list. The four widths are 74em, 62em, 56em and 50em of the list's text
@@ -400,7 +402,8 @@ the window does. The cells say what they are, and a screen writes no rule for ei
 
   | List | Leaves, in order |
   |---|---|
-  | Review, Due today | If you pass (1), Last solved (2), Difficulty (3) |
+  | Review, the problems due | Last solved (2), Difficulty (3) |
+  | Review, the decks due | Last studied (4) |
   | Review, Upcoming and Mastered | Difficulty (3) |
   | Problems | Topic (4) |
   | Flashcards | Group (2), Cards (3) |
@@ -455,13 +458,18 @@ parts, and `components/rowLink.css` their one style, for a `<tr>` of a [list](#l
   (`review/queue.ts`) have the words.
 - **Under the pointer**, or with the focus on its link, the row fills with Paper and the 16 px
   chevron goes from the external-border colour to ink.
-- The cover is over the cells, so a tooltip (`title`) on something in the row does not show.
+- The cover is over the cells, so a tooltip (`title`) on something in the row does not show. The
+  review step's does (C2): `StepTip` (`components/StepTip.tsx`) listens to its `mc-link-row`, and shows
+  while the pointer is over the step's box and while the row's link has the keyboard's focus, until
+  Escape. So the step is no dead spot and no second tab stop. Give it an `id`, and the row's `RowLink`
+  the same one as `describedBy`: a screen reader then reads it after the link's name.
 - Problems is not one of these: its row ends with the star and has no chevron, and a click on it is
   handled by the row (`ProblemTable.tsx`). Nor is Learn, whose rows have no chevron at the right.
 
 `components/list.test.tsx` holds that each row has one link and no button, and
 `desktop/e2e/layout.mjs`, at 1280 and 720 px, that no point of a row is dead, that a click on the
-chevron and Enter on the name open the link's address, and that a fold is not under the cover.
+chevron and Enter on the name open the link's address, and that a fold is not under the cover; and,
+at 480 px too, that the step's tooltip shows by the pointer and by the keyboard, whole and over all else.
 
 ## The update card
 
@@ -757,23 +765,28 @@ only show what `GET /api/reviews` says, through `reviews.ts`, and work out no da
     End move between them (the tab in focus is the one with `tabindex=0`).
     Each is a [list](#lists), which says what leaves and what is on a row's second line.
     **Due today** is `queue` (at most five problems, and the decks with cards due, the server's
-    order; S11): Problem, Topic, Difficulty, Step, Last solved ("Today", "Yesterday", "3 days ago"),
-    and **If you pass**. A deck (`DeckRow`) is its topic, the pill "System
-    design", "3 cards" where a problem has its difficulty, "6 of 14 known" where it has its step,
-    when it was last studied, and "Each card on its own", and opens its session
-    (`studyAddress`, with `?from=review`). With a deck among the rows the heads say **To review** and **Last done**; and
-    with a System design pack installed How it works says what a card does too ("…and go through
+    order; S11), drawn in a **group per subject** (C2). `DueGroups` (`review/DueGroups.tsx`) takes the
+    rows, orders the groups as `GET /api/subjects` does and draws each under a label in Learn's style
+    (`mc-learn-label`; `heading` is its level) with its count, "Algorithms · 5 problems"; its child is a
+    function that draws the rows of one group, so another screen can give them other columns. The
+    rule is in `review/groups.ts` (`dueGroups`, `countOf`, `problemsIn`, `decksIn`): the queue's order
+    is kept in a group, a subject with nothing due has none, and with one subject there is no label.
+    Problems have Problem, Topic, Difficulty, Step and Last solved ("Today", "Yesterday", "3 days
+    ago"). Decks (`DeckRow`) have Deck, Due ("3 cards"), Known (Learn's `Bar` and "6 of 14") and Last
+    studied, and open their session (`studyAddress`, with `?from=review`). A subject with both due
+    has a list of each under its one label.
+    With a System design pack installed How it works says what a card does too ("…and go through
     each due card again. A problem moves one step at a time; each card keeps its own day."). With
     one subject the tab is as it was.
     **Upcoming** is `coming`: Problem, Topic, Difficulty, Step and Comes back (`dayLabel`: "Tomorrow",
     the weekday within a week, then the date; late ones say "2 days late"). **Mastered** is
     `mastered`: Problem, Topic, Difficulty and Mastered on (`mastered_on`). The Topic pill is the
     main topic and is left out while topics are [hidden](#hidden-topics).
-  - **Step and If you pass** are the API's `step` and `if_passed`, not worked out: the step goes
-    through `reviewStepOf` to the [review step](#shared-parts) (none is drawn for `null`), and
-    `ifPassedLabel` says "Back in 3 days", "Back in 7 days" or "Back in 30 days" for `next_step`,
-    and **Mastered** for `mastered` and for `null`: a mastered problem that was given a date by hand
-    has neither `step` nor `if_passed`. A mastered problem set to Never is in no tab.
+  - **The step and its tooltip** are the API's `step` and `if_passed`, not worked out: the step goes
+    through `reviewStepOf` to the [review step](#shared-parts) (none is drawn for `null`), and in Due
+    today its [tooltip](#a-row-that-is-a-link) (`ifPassedTip`) says "Pass and it comes back in 3 days"
+    (7, 30) for `next_step`, and "Pass and it is mastered" for `mastered`. A mastered problem that was
+    given a date by hand has neither `step` nor `if_passed`, so no step and no tooltip. A mastered problem set to Never is in no tab.
   - **Empty.** Due today says "Nothing to review today. Solve a new problem and it comes back
     tomorrow." with **Find a problem** (to Problems); the other two tabs say what they will hold.
   - **Start review and each row** ([its own link](#a-row-that-is-a-link)) open the problem with

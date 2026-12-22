@@ -99,7 +99,7 @@ work: a sample pack drives the build and the tests, and the real pack comes last
 | S8 | A quiz is multiple-choice questions, each checked at once with why and a link to the lesson part. The best score is kept; 8 of 10 or more passes. Quizzes do not come back in Review. |
 | S9 | Cards & quizzes is the counterpart of Problems: one row per topic, tabs Flashcards and Quizzes, and "Study the N due", the section's own review. Its tabs are replaced by C4. |
 | S10 | A card session or a quiz opens full screen like a problem, with the problem's bar: one back named after where it was opened from (B3), its name and pills, and a counter where Run and Submit are. Its pills are dropped, and its counter made the score, by C7. |
-| S11 | Today and Review hold both subjects in one queue. A deck with due cards is one row ("Caching · System design · 3 cards") between the problems. |
+| S11 | Today and Review hold both subjects in one queue. A deck with due cards is one row ("Caching · System design · 3 cards") between the problems. On Review, a group per subject replaces "between the problems" and the pill (C2). |
 | S12 | The Review badge counts the queue's rows: a deck with due cards counts once. |
 | S13 | Today's Pick up has one card per section with something half done; its line of numbers adds "32 of 160 cards known". |
 | S14 | A lesson's parts are a contents list beside the text, in both sections: "In this lesson", a tick on each part read, the open one marked, "2 of 4 read", in view while the page scrolls. Under about 1250 px of window, and in a problem's Lesson tab, it is a row of underlined tabs with the same ticks. Replaces the row of part buttons (M8). The narrow form is replaced by P1. |
