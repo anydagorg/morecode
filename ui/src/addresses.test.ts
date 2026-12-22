@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { isSessionPath, quizAddress, studyAddress } from "./addresses";
+import { cardsAt, isSessionPath, quizAddress, studyAddress } from "./addresses";
 
 test("a card session is /study/<subject>/<topic>, with ?all=1 for every card", () => {
   expect(studyAddress("system-design", "caching")).toBe("/study/system-design/caching");
@@ -13,6 +13,10 @@ test("a card session is /study/<subject>/<topic>, with ?all=1 for every card", (
 
 test("a quiz is /quiz/<slug>", () => {
   expect(quizAddress("choosing-a-cache")).toBe("/quiz/choosing-a-cache");
+});
+
+test("Cards & quizzes opens at a topic", () => {
+  expect(cardsAt("caching")).toBe("/cards?topic=caching");
 });
 
 test("what is not a slug is escaped", () => {

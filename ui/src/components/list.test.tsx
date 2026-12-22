@@ -88,18 +88,15 @@ describe.each([
     ["state", "", "fact leaves-4", "fact", "end"],
   ],
   [
-    "Cards & quizzes, Flashcards",
+    "Cards & quizzes",
     "/cards",
-    async () => {},
-    [DECK],
-    ["state", "", "leaves-2", "leaves-3", "fact", "due", "end"],
-  ],
-  [
-    "Cards & quizzes, Quizzes",
-    "/cards",
-    tab(/^Quizzes/),
-    [QUIZ],
-    ["state", "", "fact leaves-3", "leaves-1", "leaves-2", "fact", "end"],
+    async () => {
+      for (const fold of await main().findAllByRole("button", { name: /^Show the parts of/ })) {
+        await click(fold);
+      }
+    },
+    [DECK, QUIZ],
+    ["state", "", "fact", "fact", "due", "end"],
   ],
 ] as const)("%s", (_, path, opened, names, kinds) => {
   test("says what each cell is, has the whole name, and hides a header with its cells", async () => {
@@ -138,13 +135,14 @@ describe.each([
     render(<App api={api} router={router} />);
     await waitFor(() => expect(main().getByRole("table")).toBeTruthy());
     await opened();
-    for (const fold of main().queryAllByRole("button", { name: /^Show the parts of/ })) {
-      await click(fold);
-    }
     const rows = [...main().getByRole("table").querySelectorAll("tbody tr:not(.mc-list-spacer)")];
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) {
-      expect(row.querySelectorAll("a")).toHaveLength(1);
+      // A second link has a cell of its own, which lies over the row's, and another name (C4).
+      const second = row.querySelectorAll("td.mc-row-second > a");
+      expect(second.length).toBeLessThanOrEqual(1);
+      for (const one of second) expect(one.getAttribute("aria-label")).toMatch(/^Quiz: /);
+      expect(row.querySelectorAll("a")).toHaveLength(1 + second.length);
       expect(row.querySelector(".mc-button")).toBeNull();
       // Problems ends a row with its star, and is not one of these.
       if (path === "/problems") continue;

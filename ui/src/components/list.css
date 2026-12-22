@@ -13,6 +13,7 @@
  *                      two-line row. Its header has the same classes: a header that is not gone
  *                      with its cells would name the cells of the next column.
  *   mc-list-due        a due pill: at the right, before the end, in both forms
+ *   mc-list-narrow     a word in a fact that only two lines need, where no header says it
  *   mc-list-end        the row's chevron (rowLink.css) or star: at the right, in both forms
  *
  * What a screen may set, on the table or on a row: `--list-end-width`, the width of what is in
@@ -68,6 +69,10 @@
 
 .mc-list-muted {
   color: var(--mc-color-muted);
+}
+
+.mc-list-narrow {
+  display: none;
 }
 
 /* A fact that is a name of its own (a topic): it is cut, as the row's name never is. */
@@ -216,6 +221,10 @@
     margin-inline: 0;
   }
 
+  .mc-list-narrow {
+    display: inline;
+  }
+
   .mc-list-table .mc-list-fact:empty {
     min-height: 0;
   }
@@ -257,9 +266,13 @@
 
 /*
  * A very narrow browser window, or a large text in a narrow one: the due pill and the chevron are on
- * the facts' line, so that the name has the whole width.
+ * the facts' line, so that the name has the whole width, and a fact wraps as the name does.
  */
 @container mc-list (width < 32em) {
+  .mc-list-table .mc-list-fact {
+    white-space: normal;
+  }
+
   .mc-list-table > tbody > tr:has(> .mc-list-due),
   .mc-list-table > tbody > tr:has(> .mc-list-due:not(:empty)) {
     --list-after: var(--mc-ui-space-2);

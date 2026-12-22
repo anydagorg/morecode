@@ -393,23 +393,32 @@ title and facts, its cards included (C5); the parts as above (S14). Every part e
 ("Quiz: Choosing a cache", "best 7 of 10" or "not taken"), and its primary button is **Study 3
 cards** (or **Study cards** when none is due).
 
-**Cards & quizzes (`/cards`; S9).** The section label, the title **Cards & quizzes** and **Study the
-5 due** (primary; none when nothing is due) at the right; the line "160 cards · 32 known · 5 due
-· 3 of 14 quizzes passed · by topic, easiest first". Tabs (Review's) **Flashcards 14** and
-**Quizzes 14**. Flashcards: a row per topic in the path's order, with its dot, the name, its group
-(pill), "14 cards", "6 of 14 known" (or "new"), and an Action "3 due" pill when some are
-due. A deck whose cards name two or more parts folds
-open into them (P5): a chevron before its name, "10 parts" in muted 13px after it, and, open, a row
-per part under it, indented, in the lesson's order, with the same columns over the part's cards. A
-row has no button (C3): it is the link, with the chevron, and opens its due cards, or all of them when
-none is due; the fold is beside it. Which decks are open is
-kept across restarts. Quizzes: a row per quiz with its topic, its group, "10
-questions", "best 7 of 10", "passed" or "not taken", and the same chevron: the row opens the
-quiz. The columns leave in
-this order (C1): on Flashcards the group, then the cards' count, which "6 of 14 known" has in it; on
-Quizzes the group (no room for it in 880px), then the questions, then the topic. In two lines
-a deck or a part has "6 of 14 known" under its name, with its due pill and its chevron at
-the right, and a quiz its topic and its best score ("Foundations · best 7 of 10").
+**Cards & quizzes (`/cards`; S9, C4).** The section label, the title **Cards & quizzes** and **Study
+the 15 due** (the one primary button; none when nothing is due) at the right; the line "**12** of 50
+cards known · **2** of 10 quizzes passed". Then one list, with no tabs: a row per topic, in the path's
+order, which folds open into its lesson parts (P5). Its columns are the state dot, **Topic and
+part**, **Cards known**, **Quiz**, the due pill and the chevron.
+
+- *A topic:* the dot of its cards, the fold's chevron, the name, "10 parts" in Muted 13px, Learn's
+  60px bar with "12 of 50", "2 of 10 passed" and "15 due".
+- *A part*, indented under it, in the lesson's order: the dot of its cards, its name, the bar and "4 of
+  5" ("5 cards" in Muted, with no bar, while none was studied), its quiz, and its due pill. The quiz is
+  a filled tick and the best score ("5 of 5") when passed, an empty ring and the best score when taken
+  and not passed, an empty ring alone when not taken, and nothing when the part has none. Its state is
+  the mark's tooltip ("Passed", "Not passed yet", "Not taken").
+- *What opens:* the row is the link to its cards (C3): the due ones, or all of them when none is due.
+  The Quiz cell is a second link, to the quiz, and its own tab stop: under the pointer it has a
+  Paper 200 fill of its own in the row's. Its accessible name is "Quiz: Caching, best 5 of 5". A part
+  with a quiz and no cards opens its quiz from the row, has no dot (its state is the quiz's, which is
+  said once) and no second link.
+- A quiz that belongs to no part has a row of its own under its topic, after the parts. A topic with
+  fewer than two parts is one row with no fold and the same columns, its quiz in the Quiz cell; with
+  several quizzes it folds into them ("2 quizzes").
+- Topics are not under Learn's groups here: a topic's row is its own heading. Which topics are open is
+  kept across restarts. A link can open the list at a topic: its row is open, and in view.
+- No column leaves as the list narrows (C1): the name keeps its 320px down to the two-line form. In
+  two lines the words the headers had come back: "▬ 4 of 5 known · Quiz ✓ 5 of 5", and for a topic "▬
+  12 of 50 known · 2 of 10 quizzes passed".
 
 **A card session (S7, S10, C7).** Full screen, the problem's bar: the mark, "‹ Caching · lesson" (or
 "‹ Review", "‹ Cards & quizzes"), "/ Flashcards", and at the right, where Run and Submit are, the

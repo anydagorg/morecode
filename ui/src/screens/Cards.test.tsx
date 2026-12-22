@@ -1,14 +1,16 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter } from "react-router";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { App } from "../App";
-import { createApi } from "../api/client";
+import { cardsAt } from "../addresses";
+import { createApi, type Schemas } from "../api/client";
 import { createMockApi, json, type MockDecks } from "../api/mock";
 import { routes } from "../routes";
 
 /*
- * Cards & quizzes (S9) over the sample pack's mock: Requirements (4 cards), Load balancing (3),
- * Caching (5) and Partitioning data (5), and the quiz Choosing a cache (10 questions) on Caching.
+ * Cards & quizzes (S9, C4) over the sample pack's mock: Requirements (4 cards), Load balancing (3),
+ * Caching (5) and Partitioning data (5), and two quizzes on Caching: When the cache is full, which
+ * belongs to its part Eviction, and Choosing a cache (10 questions), which belongs to no part.
  */
 
 type Mock = ReturnType<typeof createMockApi>;
@@ -25,309 +27,325 @@ afterEach(() => {
   localStorage.clear();
 });
 
-async function open(cards: MockDecks = STUDIED, mock?: Mock) {
+async function open(cards: MockDecks = STUDIED, mock?: Mock, at = "/cards") {
   const api = mock ?? createMockApi({ subjects: BOTH, cards });
-  const router = createMemoryRouter(routes, { initialEntries: ["/cards"] });
+  const router = createMemoryRouter(routes, { initialEntries: [at] });
   render(<App api={createApi({ baseUrl: "http://mock", fetch: api.fetch })} router={router} />);
-  await screen.findByRole("tab", { name: /Flashcards/ });
+  await main().findByRole("table");
+  await waitFor(() => expect(api.requests).toContain("GET /api/settings"));
   return { mock: api, router };
 }
 
 const main = () => within(screen.getByRole("main"));
-/** The row of a deck or a quiz: its link's name starts with the row's (a part's says "part of"). */
-const row = (name: string) =>
-  main()
-    .getByRole("link", { name: new RegExp(`^${name}, (flashcards|quiz), `) })
-    .closest("tr");
-const cells = (tr: HTMLElement | null) =>
-  [...(tr?.querySelectorAll("td") ?? [])].map((cell) => cell.textContent);
+/** The rows of the list, without its header. */
+const rows = () => main().getAllByRole("row").slice(1);
+/** The row whose name is `name`, the first of them. */
+const row = (name: string) => {
+  const found = rows().find((tr) => tr.querySelector(".mc-row-link")?.textContent === name);
+  if (!found) throw new Error(`no row ${name}`);
+  return found;
+};
+const cells = (tr: HTMLElement) =>
+  [...tr.querySelectorAll("td")].map((cell) => cell.textContent ?? "");
+/** The row's own link, and its Quiz cell's when it has one. */
+const links = (tr: HTMLElement) =>
+  within(tr)
+    .getAllByRole("link")
+    .map((one) => [one.getAttribute("aria-label"), one.getAttribute("href")]);
+const dots = (tr: HTMLElement) =>
+  [...tr.querySelectorAll("[role=img]")].map((one) => one.getAttribute("aria-label"));
+const unfold = (name: string) =>
+  act(async () => {
+    fireEvent.click(await main().findByRole("button", { name: `Show the parts of ${name}` }));
+  });
 
-test("Flashcards lists a row per deck in Learn's order, with its group and its counts", async () => {
+/** Has the mock answer `path` with what it says now, changed. */
+async function change(
+  mock: Mock,
+  route: Parameters<Mock["on"]>[0],
+  path: string,
+  edit: (answer: unknown) => void,
+) {
+  const answer: unknown = await (await mock.fetch(new Request(`http://mock${path}`))).json();
+  edit(answer);
+  mock.on(route, () => json(answer));
+}
+
+/** Takes a quiz to its end with these answers, before the page is opened. */
+async function take(mock: Mock, slug: string, answers: number[]) {
+  const answer = await mock.fetch(
+    new Request(`http://mock/api/quizzes/${slug}/attempts`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ answers }),
+    }),
+  );
+  return ((await answer.json()) as Schemas["QuizResult"]).quiz;
+}
+
+test("one list, with no tabs: a row per topic in Learn's order, with its counts", async () => {
   await open();
   expect(main().getByRole("heading", { level: 1, name: "Cards & quizzes" })).toBeTruthy();
   // The section's name over the title (S4).
   expect(main().getByText("System design")).toBeTruthy();
-  expect(main().getByRole("tab", { name: /Flashcards/ }).textContent).toBe("Flashcards 4");
-  expect(main().getByRole("tab", { name: /Quizzes/ }).textContent).toBe("Quizzes 2");
-  const decks = [...main().getAllByRole("row")].slice(1);
-  expect(decks.map((tr) => tr.querySelector("td:nth-child(2)")?.textContent)).toEqual([
-    "Requirements2 parts",
-    "Load balancing2 parts",
-    "Caching3 parts",
-    "Partitioning data4 parts",
+  expect(main().queryByRole("tab")).toBeNull();
+  expect(
+    main()
+      .getAllByRole("columnheader")
+      .map((one) => one.textContent),
+  ).toEqual(["State", "Topic and part", "Cards known", "Quiz", "Due", "Open"]);
+  // The words after "known" and before "passed" are for the two-line form (list.css).
+  expect(rows().map(cells)).toEqual([
+    ["", "Requirements2 parts", "4 of 4 known", "", "2 due", ""],
+    ["", "Load balancing2 parts", "3 cards", "", "", ""],
+    ["", "Caching3 parts", "2 of 5 known", "0 of 2 quizzes passed", "3 due", ""],
+    ["", "Partitioning data4 parts", "5 cards", "", "", ""],
   ]);
-  expect(cells(row("Requirements"))).toEqual([
-    "",
-    "Requirements2 parts",
-    "Foundations",
-    "4 cards",
-    "4 of 4 known",
-    "2 due",
-    "",
-  ]);
-  expect(cells(row("Load balancing"))).toEqual([
-    "",
-    "Load balancing2 parts",
-    "Building blocks",
-    "3 cards",
-    "new",
-    "",
-    "",
-  ]);
-  expect(cells(row("Caching"))[4]).toBe("2 of 5 known");
-  expect(cells(row("Caching"))[5]).toBe("3 due");
+  // Learn's bar, once something was studied.
+  expect(rows().map((tr) => tr.querySelectorAll(".mc-share").length)).toEqual([1, 0, 1, 0]);
 });
 
-test("a deck of one part is a row as before, with no chevron and no parts' count", async () => {
-  const mock = createMockApi({ subjects: BOTH, cards: STUDIED });
-  // The deck's parts as the server gives them: one only.
-  mock.on("GET /api/decks", () =>
-    json([
-      {
-        subject: "system-design",
-        topic: "requirements",
-        name: "Requirements",
-        group: "Foundations",
-        cards: 4,
-        known: 1,
-        due: 0,
-        new: 3,
-        mastered: 0,
-        answered_at: null,
-        due_day: null,
-        due_days: null,
-        parts: [
-          {
-            slug: "requirements",
-            title: "Requirements",
-            cards: 4,
-            known: 1,
-            due: 0,
-            new: 3,
-            mastered: 0,
-          },
-        ],
-      },
-    ]),
-  );
-  await open(STUDIED, mock);
-  expect(main().queryByRole("button", { name: /the parts of/ })).toBeNull();
-  expect(cells(row("Requirements"))[1]).toBe("Requirements");
-});
-
-test("a deck folds open into its parts, in the lesson's order, each with its counts and session", async () => {
+test("a topic folds open into its parts, each with its cards and its quiz on one row", async () => {
   await open();
-  const chevron = () => main().getByRole("button", { name: "Show the parts of Caching" });
-  expect(chevron().getAttribute("aria-expanded")).toBe("false");
-  fireEvent.click(chevron());
+  const chevron = main().getByRole("button", { name: "Show the parts of Caching" });
+  expect(chevron.getAttribute("aria-expanded")).toBe("false");
+  await unfold("Caching");
   expect(
     main().getByRole("button", { name: "Hide the parts of Caching" }).getAttribute("aria-expanded"),
   ).toBe("true");
-  // The lesson's order: Caching, Eviction, Invalidation; each over its own cards.
-  const rows = [...main().getAllByRole("row")].slice(1);
-  const at = rows.findIndex((tr) =>
-    tr.querySelector("td:nth-child(2)")?.textContent?.startsWith("Caching3"),
+  // The lesson's order, then the quiz that belongs to no part.
+  const at = rows().indexOf(row("Caching"));
+  const [part, eviction, invalidation, own, next] = rows().slice(at + 1) as HTMLElement[];
+  if (!part || !eviction || !invalidation || !own || !next) throw new Error("rows are missing");
+  expect(cells(part)).toEqual(["", "Caching", "1 of 1 known", "", "1 due", ""]);
+  expect(cells(eviction)).toEqual(["", "Eviction", "1 card", "Quiz", "", ""]);
+  expect(cells(invalidation)).toEqual(["", "Invalidation", "1 of 2 known", "", "2 due", ""]);
+  expect(cells(own)).toEqual(["", "Choosing a cache", "", "Quiz", "", ""]);
+  expect(cells(next)[1]).toBe("Partitioning data4 parts");
+
+  // A row opens its cards: the due ones, or every card when none is due. Its quiz is a second link.
+  expect(links(row("Caching"))).toEqual([
+    ["Caching, flashcards, 3 due, study", "/study/system-design/caching?from=cards"],
+  ]);
+  expect(links(part)).toEqual([
+    [
+      "Caching, part of Caching, 1 due, study",
+      "/study/system-design/caching?part=caching&from=cards",
+    ],
+  ]);
+  expect(links(eviction)).toEqual([
+    [
+      "Eviction, part of Caching, new, start",
+      "/study/system-design/caching?part=cache-eviction&all=1&from=cards",
+    ],
+    ["Quiz: When the cache is full, not taken", "/quiz/when-the-cache-is-full?from=cards"],
+  ]);
+  expect(links(own)).toEqual([
+    ["Choosing a cache, quiz, not taken, take", "/quiz/choosing-a-cache?from=cards"],
+  ]);
+  // The first dot is over the cards; the quiz's ring is in its own column, once.
+  expect(dots(part)).toEqual(["Done"]);
+  expect(dots(eviction)).toEqual(["Not started", "Not taken"]);
+  expect(dots(own)).toEqual(["Not taken"]);
+});
+
+test("a passed quiz is a tick and its score; one not passed yet, the empty ring and its score", async () => {
+  const mock = createMockApi({ subjects: BOTH, cards: STUDIED });
+  // Every answer the first choice: some right, the score is the server's.
+  const failed = await take(mock, "choosing-a-cache", Array(10).fill(0));
+  expect(failed.passed).toBe(false);
+  await take(mock, "when-the-cache-is-full", [0, 2]);
+  await open(STUDIED, mock);
+  await unfold("Caching");
+  expect(cells(row("Caching"))[3]).toBe("1 of 2 quizzes passed");
+  expect(cells(row("Eviction"))[3]).toBe("Quiz2 of 2");
+  expect(links(row("Eviction"))[1]?.[0]).toBe("Quiz: When the cache is full, best 2 of 2");
+  expect(dots(row("Eviction"))).toEqual(["Not started", "Passed"]);
+  expect(cells(row("Choosing a cache"))[3]).toBe(`Quiz${failed.best?.score} of 10`);
+  expect(dots(row("Choosing a cache"))).toEqual(["Not passed yet"]);
+  expect(links(row("Choosing a cache"))[0]?.[0]).toBe(
+    `Choosing a cache, quiz, best ${failed.best?.score} of 10, take again`,
   );
-  expect(cells(rows[at + 1] ?? null)).toEqual([
-    "",
-    "Caching",
-    "",
-    "1 card",
-    "1 of 1 known",
-    "1 due",
-    "",
+  expect(document.querySelector(".mc-cards-line")?.textContent).toBe(
+    "6 of 17 cards known · 1 of 2 quizzes passed",
+  );
+  // Said once: no pill and no word of it in the rows.
+  expect(rows().some((tr) => /not taken|best /.test(tr.textContent ?? ""))).toBe(false);
+});
+
+test("a part with a quiz and no cards opens its quiz from the row", async () => {
+  const mock = createMockApi({ subjects: BOTH, cards: STUDIED });
+  await change(mock, "GET /api/decks", "/api/decks?subject=system-design", (decks) => {
+    for (const deck of decks as Schemas["DeckState"][]) {
+      deck.parts = deck.parts.filter((part) => part.slug !== "cache-eviction");
+    }
+  });
+  await open(STUDIED, mock);
+  await unfold("Caching");
+  expect(cells(row("Eviction"))).toEqual(["", "Eviction", "", "Quiz", "", ""]);
+  // One thing to open, so one link.
+  expect(links(row("Eviction"))).toEqual([
+    ["Eviction, part of Caching, quiz not taken, take", "/quiz/when-the-cache-is-full?from=cards"],
   ]);
-  expect(cells(rows[at + 2] ?? null)).toEqual(["", "Eviction", "", "1 card", "new", "", ""]);
-  expect(cells(rows[at + 3] ?? null)).toEqual([
-    "",
-    "Invalidation",
-    "",
-    "2 cards",
-    "1 of 2 known",
-    "2 due",
-    "",
+});
+
+test("a topic with fewer than two parts is one row with no fold, its quiz in its own cell", async () => {
+  const mock = createMockApi({ subjects: BOTH, cards: STUDIED });
+  await change(mock, "GET /api/decks", "/api/decks?subject=system-design", (decks) => {
+    for (const deck of decks as Schemas["DeckState"][]) deck.parts = deck.parts.slice(0, 1);
+  });
+  await change(mock, "GET /api/quizzes", "/api/quizzes?subject=system-design", (quizzes) => {
+    const list = quizzes as Schemas["QuizSummary"][];
+    list.splice(0, list.length, ...list.filter((quiz) => quiz.part === null));
+  });
+  await open(STUDIED, mock);
+  expect(main().queryByRole("button", { name: /^(Show|Hide)/ })).toBeNull();
+  expect(cells(row("Requirements"))[1]).toBe("Requirements");
+  expect(cells(row("Caching"))).toEqual(["", "Caching", "2 of 5 known", "Quiz", "3 due", ""]);
+  expect(links(row("Caching"))).toEqual([
+    ["Caching, flashcards, 3 due, study", "/study/system-design/caching?from=cards"],
+    ["Quiz: Choosing a cache, not taken", "/quiz/choosing-a-cache?from=cards"],
   ]);
-  // A part's row opens the part's session: its due cards, or every card when none is due.
-  expect(
-    within(rows[at + 1] as HTMLElement)
-      .getByRole("link", { name: "Caching, part of Caching, 1 due, study" })
-      .getAttribute("href"),
-  ).toBe("/study/system-design/caching?part=caching&from=cards");
-  expect(
-    within(rows[at + 2] as HTMLElement)
-      .getByRole("link", { name: "Eviction, part of Caching, new, start" })
-      .getAttribute("href"),
-  ).toBe("/study/system-design/caching?part=cache-eviction&all=1&from=cards");
-  // A part's dot is over its cards.
-  expect(rows[at + 1]?.querySelector("[role=img]")?.getAttribute("aria-label")).toBe("Done");
-  expect(rows[at + 2]?.querySelector("[role=img]")?.getAttribute("aria-label")).toBe("Not started");
-  // The deck's own row still opens the deck's session.
-  expect(
-    within(rows[at] as HTMLElement)
-      .getByRole("link", { name: "Caching, flashcards, 3 due, study" })
-      .getAttribute("href"),
-  ).toBe("/study/system-design/caching?from=cards");
+});
+
+test("a topic with quizzes and no cards folds into them, and its own row opens nothing", async () => {
+  const mock = createMockApi({ subjects: BOTH, cards: STUDIED });
+  await change(mock, "GET /api/decks", "/api/decks?subject=system-design", (decks) => {
+    for (const deck of decks as Schemas["DeckState"][]) {
+      if (deck.topic === "caching") deck.parts = [];
+    }
+  });
+  await change(mock, "GET /api/path", "/api/path?subject=system-design", (path) => {
+    for (const topic of (path as Schemas["Path"]).topics) {
+      if (topic.slug === "caching") Object.assign(topic, { cards: 0, known: 0, due: 0 });
+    }
+  });
+  await open(STUDIED, mock);
+  await act(async () => {
+    fireEvent.click(main().getByRole("button", { name: "Show the quizzes of Caching" }));
+  });
+  const topic = main().getByText("Caching").closest("tr") as HTMLElement;
+  expect(cells(topic)).toEqual(["", "Caching2 quizzes", "", "0 of 2 quizzes passed", "", ""]);
+  expect(within(topic).queryByRole("link")).toBeNull();
+  expect(topic.classList).not.toContain("mc-link-row");
+  expect(row("Choosing a cache")).toBeTruthy();
+  expect(row("When the cache is full")).toBeTruthy();
 });
 
 test("a part all whose cards are known is studied again", async () => {
   await open();
-  fireEvent.click(main().getByRole("button", { name: "Show the parts of Requirements" }));
-  const again = main().getByRole("link", {
-    name: "Estimates, part of Requirements, 2 of 2 known, study again",
-  });
-  expect(again.getAttribute("href")).toBe(
-    "/study/system-design/requirements?part=estimates&all=1&from=cards",
-  );
+  await unfold("Requirements");
+  expect(links(row("Estimates"))).toEqual([
+    [
+      "Estimates, part of Requirements, 2 of 2 known, study again",
+      "/study/system-design/requirements?part=estimates&all=1&from=cards",
+    ],
+  ]);
 });
 
-test("which decks are open is a setting, kept across a restart", async () => {
+test("which topics are open is a setting, kept across a restart", async () => {
   const mock = createMockApi({ subjects: BOTH, cards: STUDIED });
-  const router = createMemoryRouter(routes, { initialEntries: ["/cards"] });
-  const draw = () =>
-    render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
-  draw();
-  await screen.findByRole("tab", { name: /Flashcards/ });
-  await act(async () => {
-    fireEvent.click(main().getByRole("button", { name: "Show the parts of Caching" }));
-  });
+  await open(STUDIED, mock);
+  await unfold("Caching");
   await waitFor(() => expect(mock.data.settings.open_decks).toEqual(["system-design/caching"]));
   expect(mock.requests).toContain("PATCH /api/settings");
 
   // A restart: another page on the same server.
   cleanup();
-  draw();
-  await waitFor(() =>
-    expect(
-      main()
-        .getByRole("button", { name: "Hide the parts of Caching" })
-        .getAttribute("aria-expanded"),
-    ).toBe("true"),
-  );
+  await open(STUDIED, mock);
+  const hide = await main().findByRole("button", { name: "Hide the parts of Caching" });
   expect(main().getByText("Invalidation")).toBeTruthy();
 
   // Folded again: the list follows.
   await act(async () => {
-    fireEvent.click(main().getByRole("button", { name: "Hide the parts of Caching" }));
+    fireEvent.click(hide);
   });
   await waitFor(() => expect(mock.data.settings.open_decks).toEqual([]));
   expect(main().queryByText("Invalidation")).toBeNull();
 });
 
+describe("opened at a topic (C4)", () => {
+  const scrolled: string[] = [];
+  beforeEach(() => {
+    scrolled.length = 0;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.querySelector(".mc-list-name")?.textContent ?? "");
+    };
+  });
+  afterEach(() => Reflect.deleteProperty(Element.prototype, "scrollIntoView"));
+
+  test("its row is open and in view, and the others stay as they were", async () => {
+    const mock = createMockApi({ subjects: BOTH, cards: STUDIED });
+    mock.data.settings.open_decks = ["system-design/requirements"];
+    const { router } = await open(STUDIED, mock, cardsAt("caching"));
+    await main().findByRole("button", { name: "Hide the parts of Caching" });
+    await main().findByRole("button", { name: "Hide the parts of Requirements" });
+    // The last of its rows, then its own: all of them when they fit.
+    expect(scrolled).toEqual(["Choosing a cache", "Caching3 parts"]);
+    // It is remembered, as one opened by hand is.
+    await waitFor(() =>
+      expect(mock.data.settings.open_decks).toEqual([
+        "system-design/requirements",
+        "system-design/caching",
+      ]),
+    );
+
+    // Folded, it stays so, until the link is followed again.
+    await act(async () => {
+      fireEvent.click(main().getByRole("button", { name: "Hide the parts of Caching" }));
+    });
+    expect(main().getByRole("button", { name: "Show the parts of Caching" })).toBeTruthy();
+    await act(() => router.navigate(cardsAt("caching")));
+    expect(main().getByRole("button", { name: "Hide the parts of Caching" })).toBeTruthy();
+    expect(scrolled).toHaveLength(4);
+  });
+
+  test("a topic with no fold is only brought into view, and an unknown one changes nothing", async () => {
+    const mock = createMockApi({ subjects: BOTH, cards: STUDIED });
+    await change(mock, "GET /api/decks", "/api/decks?subject=system-design", (decks) => {
+      for (const deck of decks as Schemas["DeckState"][]) deck.parts = [];
+    });
+    const { router } = await open(STUDIED, mock, cardsAt("requirements"));
+    await waitFor(() => expect(scrolled).toEqual(["Requirements", "Requirements"]));
+    await act(() => router.navigate(cardsAt("nowhere")));
+    expect(scrolled).toHaveLength(2);
+    expect(mock.data.settings.open_decks).toEqual([]);
+  });
+});
+
 test("a row's dot says its state in words", async () => {
   await open();
-  const dot = (name: string) => row(name)?.querySelector("[role=img]")?.getAttribute("aria-label");
-  expect(dot("Requirements")).toBe("Done");
-  expect(dot("Caching")).toBe("In progress");
-  expect(dot("Load balancing")).toBe("Not started");
+  expect(dots(row("Requirements"))).toEqual(["Done"]);
+  expect(dots(row("Caching"))).toEqual(["In progress"]);
+  expect(dots(row("Load balancing"))).toEqual(["Not started"]);
 });
 
-test("the line under the title adds up the section", async () => {
-  await open();
-  // 17 cards; 6 known; 5 due; the two quizzes are not passed.
-  expect(
-    main().getByText(
-      "17 cards · 6 known · 5 due · 0 of 2 quizzes passed · by topic, easiest first",
-    ),
-  ).toBeTruthy();
-});
-
-test("Study the N due counts every due card and opens one session of the section", async () => {
-  await open();
-  const study = main().getByRole("link", { name: "Study the 5 due" });
-  expect(study.getAttribute("href")).toBe("/study/system-design?from=cards");
-});
-
-test("a row opens its deck's session: the due cards, or every card for a deck with none due", async () => {
-  await open();
-  expect(
-    main().getByRole("link", { name: "Caching, flashcards, 3 due, study" }).getAttribute("href"),
-  ).toBe("/study/system-design/caching?from=cards");
-  expect(
-    main()
-      .getByRole("link", { name: "Load balancing, flashcards, new, start" })
-      .getAttribute("href"),
-  ).toBe("/study/system-design/load-balancing?all=1&from=cards");
-});
-
-test("the one primary button is Study the N due, and a deck with none due opens every card", async () => {
+test("the one primary button is Study the N due, one session of every due card", async () => {
   await open();
   const primary = () =>
     [...document.querySelectorAll(".mc-button-primary")].map((one) => one.textContent);
   expect(primary()).toEqual(["Study the 5 due"]);
+  expect(main().getByRole("link", { name: "Study the 5 due" }).getAttribute("href")).toBe(
+    "/study/system-design?from=cards",
+  );
   cleanup();
   await open(new Map([["Requirements", { known: 4, due: 0 }]]));
   expect(primary()).toEqual([]);
-  expect(main().queryByRole("link", { name: /^Study the/ })).toBeNull();
-  const study = main().getByRole("link", {
-    name: "Requirements, flashcards, 4 of 4 known, study again",
-  });
-  expect(study.getAttribute("href")).toBe("/study/system-design/requirements?all=1&from=cards");
+  expect(links(row("Requirements"))).toEqual([
+    [
+      "Requirements, flashcards, 4 of 4 known, study again",
+      "/study/system-design/requirements?all=1&from=cards",
+    ],
+  ]);
 });
 
 test("with nothing studied there is nothing due and every deck is new", async () => {
   await open(new Map());
   expect(main().queryByRole("link", { name: /^Study the/ })).toBeNull();
   expect(main().getAllByRole("link", { name: /, new, start$/ })).toHaveLength(4);
-  expect(main().getByText(/^17 cards · 0 known · 0 due · 0 of 2 quizzes passed/)).toBeTruthy();
-});
-
-test("Quizzes lists a row per quiz with its topic, questions and best score", async () => {
-  await open();
-  fireEvent.click(main().getByRole("tab", { name: /Quizzes/ }));
-  expect(
-    main()
-      .getByRole("tab", { name: /Quizzes/ })
-      .getAttribute("aria-selected"),
-  ).toBe("true");
-  expect(cells(row("Choosing a cache"))).toEqual([
-    "",
-    "Choosing a cache",
-    "Caching",
-    "Building blocks",
-    "10 questions",
-    "not taken",
-    "",
-  ]);
-  const take = main().getByRole("link", { name: "Choosing a cache, quiz, not taken, take" });
-  expect(take.getAttribute("href")).toBe("/quiz/choosing-a-cache?from=cards");
-});
-
-test("a quiz taken says its best score, and a retake is offered", async () => {
-  const mock = createMockApi({ subjects: BOTH, cards: STUDIED });
-  // Every answer the first choice: some right, the score is the server's.
-  const answers = Array.from({ length: 10 }, () => 0);
-  await act(async () => {
-    await mock.fetch(
-      new Request("http://mock/api/quizzes/choosing-a-cache/attempts", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ answers }),
-      }),
-    );
-  });
-  await open(STUDIED, mock);
-  fireEvent.click(main().getByRole("tab", { name: /Quizzes/ }));
-  expect(cells(row("Choosing a cache"))[5]).toMatch(/^best \d+ of 10/);
-  expect(
-    main()
-      .getByRole("link", { name: /^Choosing a cache, quiz, best \d+ of 10, take again$/ })
-      .getAttribute("href"),
-  ).toBe("/quiz/choosing-a-cache?from=cards");
-});
-
-test("the tabs move with the arrow keys", async () => {
-  await open();
-  const flashcards = main().getByRole("tab", { name: /Flashcards/ });
-  flashcards.focus();
-  fireEvent.keyDown(flashcards, { key: "ArrowRight" });
-  await waitFor(() =>
-    expect(
-      main()
-        .getByRole("tab", { name: /Quizzes/ })
-        .getAttribute("aria-selected"),
-    ).toBe("true"),
+  expect(document.querySelector(".mc-cards-line")?.textContent).toBe(
+    "0 of 17 cards known · 0 of 2 quizzes passed",
   );
-  expect(document.activeElement).toBe(main().getByRole("tab", { name: /Quizzes/ }));
 });
 
 test("without a system design pack the page says so rather than listing nothing", async () => {

@@ -5,6 +5,7 @@
  *   mc-link-row      the row: a `<tr>`, an `<li>`
  *   mc-row-link      the name, a real link whose hit area covers the row
  *   mc-row-chevron   the chevron at its right
+ *   mc-row-second    a cell that is a link of its own, to something else than the row's (C4)
  */
 
 /* The link is placed over this row, and its z-index stays in it. */
@@ -32,10 +33,18 @@
   content: "";
 }
 
-/* What a row has beside its link, a fold or a star, lies over it. */
-.mc-link-row button {
+/* What a row has beside its link, a fold, a star or a second link, lies over it. */
+.mc-link-row button,
+.mc-link-row .mc-row-second {
   position: relative;
   z-index: 2;
+}
+
+/* The second link is its whole cell. */
+.mc-row-second > a::after {
+  position: absolute;
+  inset: 0;
+  content: "";
 }
 
 .lucide.mc-row-chevron {

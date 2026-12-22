@@ -18,6 +18,8 @@ export const SETTINGS = "/settings";
 export const SD_LEARN = "/sd/learn";
 /** System design's Cards & quizzes (S9). */
 export const CARDS = "/cards";
+/** Cards & quizzes opened at a topic (C4): its row is open, and in view. */
+export const cardsAt = (topic: string): string => `${CARDS}?topic=${encodeURIComponent(topic)}`;
 
 /** What a pack teaches (`GET /api/subjects`): the sections of the sidebar are its subjects (S1). */
 export type SubjectId = Schemas["Subject"];
