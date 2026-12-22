@@ -1587,17 +1587,20 @@ other part at its own (`partPath`). From the top:
   Each row is [its own link](#a-row-that-is-a-link) (`PracticeRow`), as those of the topic's are; it
   opens the part's session (`studyOfPart`, `?part=`) or the quiz, with `?from=wiki&page=<part>` as a
   problem has, so it leads back to this part. A part with no cards and no quiz has no such section.
-- **Practice this topic** with "2 of 5 solved" and, for a topic with a deck, "6 of 14 cards known",
-  **on the last part only**: a row per problem of `problems` (a 16 px dot, the name, its difficulty as
-  a pill), each to the problem with `?from=wiki&page=<part>`, so the problem leads back to this
-  part. Then, for System design (S9), the topic's deck, **Flashcards** with "14 cards · 3 due" (the
-  dot as in [Cards & quizzes](#cards--quizzes)), and a row per quiz of the topic, **Quiz: Choosing a
-  cache** with "best 7 of 10" or "not taken" (`GET /api/quizzes?subject=&topic=`, read when the last
-  part opens; a lesson shows without them while they load or if they cannot be read). The deck opens
-  its session and the quiz its screen, with `?from=wiki&page=<part>` as a problem has, so they lead
-  back to this part. A topic with no problem, no deck and no quiz has no such section; see
-  [hidden topics](#hidden-topics) for those left out. A topic with no lesson has no parts, and its
-  page is the last.
+- **Practice this topic** with "2 of 5 solved", **on the last part of an algorithms lesson only**: a
+  row per problem of `problems` (a 16 px dot, the name, its difficulty as a pill), each to the
+  problem with `?from=wiki&page=<part>`, so the problem leads back to this part. A pack may bring an
+  algorithms topic a deck or quizzes (none does): they would be rows after its problems, each to its
+  session or its screen (S9), as Cards & quizzes does not list them. A topic with no problem, no deck
+  and no quiz has no such section; see [hidden topics](#hidden-topics) for those left out. A topic
+  with no lesson has no parts, and its page is the last.
+- **The whole topic** (`WholeTopic`, C11), **on the last part of a System design lesson only**, after
+  Practice this part, with no count beside the heading: **Flashcards** with "50 cards · 15 due"
+  (`deckMeta`; "50 cards" with none due; the topic is in the link's name, for a screen reader) and
+  the dot its row has in [Cards & quizzes](#cards--quizzes), and **Quizzes** with "2 of 10 passed" and a dot that is not
+  started with none passed, in progress with some and done with all (`quizzesStatus`). Both open
+  `cardsAt(topic)`, `#/cards?topic=foundations`. The quizzes are `GET /api/quizzes?subject=&topic=`:
+  a lesson shows without their row while they load, if they cannot be read, and when there is none.
 - **The end** (`nav` "Lesson"), which the parts' order decides (`neighbours` in `learn/path.ts`):
   - A part that is not the last: **← <previous part>** at the left (none on the first, `rel="prev"`)
     and a primary **Next: <part> →** at the right (`rel="next"`), the part's own address
@@ -1621,7 +1624,7 @@ other part at its own (`partPath`). From the top:
   text, the redirects below) stays under `/sd/learn`; the breadcrumb is "System design / Caching",
   its first part a link to `#/sd/learn` (B3, C9: it names the subject, as Algorithms' does); the
   overview's facts say "6 of 14 cards known" in place of the problems solved, and a part's its own; and a topic with no problem has no
-  Solve button, and its Practice section is its [deck and quizzes](#a-lesson) above. A page of the other subject that a lesson links to opens
+  Solve button, and its last part ends with [the whole topic](#a-lesson) above. A page of the other subject that a lesson links to opens
   through `#/wiki/<slug>`.
 - **Links** go straight to the lesson that shows the page: the screen gives `WikiLink` the path's
   addresses (`WikiAddressProvider`), so `wiki:fixed-window#traps` is `#/learn/sliding-window/fixed-window#traps`.

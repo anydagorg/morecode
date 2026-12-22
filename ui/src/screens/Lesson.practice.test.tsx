@@ -1,14 +1,14 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter } from "react-router";
 import { afterEach, expect, test } from "vitest";
 import { App } from "../App";
 import { createApi } from "../api/client";
-import { createMockApi, type MockDecks } from "../api/mock";
+import { createMockApi, json, type MockDecks } from "../api/mock";
 import { routes } from "../routes";
 
 /*
- * A lesson's Practice section (S9): the last part of a system design lesson ends with its deck and
- * its quizzes, and its primary button studies the cards. Caching's parts in the sample pack are
+ * The end of a system design lesson: Practice this part on every part (P5), then on the last the
+ * whole topic in two rows (C11), and its primary button studies the cards. Caching's parts in the sample pack are
  * Overview, Eviction and Invalidation, in that order.
  */
 
@@ -26,34 +26,106 @@ const TITLES: Record<string, string> = {
   "cache-invalidation": "Invalidation",
 };
 
-async function open(path: string, cards: MockDecks = STUDIED) {
+async function open(
+  path: string,
+  cards: MockDecks = STUDIED,
+  mock = createMockApi({ subjects: BOTH, cards }),
+) {
   const title = TITLES[path.split("/").at(-1) ?? ""] ?? "Caching";
-  const mock = createMockApi({ subjects: BOTH, cards });
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
   await screen.findByRole("heading", { level: 1, name: title });
+  return router;
 }
 
 const main = () => within(screen.getByRole("main"));
 /** What a link's row says: its name and its facts. */
 const said = (link: HTMLElement) => link.closest("li")?.textContent;
-const practice = () => main().findByRole("region", { name: "Practice this topic" });
+const whole = () => main().findByRole("region", { name: "The whole topic" });
+const dot = (link: HTMLElement) =>
+  link.closest("li")?.querySelector("[role=img]")?.getAttribute("aria-label");
 
-test("the last part ends with the topic's deck and its quiz, each a row that opens it", async () => {
+test("the last part ends with the whole topic in two rows, and no quiz listed again (C11)", async () => {
   await open("/sd/learn/caching/cache-invalidation");
-  const section = within(await practice());
-  expect(section.getByText("2 of 5 cards known")).toBeTruthy();
-  const deck = section.getByRole("link", { name: /Flashcards/ });
-  expect(said(deck)).toContain("5 cards · 3 due");
-  // Opened from the part, so the session's back comes to it.
-  expect(deck.getAttribute("href")).toBe(
-    "/study/system-design/caching?from=wiki&page=cache-invalidation",
+  const section = within(await whole());
+  await section.findByRole("link", { name: /^Quizzes/ });
+  const links = section.getAllByRole("link");
+  expect(links.map(said)).toEqual(["Flashcards5 cards · 3 due", "Quizzes0 of 2 passed"]);
+  expect(links.map((link) => link.getAttribute("aria-label"))).toEqual([
+    "Flashcards, Caching, 5 cards · 3 due, open in Cards & quizzes",
+    "Quizzes, 0 of 2 passed, open in Cards & quizzes",
+  ]);
+  expect(links.map(dot)).toEqual(["In progress", "Not started"]);
+  // The heading has no count of its own, as the rows say them.
+  expect(section.getByRole("heading").parentElement?.textContent).toBe("The whole topic");
+  expect(main().queryByRole("region", { name: "Practice this topic" })).toBeNull();
+  expect(main().queryByRole("link", { name: /^Quiz: / })).toBeNull();
+});
+
+test.each([/^Flashcards, Caching/, /^Quizzes/])(
+  "the whole topic's row %s opens Cards & quizzes with the topic open",
+  async (name) => {
+    const router = await open("/sd/learn/caching/cache-invalidation");
+    const row = await within(await whole()).findByRole("link", { name });
+    await act(async () => void fireEvent.click(row));
+    await main().findByRole("tab", { name: /^Cards & quizzes/, selected: true });
+    await main().findByRole("button", { name: "Hide the parts of Caching" });
+    const { pathname, search } = router.state.location;
+    expect(`${pathname}${search}`).toBe("/cards?topic=caching");
+  },
+);
+
+test("the Quizzes row's dot and count follow the quizzes passed", async () => {
+  const mock = createMockApi({ subjects: BOTH, cards: STUDIED });
+  const { client } = createApi({ baseUrl: "http://mock", fetch: mock.fetch });
+  const take = async (slug: string, answers: number[]) => {
+    const { data } = await client.POST("/api/quizzes/{slug}/attempts", {
+      params: { path: { slug } },
+      body: { answers },
+    });
+    return data;
+  };
+  const quizzes = async () => {
+    await open("/sd/learn/caching/cache-invalidation", STUDIED, mock);
+    const row = await within(await whole()).findByRole("link", { name: /^Quizzes/ });
+    const seen = [said(row), dot(row)];
+    cleanup();
+    return seen;
+  };
+  // Taken and not passed is not passed: the ring stays empty.
+  await take("choosing-a-cache", Array(10).fill(0));
+  expect(await quizzes()).toEqual(["Quizzes0 of 2 passed", "Not started"]);
+  await take("when-the-cache-is-full", [0, 2]);
+  expect(await quizzes()).toEqual(["Quizzes1 of 2 passed", "In progress"]);
+  const all = (await client.GET("/api/quizzes")).data ?? [];
+  mock.on("GET /api/quizzes", () => json(all.map((quiz) => ({ ...quiz, passed: true }))));
+  expect(await quizzes()).toEqual(["Quizzes2 of 2 passed", "Done"]);
+});
+
+test("a topic with no quiz has the flashcards row alone", async () => {
+  const mock = createMockApi({ subjects: BOTH, cards: STUDIED });
+  mock.on("GET /api/quizzes", () => json([]));
+  await open("/sd/learn/caching/cache-invalidation", STUDIED, mock);
+  await waitFor(() =>
+    expect(mock.requests.some((one) => one.startsWith("GET /api/quizzes"))).toBe(true),
   );
-  const quiz = await section.findByRole("link", { name: /Quiz: Choosing a cache/ });
-  expect(said(quiz)).toContain("not taken");
-  expect(quiz.getAttribute("href")).toBe(
-    "/quiz/choosing-a-cache?from=wiki&page=cache-invalidation",
+  expect(
+    within(await whole())
+      .getAllByRole("link")
+      .map(said),
+  ).toEqual(["Flashcards5 cards · 3 due"]);
+});
+
+test("an algorithms lesson still ends with its list of problems (C11)", async () => {
+  const mock = createMockApi({ subjects: BOTH });
+  const router = createMemoryRouter(routes, { initialEntries: ["/learn/arrays-and-hashing"] });
+  render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
+  const section = within(await main().findByRole("region", { name: "Practice this topic" }));
+  expect(section.getByText(/^\d+ of \d+ solved$/)).toBeTruthy();
+  expect(section.getByRole("link", { name: /^Two Sum, solve/ }).getAttribute("href")).toBe(
+    "/problems/two-sum?from=wiki&page=hash-map-lookup",
   );
+  expect(main().queryByRole("region", { name: "The whole topic" })).toBeNull();
 });
 
 test("the primary button studies the cards that are due", async () => {
@@ -71,17 +143,16 @@ test("with no card due it says Study cards and takes every card", async () => {
   expect(study.getAttribute("href")).toBe(
     "/study/system-design/caching?all=1&from=wiki&page=cache-invalidation",
   );
-  const deck = within(await practice()).getByRole("link", { name: /Flashcards/ });
-  expect(said(deck)).toContain("5 cards");
-  expect(said(deck)).not.toContain("due");
-  expect(deck.closest("li")?.querySelector("[role=img]")?.getAttribute("aria-label")).toBe("Done");
+  const deck = within(await whole()).getByRole("link", { name: /^Flashcards/ });
+  expect(said(deck)).toBe("Flashcards5 cards");
+  expect(dot(deck)).toBe("Done");
 });
 
 test("a part that is not the last has Practice this part, not the topic's, and no Study in its way on", async () => {
   await open("/sd/learn/caching/cache-eviction");
   const section = within(await main().findByRole("region", { name: "Practice this part" }));
   expect(section.getByText("Practice this part")).toBeTruthy();
-  expect(main().queryByRole("region", { name: "Practice this topic" })).toBeNull();
+  expect(main().queryByRole("region", { name: "The whole topic" })).toBeNull();
   expect(main().queryByRole("link", { name: /^Study/ })).toBeNull();
 });
 
@@ -110,10 +181,10 @@ test("Practice this part lists the quiz whose questions all link to the part, an
   expect(section.queryByRole("link", { name: /Quiz: Choosing a cache/ })).toBeNull();
 });
 
-test("the last part shows Practice this part first, then Practice this topic", async () => {
+test("the last part shows Practice this part first, then The whole topic", async () => {
   await open("/sd/learn/caching/cache-invalidation");
   const part = await main().findByRole("region", { name: "Practice this part" });
-  const topic = main().getByRole("region", { name: "Practice this topic" });
+  const topic = main().getByRole("region", { name: "The whole topic" });
   // The part's section comes first on the page.
   expect(part.compareDocumentPosition(topic) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const section = within(part);
@@ -122,7 +193,7 @@ test("the last part shows Practice this part first, then Practice this topic", a
   expect(deck.getAttribute("href")).toBe(
     "/study/system-design/caching?part=cache-invalidation&from=wiki&page=cache-invalidation",
   );
-  // A quiz that belongs to no single part stays the topic's alone.
+  // A quiz that belongs to no single part is on Cards & quizzes alone.
   expect(section.queryByRole("link", { name: /Quiz:/ })).toBeNull();
 });
 
