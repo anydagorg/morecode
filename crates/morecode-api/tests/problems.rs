@@ -305,6 +305,7 @@ async fn settings_are_kept_and_a_refused_one_changes_nothing() {
         "timer_on_typing": true,
         "folded_sections": [],
         "open_decks": [],
+        "open_topics": null,
     });
     assert_eq!(server.read("/api/settings").await, defaults);
 
@@ -358,6 +359,19 @@ async fn settings_are_kept_and_a_refused_one_changes_nothing() {
             "invalid_open_decks",
         ),
         (
+            json!({"open_topics": "system-design/caching"}),
+            "invalid_body",
+        ),
+        (json!({"open_topics": ["caching"]}), "invalid_open_topics"),
+        (
+            json!({"open_topics": ["system-design/caching", "cooking/caching"]}),
+            "invalid_open_topics",
+        ),
+        (
+            json!({"open_topics": ["system-design/caching"], "code_size_px": 9}),
+            "invalid_code_size_px",
+        ),
+        (
             json!({"open_decks": ["system-design/caching"], "code_size_px": 9}),
             "invalid_code_size_px",
         ),
@@ -397,6 +411,7 @@ async fn settings_are_kept_and_a_refused_one_changes_nothing() {
         "timer_on_typing": false,
         "folded_sections": ["system-design"],
         "open_decks": ["system-design/foundations"],
+        "open_topics": ["system-design/foundations"],
     });
     let answer = server
         .request(Method::PATCH, "/api/settings", Some(wanted.clone()))
@@ -456,6 +471,32 @@ async fn settings_are_kept_and_a_refused_one_changes_nothing() {
         .await;
     assert_eq!(
         answer.json()["open_decks"],
+        json!(["system-design/foundations"])
+    );
+    // Open topics are a list of their own, and an empty one is not the null of never chosen.
+    let answer = server
+        .request(
+            Method::PATCH,
+            "/api/settings",
+            Some(json!({"open_topics": []})),
+        )
+        .await;
+    assert_eq!(answer.json()["open_topics"], json!([]));
+    assert_eq!(
+        answer.json()["open_decks"],
+        json!(["system-design/foundations"])
+    );
+    let answer = server
+        .request(
+            Method::PATCH,
+            "/api/settings",
+            Some(
+                json!({"open_topics": ["system-design/foundations", "system-design/foundations"]}),
+            ),
+        )
+        .await;
+    assert_eq!(
+        answer.json()["open_topics"],
         json!(["system-design/foundations"])
     );
     let answer = server
@@ -593,7 +634,7 @@ async fn the_limits_and_calibration_an_older_version_stored_are_ignored() {
         json!({
             "theme": "paper-dark", "primary": "green", "code_size_px": 13,
             "app_text_percent": 100, "blind": false, "remember_place": true, "timer_on_typing": true, "folded_sections": [],
-            "open_decks": [],
+            "open_decks": [], "open_topics": null,
         })
     );
     // Half of the two cores, a quarter of the 8 GB.

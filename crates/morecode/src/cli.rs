@@ -531,8 +531,9 @@ pub enum Config {
     /// whether the app opens where you left off, `timer_on_typing` (`on` or `off`), whether the
     /// solve timer starts on the first change to the code, `folded_sections` (subjects such as
     /// `system-design`, comma-separated, or `none`), the sidebar's sections folded to their name,
-    /// or `open_decks` (decks as `system-design/foundations`, comma-separated, or `none`), the
-    /// decks of Cards & quizzes open into their lesson parts.
+    /// `open_decks` (decks as `system-design/foundations`, comma-separated, or `none`), the
+    /// decks of Cards & quizzes open into their lesson parts, or `open_topics` (topics, written the
+    /// same way), the topics of Learn open into theirs.
     Set { key: String, value: String },
 }
 

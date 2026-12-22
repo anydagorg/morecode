@@ -186,7 +186,11 @@ at `/api/openapi.json`. What is worth saying beyond it:
   server keeps the switch only. `folded_sections` (a list of subjects, `[]` until set) is the
   sidebar's sections that are folded to their name ([ui.md](ui.md#sections-s1)); each is kept once
   in the order it was folded, a value that is not a list of subjects is 422 `invalid_body`, and a
-  `PATCH` with a list replaces the list. Settings are kept by a reset and travel in a backup, so the
+  `PATCH` with a list replaces the list. `open_decks` (`[]` until set) and `open_topics` (`null`
+  until set, as [Learn](ui.md#learn) then has the current topic open) are the decks of Cards &
+  quizzes and the topics of Learn open into their lesson parts, each as `<subject>/<topic slug>` and
+  replaced the same way; a name of another form is 422 `invalid_open_decks` or
+  `invalid_open_topics`. Settings are kept by a reset and travel in a backup, so the
   fold follows the user's data.
 - `GET /api/agents`: `setup`, how to add MoreCode to Claude Code, OpenCode and any other MCP client
   (each `{agent, name, steps}`, a step `{what, kind, text}` with `kind` `command` or `json`);
