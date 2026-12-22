@@ -947,7 +947,7 @@ try {
       main = page.getByRole("main");
       const start = main.getByRole("link", { name: /^Start review/ });
       await start.waitFor();
-      await main.getByRole("link", { name: TITLE, exact: true }).first().waitFor();
+      await main.getByRole("link", { name: `${TITLE}, review` }).waitFor();
       await start.click();
       await page.getByRole("heading", { level: 1, name: TITLE }).waitFor();
       assert.match(await page.evaluate(() => location.hash), /from=review/);
@@ -1053,13 +1053,13 @@ try {
     // Cards & quizzes: one known, one due; take the Caching quiz and pass it.
     await sidebar("Cards & quizzes").click();
     await main.getByRole("heading", { level: 1, name: "Cards & quizzes" }).waitFor();
-    await main.locator(".mc-cards-table").waitFor();
+    await main.locator(".mc-list-table").waitFor();
     const line = await main.locator(".mc-cards-line").textContent();
     assert.match(line, /50 cards · 1 known · 1 due/);
     assert.match(line, /0 of 10 quizzes passed/);
-    await main.getByRole("link", { name: "Study Foundations" }).waitFor();
+    await main.getByRole("link", { name: /^Foundations, flashcards/ }).waitFor();
     await main.getByRole("tab", { name: /^Quizzes/ }).click();
-    await main.getByRole("link", { name: "Take Caching" }).click();
+    await main.getByRole("link", { name: "Caching, quiz, not taken, take" }).click();
     for (const [at, letter] of ["a", "c", "b", "d", "a"].entries()) {
       await count.filter({ hasText: `Question ${at + 1} of 5` }).waitFor();
       await page.getByRole("radiogroup", { name: "Choices" }).waitFor();
@@ -1072,15 +1072,15 @@ try {
     await page.locator(".mc-app-bar-up").click();
     await main.getByRole("heading", { level: 1, name: "Cards & quizzes" }).waitFor();
     await main.getByRole("tab", { name: /^Quizzes/ }).click();
-    await main.getByRole("link", { name: "Retake Caching" }).waitFor();
-    const caching = await main.locator(".mc-cards-table tr", { hasText: "Caching" }).textContent();
+    await main.getByRole("link", { name: "Caching, quiz, best 5 of 5, take again" }).waitFor();
+    const caching = await main.locator(".mc-list-table tr", { hasText: "Caching" }).textContent();
     assert.match(caching, /best 5 of 5/);
     assert.match(caching, /passed/);
 
     // Review has the Foundations deck as one due row; answer its card right.
     await sidebar("Review").click();
     await main.getByRole("heading", { level: 1, name: "Review" }).waitFor();
-    await main.getByRole("link", { name: "Review Foundations" }).click();
+    await main.getByRole("link", { name: "Foundations, flashcards, 1 due, review" }).click();
     await count.filter({ hasText: "Card 1 of 1" }).waitFor();
     await page.keyboard.press("Space");
     await page.getByRole("button", { name: /I got it right/ }).waitFor();

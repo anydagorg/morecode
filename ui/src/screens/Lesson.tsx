@@ -6,7 +6,7 @@
  * topic.
  */
 import { FileQuestion } from "lucide-react";
-import { useCallback } from "react";
+import { type ReactNode, useCallback } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router";
 import {
   ALGORITHMS,
@@ -16,6 +16,7 @@ import {
   type SubjectId,
   SYSTEM_DESIGN,
 } from "../addresses";
+import { RowChevron, RowLink } from "../components/RowLink";
 import { type Status, StatusDot } from "../components/StatusDot";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
 import {
@@ -24,7 +25,9 @@ import {
   deckStatus,
   partLabel,
   plural,
+  quizDoes,
   quizStatus,
+  studyDoes,
   studyOf,
   studyOfPart,
 } from "./cards/cards";
@@ -72,32 +75,39 @@ export function Difficulty({ of }: { of: Problem["difficulty"] }) {
   );
 }
 
-/** A row of Practice that is not a problem: the topic's deck or one of its quizzes (S9). */
+/** A row of Practice, which is its own link (C3): a problem, a deck or a quiz (S9). */
 function PracticeRow({
   to,
   status,
   name,
-  meta,
-  action,
+  does,
+  children,
 }: {
   to: string;
   status: Status;
   name: string;
-  meta: string;
-  /** A button's words at the row's end (P5); the row itself opens it all the same. */
-  action?: string;
+  /** What opening it does, for the link's name (components/RowLink.tsx). */
+  does: string;
+  /** What the row says beside its name. */
+  children: ReactNode;
 }) {
   return (
-    <li>
-      <Link className="mc-lesson-problem" to={to}>
-        <StatusDot status={status} />
-        <span className="mc-lesson-problem-name">{name}</span>
-        <span className="mc-lesson-practice-meta">{meta}</span>
-        {action && <span className="mc-button mc-lesson-practice-action">{action}</span>}
-      </Link>
+    <li className="mc-link-row mc-lesson-problem">
+      <StatusDot status={status} />
+      <span className="mc-lesson-problem-name">
+        <RowLink to={to} does={does}>
+          {name}
+        </RowLink>
+      </span>
+      {children}
+      <RowChevron />
     </li>
   );
 }
+
+const Meta = ({ children }: { children: string }) => (
+  <span className="mc-lesson-practice-meta">{children}</span>
+);
 
 /** What a part's flashcards row says of them: "5 cards · new", "5 cards · 3 of 5 known", "5 cards · 1 due". */
 const partMeta = (part: DeckPart): string => {
@@ -129,9 +139,10 @@ function PracticePart({ topic, part, subject }: { topic: Topic; part: Part; subj
             to={opened(studyOfPart(subject, topic, of))}
             status={deckStatus(of)}
             name={`Flashcards: ${partLabel(of)}`}
-            meta={partMeta(of)}
-            action="Study"
-          />
+            does={studyDoes(of)}
+          >
+            <Meta>{partMeta(of)}</Meta>
+          </PracticeRow>
         )}
         {own.map((quiz) => (
           <PracticeRow
@@ -139,9 +150,10 @@ function PracticePart({ topic, part, subject }: { topic: Topic; part: Part; subj
             to={opened(quizAddress(quiz.slug))}
             status={quizStatus(quiz)}
             name={`Quiz: ${quiz.title}`}
-            meta={`${plural(quiz.question_count, "question")} · ${bestLabel(quiz)}`}
-            action={quiz.attempts > 0 ? "Retake" : "Take"}
-          />
+            does={quizDoes(quiz)}
+          >
+            <Meta>{`${plural(quiz.question_count, "question")} · ${bestLabel(quiz)}`}</Meta>
+          </PracticeRow>
         ))}
       </ul>
     </section>
@@ -180,25 +192,25 @@ function Practice({
       </div>
       <ul>
         {shown.map((problem) => (
-          <li key={problem.slug}>
-            <Link className="mc-lesson-problem" to={problemOpened(problem, part)}>
-              <StatusDot
-                status={
-                  problem.solved ? "done" : problem.status === "attempted" ? "progress" : "todo"
-                }
-              />
-              <span className="mc-lesson-problem-name">{problem.title}</span>
-              <Difficulty of={problem.difficulty} />
-            </Link>
-          </li>
+          <PracticeRow
+            key={problem.slug}
+            to={problemOpened(problem, part)}
+            status={problem.solved ? "done" : problem.status === "attempted" ? "progress" : "todo"}
+            name={problem.title}
+            does={problem.solved ? "solve again" : "solve"}
+          >
+            <Difficulty of={problem.difficulty} />
+          </PracticeRow>
         ))}
         {topic.cards > 0 && (
           <PracticeRow
             to={opened(studyOf(subject, topic))}
             status={deckStatus(topic)}
             name="Flashcards"
-            meta={`${plural(topic.cards, "card")}${topic.due > 0 ? ` · ${topic.due} due` : ""}`}
-          />
+            does={studyDoes(topic)}
+          >
+            <Meta>{`${plural(topic.cards, "card")}${topic.due > 0 ? ` · ${topic.due} due` : ""}`}</Meta>
+          </PracticeRow>
         )}
         {quizzes.map((quiz) => (
           <PracticeRow
@@ -206,8 +218,10 @@ function Practice({
             to={opened(quizAddress(quiz.slug))}
             status={quizStatus(quiz)}
             name={`Quiz: ${quiz.title}`}
-            meta={bestLabel(quiz)}
-          />
+            does={quizDoes(quiz)}
+          >
+            <Meta>{bestLabel(quiz)}</Meta>
+          </PracticeRow>
         ))}
       </ul>
       {hidden > 0 && (

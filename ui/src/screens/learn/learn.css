@@ -559,18 +559,11 @@
   min-height: calc(36px * var(--mc-text-scale));
   padding: 4px 8px;
   border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
-  color: var(--mc-color-ink);
-  text-decoration: none;
-}
-
-.mc-lesson-problem:hover {
-  background: var(--mc-color-paper);
 }
 
 .mc-lesson-problem-name {
   flex: 1;
   min-width: 0;
-  font-weight: 500;
 }
 
 .mc-lesson-hidden {
@@ -707,15 +700,6 @@
 /* A deck or a quiz among a lesson's Practice rows: its numbers at the right. */
 .mc-lesson-practice-meta {
   color: var(--mc-color-muted);
-  font-size: calc(13px * var(--mc-text-scale));
-  white-space: nowrap;
-}
-
-/* The button a Practice part's row ends with (P5); the row itself opens it all the same. */
-.mc-lesson-practice-action {
-  display: inline-flex;
-  align-items: center;
-  min-height: calc(28px * var(--mc-text-scale));
   font-size: calc(13px * var(--mc-text-scale));
   white-space: nowrap;
 }

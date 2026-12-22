@@ -155,7 +155,7 @@ test("from the Review screen, the arrows go along what is still due as each revi
     await action();
     await waitFor(() => expect(reads).toBeGreaterThan(was));
   };
-  await click(await screen.findByRole("link", { name: `Review ${LONGEST}` }));
+  await click(await screen.findByRole("link", { name: `${LONGEST}, review` }));
   await page(LONGEST);
   const setCount = () => document.querySelector(".mc-ws-set-count")?.textContent;
   const arrow = (which: string) =>

@@ -4,8 +4,8 @@ import { Link } from "react-router";
 import { PROBLEMS, SYSTEM_DESIGN } from "../addresses";
 import { useApi } from "../api/context";
 import { blindSettled, onBlindChange } from "../blind";
-import { ListAction } from "../components/ListAction";
 import { ReviewStep, reviewStepOf } from "../components/ReviewStep";
+import { RowChevron, RowLink } from "../components/RowLink";
 import {
   dayLabel,
   formatDay,
@@ -30,11 +30,13 @@ import {
   lastSolvedLabel,
   type QueueRow,
   rowAddress,
+  rowDoes,
   rowKey,
   SUBJECT_NAMES,
   TABS,
   type Tab,
 } from "./review/queue";
+import "../components/list.css";
 import "./review/review.css";
 
 /*
@@ -79,11 +81,14 @@ function StepCell({ review }: { review: ReviewOf }) {
 function Row({ review, tab }: { review: ReviewOf; tab: Tab }) {
   const { problem } = review;
   return (
-    <tr>
+    <tr className="mc-link-row">
       <td className="mc-list-name">
-        <Link className="mc-list-link" to={problemPath(problem.slug, { from: "review" })}>
+        <RowLink
+          to={problemPath(problem.slug, { from: "review" })}
+          does={tab === "due" ? "review" : "open"}
+        >
           {problem.title}
-        </Link>
+        </RowLink>
       </td>
       <td className="mc-list-fact">
         <TopicPill review={review} />
@@ -102,14 +107,6 @@ function Row({ review, tab }: { review: ReviewOf; tab: Tab }) {
             <>
               <td className={`mc-list-muted ${LAST}`}>{lastSolvedLabel(review)}</td>
               <td className={IF_PASSED}>{ifPassedLabel(review)}</td>
-              <td className="mc-list-end">
-                <ListAction
-                  to={problemPath(problem.slug, { from: "review" })}
-                  word="Review"
-                  name={problem.title}
-                  icon={Play}
-                />
-              </td>
             </>
           ) : (
             <td className="mc-list-fact">
@@ -118,6 +115,9 @@ function Row({ review, tab }: { review: ReviewOf; tab: Tab }) {
           )}
         </>
       )}
+      <td className="mc-list-end">
+        <RowChevron />
+      </td>
     </tr>
   );
 }
@@ -128,13 +128,12 @@ function Row({ review, tab }: { review: ReviewOf; tab: Tab }) {
  * when it was last studied, and that each card keeps its own days.
  */
 function DeckRow({ deck }: { deck: DeckOf }) {
-  const to = rowAddress(deck);
   return (
-    <tr>
+    <tr className="mc-link-row">
       <td className="mc-list-name">
-        <Link className="mc-list-link" to={to}>
+        <RowLink to={rowAddress(deck)} does={rowDoes(deck)}>
           {deck.name}
-        </Link>
+        </RowLink>
       </td>
       <td className="mc-list-fact">
         <span className="mc-rv-pill mc-rv-topic">{SUBJECT_NAMES[deck.subject]}</span>
@@ -144,7 +143,7 @@ function DeckRow({ deck }: { deck: DeckOf }) {
       <td className={`mc-list-muted ${LAST}`}>{lastDoneLabel(deck)}</td>
       <td className={IF_PASSED}>{DECK_IF_PASSED}</td>
       <td className="mc-list-end">
-        <ListAction to={to} word="Review" name={deck.name} icon={Play} />
+        <RowChevron />
       </td>
     </tr>
   );
@@ -152,8 +151,8 @@ function DeckRow({ deck }: { deck: DeckOf }) {
 
 const HEADS: Readonly<Record<Tab, readonly string[]>> = {
   due: ["Problem", "Topic", "Difficulty", "Step", "Last solved", "If you pass", ""],
-  upcoming: ["Problem", "Topic", "Difficulty", "Step", "Comes back"],
-  mastered: ["Problem", "Topic", "Difficulty", "Mastered on"],
+  upcoming: ["Problem", "Topic", "Difficulty", "Step", "Comes back", ""],
+  mastered: ["Problem", "Topic", "Difficulty", "Mastered on", ""],
 };
 
 /** Due today's heads once a deck is among the problems: a row is not always a problem. */
@@ -190,7 +189,7 @@ function Heads({ names }: { names: readonly string[] }) {
           // The heads of one table never move.
           // biome-ignore lint/suspicious/noArrayIndexKey: a fixed row
           <th key={at} scope="col" className={LEAVES[name]}>
-            {name === "" ? <span className="mc-sr-only">Review</span> : name}
+            {name === "" ? <span className="mc-sr-only">Open</span> : name}
           </th>
         ))}
       </tr>

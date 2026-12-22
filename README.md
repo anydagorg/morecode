@@ -173,7 +173,7 @@ estimation and the interview guide. Its parts are read one at a time, then pract
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/system-design-cards-dark.png">
-    <img src="docs/assets/system-design-cards.png" alt="Cards & quizzes for System design: the Foundations deck with its 50 cards, 12 known, 3 due and a Study button">
+    <img src="docs/assets/system-design-cards.png" alt="Cards & quizzes for System design: the Foundations deck with its 50 cards, 12 known and 3 due, and the button Study the 3 due">
   </picture>
 </p>
 

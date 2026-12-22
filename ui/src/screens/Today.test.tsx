@@ -225,22 +225,22 @@ test("with reviews due: the date, Today, Start review, the numbers and the table
     "/review",
   );
 
-  // Three columns: the title, its topic and Review. The step, difficulty and last solved are on
+  // Three columns: the title, its topic and the chevron. The step, difficulty and last solved are on
   // the Review screen.
   const table = within(section).getByRole("table");
   expect(
     within(table)
       .getAllByRole("columnheader")
       .map((one) => one.textContent),
-  ).toEqual(["Problem", "Topic", "Review"]);
+  ).toEqual(["Problem", "Topic", "Open"]);
   const rows = within(table).getAllByRole("row").slice(1);
   expect(rows).toHaveLength(3);
   expect(
     rows.map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent)),
   ).toEqual([
-    ["Group Anagrams", "Hash maps", "Review"],
-    ["Two Sum", "Arrays", "Review"],
-    ["Top K Frequent", "Hash maps", "Review"],
+    ["Group Anagrams", "Hash maps", ""],
+    ["Two Sum", "Arrays", ""],
+    ["Top K Frequent", "Hash maps", ""],
   ]);
   expect(within(table).queryByRole("img")).toBeNull();
   expect(within(table).queryByText("Medium")).toBeNull();
@@ -251,7 +251,7 @@ test("with reviews due: the date, Today, Start review, the numbers and the table
   expect(where()).toBe("/problems/group-anagrams?from=review");
 });
 
-test("a row's Review button opens that problem as a review", async () => {
+test("a row opens that problem as a review", async () => {
   const mock = serve(createMockApi(), {
     reviews: reviews([due("Group Anagrams"), due("Two Sum")]),
     activity: activity([]),
@@ -260,7 +260,7 @@ test("a row's Review button opens that problem as a review", async () => {
   });
   const { where } = show(mock);
   await ready();
-  await click(screen.getByRole("link", { name: "Review Two Sum" }));
+  await click(screen.getByRole("link", { name: "Two Sum, review" }));
   expect(where()).toBe("/problems/two-sum?from=review");
 });
 
@@ -289,7 +289,7 @@ test("hiding the topics on the Settings page takes Today's Topic pills away when
   await click(nav().getByRole("link", { name: "Today" }));
   await ready();
   await waitFor(() => expect(table().queryByText("Hash maps")).toBeNull());
-  expect(table().getByRole("link", { name: "Group Anagrams" })).toBeTruthy();
+  expect(table().getByRole("link", { name: "Group Anagrams, review" })).toBeTruthy();
 });
 
 test("nothing due: the empty state with Find a problem, no Start review, and the streak says what keeps it", async () => {
@@ -638,7 +638,7 @@ test("a part that fails says so with Try again, and the rest still shows", async
   expect(alert.textContent).toContain("Could not load your path");
   expect(alert.textContent).toContain("the path is broken");
   // The due table and the numbers are still there.
-  expect(main().getByRole("link", { name: "Two Sum" })).toBeTruthy();
+  expect(main().getByRole("link", { name: "Two Sum, review" })).toBeTruthy();
   expect(main().getByRole("list", { name: "Your numbers" })).toBeTruthy();
   failing = false;
   await click(within(alert).getByRole("button", { name: "Try again" }));

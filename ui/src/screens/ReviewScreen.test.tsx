@@ -42,7 +42,9 @@ const click = (element: Element) => act(async () => fireEvent.click(element));
 const tab = (name: RegExp) => main().getByRole("tab", { name });
 const panel = () => within(main().getByRole("tabpanel"));
 const rowOf = (title: string) => {
-  const row = panel().getByRole("link", { name: title }).closest("tr");
+  const row = panel()
+    .getByRole("link", { name: (said) => said.startsWith(`${title}, `) })
+    .closest("tr");
   if (!row) throw new Error(`no row for ${title}`);
   return row;
 };
@@ -182,7 +184,7 @@ test("Due today: the problem, its topic and difficulty, the step, when it was so
     panel()
       .getAllByRole("columnheader")
       .map((head) => head.textContent),
-  ).toEqual(["Problem", "Topic", "Difficulty", "Step", "Last solved", "If you pass", "Review"]);
+  ).toEqual(["Problem", "Topic", "Difficulty", "Step", "Last solved", "If you pass", "Open"]);
   const row = rowOf(TWO);
   expect(cells(row).slice(0, 6)).toEqual([
     TWO,
@@ -194,7 +196,7 @@ test("Due today: the problem, its topic and difficulty, the step, when it was so
   ]);
   // The step has its accessible name, counted from 1.
   expect(within(row).getByRole("img", { name: "Day 3 review, step 2 of 4" })).toBeTruthy();
-  const review = within(row).getByRole("link", { name: `Review ${TWO}` });
+  const review = within(row).getByRole("link", { name: `${TWO}, review` });
   expect(review.getAttribute("href")).toBe("/problems/two-sum?from=review");
 });
 
@@ -206,19 +208,20 @@ test("Upcoming says when each comes back, and Mastered when it was mastered, wit
     panel()
       .getAllByRole("columnheader")
       .map((head) => head.textContent),
-  ).toEqual(["Problem", "Topic", "Difficulty", "Step", "Comes back"]);
+  ).toEqual(["Problem", "Topic", "Difficulty", "Step", "Comes back", "Open"]);
   const row = rowOf(LONGEST);
   expect(cells(row)[3]).toBe("Day 1");
   expect(cells(row)[4]).toBe("Tomorrow");
   expect(within(row).getByRole("img", { name: "Day 1 review, step 1 of 4" })).toBeTruthy();
-  expect(panel().queryByRole("link", { name: /^Review / })).toBeNull();
+  // Not due: the row opens the problem, and is no review.
+  expect(within(row).getByRole("link").getAttribute("aria-label")).toBe(`${LONGEST}, open`);
 
   await click(tab(/^Mastered/));
   expect(
     panel()
       .getAllByRole("columnheader")
       .map((head) => head.textContent),
-  ).toEqual(["Problem", "Topic", "Difficulty", "Mastered on"]);
+  ).toEqual(["Problem", "Topic", "Difficulty", "Mastered on", "Open"]);
   const mastered = rowOf(MERGE);
   expect(cells(mastered)[3]).toBe("20 November");
   expect(within(mastered).queryByRole("img")).toBeNull();
@@ -337,7 +340,7 @@ test("Hide topics on the Settings page hides them in every tab, and showing them
   await waitFor(() => expect(topic(MERGE)).toBe("Linked List"));
 });
 
-test("Start review opens the first due problem with the others to go along, and Review the one of its row", async () => {
+test("Start review opens the first due problem with the others to go along, and a row its own", async () => {
   const mock = withReviews({
     "two-sum": [-1, {}],
     "longest-substring": [0, { step: 2 }],
@@ -358,7 +361,7 @@ test("Start review opens the first due problem with the others to go along, and 
   expect(document.querySelector(".mc-app-bar-up")?.textContent).toBe("Review");
   await click(document.querySelector(".mc-app-bar-up") as Element);
   await ready();
-  await click(main().getByRole("link", { name: `Review ${MERGE}` }));
+  await click(main().getByRole("link", { name: `${MERGE}, review` }));
   await screen.findByRole("heading", { level: 1, name: MERGE });
   expect(at()).toBe("/problems/merge-k-sorted-lists?from=review");
 });

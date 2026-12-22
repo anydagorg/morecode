@@ -1,13 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { Play } from "lucide-react";
-import { createMemoryRouter, MemoryRouter } from "react-router";
+import { createMemoryRouter } from "react-router";
 import { afterEach, describe, expect, test } from "vitest";
 import { App } from "../App";
 import { createApi } from "../api/client";
 import { createMockApi } from "../api/mock";
 import { mockMastered, mockReview } from "../api/mockReviews";
 import { routes } from "../routes";
-import { ListAction } from "./ListAction";
 
 /*
  * The lists' shared cells (C1; docs/architecture/ui.md, "Lists"). jsdom has no layout: that a name
@@ -47,6 +45,8 @@ const click = (element: Element) => act(async () => fireEvent.click(element));
 const main = () => within(screen.getByRole("main"));
 const tab = (name: RegExp) => async () => click(await main().findByRole("tab", { name }));
 
+const startsWith = (name: string) => (said: string) => said.startsWith(name);
+
 /** What a cell is to the list's styles. */
 const kind = (cell: Element) =>
   [...cell.classList]
@@ -71,14 +71,14 @@ describe.each([
     "/review",
     tab(/^Upcoming/),
     ["Two Sum"],
-    ["", "fact", "fact leaves-3", "fact", "fact"],
+    ["", "fact", "fact leaves-3", "fact", "fact", "end"],
   ],
   [
     "Review, Mastered",
     "/review",
     tab(/^Mastered/),
     [PROBLEM],
-    ["", "fact", "fact leaves-3", "fact"],
+    ["", "fact", "fact leaves-3", "fact", "end"],
   ],
   [
     "Problems",
@@ -114,7 +114,9 @@ describe.each([
 
     // A name is a row's one name cell, with nothing cut out of it and no tooltip in its place.
     for (const name of names) {
-      const row = within(table).getAllByRole("link", { name })[0]?.closest("tr") as Element;
+      const row = within(table)
+        .getAllByRole("link", { name: startsWith(name) })[0]
+        ?.closest("tr") as Element;
       expect(row.querySelectorAll(".mc-list-name")).toHaveLength(1);
       expect(row.querySelector(".mc-list-name")?.textContent).toContain(name);
     }
@@ -129,23 +131,35 @@ describe.each([
       expect(heads.map(hides)).toEqual(cells.map(hides));
     }
   });
-});
 
-describe("a row's action", () => {
-  const show = (action: React.ReactNode) => render(<MemoryRouter>{action}</MemoryRouter>);
-
-  test("is named after the row, with its word as the icon's tooltip", () => {
-    show(<ListAction to="/review" word="Review" name="Two Sum" icon={Play} />);
-    const link = screen.getByRole("link", { name: "Review Two Sum" });
-    expect(link.textContent).toBe("Review");
-    expect(link.querySelector(".mc-list-action-icon")?.getAttribute("title")).toBe("Review");
-    expect(link.className).not.toContain("mc-button-primary");
-  });
-
-  test("keeps its word when it has no icon", () => {
-    show(<ListAction to="/cards" word="Study" name="Caching" primary />);
-    const link = screen.getByRole("link", { name: "Study Caching" });
-    expect(link.querySelector(".mc-list-action-icon")).toBeNull();
-    expect(link.className).toContain("mc-button-primary");
+  test("has rows that are their own link, with no button for it (C3)", async () => {
+    const router = createMemoryRouter(routes, { initialEntries: [path] });
+    const api = createApi({ baseUrl: "http://mock", fetch: longNames() });
+    render(<App api={api} router={router} />);
+    await waitFor(() => expect(main().getByRole("table")).toBeTruthy());
+    await opened();
+    for (const fold of main().queryAllByRole("button", { name: /^Show the parts of/ })) {
+      await click(fold);
+    }
+    const rows = [...main().getByRole("table").querySelectorAll("tbody tr:not(.mc-list-spacer)")];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      expect(row.querySelectorAll("a")).toHaveLength(1);
+      expect(row.querySelector(".mc-button")).toBeNull();
+      // Problems ends a row with its star, and is not one of these.
+      if (path === "/problems") continue;
+      expect(row.classList).toContain("mc-link-row");
+      expect(row.querySelector(".mc-list-end > .mc-row-chevron")).toBeTruthy();
+      const link = row.querySelector(".mc-list-name > .mc-row-link");
+      // The name as it is seen, then what opening it does.
+      expect(link?.getAttribute("aria-label")).toMatch(
+        /, (review|open|start|study|study again|take)$/,
+      );
+      expect(link?.getAttribute("aria-label")?.startsWith(`${link.textContent}, `)).toBe(true);
+      // The fold is the row's one other tab stop, and is beside the link.
+      const buttons = [...row.querySelectorAll("button")];
+      expect(buttons.every((one) => one.hasAttribute("aria-expanded"))).toBe(true);
+      expect(link?.querySelector("button")).toBeNull();
+    }
   });
 });

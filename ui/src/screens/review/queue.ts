@@ -60,6 +60,10 @@ export const rowKey = (row: QueueRow): string =>
 export const rowName = (row: QueueRow): string =>
   row.kind === "deck" ? row.name : row.problem.title;
 
+/** What opening a row of the queue does, for its link's name (C3). */
+export const rowDoes = (row: QueueRow): string =>
+  row.kind === "deck" ? `flashcards, ${row.due} due, review` : "review";
+
 /** "3 cards", "1 card": how many of a deck's cards are due. */
 export const dueCards = (deck: Pick<DeckRow, "due">): string =>
   `${deck.due} ${deck.due === 1 ? "card" : "cards"}`;

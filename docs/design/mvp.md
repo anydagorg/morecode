@@ -53,8 +53,8 @@ design's JetBrains Mono is not used. The text-size settings keep scaling all of 
 **Components.**
 - Sidebar item: 30px high, padding 0 8px, radius 6, 14px, weight 500, Secondary. Hover Chrome
   hover; current Chrome line, weight 600, Ink.
-- Button: 32px high (28px in a table row), padding 0 12px, radius 6, 1px Button border, white,
-  14px weight 500. The primary button is Action with white text; one per screen.
+- Button: 32px high, padding 0 12px, radius 6, 1px Button border, white,
+  14px weight 500. The primary button is Action with white text; one per screen, and none in a row.
 - Tab (`.tb`): 32px high, padding 0 10px, radius 6, no border, Muted; hover `#F7F5F1`; current
   `#F1EDE6`, Heading, weight 600.
 - Pill: padding 1px 7px, radius 4, 12.5px, weight 500.
@@ -65,8 +65,14 @@ design's JetBrains Mono is not used. The text-size settings keep scaling all of 
     where the name would have less than about 320px.
   - **Under 760px, two lines** (about 54px): the name, then its facts in Muted 13px, pills as they
     are, 8px apart. The headers are not drawn, and stay for a screen reader. The state dot stays
-    at the left, and a due pill and the row's action or star at the right, each centred on the row.
+    at the left, and a due pill and the row's chevron or star at the right, each centred on the row.
   - The widths where a column leaves grow with the text size, and so does the 760px over 125%.
+- A row that opens something (C3): the whole row is the link, with no button. A 16px Lucide
+  `chevron-right` at its right marks it, in `#A8A29A` (the external border), and in Ink under the
+  pointer or with the focus on the link, when the row has the Row hover fill too. The name is the
+  link, so a row is one tab stop, and a fold beside it another. What the button said is in the link's
+  accessible name: "Caching, quiz, best 5 of 5, take again". Cards & quizzes, Today's due list,
+  Review and a lesson's practice; Problems (its star is at the right) and Learn have none at the right.
 - Callout: Callout fill and border, radius 8, padding 12px 14px.
 - Main column: padding 28px 48px 44px (every page of the sidebar starts 28px from the top, so a
   title does not jump from place to place; C8), content at most 880px wide (760px for a lesson), centred.
@@ -131,9 +137,9 @@ From the top:
   (in Easy text). "In review" is every problem with a day, so it is read beside "due today", not
   as the day's work.
 - **Due for review** · 4 · about 25 min, with "View queue" (13px, Muted, to `/review`). A list, one
-  row for each problem with no header (B6): its title, its Topic (pill) and a small **Review**
-  button, both at the right. No column leaves, as the name has room; in two lines the Topic is under
-  the name and Review is a 28px button with a play icon alone, its word as the tooltip (C1). The
+  row for each problem with no header (B6): its title, its Topic (pill) at the right, and
+  the chevron: the row opens the review (C3). No column leaves, as the name has room; in two lines the
+  Topic is under the name (C1). The
   step, the difficulty and when it was last solved are on Review. Empty: "Nothing to review today.
   Solve a new problem and it comes back tomorrow." with a **Find a problem** button to `/problems`, an ordinary one: Pick up has the action.
 - **Pick up where you left off**: a Callout row with, for a topic that has a drawing
@@ -172,10 +178,11 @@ The 16-week heat map and the area cards go.
   after (B6); the reader can open or fold it at any time.
 - Tabs **Due today 4**, **Upcoming 9**, **Mastered 6** (the count in Muted). Due today: Problem,
   Topic, Difficulty, Step, Last solved, **If you pass** ("Back in 3 days", "Back in 7 days", "Back in
-  30 days", "Mastered"), and a **Review** button. The columns leave in this order (C1): If you pass
+  30 days", "Mastered"), and the chevron: the row opens the review (C3). The
+  columns leave in this order (C1): If you pass
   (there is no room for it in 880px, the most a list has), then Last solved, then
-  Difficulty. In two lines the Topic, the Difficulty and the step are under the name, and Review is
-  a 28px button with a play icon alone, its word as the tooltip. Upcoming: Problem, Topic,
+  Difficulty. In two lines the Topic, the Difficulty and the step are under the name. The rows
+  of the other two tabs open their problem, with the same chevron. Upcoming: Problem, Topic,
   Difficulty, Step, Comes back ("Tomorrow", "Saturday", "2 January"). Mastered: Problem, Topic, Difficulty, Mastered on.
   Only Difficulty leaves there, and in two lines every fact is under the name.
   The empty Due today is Today's empty state.
@@ -279,13 +286,14 @@ At most 760px wide.
   - Every part that has cards or a quiz ends with **Practice this part** (P5): the part's own
     flashcards ("Flashcards: Networking", "5 cards · new", or "3 of 5 known", or "· 1 due") and,
     when a quiz's questions all link to the part, its quiz ("Quiz: Networking", "best 7 of 10" or
-    "not taken"), each a row that opens the part's session or the quiz and leads back to the part.
+    "not taken"), each a row with a chevron that opens the part's session or the quiz (C3) and
+    leads back to the part.
   - A part that is not the last ends with **← <previous part>** at the left (none on the first) and
     a primary **Next: <part> →** at the right, which opens that part at its top. It has no Practice
     list and no Read.
   - The last part ends with **Practice this part**, then **Practice this topic**, with "2 of 5
     solved": rows of a solved dot, the
-    name and its Difficulty, each to the workspace. Under it, **← <previous part>** at the left;
+    name, its Difficulty and the chevron, each to the workspace. Under it, **← <previous part>** at the left;
     at the right **Read** (marks the whole lesson read, and shows a tick once read; #375's mark),
     **Next topic: <topic> →** (none after the last topic) and **Solve <next unsolved problem>**
     (primary). **Read** is offered here only.
@@ -389,18 +397,19 @@ cards** (or **Study cards** when none is due).
 5 due** (primary; none when nothing is due) at the right; the line "160 cards · 32 known · 5 due
 · 3 of 14 quizzes passed · by topic, easiest first". Tabs (Review's) **Flashcards 14** and
 **Quizzes 14**. Flashcards: a row per topic in the path's order, with its dot, the name, its group
-(pill), "14 cards", "6 of 14 known" (or "new"), an Action "3 due" pill when some are due, and
-**Study** (primary while due) or **Start** (new). A deck whose cards name two or more parts folds
+(pill), "14 cards", "6 of 14 known" (or "new"), and an Action "3 due" pill when some are
+due. A deck whose cards name two or more parts folds
 open into them (P5): a chevron before its name, "10 parts" in muted 13px after it, and, open, a row
-per part under it, indented, in the lesson's order, with the same columns over the part's cards and
-**Study** with cards due, **Again** when all are known, **Start** when new. Which decks are open is
+per part under it, indented, in the lesson's order, with the same columns over the part's cards. A
+row has no button (C3): it is the link, with the chevron, and opens its due cards, or all of them when
+none is due; the fold is beside it. Which decks are open is
 kept across restarts. Quizzes: a row per quiz with its topic, its group, "10
-questions", "best 7 of 10", "passed" or "not taken", and **Take** or **Retake**. The columns leave in
+questions", "best 7 of 10", "passed" or "not taken", and the same chevron: the row opens the
+quiz. The columns leave in
 this order (C1): on Flashcards the group, then the cards' count, which "6 of 14 known" has in it; on
 Quizzes the group (no room for it in 880px), then the questions, then the topic. In two lines
-a deck or a part has "6 of 14 known" under its name, with its due pill and its button at the
-right, and a quiz its topic and its best score ("Foundations · best 7 of 10"). The buttons keep their
-words.
+a deck or a part has "6 of 14 known" under its name, with its due pill and its chevron at
+the right, and a quiz its topic and its best score ("Foundations · best 7 of 10").
 
 **A card session (S7, S10).** Full screen, the problem's bar: "‹ Caching · lesson" (or "‹ Review",
 "‹ Cards & quizzes"), "/ Flashcards", pills "System design" and the topic (a part's session its
@@ -420,8 +429,8 @@ or "**Not quite.**" and why, with a link to the lesson part, and **Next question
 question gives the score, "passed" at 8 of 10, and the best score.
 
 **Today and Review (S11, S12, S13).** A deck with due cards is a row of the due list on both: its
-topic's name, the pill "System design · 3 cards", and **Review**, which opens its card session at
-the due cards. On Review its Difficulty is "3 cards", its Step "6 of 14 known", If you pass "Each
+topic's name, and the pill "System design · 3 cards"; the row opens its card session at the due
+cards (C3). On Review its Difficulty is "3 cards", its Step "6 of 14 known", If you pass "Each
 card on its own". The badge and "N due today" count rows. Pick up shows a card per section with
 something half done, the second under the first (8px apart); System design's says "Continue
 Caching", "System design · 1 of 4 lesson parts read · 6 of 14 cards known", with **Open lesson**

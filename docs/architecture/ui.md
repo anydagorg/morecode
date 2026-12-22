@@ -19,7 +19,7 @@
 | `src/main.tsx` | Fonts, styles, the first theme, the hash router |
 | `src/App.tsx`, `src/routes.tsx` | The providers and the route table |
 | `src/addresses.ts` | The [addresses](#addresses) of the places, the one source for a link to them |
-| `src/components/` | [Shared parts](#shared-parts) that several screens draw: the status dot, the review step and the [lists](#lists) |
+| `src/components/` | [Shared parts](#shared-parts) that several screens draw: the status dot, the review step, the [lists](#lists) and [a row that is a link](#a-row-that-is-a-link) |
 | `src/shell/` | The [sidebar](#the-sidebar), the problem's bar and its [update button](#the-update-button), the [Settings page](#settings), the [data change](#changing-all-the-data), the [sandbox notice](#the-sandbox-notice), the error boundary, the loading, empty and error states, `useLoad`, and the [desktop bridge](desktop.md#the-bridge) (`desktop.ts`, a copy of the shell's file; `useDesktop()` is `null` without it), and the [text sizes](#text-sizes) |
 | `src/screens/` | One file per screen, with a folder beside it for a screen's parts |
 | `src/topics/` | A topic's [drawing](#topic-icons), by name; a topic with none gets no icon |
@@ -387,11 +387,11 @@ the window does. The cells say what they are, and a screen writes no rule for ei
 | Class | The cell |
 |---|---|
 | `mc-list-state` | the [status dot](#shared-parts), before the name |
-| `mc-list-name` | the name, a `mc-list-link` when it is a link; `--list-indent` on the row moves it in, with what is under it |
+| `mc-list-name` | the name, a [`RowLink`](#a-row-that-is-a-link) when the row opens something; `--list-indent` on the row moves it in, with what is under it |
 | `mc-list-fact` | a fact: a column when wide, on the second line when narrow |
 | `mc-list-leaves-1` … `-4` | a column that leaves, 1 first. One that is not also a `mc-list-fact` is in no two-line row |
 | `mc-list-due` | the due pill: before the end, at the right in both forms |
-| `mc-list-end` | the action, the mark or the star, at the right; `--list-end-width` is its width in two lines (28 px unless said) |
+| `mc-list-end` | the chevron or the star, at the right; `--list-end-width` is its width in two lines (16 px, the chevron's, unless said) |
 
 - **Columns** from 760 px of list. The four widths are 74em, 62em, 56em and 50em of the list's text
   (1036, 868, 784 and 700 px at 100%), each about where the name would have less than 23em (320 px),
@@ -410,14 +410,12 @@ the window does. The cells say what they are, and a screen writes no rule for ei
 - **Two lines** under `max(760px, 44em)`, which is 760 px up to 125% text and more above it: the row
   is a flex box, the name takes its first line, the facts wrap on the second, and the dot, the due pill
   and the end are placed at the sides, with room kept for them. Under 32em (a browser's narrow window)
-  a list with due pills puts them and the action on the facts' line.
+  a list with due pills puts them and the chevron on the facts' line.
 - **For a screen reader** a row is the same in both forms. Chromium keeps the roles of a table
   whose parts are laid out otherwise, and the header is hidden from sight only, so each fact still has
   its column's name. Two rules follow: a **header has the same classes as its cells**, or it would
   name the column beside it, and an **empty cell is not hidden**, for the same reason.
-- **The action** is `components/ListAction.tsx`: a 28 px button, a link named "Review Two Sum". With
-  an `icon` it is that icon alone in two lines, its word as the tooltip (Review, Today); without one
-  it keeps its word (Cards & quizzes).
+- **A row has no button** for what it opens: it is [its own link](#a-row-that-is-a-link).
 - A pill or a word in a fact that may be long takes `max-width: var(--list-fact-max, 150px)`, or the
   class `mc-list-cut`: cut at that width in a column, at the list's in two lines.
 
@@ -425,6 +423,45 @@ the window does. The cells say what they are, and a screen writes no rule for ei
 `desktop/e2e/layout.mjs` what needs a layout: at every size, no name cut, no action out of its list
 and no list that scrolls sideways, and in Chrome the same with long names and the rows a screen
 reader has in two lines.
+
+### A row that is a link
+
+A row that opens something is its own link, with a chevron and no button (C3,
+[#497](https://github.com/anydagorg/morecode/issues/497)): every row of Cards & quizzes, of Today's
+due list, of Review's three tabs and of a lesson's practice. `components/RowLink.tsx` has the two
+parts, and `components/rowLink.css` their one style, for a `<tr>` of a [list](#lists) and for an
+`<li>` alike:
+
+```tsx
+<tr className="mc-link-row">
+  <td className="mc-list-name">
+    <RowLink to={address} does="quiz, best 5 of 5, take again">
+      Caching
+    </RowLink>
+  </td>
+  <td className="mc-list-end">
+    <RowChevron />
+  </td>
+</tr>
+```
+
+- **One link per row.** The name is the real `<a>`, and its `::after` covers the row, so a click
+  anywhere opens it, a middle click opens it as any link, and it is one tab stop. The row needs the
+  class `mc-link-row`: it is what the cover is placed in. A `<button>` in the row (a deck's fold)
+  is beside the link, never in it, and lies over the cover.
+- **`does`** is what the row says and what opening it does. The link's accessible name is the name,
+  then that: "Caching, quiz, best 5 of 5, take again", "Eviction, part of Caching, new, start",
+  "Two Sum, review". `studyDoes` and `quizDoes` (`cards/cards.ts`) and `rowDoes`
+  (`review/queue.ts`) have the words.
+- **Under the pointer**, or with the focus on its link, the row fills with Paper and the 16 px
+  chevron goes from the external-border colour to ink.
+- The cover is over the cells, so a tooltip (`title`) on something in the row does not show.
+- Problems is not one of these: its row ends with the star and has no chevron, and a click on it is
+  handled by the row (`ProblemTable.tsx`). Nor is Learn, whose rows have no chevron at the right.
+
+`components/list.test.tsx` holds that each row has one link and no button, and
+`desktop/e2e/layout.mjs`, at 1280 and 720 px, that no point of a row is dead, that a click on the
+chevron and Enter on the name open the link's address, and that a fold is not under the cover.
 
 ## The update card
 
@@ -523,13 +560,13 @@ From the top:
   loads, or after one fails, the line says so in its place.
 - **Due for review** with its count and "about 25 min" (the server's estimate, left out without one),
   **View queue** (to `#/review`) and a list of three columns, one row for each row of `queue`
-  (S11). A deck with cards due is its topic's name, the pill "System design · 3 cards" and
-  **Review**, which opens its session (`rowAddress` in `screens/review/queue.ts`). A problem is the
-  title (a link), its Topic pill (the main topic, left out while topics are [hidden](#hidden-topics);
-  a switch in the quick settings over Today reads the reviews again, as `onBlindChange` asks) and a
-  small **Review** button. The step, the difficulty and when it was last solved are the Review
-  screen's, not repeated here (B6). It is a [list](#lists), with its header for a screen reader only. The problem
-  and the button open the problem as a review, as Start review does. With nothing due: "Nothing to
+  (S11). A deck with cards due is its topic's name, and the pill "System design · 3 cards", and
+  opens its session (`rowAddress` in `screens/review/queue.ts`). A problem is the
+  title and its Topic pill (the main topic, left out while topics are [hidden](#hidden-topics);
+  a switch in the quick settings over Today reads the reviews again, as `onBlindChange` asks).
+  A row is [its own link](#a-row-that-is-a-link). The step, the difficulty and when it was last
+  solved are the Review screen's, not repeated here (B6). It is a [list](#lists), with its header for
+  a screen reader only. The row opens the problem as a review, as Start review does. With nothing due: "Nothing to
   review today. Solve a new problem and it comes back tomorrow." and **Find a problem**, an ordinary
   button, as Pick up has the action. The table is `queue`: at most five problems as the server says,
   and every deck with cards due, as the sidebar's badge counts.
@@ -721,9 +758,9 @@ only show what `GET /api/reviews` says, through `reviews.ts`, and work out no da
     Each is a [list](#lists), which says what leaves and what is on a row's second line.
     **Due today** is `queue` (at most five problems, and the decks with cards due, the server's
     order; S11): Problem, Topic, Difficulty, Step, Last solved ("Today", "Yesterday", "3 days ago"),
-    **If you pass** and a **Review** button. A deck (`DeckRow`) is its topic, the pill "System
+    and **If you pass**. A deck (`DeckRow`) is its topic, the pill "System
     design", "3 cards" where a problem has its difficulty, "6 of 14 known" where it has its step,
-    when it was last studied, "Each card on its own" and **Review**, which opens its session
+    when it was last studied, and "Each card on its own", and opens its session
     (`studyAddress`, with `?from=review`). With a deck among the rows the heads say **To review** and **Last done**; and
     with a System design pack installed How it works says what a card does too ("…and go through
     each due card again. A problem moves one step at a time; each card keeps its own day."). With
@@ -739,9 +776,9 @@ only show what `GET /api/reviews` says, through `reviews.ts`, and work out no da
     has neither `step` nor `if_passed`. A mastered problem set to Never is in no tab.
   - **Empty.** Due today says "Nothing to review today. Solve a new problem and it comes back
     tomorrow." with **Find a problem** (to Problems); the other two tabs say what they will hold.
-  - **Start review and each row's Review** open the problem with `?from=review`, where the
-    workspace [starts the review](#a-problem) (an empty editor, as for any due problem). Start opens
-    the first due problem; the problem's title is a link too, also in the other tabs. **The arrows
+  - **Start review and each row** ([its own link](#a-row-that-is-a-link)) open the problem with
+    `?from=review`, where the workspace [starts the review](#a-problem) (an empty editor, as for any due problem). Start opens
+    the first due problem; the rows of the other tabs open their problem too. **The arrows
     go along the due ones**: with that origin the workspace's order row reads `GET /api/reviews` and
     walks `today` (Previous and Next, Alt+P and Alt+N, "2 of 4"), and the bar's "‹ Review"
     leads back to it. The list is read when the problem opens and again after an Accepted, which takes the
@@ -1407,24 +1444,23 @@ Nothing counts a state: the server does.
   order, so under the groups as Learn gives them (the group is a column of pills, as Review's Topic).
   A 16 px [status dot](#shared-parts) (done when every card is known, in progress when one was
   answered, not started otherwise), the name, its group, "14 cards", "6 of 14 known" (or "new" while
-  no card was answered), a "3 due" pill in the action colours when some are due, and **Study**
-  (primary while due) or **Start** (a new deck).
+  no card was answered), and a "3 due" pill in the action colours when some are due.
 - **A deck folds open into its parts** (P5). A deck whose cards name two or more parts has a chevron
   before its name (a button, `aria-expanded`, "Show the parts of Foundations") and "10 parts" in
   muted 13 px after it; one with fewer is a row as above, with no chevron. Open, each part is a row
   under its deck, its name indented under the deck's, in the lesson's order (a part not in the
   lesson after those); a card with no part is counted in the deck's row only. A part's row has the
   same columns over its cards: its dot (the same rules), no group, "5 cards", "new" or "3 of 5
-  known", its due pill, and **Study** with cards due, **Again** when all are known, **Start** when
-  new (`partVerb`, `studyOfPart`); its session holds only the part's cards (`?part=`). The deck's
-  own row and its button are unchanged. Which decks are open is the `open_decks` setting
+  known" and its due pill; its session holds only the part's cards (`studyOfPart`, `?part=`). The
+  deck's own row still opens the whole deck's session. Which decks are open is the `open_decks` setting
   (`screens/openDecks.ts`, as `folded_sections` is kept): a list of `<subject>/<topic>` saved with
   `PATCH /api/settings`, read at the start and after a reset or restore, so it survives a restart
   and follows the user's data.
 - **Quizzes**: a row per quiz in the path's topic order (`quizRows`): its dot (done when passed, in
   progress when taken), title, topic, group, "10 questions", "best 7 of 10" or "not taken" with a
-  green "passed", and **Take** (primary) or **Retake**.
-- **Where a row leads**: a deck opens `studyAddress` over its due cards, or over every card
+  green "passed".
+- **Where a row leads**: a row is [its own link](#a-row-that-is-a-link), and the page's one primary
+  button is Study the N due. A deck opens `studyAddress` over its due cards, or over every card
   (`?all=1`) when none is due, as the server refuses a session of due cards when there are none
   (`nothing_due`) and a new deck has none (`studyOf`); a part's row opens the part's session
   (`studyOfPart`). A quiz opens `quizAddress`. Both carry
@@ -1502,7 +1538,7 @@ other part at its own (`partPath`). From the top:
   with "5 cards · new" ("5 cards · 3 of 5 known" once some are known, "5 cards · 1 due" with some
   due), and a row per quiz whose every question links to the part (the quiz's `part`, worked out by
   the server): **Quiz: Networking** with "5 questions · not taken" or "5 questions · best 4 of 5".
-  Each row ends with a button-styled **Study** or **Take** (**Retake** once taken), and the row
+  Each row is [its own link](#a-row-that-is-a-link) (`PracticeRow`), as those of the topic's are; it
   opens the part's session (`studyOfPart`, `?part=`) or the quiz, with `?from=wiki&page=<part>` as a
   problem has, so it leads back to this part. A part with no cards and no quiz has no such section.
 - **Practice this topic** with "2 of 5 solved" and, for a topic with a deck, "6 of 14 cards known",

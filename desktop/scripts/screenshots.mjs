@@ -351,8 +351,8 @@ async function pictures(context, origin) {
   if (wanted("sd-cards")) {
     const page = await open("/cards");
     await page.getByRole("heading", { level: 1, name: "Cards & quizzes" }).waitFor();
-    await page.locator(".mc-cards-table").waitFor();
-    await page.getByRole("link", { name: "Study Foundations" }).waitFor();
+    await page.locator(".mc-list-table").waitFor();
+    await page.getByRole("link", { name: /^Foundations, flashcards/ }).waitFor();
     await shoot(page, "system-design-cards");
     await page.close();
   }

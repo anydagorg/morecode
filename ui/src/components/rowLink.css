@@ -1,0 +1,52 @@
+/*
+ * A row that is its own link (C3; RowLink.tsx), in a list's table or in any other list. Theme
+ * variables only.
+ *
+ *   mc-link-row      the row: a `<tr>`, an `<li>`
+ *   mc-row-link      the name, a real link whose hit area covers the row
+ *   mc-row-chevron   the chevron at its right
+ */
+
+/* The link is placed over this row, and its z-index stays in it. */
+.mc-link-row {
+  position: relative;
+  isolation: isolate;
+}
+
+.mc-link-row:hover,
+.mc-link-row:has(.mc-row-link:focus-visible) {
+  background: var(--mc-color-paper);
+}
+
+.mc-row-link {
+  color: var(--mc-color-ink);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+/* Over every cell, those a two-line row places too. */
+.mc-row-link::after {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  content: "";
+}
+
+/* What a row has beside its link, a fold or a star, lies over it. */
+.mc-link-row button {
+  position: relative;
+  z-index: 2;
+}
+
+.lucide.mc-row-chevron {
+  display: block;
+  flex: none;
+  width: calc(16px * var(--mc-text-scale));
+  height: calc(16px * var(--mc-text-scale));
+  color: var(--mc-color-externalBorder);
+}
+
+.mc-link-row:hover .mc-row-chevron,
+.mc-link-row:has(.mc-row-link:focus-visible) .mc-row-chevron {
+  color: var(--mc-color-ink);
+}

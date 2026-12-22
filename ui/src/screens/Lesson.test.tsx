@@ -139,8 +139,10 @@ test("a lesson has its breadcrumb, its facts, its parts, its problems and the wa
   const practice = within(main().getByRole("region", { name: "Practice this topic" }));
   expect(practice.getByText("0 of 1 solved")).toBeTruthy();
   const problem = practice.getByRole("link", { name: new RegExp(LONGEST) });
-  expect(problem.textContent).toContain("Medium");
-  expect(within(problem).getByRole("img").getAttribute("aria-label")).toBe("In progress");
+  expect(problem.getAttribute("aria-label")).toBe(`${LONGEST}, solve`);
+  const row = problem.closest("li") as HTMLElement;
+  expect(row.textContent).toContain("Medium");
+  expect(within(row).getByRole("img").getAttribute("aria-label")).toBe("In progress");
   // Opened from here, a problem leads back to the part it was opened from.
   expect(problem.getAttribute("href")).toBe(
     "/problems/longest-substring?from=wiki&page=fixed-window",

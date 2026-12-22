@@ -57,16 +57,6 @@ export const studyOfPart = (
 export const partLabel = (part: Pick<DeckPart, "slug" | "title">): string =>
   part.title ?? part.slug;
 
-/** A part row's verb (P5): Study with cards due, Again when all are known, Start when new. */
-export const partVerb = (part: Pick<DeckPart, "known" | "cards" | "due">): string =>
-  part.due > 0
-    ? "Study"
-    : part.known === part.cards && part.cards > 0
-      ? "Again"
-      : part.known === 0
-        ? "Start"
-        : "Study";
-
 /**
  * "Study the N due": one session of every due card of the section, across its decks (`POST
  * /api/card-sessions`), so it holds the N the button counts; null when nothing is due.
@@ -94,6 +84,21 @@ export const knownLabel = (deck: Pick<Deck, "known" | "due" | "cards">): string 
 /** A quiz's best score in words: "best 7 of 10", or "not taken". */
 export const bestLabel = (quiz: Pick<Quiz, "best">): string =>
   quiz.best ? `best ${quiz.best.score} of ${quiz.best.questions}` : "not taken";
+
+/**
+ * What the row of a deck or of a part says in its link's name, and what opening it does (C3): "3 due,
+ * study", "new, start", "5 of 5 known, study again".
+ */
+export function studyDoes(deck: Pick<Deck, "known" | "due" | "cards">): string {
+  if (deck.due > 0) return `${deck.due} due, study`;
+  const known = knownLabel(deck);
+  if (deck.known === 0) return `${known}, start`;
+  return `${known}, ${deck.known === deck.cards ? "study again" : "study"}`;
+}
+
+/** The same of a quiz: "not taken, take", "best 5 of 5, take again". */
+export const quizDoes = (quiz: Pick<Quiz, "best" | "attempts">): string =>
+  `${bestLabel(quiz)}, ${quiz.attempts > 0 ? "take again" : "take"}`;
 
 export const plural = (n: number, one: string, many = `${one}s`): string =>
   `${n} ${n === 1 ? one : many}`;

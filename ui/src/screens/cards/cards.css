@@ -19,11 +19,6 @@
   margin: var(--mc-ui-space-2) 0 0;
 }
 
-/* Room at the right for the widest of Study, Start, Again, Take and Retake. */
-.mc-cards-table {
-  --list-end-width: calc(68px * var(--mc-text-scale));
-}
-
 .mc-cards-empty {
   margin: 0;
   padding: 22px var(--mc-ui-space-2);
@@ -77,8 +72,8 @@ tr.mc-cards-part {
   --list-indent: calc(44px * var(--mc-text-scale));
 }
 
-tr.mc-cards-part .mc-list-name {
-  color: var(--mc-color-ink);
+tr.mc-cards-part .mc-row-link {
+  font-weight: 400;
 }
 
 /* "3 due", in the action's colours as the Continue pill is. */

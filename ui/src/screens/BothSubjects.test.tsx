@@ -116,7 +116,7 @@ test("Review: a deck with cards due is one row among the problems, and the badge
   await click(main().getByRole("button", { name: "How it works" }));
   expect(main().getByText(/go through each due card again/)).toBeTruthy();
 
-  await click(main().getByRole("link", { name: "Review Caching" }));
+  await click(main().getByRole("link", { name: "Caching, flashcards, 3 due, review" }));
   expect(where()).toBe("/study/system-design/caching?from=review");
 });
 

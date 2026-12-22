@@ -1,12 +1,14 @@
-import { CalendarCheck, Play } from "lucide-react";
+import { CalendarCheck } from "lucide-react";
 import { Link } from "react-router";
 import { PROBLEMS, REVIEW } from "../../addresses";
-import { ListAction } from "../../components/ListAction";
+import { RowChevron, RowLink } from "../../components/RowLink";
+import "../../components/list.css";
 import { problemPath } from "../problems/ProblemTable";
 import {
   dueCards,
   type QueueRow,
   rowAddress,
+  rowDoes,
   rowKey,
   rowName,
   SUBJECT_NAMES,
@@ -25,9 +27,9 @@ function pillOf(row: QueueRow): string | undefined {
 }
 
 /**
- * Today's queue (S11): each problem due a title, its topic and Review, each deck with cards due its
- * topic, "System design · 3 cards" and Review (the Review screen has the rest), and "View queue";
- * or the empty state, whose button is not a primary one: Pick up has the action.
+ * Today's queue (S11): each problem due a title and its topic, each deck with cards due its topic and
+ * "System design · 3 cards" (the Review screen has the rest), each row its own link (C3), and "View
+ * queue"; or the empty state, whose button is not a primary one: Pick up has the action.
  */
 export function DueForReview({
   due,
@@ -64,24 +66,22 @@ export function DueForReview({
               <tr>
                 <th scope="col">Problem</th>
                 <th scope="col">Topic</th>
-                <th scope="col">Review</th>
+                <th scope="col">Open</th>
               </tr>
             </thead>
             <tbody>
               {due.map((row) => {
-                const name = rowName(row);
                 const pill = pillOf(row);
-                const to = rowAddress(row);
                 return (
-                  <tr key={rowKey(row)}>
+                  <tr key={rowKey(row)} className="mc-link-row">
                     <td className="mc-list-name">
-                      <Link className="mc-list-link mc-today-problem" to={to}>
-                        {name}
-                      </Link>
+                      <RowLink to={rowAddress(row)} does={rowDoes(row)}>
+                        {rowName(row)}
+                      </RowLink>
                     </td>
                     <td className="mc-list-fact">{pill && <TopicPill name={pill} />}</td>
                     <td className="mc-list-end">
-                      <ListAction to={to} word="Review" name={name} icon={Play} />
+                      <RowChevron />
                     </td>
                   </tr>
                 );
