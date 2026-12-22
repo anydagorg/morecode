@@ -85,3 +85,40 @@
   white-space: nowrap;
   vertical-align: middle;
 }
+
+/*
+ * The step's tooltip (StepTip.tsx), under the step: over it, it would hide the row's own name in two
+ * lines.
+ */
+.mc-step-place {
+  position: relative;
+  display: inline-block;
+}
+
+.mc-step-tip {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 6px);
+  left: 50%;
+  width: max-content;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--mc-color-ink);
+  box-shadow: var(--mc-ui-elevation-raised);
+  color: var(--mc-color-card);
+  font-size: calc(12.5px * var(--mc-text-scale));
+  font-weight: 500;
+  line-height: 1.4;
+  pointer-events: none;
+  translate: -50%;
+}
+
+/* The tooltip is over the next row, which is drawn after its own. */
+.mc-link-row:has(.mc-step-tip:not([hidden])) {
+  z-index: 1;
+}
+
+/* A row scrolled to by the keyboard leaves room for the tooltip under it. */
+.mc-link-row:has(.mc-step-tip) .mc-row-link {
+  scroll-margin-bottom: calc(64px * var(--mc-text-scale));
+}

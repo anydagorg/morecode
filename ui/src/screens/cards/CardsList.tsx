@@ -36,8 +36,8 @@ const here = { from: "cards" } as const;
 const quizLink = (quiz: Quiz) => openedFrom(quizAddress(quiz.slug), here);
 
 /** A word that a column's header says, so that only the two-line form shows it (C1). */
-const Narrow = ({ children }: { children: string }) => (
-  <span className="mc-list-narrow">{children}</span>
+const Word = ({ children }: { children: string }) => (
+  <span className="mc-list-word">{children}</span>
 );
 
 /** The bar and "3 of 5", or "5 cards" while none was studied. */
@@ -49,7 +49,7 @@ function Known({ of }: { of: Pick<Deck, "cards" | "known" | "due"> }) {
       <Bar className="mc-share-progress" value={percent(of.known, of.cards)} />
       <span>
         {of.known} of {of.cards}
-        <Narrow> known</Narrow>
+        <Word> known</Word>
       </span>
     </span>
   );
@@ -62,7 +62,7 @@ const quizState = (quiz: Quiz): string =>
 function QuizMark({ quiz }: { quiz: Quiz }) {
   return (
     <>
-      <Narrow>Quiz</Narrow>
+      <Word>Quiz</Word>
       <StatusDot status={quiz.passed ? "done" : "todo"} name={quizState(quiz)} />
       {quiz.best && <span>{`${quiz.best.score} of ${quiz.best.questions}`}</span>}
     </>
@@ -188,7 +188,7 @@ function Topic({
         quizzes.length > 0 && (
           <span>
             {quizzes.filter((one) => one.passed).length} of {quizzes.length}
-            <Narrow> quizzes</Narrow> passed
+            <Word> quizzes</Word> passed
           </span>
         )
       }

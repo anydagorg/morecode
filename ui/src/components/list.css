@@ -13,7 +13,7 @@
  *                      two-line row. Its header has the same classes: a header that is not gone
  *                      with its cells would name the cells of the next column.
  *   mc-list-due        a due pill: at the right, before the end, in both forms
- *   mc-list-narrow     a word in a fact that only two lines need, where no header says it
+ *   mc-list-word       in a fact, a word its header says: written in two lines only, which have none
  *   mc-list-end        the row's chevron (rowLink.css) or star: at the right, in both forms
  *
  * What a screen may set, on the table or on a row: `--list-end-width`, the width of what is in
@@ -71,7 +71,7 @@
   color: var(--mc-color-muted);
 }
 
-.mc-list-narrow {
+.mc-list-word {
   display: none;
 }
 
@@ -221,7 +221,7 @@
     margin-inline: 0;
   }
 
-  .mc-list-narrow {
+  .mc-list-table .mc-list-word {
     display: inline;
   }
 

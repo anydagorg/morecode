@@ -528,17 +528,23 @@ const listTab = (name) => async (page) => {
   await page.locator(".mc-list-table").waitFor();
 };
 const list = (page) => page.locator(".mc-list-table").waitFor();
+/** Review's due list has a list per subject, each under its label (C2). */
+const groups = async (page) => {
+  await page.getByRole("heading", { name: "Algorithms · 5 problems" }).waitFor();
+  await page.getByRole("heading", { name: "System design · 1 deck" }).waitFor();
+  assert.equal(await page.locator(".mc-list-table").count(), 2);
+};
 const LISTS = [
   ["Today's due list", "/today", list],
-  ["Review's due list", "/review", list],
+  ["Review's due list", "/review", groups],
   ["Review's Upcoming", "/review", listTab(/^Upcoming/)],
   ["Review's Mastered", "/review", listTab(/^Mastered/)],
   ["the problems", "/problems", list],
   ["the topics, their parts and their quizzes", "/cards", list],
 ];
 
-/** The list's rows as a screen reader has them, each a list of [role, name]. */
-async function accessibleRows(page) {
+/** The rows of each list as a screen reader has them, each row a list of [role, name]. */
+async function accessibleLists(page) {
   const session = await page.context().newCDPSession(page);
   const { nodes } = await session.send("Accessibility.getFullAXTree");
   await session.detach();
@@ -549,9 +555,13 @@ async function accessibleRows(page) {
       .filter(Boolean)
       .flatMap((child) => (child.ignored ? inside(child) : [child]));
   const text = (node) => node.name?.value || inside(node).map(text).join(" ").trim();
+  const rowsIn = (node) =>
+    inside(node).flatMap((child) => (child.role?.value === "row" ? [child] : rowsIn(child)));
   return nodes
-    .filter((node) => !node.ignored && node.role?.value === "row")
-    .map((row) => inside(row).map((cell) => [cell.role.value, text(cell)]));
+    .filter((node) => !node.ignored && node.role?.value === "table")
+    .map((table) =>
+      rowsIn(table).map((row) => inside(row).map((cell) => [cell.role.value, text(cell)])),
+    );
 }
 
 await step("A list never cuts a long name, and its two lines keep their columns", async () => {
@@ -578,25 +588,30 @@ await step("A list never cuts a long name, and its two lines keep their columns"
       await page.goto(`${origin}/#${path}`);
       await page.reload();
       await opened(page);
-      const shown = await page.locator(".mc-list-table").evaluate((table) => ({
-        twoLines: getComputedStyle(table).display === "block",
-        header: table.querySelector("thead").offsetHeight,
-      }));
-      assert.deepEqual(shown, { twoLines: true, header: 1 }, `${name} is not in two lines`);
-      const all = await accessibleRows(page);
-      const head = all.find((row) => row.some(([role]) => role === "columnheader"));
-      const rows = all.filter((row) => row !== head);
-      assert(
-        head?.length > 1 && head.every(([role]) => role === "columnheader"),
-        `${name}: ${head}`,
+      const tables = await page.locator(".mc-list-table").evaluateAll((found) =>
+        found.map((table) => ({
+          twoLines: getComputedStyle(table).display === "block",
+          header: table.querySelector("thead").offsetHeight,
+        })),
       );
-      assert(rows.length > 0, `${name} has no rows for a screen reader`);
-      for (const row of rows) {
-        assert.deepEqual(
-          row.map(([role]) => role),
-          head.map(() => "cell"),
-          `${name}: ${row}`,
+      for (const shown of tables) {
+        assert.deepEqual(shown, { twoLines: true, header: 1 }, `${name} is not in two lines`);
+      }
+      const lists = await accessibleLists(page);
+      assert.equal(lists.length, tables.length, `${name}: ${lists.length} for a screen reader`);
+      for (const [head, ...rows] of lists) {
+        assert(
+          head?.length > 1 && head.every(([role]) => role === "columnheader"),
+          `${name}: ${head}`,
         );
+        assert(rows.length > 0, `${name} has no rows for a screen reader`);
+        for (const row of rows) {
+          assert.deepEqual(
+            row.map(([role]) => role),
+            head.map(() => "cell"),
+            `${name}: ${row}`,
+          );
+        }
       }
     }
   } finally {
@@ -790,6 +805,87 @@ await step("Cards & quizzes opened at a topic has it open and in view, once a vi
     packs.remove();
   }
 });
+
+/** Where the shown tooltip is wrong: out of the window or its list, or under something. */
+function tipFaults(tip) {
+  const box = tip.getBoundingClientRect();
+  const list = tip.closest(".mc-list").getBoundingClientRect();
+  const found = [];
+  if (box.bottom > innerHeight || box.left < list.left - 1 || box.right > list.right + 1) {
+    found.push(
+      `it is at ${box.left} to ${box.right}, down to ${box.bottom}, in ${list.left}, ${list.right}`,
+    );
+  }
+  // It lets the pointer through, but for this look at what is over it.
+  tip.style.pointerEvents = "auto";
+  for (const x of [box.left + 8, box.left + box.width / 2, box.right - 8]) {
+    const over = document.elementFromPoint(x, box.top + box.height / 2);
+    if (over !== tip) found.push(`${over?.className} is over it`);
+  }
+  tip.style.pointerEvents = "";
+  return found;
+}
+
+await step(
+  "A due problem's step says when it comes back, by the pointer and the keyboard",
+  async () => {
+    const packs = withSystemDesign();
+    const { address, stop } = await serve({ MORECODE_PACKS: packs.dir });
+    let browser = null;
+    try {
+      browser = await chromium.launch({
+        ...(executablePath ? { executablePath } : { channel: "chrome" }),
+      });
+      const page = await browser.newPage();
+      await page.goto(address);
+      await page.getByRole("button", { name: /^System design/ }).waitFor();
+      await withLongNames(page);
+      const { origin } = new URL(address);
+      const tip = page.getByRole("tooltip");
+      for (const width of [1280, 720, 480]) {
+        await page.setViewportSize({ width, height: 700 });
+        await page.goto(`${origin}/#/review`);
+        await page.reload();
+        await groups(page);
+        const rows = page.locator(".mc-link-row", { has: page.locator(".mc-step") });
+        assert.equal(await rows.count(), 5);
+        const to = await rows.nth(1).locator(".mc-row-link").getAttribute("href");
+        for (const at of [0, 1, 4]) {
+          await rows.nth(at).evaluate((row) => row.scrollIntoView({ block: "center" }));
+          const {
+            x,
+            y,
+            width: wide,
+            height,
+          } = await rows.nth(at).locator(".mc-step").boundingBox();
+          await page.mouse.move(x + wide / 2, y + height / 2);
+          await tip.waitFor();
+          assert.equal(await tip.textContent(), "Pass and it comes back in 30 days");
+          assert.deepEqual(await tip.evaluate(tipFaults), [], `${width} px, row ${at}`);
+          await page.mouse.move(2, 2);
+          await tip.waitFor({ state: "hidden" });
+        }
+        // By the keyboard: Tab from one row's link to the next, and Escape.
+        await rows.first().locator(".mc-row-link").focus();
+        await page.keyboard.press("Tab");
+        assert.equal(await page.evaluate(() => document.activeElement.getAttribute("href")), to);
+        await tip.waitFor();
+        assert.deepEqual(await tip.evaluate(tipFaults), [], `${width} px, by the keyboard`);
+        await page.keyboard.press("Escape");
+        await tip.waitFor({ state: "hidden" });
+        // The step is not a dead spot: a click on it opens the row.
+        await rows.nth(1).locator(".mc-step").scrollIntoViewIfNeeded();
+        const { x, y } = await rows.nth(1).locator(".mc-step").boundingBox();
+        await page.mouse.click(x + 4, y + 6);
+        await page.waitForURL((url) => url.hash === to);
+      }
+    } finally {
+      await browser?.close();
+      await stop();
+      packs.remove();
+    }
+  },
+);
 
 /** The row at the top of the problem list's view, how far it is scrolled, and what is wrong. */
 function topRow() {

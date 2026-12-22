@@ -47,6 +47,12 @@ const tab = (name: RegExp) => async () => click(await main().findByRole("tab", {
 
 const startsWith = (name: string) => (said: string) => said.startsWith(name);
 
+/** The list that has a row of this name: Review has one per subject (C2). */
+const listOf = (name: string) =>
+  main()
+    .getAllByRole("link", { name: startsWith(name) })[0]
+    ?.closest("table") as HTMLTableElement;
+
 /** What a cell is to the list's styles. */
 const kind = (cell: Element) =>
   [...cell.classList]
@@ -60,11 +66,18 @@ const hides = (cell: Element) =>
 describe.each([
   ["Today", "/today", async () => {}, [PROBLEM, DECK], ["", "fact", "end"]],
   [
-    "Review, Due today",
+    "Review, the problems due",
     "/review",
     async () => {},
-    [PROBLEM, DECK],
-    ["", "fact", "fact leaves-3", "fact", "leaves-2", "leaves-1", "end"],
+    [PROBLEM],
+    ["", "fact", "fact leaves-3", "fact", "leaves-2", "end"],
+  ],
+  [
+    "Review, the decks due",
+    "/review",
+    async () => {},
+    [DECK],
+    ["", "fact", "fact", "leaves-4", "end"],
   ],
   [
     "Review, Upcoming",
@@ -103,9 +116,9 @@ describe.each([
     const router = createMemoryRouter(routes, { initialEntries: [path] });
     const api = createApi({ baseUrl: "http://mock", fetch: longNames() });
     render(<App api={api} router={router} />);
-    await waitFor(() => expect(main().getByRole("table")).toBeTruthy());
+    await waitFor(() => expect(main().getAllByRole("table").length).toBeGreaterThan(0));
     await opened();
-    const table = main().getByRole("table");
+    const table = listOf(names[0]);
     expect(table.className).toContain("mc-list-table");
     expect(table.parentElement?.className).toContain("mc-list");
 
@@ -133,9 +146,9 @@ describe.each([
     const router = createMemoryRouter(routes, { initialEntries: [path] });
     const api = createApi({ baseUrl: "http://mock", fetch: longNames() });
     render(<App api={api} router={router} />);
-    await waitFor(() => expect(main().getByRole("table")).toBeTruthy());
+    await waitFor(() => expect(main().getAllByRole("table").length).toBeGreaterThan(0));
     await opened();
-    const rows = [...main().getByRole("table").querySelectorAll("tbody tr:not(.mc-list-spacer)")];
+    const rows = [...listOf(names[0]).querySelectorAll("tbody tr:not(.mc-list-spacer)")];
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) {
       // A second link has a cell of its own, which lies over the row's, and another name (C4).
