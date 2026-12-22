@@ -61,6 +61,9 @@ export interface ReleaseOptions {
 /** When the fake feed's releases were published. */
 export const PUBLISHED_AT = "2026-12-19T03:43:00Z";
 
+/** Where GitHub's API redirects the release list of a repository that moved: its id. */
+export const MOVED_LIST = "/repositories/1/releases";
+
 /** A release's notes, then an Install block as `scripts/release.py` writes one. */
 export const NOTES = (version: string) =>
   `### Features\n\n- the notes of ${version}\n\n## Install\n\nDownload \`MoreCode-${version}-amd64.deb\`.\n`;
@@ -73,6 +76,8 @@ export interface FakeFeed {
   publish(tag: string, options?: ReleaseOptions): Published;
   /** Answer the release list with this status (a 403 is GitHub's rate limit). */
   failList(status: number | null): void;
+  /** Rename the organization: the old addresses answer 301, as GitHub's do. */
+  move(owner: string): void;
   close(): Promise<void>;
 }
 
@@ -86,11 +91,20 @@ export async function fakeFeed(dir: string): Promise<FakeFeed> {
   }[] = [];
   const requests: string[] = [];
   let listStatus: number | null = null;
+  let movedTo: string | null = null;
 
   const server = createServer((req, res) => {
-    const path = new URL(req.url ?? "/", "http://feed").pathname;
+    const { pathname: path, search } = new URL(req.url ?? "/", "http://feed");
     requests.push(path);
-    if (path === "/repos/anydagorg/morecode/releases") {
+    const old = movedTo && /^\/(?:repos\/)?anydagorg\/morecode\/releases(.*)$/.exec(path);
+    if (old) {
+      // GitHub sends the list to the repository's id, and a file to the new owner's address.
+      const to = path.startsWith("/repos/") ? MOVED_LIST : `/${movedTo}/morecode/releases${old[1]}`;
+      res.writeHead(301, { location: `http://${req.headers.host}${to}${search}` });
+      res.end();
+      return;
+    }
+    if (path === (movedTo ? MOVED_LIST : "/repos/anydagorg/morecode/releases")) {
       if (listStatus !== null) {
         res.writeHead(listStatus, { "content-type": "application/json" });
         res.end('{"message":"no"}');
@@ -108,7 +122,7 @@ export async function fakeFeed(dir: string): Promise<FakeFeed> {
       res.end(JSON.stringify(body));
       return;
     }
-    const file = /^\/anydagorg\/morecode\/releases\/download\/([^/]+)\/([^/]+)$/.exec(path);
+    const file = /^\/[^/]+\/morecode\/releases\/download\/([^/]+)\/([^/]+)$/.exec(path);
     const local = file && join(dir, decodeURIComponent(file[1] ?? ""), file[2] ?? "");
     if (local && existsSync(local)) {
       const bytes = readFileSync(local);
@@ -169,6 +183,9 @@ export async function fakeFeed(dir: string): Promise<FakeFeed> {
     },
     failList(status) {
       listStatus = status;
+    },
+    move(owner) {
+      movedTo = owner;
     },
     close: () =>
       new Promise<void>((done) => {

@@ -41,7 +41,7 @@ import {
   prepare,
   Updater,
 } from "../src/updates/updater.ts";
-import { type FakeFeed, fakeFeed, NodeHttp, PUBLISHED_AT } from "./fake-feed.ts";
+import { type FakeFeed, fakeFeed, MOVED_LIST, NodeHttp, PUBLISHED_AT } from "./fake-feed.ts";
 
 let dir: string;
 let feed: FakeFeed;
@@ -219,6 +219,26 @@ describe("an update", () => {
       "/repos/anydagorg/morecode/releases",
       `/anydagorg/morecode/releases/download/v0.2.1/${manifest}`,
       `/anydagorg/morecode/releases/download/v0.2.1/${served.appImage.split("/").at(-1)}`,
+    ]);
+  });
+
+  it("is found and downloaded at the old address after the organization is renamed", async () => {
+    const served = feed.publish("v0.2.1");
+    feed.move("renamed");
+    const { updater } = rig("0.2.0");
+
+    const checked = await updater.check();
+    expect(checked).toEqual({ ok: true, state: { kind: "available", ...about("v0.2.1") } });
+    expect(await downloaded(updater)).toEqual({ kind: "ready", ...about("v0.2.1") });
+    const manifest = process.arch === "arm64" ? "latest-linux-arm64.yml" : "latest-linux.yml";
+    const files = [manifest, served.appImage.split("/").at(-1)];
+    expect(feed.requests).toEqual([
+      "/repos/anydagorg/morecode/releases",
+      MOVED_LIST,
+      ...files.flatMap((name) => [
+        `/anydagorg/morecode/releases/download/v0.2.1/${name}`,
+        `/renamed/morecode/releases/download/v0.2.1/${name}`,
+      ]),
     ]);
   });
 

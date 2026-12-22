@@ -556,7 +556,9 @@ export class Updater implements UpdatesPort {
         accept: "application/vnd.github+json",
         "user-agent": `MoreCode/${this.#options.version}`,
       },
-      redirect: "error",
+      // A renamed or moved repository answers 301. The session `main.ts` fetches with refuses a
+      // redirect that is not `https` (`allowedUrl`).
+      redirect: "follow",
       signal: AbortSignal.any([signal, AbortSignal.timeout(LIST_TIMEOUT_MS)]),
     });
     if (!response.ok) throw new HttpStatus(response.status);
