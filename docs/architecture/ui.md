@@ -367,7 +367,9 @@ What #391 to #402 build on, with its rules in one place. Each has a test beside 
   `color.step` (`current`, `future`), the review step's bars. Inter
   stays for the text and Fira Code for code; controls have a 6 px radius.
 - **Page classes** (`styles/shell.css`): `.mc-page` and `.mc-page-inner` (a screen that scrolls as one
-  page, 880 px of text at most), `.mc-page-title` (a screen's 30 px heading), `.mc-button-primary`
+  page, 880 px of text at most, starting 28 px from the top on every page of the sidebar),
+  `.mc-page-title` (a screen's 30 px heading), `.mc-title-line` around it and `.mc-title-count` (a
+  list's count beside its title, on its baseline), `.mc-button-primary`
   (the action colours, on a `.mc-button` only; `a.mc-button` makes a link look like a button) and `.mc-sr-only`.
 
 ## The update card
@@ -536,10 +538,10 @@ failing),
 `docs/design/mvp.md`, "Problems"): `screens/Problems.tsx`, with its parts in `screens/problems/` and
 its addresses, place and way up in `screens/practice/`. It was **Practice** until #390, with a
 List | Roadmap switch, and its own-lists menu, set sections, Pick one, "To review" status, Open mark
-and runtime column went with #398. The title **Problems**, "150 problems · 23 solved" under it; **one
-row of filters** (a search, then **Set**, **Topic**, **Difficulty**, **Status** as small labelled
-selects, and **Starred only**, a toggle with the In progress fill when on), a rule under it; the
-table; and a line under it. `GET /api/problems?sort=path` is asked once, with no other filter (and
+and runtime column went with #398. The title **Problems** with its count beside it; **one
+row of filters** (a search, then **Set**, **Topic**, **Difficulty** and **Status**, selects that name
+themselves, and **Starred only**, a star that toggles), a rule under it; and the
+table. `GET /api/problems?sort=path` is asked once, with no other filter (and
 `GET /api/sets` for the Set select), and the list filters in the page, so a keystroke needs no
 request. `problems/filters.ts` repeats the [server's search](catalog.md#search) rules, text
 included: change them together.
@@ -552,19 +554,22 @@ included: change them together.
   page itself never scrolls (`.mc-problems` is as high as the pane, only `.mc-table-view` scrolls).
   The path's order is the server's (`sort=path`): topic by topic, a topic's problems in pack order.
   A click anywhere else on a row opens the problem.
-- **The filters.** **Set** is All or a pack's set (Blind 75, NeetCode 150): it keeps those problems,
-  in the path's order, not the set's own, with no section titles. **Topic** finds a problem under any
-  of its topics. **Difficulty** is Any or one; **Status** is All, Solved or **Not solved** (a problem
+- **The filters.** They fit on one row down to 1000 px of window with the sidebar open; the search
+  takes what the others leave, and under 150 px of it the row wraps. A select is a
+  `problems/FilterSelect.tsx`: its empty choice (`""`) reads its name, a chosen value takes the
+  name's place, and `aria-label` keeps the name for a screen reader. The star is `.mc-starred-only`,
+  with `aria-pressed` and its name as `aria-label` and tooltip. **Set** is a pack's set (Blind 75,
+  NeetCode 150): it keeps those problems, in the path's order, not the set's own, with no section titles. **Topic** finds a problem under any
+  of its topics. **Difficulty** is one; **Status** is Solved or **Not solved** (a problem
   not started and one attempted). A pack with no set has no Set select. **Clear filters** clears them
   all, the set too.
 - **Empty.** With Starred only and nothing starred: "No starred problems yet. Star a problem to find
   it here later." Otherwise "No problems match these filters." with **Clear filters**. A set that
   cannot be read shows the reason with **Try again** and **Show all problems**.
-- **The count**, said once (B6), in the line under the title, a `role="status"` (`problems/count.ts`,
-  `countLine`): "150 problems · 9 solved · by topic, easiest first", "12 of 150 problems · 9 solved ·
-  …" while filtered, "12 starred · 9 solved · …" with Starred only. "Solved" counts what the set and
-  the order give (the picked set's problems, or all), not what the filters keep. While topics are
-  [hidden](#hidden-topics) the order words are "easiest first" alone. Nothing counts under the list.
+- **The count**, said once (B6), beside the title (C8), a `role="status"` (`problems/count.ts`,
+  `countLine`): "152 problems · 48 solved", "75 of 152 problems · 30 solved" with a set or another
+  filter, "12 starred · 9 solved" with Starred only. "Solved" counts the picked set's problems, or
+  all, not what the other filters keep. It says nothing of the order. Nothing counts under the list.
 - **Addresses** (`practice/address.ts`, the one place that writes and reads them):
   `problemsParams` writes `#/problems?set=blind-75&text=sum&difficulty=easy&topic=Trees&status=unsolved&starred=true`,
   the set first, then the filters, named like the route's parameters (`difficulty` more than once is
@@ -693,7 +698,7 @@ about a whole list. The app never says "blind mode".
 
 - **The list.** A hidden row has no topic, in its tooltip and accessible name either. The topic filter
   goes, and a `topic` in the address is ignored. One line says "Topics are hidden." with a link to
-  Settings, and the count line says "easiest first".
+  Settings.
 - **The order.** The learning path groups problems by topic, which would give them away, so the list
   asks for `sort=path` as ever (the server sends it whatever the setting says) and puts it in order
   itself while topics are hidden: `inListOrder(list, members, hidden)` in `problems/filters.ts`,

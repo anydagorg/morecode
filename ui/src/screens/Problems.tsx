@@ -14,6 +14,7 @@ import { useLoad } from "../shell/useLoad";
 import { listKey } from "./practice/address";
 import { listScroll, rememberPractice } from "./practice/place";
 import { countLine } from "./problems/count";
+import { FilterSelect } from "./problems/FilterSelect";
 import {
   DIFFICULTIES,
   type Difficulty,
@@ -161,13 +162,13 @@ function ProblemsScreen({
     if (filters.topic) names.add(filters.topic);
     return [...names].sort((a, b) => a.localeCompare(b));
   }, [loaded, filters.topic]);
-  // The one count, above the list (B6): what is shown, how many of the set or the path are solved,
-  // and the order the list keeps.
+  // The one count, beside the title (B6, C8): what is shown of every problem, and how many of the
+  // set or the path are solved.
   const solved = useMemo(
     () => shown.filter((one) => one.problem.status === "solved").length,
     [shown],
   );
-  const count = countLine(found.length, shown.length, solved, filters.starred, blind);
+  const count = countLine(found.length, loaded.length, solved, filters.starred);
   // The problem left half done, marked Open: the last one opened, while it is not solved.
   const opened = useLastOpened(api);
   const openSlug = useMemo(
@@ -199,14 +200,14 @@ function ProblemsScreen({
     <div className="mc-problems">
       <SandboxNotice />
       <div className="mc-problems-inner">
-        <div className="mc-problems-head">
-          <div>
-            <SectionLabel subject={ALGORITHMS} />
+        <div>
+          <SectionLabel subject={ALGORITHMS} />
+          <div className="mc-title-line">
             <h1 className="mc-page-title">Problems</h1>
+            <p className="mc-title-count" role="status">
+              {count}
+            </p>
           </div>
-          <p className="mc-problems-sub" role="status">
-            {count}
-          </p>
         </div>
         <div className="mc-filters">
           <span className="mc-search">
@@ -224,90 +225,74 @@ function ProblemsScreen({
             />
           </span>
           {listed.length > 0 && (
-            <label className="mc-filter">
-              Set
-              <select
-                value={filters.set}
-                onChange={(event) => setFilters({ ...filters, set: event.target.value })}
-              >
-                <option value="">All</option>
-                {listed.map((one) => (
-                  <option key={one.id} value={one.id}>
-                    {one.title}
-                  </option>
-                ))}
-                {/* A set from the address that no pack has still shows as what is selected. */}
-                {filters.set && !listed.some((one) => one.id === filters.set) && (
-                  <option value={filters.set}>{filters.set}</option>
-                )}
-              </select>
-            </label>
+            <FilterSelect
+              name="Set"
+              value={filters.set}
+              onChange={(set) => setFilters({ ...filters, set })}
+            >
+              {listed.map((one) => (
+                <option key={one.id} value={one.id}>
+                  {one.title}
+                </option>
+              ))}
+              {/* A set from the address that no pack has still shows as what is selected. */}
+              {filters.set && !listed.some((one) => one.id === filters.set) && (
+                <option value={filters.set}>{filters.set}</option>
+              )}
+            </FilterSelect>
           )}
           {!blind && (
-            <label className="mc-filter">
-              Topic
-              <select
-                value={filters.topic}
-                onChange={(event) => setFilters({ ...filters, topic: event.target.value })}
-              >
-                <option value="">All</option>
-                {topics.map((topic) => (
-                  <option key={topic} value={topic}>
-                    {topic}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <FilterSelect
+              name="Topic"
+              value={filters.topic}
+              onChange={(topic) => setFilters({ ...filters, topic })}
+            >
+              {topics.map((topic) => (
+                <option key={topic} value={topic}>
+                  {topic}
+                </option>
+              ))}
+            </FilterSelect>
           )}
-          <label className="mc-filter">
-            Difficulty
-            <select
-              value={filters.difficulties.length > 1 ? "several" : (filters.difficulties[0] ?? "")}
-              onChange={(event) =>
-                setFilters({
-                  ...filters,
-                  difficulties: event.target.value ? [event.target.value as Difficulty] : [],
-                })
-              }
-            >
-              <option value="">Any</option>
-              {(Object.keys(DIFFICULTIES) as Difficulty[]).map((difficulty) => (
-                <option key={difficulty} value={difficulty}>
-                  {DIFFICULTIES[difficulty]}
-                </option>
-              ))}
-              {/* An address can name more than one: the select says so until another is chosen. */}
-              {filters.difficulties.length > 1 && (
-                <option value="several">
-                  {filters.difficulties.map((one) => DIFFICULTIES[one]).join(", ")}
-                </option>
-              )}
-            </select>
-          </label>
-          <label className="mc-filter">
-            Status
-            <select
-              value={filters.status}
-              onChange={(event) =>
-                setFilters({ ...filters, status: event.target.value as StatusFilter | "" })
-              }
-            >
-              <option value="">All</option>
-              {(Object.keys(STATUS_FILTERS) as StatusFilter[]).map((status) => (
-                <option key={status} value={status}>
-                  {STATUS_FILTERS[status]}
-                </option>
-              ))}
-            </select>
-          </label>
+          <FilterSelect
+            name="Difficulty"
+            value={filters.difficulties.length > 1 ? "several" : (filters.difficulties[0] ?? "")}
+            onChange={(value) =>
+              setFilters({ ...filters, difficulties: value ? [value as Difficulty] : [] })
+            }
+          >
+            {(Object.keys(DIFFICULTIES) as Difficulty[]).map((difficulty) => (
+              <option key={difficulty} value={difficulty}>
+                {DIFFICULTIES[difficulty]}
+              </option>
+            ))}
+            {/* An address can name more than one: the select says so until another is chosen. */}
+            {filters.difficulties.length > 1 && (
+              <option value="several">
+                {filters.difficulties.map((one) => DIFFICULTIES[one]).join(", ")}
+              </option>
+            )}
+          </FilterSelect>
+          <FilterSelect
+            name="Status"
+            value={filters.status}
+            onChange={(status) => setFilters({ ...filters, status: status as StatusFilter | "" })}
+          >
+            {(Object.keys(STATUS_FILTERS) as StatusFilter[]).map((status) => (
+              <option key={status} value={status}>
+                {STATUS_FILTERS[status]}
+              </option>
+            ))}
+          </FilterSelect>
           <button
             type="button"
-            className="mc-chip"
+            className="mc-starred-only"
+            aria-label="Starred only"
+            title="Starred only"
             aria-pressed={filters.starred}
             onClick={() => setFilters({ ...filters, starred: !filters.starred })}
           >
             <Star aria-hidden="true" />
-            Starred only
           </button>
         </div>
         {blind && (
