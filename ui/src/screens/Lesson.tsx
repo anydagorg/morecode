@@ -1,13 +1,12 @@
 /*
  * `#/learn/<topic>` and `#/learn/<topic>/<part>` (`#/sd/learn/…` for System design): a topic's lesson (M8; docs/design/mvp.md, "A
  * lesson"; docs/architecture/ui.md, "A lesson"). The topic's wiki pages are its parts, the overview
- * first; the page shown is the part the address names. Around it, what `GET /api/path` says of the
- * topic: its place, read time, the topics it builds on and its problems in one line under the title,
- * and the way on: each part ends with the next, and the last with the problems, Read and the next
+ * first; the page shown is the part the address names, and the title and the line of facts under it
+ * are that part's (C5; `learn/LessonFacts.tsx`): the topic's on the overview. Then the way on: each part ends with the next, and the last with the problems, Read and the next
  * topic.
  */
 import { FileQuestion } from "lucide-react";
-import { Fragment, type ReactNode, useCallback } from "react";
+import { useCallback } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router";
 import {
   ALGORITHMS,
@@ -32,16 +31,17 @@ import {
 import { openedFrom } from "./cards/origin";
 import { useDeck } from "./cards/useDeck";
 import { useTopicQuizzes } from "./cards/useQuizzes";
+import { Facts } from "./learn/LessonFacts";
 import { LessonPart, Parts, useContentsBeside } from "./learn/LessonParts";
 import { LessonRead } from "./learn/LessonRead";
 import {
-  knownOf,
   lessonOf,
   neighbours,
   nextTopic,
   nextUnsolved,
   type Part,
   type Path,
+  pageOf,
   partName,
   partOf,
   partPath,
@@ -69,76 +69,6 @@ export function Difficulty({ of }: { of: Problem["difficulty"] }) {
     <span className="mc-learn-difficulty" data-difficulty={of}>
       {DIFFICULTIES[of]}
     </span>
-  );
-}
-
-/**
- * The lesson's facts, in one line under its title: its group, its read time, the topics it builds
- * on (links) and how many of its problems are solved. What a topic has not
- * (a group, a topic before it) is left out of the line rather than said.
- */
-function Facts({ topic, subject }: { topic: Topic; subject: SubjectId }) {
-  const { lesson, builds_on, solved, total } = topic;
-  const known = knownOf(topic);
-  const facts: { key: string; fact: ReactNode }[] = [
-    ...(topic.group !== null ? [{ key: "group", fact: topic.group }] : []),
-    {
-      key: "time",
-      fact: lesson.minutes > 0 ? `${lesson.minutes} min read` : "No lesson yet",
-    },
-    ...(builds_on.length > 0
-      ? [
-          {
-            key: "builds-on",
-            fact: (
-              <>
-                builds on{" "}
-                {builds_on.map((before, at) => (
-                  <Fragment key={before.slug}>
-                    {at > 0 && ", "}
-                    <Link to={lessonPath(before.slug, undefined, subject)}>{before.name}</Link>
-                  </Fragment>
-                ))}
-              </>
-            ),
-          },
-        ]
-      : []),
-    // What Algorithms solves, System design knows (S5).
-    subject === SYSTEM_DESIGN
-      ? {
-          key: "known",
-          fact:
-            known.total > 0 ? (
-              <>
-                <strong className="mc-lesson-solved">{known.known}</strong> of {known.total} cards
-                known
-              </>
-            ) : (
-              "No cards yet"
-            ),
-        }
-      : {
-          key: "solved",
-          fact:
-            total > 0 ? (
-              <>
-                <strong className="mc-lesson-solved">{solved}</strong> of {total} solved
-              </>
-            ) : (
-              "No problems"
-            ),
-        },
-  ];
-  return (
-    <p className="mc-lesson-facts">
-      {facts.map(({ key, fact }, at) => (
-        <Fragment key={key}>
-          {at > 0 && <span aria-hidden="true"> · </span>}
-          {fact}
-        </Fragment>
-      ))}
-    </p>
   );
 }
 
@@ -389,6 +319,7 @@ function LessonScreen({
   // The parts are a list beside the text from 1000 px of window, and folded to one line over it
   // in a narrower one; a lesson of one part has neither (S14, P1).
   const beside = useContentsBeside() && topic.lesson.parts.length > 1;
+  const page = pageOf(topic, part);
   return (
     <WikiAddressProvider address={address}>
       <div className="mc-page mc-lesson">
@@ -402,11 +333,16 @@ function LessonScreen({
                   {subject === SYSTEM_DESIGN ? "System design" : "Learn"}
                 </Link>
                 <span aria-hidden="true"> / </span>
-                <span aria-current="page">{topic.name}</span>
+                {/* On a part the title is the part, so the topic is a link to its overview (C5). */}
+                {page ? (
+                  <Link to={lessonPath(topic.slug, undefined, subject)}>{topic.name}</Link>
+                ) : (
+                  <span aria-current="page">{topic.name}</span>
+                )}
               </nav>
               <header className="mc-lesson-head">
-                <h1 className="mc-lesson-title">{topic.name}</h1>
-                <Facts topic={topic} subject={subject} />
+                <h1 className="mc-lesson-title">{page ? page.part.title : topic.name}</h1>
+                <Facts topic={topic} part={part} subject={subject} />
                 {part && !beside && (
                   <Parts topic={topic} current={part} form="folded" subject={subject} />
                 )}

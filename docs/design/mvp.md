@@ -209,13 +209,21 @@ The List | Roadmap switch, the Roadmap graph and the own-lists menu go.
 ## A lesson (`/learn/:topic`; M8)
 
 At most 760px wide.
-- Breadcrumb "Learn / Hash maps" (13px, Muted; the first part a link).
-- No icon over the title (P2): the breadcrumb, then the title (32px, 700), and the facts in **one
-  line** under it (14px, Muted): "Core patterns · 9 min read · builds on Two Pointers · 1 of 6
-  solved" (no place
-  number, B13), the
-  topic before it a link and the count in Easy text. What a topic has not (a group, a topic before
-  it) is left out of the line.
+- No icon over the title (P2): the breadcrumb (13px, Muted), then the title (32px, 700), and the
+  facts in **one line** under it (14px, Muted). They name what is open and say its own facts (C5):
+  - **On the overview**, the first page of a lesson, they are the topic's: breadcrumb "Learn / Hash
+    maps" (Learn a link), title "Hash maps", facts "Core patterns · 9 min read · builds on Two
+    Pointers · 1 of 6 solved" (no place number, B13), the topic before it a link and the count in
+    Easy text. What a topic has not (a group, a topic before it) is left out of the line, and so is
+    a group that has the topic's own name (Foundations in Foundations).
+  - **On any other part** they are the part's: breadcrumb "Learn / Sliding Window", both links, the
+    topic's to the lesson's overview; title "Fixed window"; facts "Part 2 of 4 · 3 min read". In
+    System design the part's own cards follow, "Part 6 of 11 · 6 min read · 0 of 5 cards known", the
+    count in Easy text; a part with no cards leaves them out, as every part in Algorithms does. No
+    group, and nothing of the topic's totals.
+  - **A problem's Lesson tab** has the same title and facts, over the folded parts. On a part, the
+    topic is a line of its own over the title (13px, Muted, underlined), which goes back to the
+    overview in the tab.
 - **Parts** (M8, S14): when the topic has pattern pages, Overview (the topic page) then each
   pattern page in its `order`, each at its own address (`/learn/:topic/:part`). They are a contents
   list beside the text, not a row under the title: "In this lesson" (12px, 600, Muted), then one
@@ -328,8 +336,9 @@ its subject is installed (S2).
 their title (12px, 600, Muted). System design's Learn is Learn's screen (S5): "14 topics, easiest
 first. Start with any one: read its lesson, then study its cards.", groups, plain dots, Continue,
 and "6 of 14 known" with its 60px bar where Algorithms has "2 of 6 solved". A lesson is the lesson
-screen: breadcrumb "System design / Caching", facts "Building blocks · 12 min read · builds on
-Requirements and estimates · 6 of 14 cards known", the parts as above (S14). Every part ends with
+screen: on its overview the breadcrumb "System design / Caching" and the facts "Building blocks ·
+12 min read · builds on Requirements and estimates · 6 of 14 cards known"; on a part, the part's
+title and facts, its cards included (C5); the parts as above (S14). Every part ends with
 **Practice this part** (P5): the part's flashcards and, when one is its, its quiz. Its last part's
 **Practice this topic** lists the topic's deck ("Flashcards", "14 cards · 3 due") and its quizzes
 ("Quiz: Choosing a cache", "best 7 of 10" or "not taken"), and its primary button is **Study 3

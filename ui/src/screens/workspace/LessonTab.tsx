@@ -2,8 +2,9 @@
  * The problem's Lesson tab: the lesson of its main topic (`topics[0]`), as Learn has it
  * (docs/architecture/ui.md, "A problem"). Its parts are the folded contents here, always (the pane
  * is narrow), and buttons, as a part has no address beside a problem; **Open the lesson** goes to the
- * part on its own screen. A `wiki:` link in it opens the panel under the problem, as anywhere on
- * the problem's side. Stuck on the Question tab opens this tab at the part it names.
+ * part on its own screen. The title and the facts are the part's, as on that screen, with the topic
+ * over the title as the way back to the overview (C5). A `wiki:` link in it opens the panel under the
+ * problem, as anywhere on the problem's side. Stuck on the Question tab opens this tab at the part it names.
  */
 import { EyeOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -11,9 +12,10 @@ import { Link } from "react-router";
 import { lessonPath } from "../../addresses";
 import type { Schemas } from "../../api/client";
 import { ErrorState, Loading } from "../../shell/states";
+import { Facts } from "../learn/LessonFacts";
 import { LessonPart, Parts } from "../learn/LessonParts";
 import { LessonRead } from "../learn/LessonRead";
-import { partOf, partPath, type Topic } from "../learn/path";
+import { pageOf, partOf, partPath, type Topic } from "../learn/path";
 import { useProblemPath } from "./ProblemPath";
 import "../learn/learn.css";
 
@@ -36,13 +38,17 @@ function Lesson({
 }) {
   const [shown, setShown] = useState<string | undefined>(asked?.slug);
   const box = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const show = (slug: string) => {
+    setShown(slug);
+    // A part starts at its top, as a page does.
+    const panel = box.current?.closest(".mc-ws-panel");
+    if (panel) panel.scrollTop = 0;
+  };
   // Asked again, also for the part that was shown before: it starts at its top.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new ask moves the part.
   useEffect(() => {
-    if (!asked) return;
-    setShown(asked.slug);
-    const panel = box.current?.closest(".mc-ws-panel");
-    if (panel) panel.scrollTop = 0;
+    if (asked) show(asked.slug);
   }, [asked?.at]);
   const part = partOf(topic, shown) ?? topic.lesson.parts[0];
   if (!part) {
@@ -53,23 +59,32 @@ function Lesson({
       </p>
     );
   }
+  const page = pageOf(topic, part);
+  const overview = topic.lesson.parts[0];
   return (
     <div className="mc-ws-lesson" ref={box}>
       <div className="mc-ws-lesson-head">
-        <h2 className="mc-ws-lesson-title">{topic.name}</h2>
+        {page && overview && (
+          <div className="mc-ws-lesson-crumb">
+            <button
+              type="button"
+              onClick={() => {
+                show(overview.slug);
+                // The button goes with the part: the focus stays at the head of the lesson.
+                heading.current?.focus({ preventScroll: true });
+              }}
+            >
+              {topic.name}
+            </button>
+          </div>
+        )}
+        <h2 className="mc-ws-lesson-title" ref={heading} tabIndex={-1}>
+          {page ? page.part.title : topic.name}
+        </h2>
         <Link to={partPath(topic, part.slug)}>Open the lesson</Link>
+        <Facts topic={topic} part={part} />
       </div>
-      <Parts
-        topic={topic}
-        current={part}
-        form="folded"
-        onPick={(slug) => {
-          setShown(slug);
-          // A part starts at its top, as a page does.
-          const panel = box.current?.closest(".mc-ws-panel");
-          if (panel) panel.scrollTop = 0;
-        }}
-      />
+      <Parts topic={topic} current={part} form="folded" onPick={show} />
       <LessonPart key={part.slug} slug={part.slug} />
       <div className="mc-ws-lesson-end">
         <LessonRead topic={topic} onChange={onChange} />

@@ -108,7 +108,7 @@ const lit = () => links().filter((one) => one.getAttribute("aria-current"));
 test("on a lesson, and on each of its parts, Learn is the only lit item", async () => {
   for (const [path, title] of [
     ["/learn/two-pointers", /Two Pointers/],
-    ["/learn/sliding-window/fixed-window", /Sliding Window/],
+    ["/learn/sliding-window/fixed-window", /Fixed window/],
   ] as const) {
     open(path);
     await screen.findByRole("heading", { level: 1, name: title });

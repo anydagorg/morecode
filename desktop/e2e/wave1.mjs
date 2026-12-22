@@ -1004,6 +1004,12 @@ try {
     await until("the Caching part", async () =>
       (await page.evaluate(() => location.hash)).endsWith("/caching-basics"),
     );
+    // The page is titled with the part, and its facts are the part's own (C5).
+    await main.getByRole("heading", { level: 1, name: "Caching", exact: true }).waitFor();
+    await main
+      .locator(".mc-lesson-facts")
+      .filter({ hasText: /^Part 6 of 11 · \d+ min read · 0 of 5 cards known$/ })
+      .waitFor();
     await main
       .locator(".mc-lesson-body")
       .getByRole("heading", { name: "Cache architectures" })
