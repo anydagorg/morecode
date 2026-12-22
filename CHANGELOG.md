@@ -2,6 +2,23 @@
 
 Generated from the commit subjects by `scripts/release.py` (see `docs/RELEASING.md`).
 
+## 0.9.0
+
+### Features
+
+- **ui:** on Learn, a topic with parts to study folds open into them (C6) (#508)
+- **ui:** the problem's bar shows the mark alone, with Reset and Settings as icons (C10) (#509)
+- **ui:** a list's count beside its title, and filters that name themselves on one row (C8) (#511)
+- **ui:** a lesson part titled with the part, with its own facts (C5) (#510)
+- **ui:** in a list the name is the last thing to shrink, and a narrow row is two lines (C1) (#513)
+- **ui:** a card session and a quiz count once, on a white page with a quiet bar (C7) (#514)
+- **ui:** a row is its own link, with a chevron and no button (C3) (#515)
+- **ui:** Review's due list in a group per subject, each with columns that fit (C2) (#516)
+- **ui:** Cards & quizzes as one list, a part's cards and its quiz on one row (C4) (#517)
+- **ui:** Today says what is due once (C12) (#518)
+- **ui:** a lesson's last part ends with the whole topic in two rows (C11) (#519)
+- **ui:** one sidebar row per subject, and a subject's places as tabs on its page (C9) (#522)
+
 ## 0.8.0
 
 ### Features
