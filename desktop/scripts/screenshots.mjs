@@ -351,7 +351,7 @@ async function pictures(context, origin) {
   if (wanted("sd-cards")) {
     // The topic open into its parts, each with its cards and its quiz.
     const page = await open("/cards?topic=foundations");
-    await page.getByRole("heading", { level: 1, name: "Cards & quizzes" }).waitFor();
+    await page.getByRole("tab", { name: /^Cards & quizzes/, selected: true }).waitFor();
     await page.getByRole("link", { name: "Quiz: Caching, best 5 of 5" }).waitFor();
     await shoot(page, "system-design-cards");
     await page.close();

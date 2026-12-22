@@ -144,12 +144,13 @@ async function installed() {
   await until("the window", () =>
     app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()),
   );
-  // It opens on Home; the list is one tab away. The list is virtual and holds every bundled
+  // It opens on Today; the list is a tab of Algorithms. The list is virtual and holds every bundled
   // problem, so Two Sum is found by searching.
   await page
     .getByRole("navigation", { name: "Main" })
-    .getByRole("link", { name: "Problems" })
+    .getByRole("link", { name: "Algorithms" })
     .click();
+  await page.getByRole("tab", { name: /^Problems/ }).click();
   await page.getByRole("searchbox", { name: "Search problems" }).fill("Two Sum");
   await page.getByRole("link", { name: "Two Sum", exact: true }).waitFor();
   const server = serverInfo();
@@ -221,7 +222,7 @@ async function lifecycle() {
   assert.equal(await zoomFactor(), 1);
   await page
     .getByRole("navigation", { name: "Main" })
-    .getByRole("link", { name: "Problems" })
+    .getByRole("link", { name: "Algorithms" })
     .hover();
   await page.keyboard.press("Control+=");
   const sized = () =>

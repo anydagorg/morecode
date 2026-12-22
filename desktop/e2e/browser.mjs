@@ -47,9 +47,9 @@ try {
     await page.getByRole("heading", { name: "Due for review" }).waitFor();
     await page
       .getByRole("navigation", { name: "Main" })
-      .getByRole("link", { name: "Problems" })
+      .getByRole("link", { name: "Algorithms" })
       .click();
-    await page.getByRole("heading", { name: "Problems" }).first().waitFor();
+    await page.getByRole("tab", { name: /^Problems/ }).click();
     await page.locator(".mc-row").first().waitFor();
     // An address edited by hand, as in the address bar, is followed with no reload (#335).
     const difficulty = page.getByRole("combobox", { name: "Difficulty" });
