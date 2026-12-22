@@ -260,9 +260,14 @@ export function CodePane({
             </button>
           </>
         ) : (
-          <button type="button" className="mc-button" onClick={() => setConfirming(true)}>
+          <button
+            type="button"
+            className="mc-button mc-bar-icon"
+            aria-label="Reset"
+            title="Reset"
+            onClick={() => setConfirming(true)}
+          >
             <RotateCcw aria-hidden="true" />
-            Reset
           </button>
         )}
         <button

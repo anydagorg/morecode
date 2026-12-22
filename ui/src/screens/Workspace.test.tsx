@@ -265,6 +265,9 @@ test("resets to the starter code after asking", async () => {
   mock.data.drafts.set("longest-substring", { code: "mine = 1\n", saved_at: 1 });
   await open(mock);
   await click(button("Reset"));
+  // It has only asked.
+  expect(code()).toBe("mine = 1\n");
+  expect(mock.requests).not.toContain("DELETE /api/drafts/longest-substring");
   await click(button("Cancel"));
   expect(code()).toBe("mine = 1\n");
 

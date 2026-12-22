@@ -255,14 +255,20 @@ are lessons in Foundations.
 
 The workspace keeps everything it does today (ruff, find and replace, resizable panes, the diff,
 the timer). What changes:
-- The top bar: Chrome fill, 48px, a Chrome line under it. At the left the problem's one back,
+- The top bar: Chrome fill, 48px, a Chrome line under it. At the left the mark alone, a link to
+  Today (B10, C10: "MoreCode" is its accessible name and is not written), then the problem's one back,
   named after where it was opened from: "‹ Fixed window · lesson" (the part of the lesson it came
   from), "‹ Review", or "‹ Problems" (the list with its filters, also for a problem opened from
   nowhere), then "/", the name (600), its Difficulty and Topic pills, and the star (amber
   when starred). At the right the timer in a mono pill (Not started colours; after an accepted
   Submit, Easy colours with a tick and the time it took; it starts on the first change to the code,
-  and its time is then in the accent colour while it runs), **Reset**, **Run** (an outlined play icon)
-  and **Submit** (primary).
+  and its time is then in the accent colour while it runs), **Reset** (its icon alone, a 32px button; it
+  asks before it resets), **Run** (an outlined play icon and its word), **Submit** (primary, its word),
+  and **Settings** (its icon alone). The two icons have their names as tooltips and accessible names.
+- The name has all the room the rest leaves: at 1280px "Longest Substring Without Repeating
+  Characters" is whole, with the timer running too. In a narrower window the name is what gives way,
+  and the bar stays on one line down to 800px; the Question tab's heading has the name whole. A card
+  session and a quiz have the same mark and Settings icon.
 - The left pane's tabs: **Question**, **Hints**, **Lesson** (the topic's lesson), **Submissions**.
 - Under the statement, a Callout: "Stuck? Reread **Hash maps: When to reach for it**". It opens
   the Lesson tab at that part, beside the code, and the problem is not left. The Question tab has

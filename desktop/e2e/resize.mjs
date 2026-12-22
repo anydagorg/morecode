@@ -273,6 +273,30 @@ try {
     await resize(page, LARGE);
   });
 
+  // The mark, Reset and Settings are icons for this name to have their room (C10).
+  await step("A long name is whole at 1280 px, and is what gives way at 800 px", async () => {
+    const other = await page.context().newPage();
+    await resize(other, [1280, 800]);
+    await other.goto(`${origin}/#/problems/longest-substring`);
+    await other.getByRole("button", { name: "Start the timer" }).click();
+    await other.getByRole("button", { name: "Reset the timer" }).waitFor();
+    const look = () =>
+      other.locator(".mc-app-bar").evaluate((bar) => {
+        const { scrollWidth, clientWidth } = bar.querySelector(".mc-bar-name");
+        const pills = [...bar.querySelectorAll(".mc-bar-pills .mc-pill")];
+        return {
+          height: bar.offsetHeight,
+          cut: scrollWidth > clientWidth,
+          pillRows: new Set(pills.map((pill) => pill.offsetTop)).size,
+        };
+      });
+    const wide = await look();
+    assert.deepEqual(wide, { height: wide.height, cut: false, pillRows: 1 });
+    await resize(other, [800, 800]);
+    assert.deepEqual(await look(), { ...wide, cut: true });
+    await other.close();
+  });
+
   await step("In one column the wiki still has its handle", async () => {
     await resize(page, [640, 900]);
     assert.equal(await page.getByRole("separator").count(), 1);

@@ -1,8 +1,8 @@
 /*
- * A problem's own bar, in place of the sidebar (docs/design/mvp.md, "Solve"): the brand, the
+ * A problem's own bar, in place of the sidebar (docs/design/mvp.md, "Solve"): the mark, the
  * problem's one back, "‹ Problems", "‹ Review" or "‹ Fixed window · lesson" after where the problem
  * was opened from, then, from the workspace, "/", the problem's name, its pills and its star, and
- * at the right the timer, Reset, Run and Submit, with Settings and the update button after them.
+ * at the right the timer, Reset, Run and Submit, with Settings, an icon, and the update button after them.
  * The workspace says what the back is (`useBarBack`) and draws what it owns in two slots of the
  * bar, through `BarPortal`, so that the bar is the shell's and its buttons are the workspace's.
  */
@@ -91,7 +91,7 @@ export function WorkspaceBar() {
       : said;
   return (
     <header className="mc-app-bar">
-      <Brand />
+      <Brand markAlone />
       <nav className="mc-app-bar-nav" aria-label="Main">
         {back && (
           <Link to={back.to} className="mc-app-bar-up" title={back.title}>
