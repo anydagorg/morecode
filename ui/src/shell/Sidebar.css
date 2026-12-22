@@ -94,64 +94,11 @@
   gap: 1px;
 }
 
-/*
- * A subject's section (S1): its label, in the label style (12 px, 600, Muted, .02em, padding 0 8 px,
- * 16 px above it), with a chevron at its right that folds it. Folded, what is due in it comes before
- * the chevron.
- */
-.mc-side-section {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
+/* The subjects (C9), under a line of their own. */
+.mc-side-subjects {
   margin-top: var(--mc-ui-space-3);
-}
-
-.mc-side-label {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--mc-ui-space-1);
-  box-sizing: border-box;
-  width: 100%;
-  min-height: calc(24px * var(--mc-text-scale));
-  padding: 0 8px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--mc-color-muted);
-  font-size: calc(12px * var(--mc-text-scale));
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-align: left;
-  cursor: pointer;
-}
-
-.mc-side-label:hover {
-  background: var(--mc-color-paper200);
-}
-
-.mc-side-label-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mc-side-label-due {
-  flex: none;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.mc-side-chevron {
-  flex: none;
-  width: calc(14px * var(--mc-text-scale));
-  height: calc(14px * var(--mc-text-scale));
-}
-
-.mc-side-label[aria-expanded="false"] .mc-side-chevron {
-  transform: rotate(-90deg);
+  padding-top: var(--mc-ui-space-3);
+  border-top: var(--mc-metric-line-hair) solid var(--mc-color-mutedBorder);
 }
 
 /* The number due, on the action's green: no badge at 0. */
@@ -166,12 +113,17 @@
   line-height: var(--mc-ui-leading-sm);
 }
 
+/* It sticks: were the rest ever higher than the window, Settings would still be in view (B12). */
 .mc-side-foot {
+  position: sticky;
+  bottom: 0;
   display: flex;
+  flex: none;
   flex-direction: column;
   gap: 1px;
   margin-top: auto;
   padding-top: var(--mc-ui-space-3);
+  background: var(--mc-color-paper100);
 }
 
 /* Under 900 px of window: a 56 px rail of icons, their names kept for tooltips and screen readers. */
@@ -206,45 +158,13 @@
     display: none;
   }
 
-  .mc-side-places,
-  .mc-side-section {
+  .mc-side-places {
     align-items: center;
   }
 
-  /*
-   * In the rail a label is a line of 28 px in the Chrome line's colour between the icons; its
-   * name stays for screen readers and the tooltip, and it still folds the section.
-   */
-  .mc-side-section {
+  .mc-side-subjects {
     margin-top: var(--mc-ui-space-2);
-  }
-
-  .mc-side-label {
-    position: relative;
-    justify-content: center;
-    width: 40px;
-    min-height: 14px;
-    padding: 0;
-  }
-
-  .mc-side-label::after {
-    width: 28px;
-    height: var(--mc-metric-line-hair);
-    background: var(--mc-color-mutedBorder);
-    content: "";
-  }
-
-  .mc-side-label-name {
-    position: absolute;
-    flex: none;
-    width: 1px;
-    height: 1px;
-    clip-path: inset(50%);
-  }
-
-  .mc-side-label-due,
-  .mc-side-chevron {
-    display: none;
+    padding-top: var(--mc-ui-space-2);
   }
 
   .mc-side-item {
@@ -268,12 +188,12 @@
 }
 
 /*
- * A short window (under 560 px high): with a section per subject there are nine items and two labels,
- * which at the largest text and at the smallest window would not fit, and Settings must stay in
- * view (B12). Everything is a little tighter, so that the sidebar and the rail still do not scroll.
- * It comes after the rail's rules, as it overrides them.
+ * A short window (up to 640 px high): with six subjects there are ten items under the brand, which at
+ * the largest text would not fit it, and Settings must stay in view (B12). Everything is a little
+ * tighter, so that the sidebar and the rail fit from 460 px. It comes after the rail's rules, as it
+ * overrides them.
  */
-@media (max-height: 560px) {
+@media (max-height: 640px) {
   .mc-sidebar {
     padding-block: 6px;
   }
@@ -283,20 +203,14 @@
     margin-bottom: 0;
   }
 
-  .mc-brand {
-    min-height: calc(26px * var(--mc-text-scale));
-  }
-
+  .mc-brand,
   .mc-side-item {
-    min-height: calc(26px * var(--mc-text-scale));
+    min-height: calc(25px * var(--mc-text-scale));
   }
 
-  .mc-side-section {
+  .mc-side-subjects {
     margin-top: var(--mc-ui-space-1);
-  }
-
-  .mc-side-label {
-    min-height: calc(20px * var(--mc-text-scale));
+    padding-top: var(--mc-ui-space-1);
   }
 
   .mc-side-foot {
@@ -304,13 +218,9 @@
   }
 }
 
-@media (max-height: 560px) and (max-width: 900px) {
+@media (max-height: 640px) and (max-width: 900px) {
   .mc-side-item {
     min-height: 30px;
-  }
-
-  .mc-side-label {
-    min-height: 12px;
   }
 
   .mc-brand {
@@ -417,10 +327,9 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-width: var(--mc-ui-control-md);
-  min-height: var(--mc-ui-control-md);
-  padding: var(--mc-ui-space-1) 10px;
+  width: calc(32px * var(--mc-text-scale));
+  height: var(--mc-ui-control-md);
+  padding: 0;
   border: 0;
   border-radius: 6px;
   background: none;
@@ -441,8 +350,8 @@
 }
 
 @media (max-width: 900px) {
-  .mc-app-bar-settings {
-    padding: var(--mc-ui-space-1);
+  .mc-app-bar {
+    column-gap: var(--mc-ui-space-2);
   }
 
   .mc-app-bar .mc-brand {

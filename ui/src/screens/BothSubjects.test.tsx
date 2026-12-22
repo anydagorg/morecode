@@ -77,38 +77,54 @@ const badge = () =>
     return found.textContent;
   });
 
-test("Review: a deck with cards due is one row among the problems, and the badge counts it once", async () => {
-  const { where } = open("/review", withDecks());
-  const table = await main().findByRole("table");
-  await waitFor(() =>
-    expect(rowNames(table)).toEqual([
-      "Two Sum",
-      "Caching",
-      "Longest Substring Without Repeating Characters",
-      "Requirements",
-    ]),
-  );
-  const heads = within(table)
+const headsOf = (table: HTMLElement) =>
+  within(table)
     .getAllByRole("columnheader")
     .map((head) => head.textContent);
-  expect(heads.slice(0, 6)).toEqual([
-    "To review",
+
+test("Review: a group per subject with its own columns, and the badge counts a deck once", async () => {
+  const { where } = open("/review", withDecks());
+  // The sidebar's order of subjects, though a deck is second in the queue.
+  await waitFor(() =>
+    expect(
+      main()
+        .getAllByRole("heading", { level: 2 })
+        .map((label) => label.textContent),
+    ).toEqual(["Algorithms · 2 problems", "System design · 2 decks"]),
+  );
+  const problems = within(
+    main().getByRole("region", { name: "Algorithms · 2 problems" }),
+  ).getByRole("table");
+  expect(rowNames(problems)).toEqual(["Two Sum", "Longest Substring Without Repeating Characters"]);
+  expect(headsOf(problems)).toEqual([
+    "Problem",
     "Topic",
     "Difficulty",
     "Step",
-    "Last done",
-    "If you pass",
+    "Last solved",
+    "Open",
   ]);
-  const caching = within(within(table).getAllByRole("row")[2] as HTMLElement)
-    .getAllByRole("cell")
-    .map((cell) => cell.textContent);
-  expect(caching.slice(1, 6)).toEqual([
-    "System design",
-    "3 cards",
-    "1 of 5 known",
-    expect.any(String),
-    "Each card on its own",
+  const decks = within(main().getByRole("region", { name: "System design · 2 decks" })).getByRole(
+    "table",
+  );
+  expect(rowNames(decks)).toEqual(["Caching", "Requirements"]);
+  expect(headsOf(decks)).toEqual(["Deck", "Due", "Known", "Last studied", "Open"]);
+  const caching = within(decks).getAllByRole("row")[1] as HTMLElement;
+  // "due" and "known" are in two lines only, where no header says them (components/list.css).
+  expect([...caching.querySelectorAll(".mc-list-word")].map((word) => word.textContent)).toEqual([
+    " due",
+    " known",
   ]);
+  for (const word of caching.querySelectorAll(".mc-list-word")) word.textContent = "";
+  expect(
+    within(caching)
+      .getAllByRole("cell")
+      .map((cell) => cell.textContent),
+  ).toEqual(["Caching", "3 cards", "1 of 5", expect.stringMatching(/ago$|day$/), ""]);
+  expect(caching.querySelector<HTMLElement>(".mc-share > span")?.style.width).toBe("20%");
+  // A pill is a topic: none names a subject.
+  const pills = [...document.querySelectorAll(".mc-rv-topic")].map((pill) => pill.textContent);
+  expect(pills).toEqual(["Arrays & Hashing", "Sliding Window"]);
   expect(main().getByRole("tab", { name: /^Due today/ }).textContent).toBe("Due today 4");
   expect(main().getByRole("link", { name: /^Start review/ }).textContent).toContain("4");
   // Two problems and two decks: four rows, each deck once however many cards it has due.
@@ -116,25 +132,40 @@ test("Review: a deck with cards due is one row among the problems, and the badge
   await click(main().getByRole("button", { name: "How it works" }));
   expect(main().getByText(/go through each due card again/)).toBeTruthy();
 
-  await click(main().getByRole("link", { name: "Review Caching" }));
+  await click(main().getByRole("link", { name: "Caching, flashcards, 3 due, review" }));
   expect(where()).toBe("/study/system-design/caching?from=review");
 });
 
-test("Today: the decks are rows of the queue, Pick up has a card per section, and the cards known are counted", async () => {
+test("Today: the queue in a group per subject, each deck with its cards due and no pill, Pick up has a card per section, and the cards known are counted", async () => {
   const { where } = open("/today", withDecks());
-  const table = await main().findByRole("table");
-  await waitFor(() => expect(rowNames(table)).toHaveLength(4));
-  expect(rowNames(table)).toEqual([
-    "Two Sum",
-    "Caching",
-    "Longest Substring Without Repeating Characters",
-    "Requirements",
+  const algorithms = await main().findByRole("region", { name: "Algorithms · 2 problems" });
+  expect(
+    main()
+      .getAllByRole("heading", { level: 3 })
+      .map((label) => label.textContent),
+  ).toEqual(["Algorithms · 2 problems", "System design · 2 decks"]);
+  const problems = within(algorithms).getByRole("table");
+  expect(rowNames(problems)).toEqual(["Two Sum", "Longest Substring Without Repeating Characters"]);
+  expect(headsOf(problems)).toEqual(["Problem", "Topic", "Open"]);
+  const decks = within(main().getByRole("region", { name: "System design · 2 decks" })).getByRole(
+    "table",
+  );
+  expect(headsOf(decks)).toEqual(["Deck", "Open"]);
+  expect(
+    [...decks.querySelectorAll(".mc-list-name")].map((cell) =>
+      [...cell.children].map((part) => part.textContent),
+    ),
+  ).toEqual([
+    ["Caching", "3 cards due"],
+    ["Requirements", "2 cards due"],
   ]);
-  expect(within(table).getByText("System design · 3 cards")).toBeTruthy();
-  expect(within(table).getByText("System design · 2 cards")).toBeTruthy();
+  // A pill is a topic: none names a subject.
+  const pills = [...document.querySelectorAll(".mc-today-topic")].map((pill) => pill.textContent);
+  expect(pills).toEqual(["Arrays & Hashing", "Sliding Window"]);
   const numbers = await main().findByRole("list", { name: "Your numbers" });
   await waitFor(() => expect(numbers.textContent).toContain("3 of 17 cards known"));
-  expect(numbers.textContent).toContain("4 due today");
+  expect(numbers.textContent).toMatch(/4 due(?! today)/);
+  expect(main().getByRole("link", { name: "Start review · 4" })).toBeTruthy();
 
   const pick = await main().findByRole("region", { name: "Pick up where you left off" });
   const design = await within(pick).findByText("Continue Caching");
@@ -157,9 +188,19 @@ test("Today: the decks are rows of the queue, Pick up has a card per section, an
   expect(where()).toBe("/problems/two-sum?from=review");
 });
 
+test("Today: with one subject due the list has no label, though both are installed", async () => {
+  const mock = createMockApi({ subjects: BOTH });
+  mock.data.reviews.clear();
+  mock.data.reviews.set("two-sum", mockReview(0, { step: 0 }));
+  open("/today", mock);
+  await sidebar().findByRole("link", { name: "System design" });
+  await waitFor(() => expect(rowNames(main().getByRole("table"))).toEqual(["Two Sum"]));
+  expect(main().queryByRole("heading", { level: 3 })).toBeNull();
+});
+
 test("Ctrl K finds System design's lesson, deck and quiz, each labelled with its section", async () => {
   const { where, router } = open("/today", withDecks());
-  await sidebar().findByRole("group", { name: "System design" });
+  await sidebar().findByRole("link", { name: "System design" });
   await click(sidebar().getByRole("button", { name: "Search" }));
   const input = screen.getByRole("combobox", { name: "Search" });
   await act(async () => fireEvent.change(input, { target: { value: "cach" } }));
@@ -183,7 +224,7 @@ test("Ctrl K finds System design's lesson, deck and quiz, each labelled with its
   await act(async () => {
     await router.navigate("/today");
   });
-  await sidebar().findByRole("group", { name: "System design" });
+  await sidebar().findByRole("link", { name: "System design" });
   await click(sidebar().getByRole("button", { name: "Search" }));
   const again = screen.getByRole("combobox", { name: "Search" });
   await act(async () => fireEvent.change(again, { target: { value: "sliding window" } }));
@@ -204,18 +245,21 @@ test("with only Algorithms installed, Today, Review and Ctrl K are as they were"
   await waitFor(() => expect(rowNames(table)).toHaveLength(2));
   expect(rowNames(table)).toEqual(["Two Sum", "Longest Substring Without Repeating Characters"]);
   const numbers = await main().findByRole("list", { name: "Your numbers" });
-  await waitFor(() => expect(numbers.textContent).toContain("2 due today"));
+  await waitFor(() => expect(numbers.textContent).toMatch(/2 due(?! today)/));
   expect(numbers.textContent).not.toContain("cards known");
   expect(main().queryByText(/^Continue Caching/)).toBeNull();
   expect(await badge()).toContain("2");
 
   await act(async () => router.navigate("/review"));
   const queue = await main().findByRole("table");
-  const heads = within(queue)
-    .getAllByRole("columnheader")
-    .map((head) => head.textContent);
-  expect(heads[0]).toBe("Problem");
-  expect(heads[4]).toBe("Last solved");
+  expect(headsOf(queue).slice(0, 5)).toEqual([
+    "Problem",
+    "Topic",
+    "Difficulty",
+    "Step",
+    "Last solved",
+  ]);
+  expect(main().queryByRole("heading", { level: 2 })).toBeNull();
   await click(main().getByRole("button", { name: "How it works" }));
   expect(main().getByText(/Your old code stays hidden until you submit/)).toBeTruthy();
 

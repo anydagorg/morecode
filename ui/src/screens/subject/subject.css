@@ -1,0 +1,44 @@
+/* A subject's page (C9): its title and its tabs, over the place that is open. Theme variables only. */
+
+.mc-subject .mc-rv-tabs {
+  margin-top: var(--mc-ui-space-4);
+}
+
+.mc-rv-tabs a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.mc-subject-panel {
+  margin-top: var(--mc-ui-space-4);
+}
+
+/* Problems is as high as the pane, and only its table scrolls (`../problems/problems.css`). */
+.mc-subject[data-place="problems"] {
+  display: flex;
+}
+
+.mc-subject[data-place="problems"] > .mc-page-inner {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding-bottom: 20px;
+}
+
+.mc-subject[data-place="problems"] .mc-subject-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* A narrow window: every tab has the same, smaller gutter, so that the title stays where it is. */
+@media (max-width: 759px) {
+  .mc-subject > .mc-page-inner {
+    padding: 28px 20px 24px;
+  }
+}

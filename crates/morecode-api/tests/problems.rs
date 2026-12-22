@@ -303,8 +303,8 @@ async fn settings_are_kept_and_a_refused_one_changes_nothing() {
         "blind": false,
         "remember_place": true,
         "timer_on_typing": true,
-        "folded_sections": [],
         "open_decks": [],
+        "open_topics": null,
     });
     assert_eq!(server.read("/api/settings").await, defaults);
 
@@ -338,8 +338,8 @@ async fn settings_are_kept_and_a_refused_one_changes_nothing() {
         (json!({"blind": "on"}), "invalid_body"),
         (json!({"remember_place": "no"}), "invalid_body"),
         (json!({"timer_on_typing": "off"}), "invalid_body"),
-        (json!({"folded_sections": "system-design"}), "invalid_body"),
-        (json!({"folded_sections": ["cooking"]}), "invalid_body"),
+        // The sidebar has no sections to fold any more.
+        (json!({"folded_sections": []}), "invalid_body"),
         (
             json!({"open_decks": "system-design/caching"}),
             "invalid_body",
@@ -358,11 +358,20 @@ async fn settings_are_kept_and_a_refused_one_changes_nothing() {
             "invalid_open_decks",
         ),
         (
-            json!({"open_decks": ["system-design/caching"], "code_size_px": 9}),
+            json!({"open_topics": "system-design/caching"}),
+            "invalid_body",
+        ),
+        (json!({"open_topics": ["caching"]}), "invalid_open_topics"),
+        (
+            json!({"open_topics": ["system-design/caching", "cooking/caching"]}),
+            "invalid_open_topics",
+        ),
+        (
+            json!({"open_topics": ["system-design/caching"], "code_size_px": 9}),
             "invalid_code_size_px",
         ),
         (
-            json!({"folded_sections": ["system-design"], "code_size_px": 9}),
+            json!({"open_decks": ["system-design/caching"], "code_size_px": 9}),
             "invalid_code_size_px",
         ),
         (
@@ -395,47 +404,15 @@ async fn settings_are_kept_and_a_refused_one_changes_nothing() {
         "blind": true,
         "remember_place": false,
         "timer_on_typing": false,
-        "folded_sections": ["system-design"],
         "open_decks": ["system-design/foundations"],
+        "open_topics": ["system-design/foundations"],
     });
     let answer = server
         .request(Method::PATCH, "/api/settings", Some(wanted.clone()))
         .await;
     assert_eq!(answer.json(), wanted);
 
-    // A list replaces the list, each section once; another setting leaves it alone.
-    let answer = server
-        .request(
-            Method::PATCH,
-            "/api/settings",
-            Some(json!({"folded_sections": ["algorithms", "system-design", "algorithms"]})),
-        )
-        .await;
-    assert_eq!(
-        answer.json()["folded_sections"],
-        json!(["algorithms", "system-design"])
-    );
-    let answer = server
-        .request(
-            Method::PATCH,
-            "/api/settings",
-            Some(json!({"blind": false})),
-        )
-        .await;
-    assert_eq!(
-        answer.json()["folded_sections"],
-        json!(["algorithms", "system-design"])
-    );
-    let answer = server
-        .request(
-            Method::PATCH,
-            "/api/settings",
-            Some(json!({"folded_sections": ["system-design"]})),
-        )
-        .await;
-    assert_eq!(answer.json()["blind"], false);
-    assert_eq!(answer.json()["folded_sections"], json!(["system-design"]));
-    // Open decks too: each once, and a deck no pack has is kept all the same.
+    // A list replaces the list, each deck once, and a deck no pack has is kept all the same.
     let answer = server
         .request(
             Method::PATCH,
@@ -456,6 +433,32 @@ async fn settings_are_kept_and_a_refused_one_changes_nothing() {
         .await;
     assert_eq!(
         answer.json()["open_decks"],
+        json!(["system-design/foundations"])
+    );
+    // Open topics are a list of their own, and an empty one is not the null of never chosen.
+    let answer = server
+        .request(
+            Method::PATCH,
+            "/api/settings",
+            Some(json!({"open_topics": []})),
+        )
+        .await;
+    assert_eq!(answer.json()["open_topics"], json!([]));
+    assert_eq!(
+        answer.json()["open_decks"],
+        json!(["system-design/foundations"])
+    );
+    let answer = server
+        .request(
+            Method::PATCH,
+            "/api/settings",
+            Some(
+                json!({"open_topics": ["system-design/foundations", "system-design/foundations"]}),
+            ),
+        )
+        .await;
+    assert_eq!(
+        answer.json()["open_topics"],
         json!(["system-design/foundations"])
     );
     let answer = server
@@ -577,6 +580,8 @@ async fn the_limits_and_calibration_an_older_version_stored_are_ignored() {
             ("primary", r#""teal""#),
             ("workers", "2"),
             ("memory_budget_mb", "512"),
+            // The sidebar's folded sections, until 0.9.0.
+            ("folded_sections", r#"["system-design"]"#),
             (
                 "calibration",
                 r#"{"version":3,"environment":{},"benchmark_ns":1,"speed_factor":1.5}"#,
@@ -592,8 +597,8 @@ async fn the_limits_and_calibration_an_older_version_stored_are_ignored() {
         server.read("/api/settings").await,
         json!({
             "theme": "paper-dark", "primary": "green", "code_size_px": 13,
-            "app_text_percent": 100, "blind": false, "remember_place": true, "timer_on_typing": true, "folded_sections": [],
-            "open_decks": [],
+            "app_text_percent": 100, "blind": false, "remember_place": true, "timer_on_typing": true,
+            "open_decks": [], "open_topics": null,
         })
     );
     // Half of the two cores, a quarter of the 8 GB.

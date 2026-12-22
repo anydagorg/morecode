@@ -95,7 +95,7 @@ a {
   box-sizing: border-box;
   max-width: calc(880px + 96px);
   margin: 0 auto;
-  padding: 44px 48px;
+  padding: 28px 48px 44px;
 }
 
 .mc-page-title {
@@ -197,7 +197,7 @@ a.mc-button:not(.mc-button-primary) {
   color: var(--mc-color-muted);
 }
 
-.mc-state h1 {
+.mc-state :is(h1, h2) {
   margin: 0;
   color: var(--mc-color-ink);
   font-size: var(--mc-ui-text-title);

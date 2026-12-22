@@ -6,14 +6,11 @@ import {
   currentTopic,
   dayWords,
   firstStart,
-  inReview,
   lessonWords,
   nextProblem,
   type Path,
   type PathItem,
   pickUpState,
-  type Review,
-  type Reviews,
   readTime,
   share,
   streakWords,
@@ -112,41 +109,6 @@ test("the time says at least a minute, and nothing without an estimate", () => {
   expect(aboutMinutes(10)).toBe("about 1 min");
   expect(aboutMinutes(null)).toBe("");
   expect(aboutMinutes(undefined)).toBe("");
-});
-
-const review = (slug: string, over: Partial<Review> = {}): Review => ({
-  problem: {
-    slug,
-    pack: "starter",
-    title: slug,
-    difficulty: "easy",
-    topics: [],
-    status: "solved",
-    starred: false,
-    best_runtime_ns: null,
-    topics_hidden: false,
-  },
-  state: "coming",
-  day: null,
-  days: 2,
-  step: 0,
-  if_passed: null,
-  mastered_on: null,
-  by_hand: false,
-  started_at: null,
-  solved_at: null,
-  solve_time_seconds: null,
-  struggles: [],
-  ...over,
-});
-
-test("the problems in review are those with a day: due or coming, not mastered or never", () => {
-  const reviews: Pick<Reviews, "today" | "coming" | "mastered"> = {
-    today: [review("a", { state: "due" })],
-    coming: [review("b", { state: "due" }), review("c"), review("d", { state: "never" })],
-    mastered: [review("e", { state: "finished" })],
-  };
-  expect(inReview(reviews)).toBe(3);
 });
 
 const topic = (number: number, over: Partial<PathItem> = {}): PathItem => ({

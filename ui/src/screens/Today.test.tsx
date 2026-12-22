@@ -210,48 +210,46 @@ test("with reviews due: the date, Today, Start review, the numbers and the table
     .map((one) => one.textContent);
   expect(items).toEqual([
     "6-day streak. One review today keeps it.",
-    "3 due today",
-    // Two with a day (one due, one coming; the one told never to come back is not in review).
-    "4 in review",
-    "23 of 150 solved · 1 mastered",
+    "3 due · about 25 min",
+    "23 of 150 solved",
   ]);
+  // What Review's tabs count is not here, nor a second way to it (C12).
+  expect(screen.getByRole("main").textContent).not.toMatch(/in review|mastered|View queue/);
 
-  // Due for review · 3 · about 25 min, with View queue.
+  // Due for review has no count: it is in the line and on the button. One subject has no label.
   const section = main()
     .getByRole("heading", { level: 2, name: "Due for review" })
     .closest("section") as HTMLElement;
-  expect(section.textContent).toContain("3 · about 25 min");
-  expect(within(section).getByRole("link", { name: "View queue" }).getAttribute("href")).toBe(
-    "/review",
-  );
+  expect(section.textContent).not.toMatch(/\d+ (problems|·)|about/);
+  expect(within(section).queryByRole("heading", { level: 3 })).toBeNull();
 
-  // Three columns: the title, its topic and Review. The step, difficulty and last solved are on
+  // Three columns: the title, its topic and the chevron. The step, difficulty and last solved are on
   // the Review screen.
   const table = within(section).getByRole("table");
   expect(
     within(table)
       .getAllByRole("columnheader")
       .map((one) => one.textContent),
-  ).toEqual(["Problem", "Topic", "Review"]);
+  ).toEqual(["Problem", "Topic", "Open"]);
   const rows = within(table).getAllByRole("row").slice(1);
   expect(rows).toHaveLength(3);
   expect(
     rows.map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent)),
   ).toEqual([
-    ["Group Anagrams", "Hash maps", "Review"],
-    ["Two Sum", "Arrays", "Review"],
-    ["Top K Frequent", "Hash maps", "Review"],
+    ["Group Anagrams", "Hash maps", ""],
+    ["Two Sum", "Arrays", ""],
+    ["Top K Frequent", "Hash maps", ""],
   ]);
   expect(within(table).queryByRole("img")).toBeNull();
   expect(within(table).queryByText("Medium")).toBeNull();
   expect(within(table).queryByText("Yesterday")).toBeNull();
 
   // Start review opens the first as a review.
-  await click(screen.getByRole("link", { name: "Start review" }));
+  await click(screen.getByRole("link", { name: "Start review · 3" }));
   expect(where()).toBe("/problems/group-anagrams?from=review");
 });
 
-test("a row's Review button opens that problem as a review", async () => {
+test("a row opens that problem as a review", async () => {
   const mock = serve(createMockApi(), {
     reviews: reviews([due("Group Anagrams"), due("Two Sum")]),
     activity: activity([]),
@@ -260,7 +258,7 @@ test("a row's Review button opens that problem as a review", async () => {
   });
   const { where } = show(mock);
   await ready();
-  await click(screen.getByRole("link", { name: "Review Two Sum" }));
+  await click(screen.getByRole("link", { name: "Two Sum, review" }));
   expect(where()).toBe("/problems/two-sum?from=review");
 });
 
@@ -289,19 +287,22 @@ test("hiding the topics on the Settings page takes Today's Topic pills away when
   await click(nav().getByRole("link", { name: "Today" }));
   await ready();
   await waitFor(() => expect(table().queryByText("Hash maps")).toBeNull());
-  expect(table().getByRole("link", { name: "Group Anagrams" })).toBeTruthy();
+  expect(table().getByRole("link", { name: "Group Anagrams, review" })).toBeTruthy();
 });
 
 test("nothing due: the empty state with Find a problem, no Start review, and the streak says what keeps it", async () => {
   const mock = serve(createMockApi(), {
     reviews: reviews([], { coming: [due("Valid Anagram", { state: "coming", days: 2 })] }),
     activity: activity([1, 1, 0, 0], { current: 2, longest: 2, today_done: false }),
-    today: totals(),
+    // An estimate for nothing is not said.
+    today: totals({}, [
+      { kind: "review", problems: [], estimate_seconds: 60 } as unknown as Schemas["Step"],
+    ]),
     path: path([topic(1, "Arrays")]),
   });
   const { where } = show(mock);
   await ready();
-  expect(screen.queryByRole("link", { name: "Start review" })).toBeNull();
+  expect(screen.queryByRole("link", { name: /^Start review/ })).toBeNull();
   // Pick up has the action: Find a problem is not a primary button.
   expect(main().getByRole("link", { name: "Find a problem" }).className).not.toContain("primary");
   expect(
@@ -310,8 +311,8 @@ test("nothing due: the empty state with Find a problem, no Start review, and the
   expect(main().queryByRole("table")).toBeNull();
   const numbers = main().getByRole("list", { name: "Your numbers" });
   expect(numbers.textContent).toContain("2-day streak. Solve a problem today to keep it.");
-  expect(numbers.textContent).toContain("0 due today");
-  expect(numbers.textContent).toContain("1 in review");
+  expect(numbers.textContent).toContain("0 due");
+  expect(numbers.textContent).not.toContain("about");
   await click(main().getByRole("link", { name: "Find a problem" }));
   expect(where()).toBe("/problems");
 });
@@ -350,12 +351,7 @@ test("a fresh store: no streak, nothing solved, and Start here with the first le
     within(numbers)
       .getAllByRole("listitem")
       .map((one) => one.textContent),
-  ).toEqual([
-    "Start a streak today.",
-    "0 due today",
-    "0 in review",
-    "0 of 150 solved · 0 mastered",
-  ]);
+  ).toEqual(["Start a streak today.", "0 due", "0 of 150 solved"]);
   // Nothing read or solved: the card is headed Start here, with the topic's group and read time.
   expect(main().queryByRole("heading", { name: "Pick up where you left off" })).toBeNull();
   const pick = main()
@@ -440,7 +436,7 @@ test("each state has one primary button: a first start, nothing due, and somethi
   show(none);
   await ready();
   expect(await screen.findByRole("link", { name: "Solve B" })).toBeTruthy();
-  expect(primaries()).toEqual(["Start review"]);
+  expect(primaries()).toEqual(["Start review · 1"]);
 });
 
 test("the tile on Pick up is the topic's own drawing, not the braces", async () => {
@@ -638,7 +634,7 @@ test("a part that fails says so with Try again, and the rest still shows", async
   expect(alert.textContent).toContain("Could not load your path");
   expect(alert.textContent).toContain("the path is broken");
   // The due table and the numbers are still there.
-  expect(main().getByRole("link", { name: "Two Sum" })).toBeTruthy();
+  expect(main().getByRole("link", { name: "Two Sum, review" })).toBeTruthy();
   expect(main().getByRole("list", { name: "Your numbers" })).toBeTruthy();
   failing = false;
   await click(within(alert).getByRole("button", { name: "Try again" }));
@@ -659,7 +655,7 @@ test("the reviews failing leaves the numbers and the table saying so, and the ot
   expect(alerts.map((one) => one.textContent).join(" ")).toContain(
     "Could not load the problems due",
   );
-  expect(screen.queryByRole("link", { name: "Start review" })).toBeNull();
+  expect(screen.queryByRole("link", { name: /^Start review/ })).toBeNull();
   expect(await screen.findByRole("heading", { name: "This week" })).toBeTruthy();
 });
 
@@ -824,7 +820,7 @@ test("Continue is an ordinary button while Start review is the screen's primary"
   await ready();
   await within(pickUp()).findByText(`Continue ${LONGEST}`);
   const primaries = [...screen.getByRole("main").querySelectorAll(".mc-button-primary")];
-  expect(primaries.map((one) => one.textContent)).toEqual(["Start review"]);
+  expect(primaries.map((one) => one.textContent)).toEqual(["Start review · 1"]);
 });
 
 test("Pick up follows the server's current topic, the one worked on last, after a half-done problem", async () => {

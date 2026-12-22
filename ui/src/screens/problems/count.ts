@@ -1,25 +1,16 @@
-/** What the line says of the order while topics are hidden: their order would give them away. */
-export const EASIEST_FIRST = "easiest first";
-
 /** "1 problem", "12 problems". */
 export const problemsCount = (n: number) => `${n} ${n === 1 ? "problem" : "problems"}`;
 
 /**
- * The line above the list, the only place the list's count is said: "20 problems · 14 solved · by
- * topic, easiest first", "3 of 20 problems · …" while filtered, "3 starred · …" with Starred only.
- * `shown` is what the set and the order give, `found` what the filters keep of it.
+ * The count over the filters, the only place it is said: "152 problems · 48 solved", "75 of 152
+ * problems · 30 solved" with a set or another filter, "3 starred · …" with Starred only. `found` is
+ * what the filters keep of `all`, and `solved` how many of the set's problems, or of all, are solved.
  */
-export function countLine(
-  found: number,
-  shown: number,
-  solved: number,
-  starred: boolean,
-  blind: boolean,
-): string {
+export function countLine(found: number, all: number, solved: number, starred: boolean): string {
   const of = starred
     ? `${found} starred`
-    : found === shown
+    : found === all
       ? problemsCount(found)
-      : `${found} of ${problemsCount(shown)}`;
-  return `${of} · ${solved} solved · ${blind ? EASIEST_FIRST : "by topic, easiest first"}`;
+      : `${found} of ${problemsCount(all)}`;
+  return `${of} · ${solved} solved`;
 }

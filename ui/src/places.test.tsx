@@ -39,8 +39,14 @@ async function onProblem(title = LONGEST) {
 
 const click = (element: Element) => act(async () => fireEvent.click(element));
 const nav = () => within(screen.getByRole("navigation", { name: "Main" }));
-const practiceTab = () => nav().getByRole<HTMLAnchorElement>("link", { name: "Problems" });
-const toPractice = () => click(practiceTab());
+/** The way to the list: a problem's bar has Problems, and the sidebar has Algorithms, whose tab it is. */
+const practiceTab = () =>
+  nav().getByRole<HTMLAnchorElement>("link", { name: /^(Problems|Algorithms)$/ });
+async function toPractice() {
+  await click(practiceTab());
+  const tab = screen.getByRole("tab", { name: /^Problems/ });
+  if (tab.getAttribute("aria-selected") !== "true") await click(tab);
+}
 /** Back to the problem last opened, as Today's Continue leads there: at the address it was left at. */
 const continueIt = async (router: ReturnType<typeof open>["router"]) => {
   await act(async () => void (await router.navigate("/today")));
@@ -68,8 +74,9 @@ test.each(["/progress", "/wiki", "/today"])(
     await scroll(document.querySelector(".mc-main") as Element, 40);
 
     await go(away);
-    // Problems leads to the list, never back to the problem.
-    expect(practiceTab().getAttribute("href")).toBe("/problems");
+    // Algorithms leads to a place of its own, never back to the problem: no tab of it was opened yet
+    // but by `/wiki`, which goes to Learn.
+    expect(practiceTab().getAttribute("href")).toBe("/learn");
     await continueIt(router);
     await onProblem(LONGEST);
 
@@ -152,7 +159,7 @@ test("from the list with a set and filters, Problems leads back to it at the sam
   const table = () => document.querySelector(".mc-table-view") as Element;
   await scroll(table(), 36);
   await go("/progress");
-  expect(practiceTab().getAttribute("title")).toBe("Problems");
+  expect(practiceTab().getAttribute("title")).toBe("Algorithms");
   await toPractice();
   await screen.findByRole("link", { name: LONGEST });
   expect(at(router)).toBe(list);
@@ -223,7 +230,7 @@ test("from a problem, Problems leads to the list as it was left, and from the li
   await screen.findByRole("table");
   // From elsewhere, the list too, not the problem.
   await go("/progress");
-  expect(practiceTab().getAttribute("title")).toBe("Problems");
+  expect(practiceTab().getAttribute("title")).toBe("Algorithms");
   await toPractice();
   expect(at(router)).toBe(list);
   await screen.findByRole("table");

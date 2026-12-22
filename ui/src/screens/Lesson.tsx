@@ -1,47 +1,55 @@
 /*
  * `#/learn/<topic>` and `#/learn/<topic>/<part>` (`#/sd/learn/…` for System design): a topic's lesson (M8; docs/design/mvp.md, "A
  * lesson"; docs/architecture/ui.md, "A lesson"). The topic's wiki pages are its parts, the overview
- * first; the page shown is the part the address names. Around it, what `GET /api/path` says of the
- * topic: its place, read time, the topics it builds on and its problems in one line under the title,
- * and the way on: each part ends with the next, and the last with the problems, Read and the next
- * topic.
+ * first; the page shown is the part the address names, and the title and the line of facts under it
+ * are that part's (C5; `learn/LessonFacts.tsx`): the topic's on the overview. Then the way on: each
+ * part ends with the next, and the last with the problems, or the topic's cards and quizzes (C11),
+ * Read and the next topic.
  */
 import { FileQuestion } from "lucide-react";
-import { Fragment, type ReactNode, useCallback } from "react";
+import { type ReactNode, useCallback } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router";
 import {
   ALGORITHMS,
+  cardsAt,
   learnPath,
   lessonPath,
   quizAddress,
   type SubjectId,
   SYSTEM_DESIGN,
 } from "../addresses";
+import { RowChevron, RowLink } from "../components/RowLink";
 import { type Status, StatusDot } from "../components/StatusDot";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
+import { useSubjectName } from "../shell/subjects";
 import {
   bestLabel,
   type DeckPart,
+  deckMeta,
   deckStatus,
   partLabel,
   plural,
+  quizDoes,
   quizStatus,
+  quizzesStatus,
+  studyDoes,
   studyOf,
   studyOfPart,
 } from "./cards/cards";
 import { openedFrom } from "./cards/origin";
 import { useDeck } from "./cards/useDeck";
 import { useTopicQuizzes } from "./cards/useQuizzes";
+import { Facts } from "./learn/LessonFacts";
 import { LessonPart, Parts, useContentsBeside } from "./learn/LessonParts";
 import { LessonRead } from "./learn/LessonRead";
 import {
-  knownOf,
   lessonOf,
   neighbours,
   nextTopic,
   nextUnsolved,
   type Part,
   type Path,
+  pageOf,
   partName,
   partOf,
   partPath,
@@ -72,102 +80,39 @@ export function Difficulty({ of }: { of: Problem["difficulty"] }) {
   );
 }
 
-/**
- * The lesson's facts, in one line under its title: its group, its read time, the topics it builds
- * on (links) and how many of its problems are solved. What a topic has not
- * (a group, a topic before it) is left out of the line rather than said.
- */
-function Facts({ topic, subject }: { topic: Topic; subject: SubjectId }) {
-  const { lesson, builds_on, solved, total } = topic;
-  const known = knownOf(topic);
-  const facts: { key: string; fact: ReactNode }[] = [
-    ...(topic.group !== null ? [{ key: "group", fact: topic.group }] : []),
-    {
-      key: "time",
-      fact: lesson.minutes > 0 ? `${lesson.minutes} min read` : "No lesson yet",
-    },
-    ...(builds_on.length > 0
-      ? [
-          {
-            key: "builds-on",
-            fact: (
-              <>
-                builds on{" "}
-                {builds_on.map((before, at) => (
-                  <Fragment key={before.slug}>
-                    {at > 0 && ", "}
-                    <Link to={lessonPath(before.slug, undefined, subject)}>{before.name}</Link>
-                  </Fragment>
-                ))}
-              </>
-            ),
-          },
-        ]
-      : []),
-    // What Algorithms solves, System design knows (S5).
-    subject === SYSTEM_DESIGN
-      ? {
-          key: "known",
-          fact:
-            known.total > 0 ? (
-              <>
-                <strong className="mc-lesson-solved">{known.known}</strong> of {known.total} cards
-                known
-              </>
-            ) : (
-              "No cards yet"
-            ),
-        }
-      : {
-          key: "solved",
-          fact:
-            total > 0 ? (
-              <>
-                <strong className="mc-lesson-solved">{solved}</strong> of {total} solved
-              </>
-            ) : (
-              "No problems"
-            ),
-        },
-  ];
-  return (
-    <p className="mc-lesson-facts">
-      {facts.map(({ key, fact }, at) => (
-        <Fragment key={key}>
-          {at > 0 && <span aria-hidden="true"> · </span>}
-          {fact}
-        </Fragment>
-      ))}
-    </p>
-  );
-}
-
-/** A row of Practice that is not a problem: the topic's deck or one of its quizzes (S9). */
+/** A row of Practice, which is its own link (C3): a problem, a deck or a quiz (S9). */
 function PracticeRow({
   to,
   status,
   name,
-  meta,
-  action,
+  does,
+  children,
 }: {
   to: string;
   status: Status;
   name: string;
-  meta: string;
-  /** A button's words at the row's end (P5); the row itself opens it all the same. */
-  action?: string;
+  /** What opening it does, for the link's name (components/RowLink.tsx). */
+  does: string;
+  /** What the row says beside its name. */
+  children: ReactNode;
 }) {
   return (
-    <li>
-      <Link className="mc-lesson-problem" to={to}>
-        <StatusDot status={status} />
-        <span className="mc-lesson-problem-name">{name}</span>
-        <span className="mc-lesson-practice-meta">{meta}</span>
-        {action && <span className="mc-button mc-lesson-practice-action">{action}</span>}
-      </Link>
+    <li className="mc-link-row mc-lesson-problem">
+      <StatusDot status={status} />
+      <span className="mc-lesson-problem-name">
+        <RowLink to={to} does={does}>
+          {name}
+        </RowLink>
+      </span>
+      {children}
+      <RowChevron />
     </li>
   );
 }
+
+const Meta = ({ children }: { children: string }) => (
+  <span className="mc-lesson-practice-meta">{children}</span>
+);
 
 /** What a part's flashcards row says of them: "5 cards · new", "5 cards · 3 of 5 known", "5 cards · 1 due". */
 const partMeta = (part: DeckPart): string => {
@@ -199,9 +144,10 @@ function PracticePart({ topic, part, subject }: { topic: Topic; part: Part; subj
             to={opened(studyOfPart(subject, topic, of))}
             status={deckStatus(of)}
             name={`Flashcards: ${partLabel(of)}`}
-            meta={partMeta(of)}
-            action="Study"
-          />
+            does={studyDoes(of)}
+          >
+            <Meta>{partMeta(of)}</Meta>
+          </PracticeRow>
         )}
         {own.map((quiz) => (
           <PracticeRow
@@ -209,9 +155,10 @@ function PracticePart({ topic, part, subject }: { topic: Topic; part: Part; subj
             to={opened(quizAddress(quiz.slug))}
             status={quizStatus(quiz)}
             name={`Quiz: ${quiz.title}`}
-            meta={`${plural(quiz.question_count, "question")} · ${bestLabel(quiz)}`}
-            action={quiz.attempts > 0 ? "Retake" : "Take"}
-          />
+            does={quizDoes(quiz)}
+          >
+            <Meta>{`${plural(quiz.question_count, "question")} · ${bestLabel(quiz)}`}</Meta>
+          </PracticeRow>
         ))}
       </ul>
     </section>
@@ -219,9 +166,50 @@ function PracticePart({ topic, part, subject }: { topic: Topic; part: Part; subj
 }
 
 /**
- * The end of a lesson's last part: what to practise next (S9). The topic's problems, its deck
- * (**Flashcards**, with how many are due) and its quizzes (with the best score), each a row that
- * opens it. A session or quiz opened from here comes back to the part.
+ * The end of a System design lesson's last part, after Practice this part (C11): the topic's
+ * flashcards and its quizzes, a row each, which open Cards & quizzes at the topic. The quizzes are
+ * not listed, as each part has offered its own.
+ */
+function WholeTopic({ topic, subject }: { topic: Topic; subject: SubjectId }) {
+  const quizzes = useTopicQuizzes(subject, topic.name);
+  if (topic.cards === 0 && quizzes.length === 0) return null;
+  const cards = deckMeta(topic);
+  const passed = `${quizzes.filter((quiz) => quiz.passed).length} of ${quizzes.length} passed`;
+  return (
+    <section className="mc-lesson-practice" aria-labelledby="mc-lesson-whole-topic">
+      <div className="mc-lesson-practice-head">
+        <h2 id="mc-lesson-whole-topic">The whole topic</h2>
+      </div>
+      <ul>
+        {topic.cards > 0 && (
+          <PracticeRow
+            to={cardsAt(topic.slug)}
+            status={deckStatus(topic)}
+            name="Flashcards"
+            does={`${topic.name}, ${cards}, open in Cards & quizzes`}
+          >
+            <Meta>{cards}</Meta>
+          </PracticeRow>
+        )}
+        {quizzes.length > 0 && (
+          <PracticeRow
+            to={cardsAt(topic.slug)}
+            status={quizzesStatus(quizzes)}
+            name="Quizzes"
+            does={`${passed}, open in Cards & quizzes`}
+          >
+            <Meta>{passed}</Meta>
+          </PracticeRow>
+        )}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * The end of an algorithms lesson's last part: what to practise next. The topic's problems, then its
+ * deck and its quizzes should a pack bring some (S9), each a row that opens it. A session or quiz
+ * opened from here comes back to the part.
  */
 function Practice({
   topic,
@@ -250,25 +238,25 @@ function Practice({
       </div>
       <ul>
         {shown.map((problem) => (
-          <li key={problem.slug}>
-            <Link className="mc-lesson-problem" to={problemOpened(problem, part)}>
-              <StatusDot
-                status={
-                  problem.solved ? "done" : problem.status === "attempted" ? "progress" : "todo"
-                }
-              />
-              <span className="mc-lesson-problem-name">{problem.title}</span>
-              <Difficulty of={problem.difficulty} />
-            </Link>
-          </li>
+          <PracticeRow
+            key={problem.slug}
+            to={problemOpened(problem, part)}
+            status={problem.solved ? "done" : problem.status === "attempted" ? "progress" : "todo"}
+            name={problem.title}
+            does={problem.solved ? "solve again" : "solve"}
+          >
+            <Difficulty of={problem.difficulty} />
+          </PracticeRow>
         ))}
         {topic.cards > 0 && (
           <PracticeRow
             to={opened(studyOf(subject, topic))}
             status={deckStatus(topic)}
             name="Flashcards"
-            meta={`${plural(topic.cards, "card")}${topic.due > 0 ? ` · ${topic.due} due` : ""}`}
-          />
+            does={studyDoes(topic)}
+          >
+            <Meta>{deckMeta(topic)}</Meta>
+          </PracticeRow>
         )}
         {quizzes.map((quiz) => (
           <PracticeRow
@@ -276,8 +264,10 @@ function Practice({
             to={opened(quizAddress(quiz.slug))}
             status={quizStatus(quiz)}
             name={`Quiz: ${quiz.title}`}
-            meta={bestLabel(quiz)}
-          />
+            does={quizDoes(quiz)}
+          >
+            <Meta>{bestLabel(quiz)}</Meta>
+          </PracticeRow>
         ))}
       </ul>
       {hidden > 0 && (
@@ -382,6 +372,7 @@ function LessonScreen({
   onChange: () => Promise<void>;
 }) {
   const { hash, key } = useLocation();
+  const name = useSubjectName(subject);
   const address = useCallback(
     (slug: string) => lessonOf(path.topics, slug, subject)?.address ?? null,
     [path.topics, subject],
@@ -389,6 +380,7 @@ function LessonScreen({
   // The parts are a list beside the text from 1000 px of window, and folded to one line over it
   // in a narrower one; a lesson of one part has neither (S14, P1).
   const beside = useContentsBeside() && topic.lesson.parts.length > 1;
+  const page = pageOf(topic, part);
   return (
     <WikiAddressProvider address={address}>
       <div className="mc-page mc-lesson">
@@ -397,16 +389,19 @@ function LessonScreen({
           <div className="mc-lesson-layout">
             <div className="mc-lesson-main">
               <nav className="mc-lesson-crumbs" aria-label="Breadcrumb">
-                {/* System design's lessons say their section, as its Learn does (S4). */}
-                <Link to={learnPath(subject)}>
-                  {subject === SYSTEM_DESIGN ? "System design" : "Learn"}
-                </Link>
+                {/* The subject, whose page opens at its Learn tab (C9). */}
+                <Link to={learnPath(subject)}>{name}</Link>
                 <span aria-hidden="true"> / </span>
-                <span aria-current="page">{topic.name}</span>
+                {/* On a part the title is the part, so the topic is a link to its overview (C5). */}
+                {page ? (
+                  <Link to={lessonPath(topic.slug, undefined, subject)}>{topic.name}</Link>
+                ) : (
+                  <span aria-current="page">{topic.name}</span>
+                )}
               </nav>
               <header className="mc-lesson-head">
-                <h1 className="mc-lesson-title">{topic.name}</h1>
-                <Facts topic={topic} subject={subject} />
+                <h1 className="mc-lesson-title">{page ? page.part.title : topic.name}</h1>
+                <Facts topic={topic} part={part} subject={subject} />
                 {part && !beside && (
                   <Parts topic={topic} current={part} form="folded" subject={subject} />
                 )}
@@ -417,9 +412,12 @@ function LessonScreen({
                 <p className="mc-lesson-none">This topic has no lesson to read yet.</p>
               )}
               {part && <PracticePart topic={topic} part={part} subject={subject} />}
-              {neighbours(topic, part).next === undefined && (
-                <Practice topic={topic} part={part} subject={subject} />
-              )}
+              {neighbours(topic, part).next === undefined &&
+                (subject === SYSTEM_DESIGN ? (
+                  <WholeTopic topic={topic} subject={subject} />
+                ) : (
+                  <Practice topic={topic} part={part} subject={subject} />
+                ))}
               <End path={path} topic={topic} part={part} subject={subject} onChange={onChange} />
             </div>
             {part && beside && (

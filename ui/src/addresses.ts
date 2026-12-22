@@ -14,19 +14,38 @@ export const PROBLEMS = "/problems";
 export const LEARN = "/learn";
 /** All the settings. */
 export const SETTINGS = "/settings";
-/** System design's learning path: the Learn screen of its section (S5). */
+/** System design's learning path: its subject's Learn tab (S5, C9). */
 export const SD_LEARN = "/sd/learn";
 /** System design's Cards & quizzes (S9). */
 export const CARDS = "/cards";
 
-/** What a pack teaches (`GET /api/subjects`): the sections of the sidebar are its subjects (S1). */
+/** What a pack teaches (`GET /api/subjects`): the sidebar has a row for each (C9). */
 export type SubjectId = Schemas["Subject"];
 export const ALGORITHMS: SubjectId = "algorithms";
 export const SYSTEM_DESIGN: SubjectId = "system-design";
 
+/**
+ * The addresses of the subjects that came before a subject had a page. They keep them; every other
+ * subject has its own under `/subjects/<id>` (C9).
+ */
+const OWN: Readonly<Record<string, { readonly learn: string; readonly cards?: string }>> = {
+  [ALGORITHMS]: { learn: LEARN },
+  [SYSTEM_DESIGN]: { learn: SD_LEARN, cards: CARDS },
+};
+const underSubject = (subject: string, place: string): string =>
+  `/subjects/${encodeURIComponent(subject)}/${place}`;
+
 /** A subject's learning path, as Learn shows it: Algorithms' is `/learn`, System design's `/sd/learn`. */
 export const learnPath = (subject: SubjectId = ALGORITHMS): string =>
-  subject === SYSTEM_DESIGN ? SD_LEARN : LEARN;
+  OWN[subject]?.learn ?? underSubject(subject, "learn");
+
+/** A subject's Cards & quizzes: System design's is `/cards`. */
+export const cardsPath = (subject: SubjectId = SYSTEM_DESIGN): string =>
+  OWN[subject]?.cards ?? underSubject(subject, "cards");
+
+/** Cards & quizzes opened at a topic (C4): its row is open, and in view. */
+export const cardsAt = (topic: string, subject: SubjectId = SYSTEM_DESIGN): string =>
+  `${cardsPath(subject)}?topic=${encodeURIComponent(topic)}`;
 
 /**
  * A topic's lesson, `/learn/<topic slug>`, or one of its parts, `/learn/<topic slug>/<page slug>`

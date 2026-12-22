@@ -620,32 +620,6 @@ fn the_timer_starts_when_you_type_unless_told_not_to() {
 }
 
 #[test]
-fn no_section_is_folded_unless_told_so() {
-    let (_tmp, _clock, store) = fresh();
-    assert!(
-        store.folded_sections().unwrap().is_empty(),
-        "none by default"
-    );
-    for (value, folded) in [
-        (r#"["system-design"]"#, vec!["system-design"]),
-        (
-            r#"["algorithms","system-design"]"#,
-            vec!["algorithms", "system-design"],
-        ),
-        ("[]", vec![]),
-        // Not a list of names: back to none, not an error.
-        (r#""system-design""#, vec![]),
-        ("true", vec![]),
-        ("[1, 2]", vec![]),
-    ] {
-        store
-            .set_setting(morecode_core::store::FOLDED_SECTIONS_SETTING, value)
-            .unwrap();
-        assert_eq!(store.folded_sections().unwrap(), folded, "{value}");
-    }
-}
-
-#[test]
 fn no_deck_is_open_unless_told_so() {
     let (_tmp, _clock, store) = fresh();
     assert!(store.open_decks().unwrap().is_empty(), "none by default");
@@ -663,6 +637,28 @@ fn no_deck_is_open_unless_told_so() {
             .set_setting(morecode_core::store::OPEN_DECKS_SETTING, value)
             .unwrap();
         assert_eq!(store.open_decks().unwrap(), open, "{value}");
+    }
+}
+
+#[test]
+fn no_topic_was_opened_or_folded_until_told_so() {
+    let (_tmp, _clock, store) = fresh();
+    assert_eq!(store.open_topics().unwrap(), None, "never chosen");
+    for (value, open) in [
+        (
+            r#"["system-design/foundations"]"#,
+            Some(vec!["system-design/foundations".to_owned()]),
+        ),
+        // Every one folded is a choice, and is not the same as none made.
+        ("[]", Some(vec![])),
+        // Not a list of names: back to never chosen, not an error.
+        (r#""system-design/foundations""#, None),
+        ("[1]", None),
+    ] {
+        store
+            .set_setting(morecode_core::store::OPEN_TOPICS_SETTING, value)
+            .unwrap();
+        assert_eq!(store.open_topics().unwrap(), open, "{value}");
     }
 }
 

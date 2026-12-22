@@ -160,7 +160,7 @@ async function homeShown(on) {
 
 /** Problems has its rows, and nothing is loading. */
 async function problemsShown(on) {
-  await on.getByRole("heading", { name: "Problems" }).first().waitFor();
+  await on.getByRole("tab", { name: /^Problems/, selected: true }).waitFor();
   await on.locator(".mc-row").first().waitFor();
   await on.locator(".mc-spin").first().waitFor({ state: "detached" });
 }
@@ -322,22 +322,33 @@ async function finished(verdict) {
   return summary.includes(" passed") ? ["Submit", ...summary.split(" · ")] : summary.split(" · ");
 }
 
-/** A link of the sidebar: Today, Review, Problems, Learn. Algorithms' Learn comes first. */
+/** A link of the sidebar: Today, Review, a subject, Settings. */
 const sidebar = (name) =>
   page
     .getByRole("navigation", { name: "Main" })
     .getByRole("link", { name: new RegExp(`^${name}(\\s|$)`) })
     .first();
 
-/** The list with no search, filter or set, through the Problems link. */
+/** A subject's place: its row in the sidebar, then its tab, unless that is the one left open (C9). */
+async function openPlace(subject, name) {
+  await sidebar(subject).click();
+  const tab = page
+    .getByRole("tablist", { name: subject })
+    .getByRole("tab", { name: new RegExp(`^${name}`) });
+  if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
+}
+
+/** The list with no search, filter or set, through Problems: a problem's bar has it, or its tab. */
 async function openList() {
   const hash = () => page.evaluate(() => location.hash);
+  const onAProblem = /^#\/problems\/./.test(await hash());
   /*
    * Problems always opens the list as it was left (B1), also after a restart (#364): from Home,
    * another screen and a problem's bar alike, never the problem and never a level up. What was left
    * on it, a search or a filter, is then cleared on the list itself.
    */
-  await sidebar("Problems").click();
+  if (onAProblem) await sidebar("Problems").click();
+  else await openPlace("Algorithms", "Problems");
   await until("the list", async () => /^#\/problems(\?|$)/.test(await hash()));
   await problemsShown(page);
   const filters = page.locator(".mc-filters");
@@ -384,12 +395,12 @@ try {
     await launch({ args: argsFor(spare.profile), env: { ...env, MORECODE_HOME: spare.home } });
     await quit();
     budget("cold start to Home", await launch(), 1500);
-    // A first start: no streak and nothing in review, and Start here with the path's first topic.
+    // A first start: no streak and nothing due, and Start here with the path's first topic.
     const main = page.getByRole("main");
     await main.getByText("Start a streak today.").waitFor();
     assert.equal(
       await main.getByRole("list", { name: "Your numbers" }).getByRole("listitem").count(),
-      5,
+      4,
     );
     await main.getByText("Nothing to review today.").waitFor();
     await main.getByRole("heading", { name: "Start here" }).waitFor();
@@ -413,9 +424,11 @@ try {
   });
 
   await step("Learn: the path, and Sliding Window's lesson read to its end", async () => {
-    await sidebar("Learn").click();
+    // Algorithms opens at Learn the first time.
+    await sidebar("Algorithms").click();
     const main = page.getByRole("main");
-    await main.getByRole("heading", { level: 1, name: "Learn" }).waitFor();
+    await main.getByRole("heading", { level: 1, name: "Algorithms" }).waitFor();
+    await main.getByRole("tab", { name: "Learn", selected: true }).waitFor();
     const path = (await api("/api/path")).body;
     assert(path.total > 0, "the bundled packs have no learning path");
     await until(
@@ -467,14 +480,14 @@ try {
   });
 
   await step("2. Filter Medium and Sliding Window, open Longest Substring, star it", async () => {
-    // From Today the list is one press away.
-    await sidebar("Problems").click();
+    // From Today the list is its subject's row and its tab away.
+    await openPlace("Algorithms", "Problems");
     await problemsShown(page);
     // A keystroke in the search, over the whole list: typing and erasing.
     const search = page.getByRole("searchbox", { name: "Search problems" });
     const times = await search.evaluate(async (box) => {
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
-      const count = document.querySelector(".mc-problems-sub");
+      const count = document.querySelector(".mc-problems-count");
       const type = (value) => {
         set.call(box, value);
         box.dispatchEvent(new Event("input", { bubbles: true }));
@@ -526,10 +539,10 @@ try {
     // Checked before the topic: the topic alone can give the same rows with the difficulty ignored,
     // as the starter pack's only Sliding Window problem is Medium.
     assert(MEDIUM > 0 && MEDIUM < PROBLEMS.size, `${MEDIUM} of the packs' problems are Medium`);
-    const mediums = `${MEDIUM} of ${PROBLEMS.size} problems · 0 solved · by topic, easiest first`;
+    const mediums = `${MEDIUM} of ${PROBLEMS.size} problems · 0 solved`;
     await until(
       `the count to say "${mediums}"`,
-      async () => (await page.locator(".mc-problems-sub").textContent()) === mediums,
+      async () => (await page.locator(".mc-problems-count").textContent()) === mediums,
     );
     await page.getByRole("combobox", { name: "Topic" }).selectOption("Sliding Window");
     assert.equal(await difficulty.inputValue(), "medium");
@@ -671,9 +684,12 @@ try {
       await quit();
       const took = await launch();
       console.log(`  warm start to Home: ${took.toFixed(0)} ms`);
-      // Today is where the app opens; the Problems link leads to the list as it was left.
+      // Today is where the app opens; Algorithms leads to the tab that was left, the list as it was.
       assert.equal(await page.evaluate(() => location.hash), "#/today");
       await page.getByRole("link", { name: /^Today$/ }).waitFor();
+      await until("Algorithms to lead to the list", async () =>
+        /^#\/problems(\?|$)/.test(await sidebar("Algorithms").getAttribute("href")),
+      );
 
       const row = await openProblem(TITLE);
       assert.equal(await row.getByRole("img", { name: "Done" }).count(), 1);
@@ -945,9 +961,9 @@ try {
 
       // Today has it due, and starts the review. The window is a new one, and so is its main.
       main = page.getByRole("main");
-      const start = main.getByRole("link", { name: /^Start review/ });
+      const start = main.getByRole("link", { name: "Start review · 1", exact: true });
       await start.waitFor();
-      await main.getByRole("link", { name: TITLE, exact: true }).first().waitFor();
+      await main.getByRole("link", { name: `${TITLE}, review` }).waitFor();
       await start.click();
       await page.getByRole("heading", { level: 1, name: TITLE }).waitFor();
       assert.match(await page.evaluate(() => location.hash), /from=review/);
@@ -983,9 +999,10 @@ try {
     assert.equal(foundations.cards, 50);
 
     // Learn: Foundations, one guide part, then the last part with its Practice section.
-    await page.getByTitle("Learn · System design").click();
+    await sidebar("System design").click();
     const main = page.getByRole("main");
-    await main.getByRole("heading", { level: 1, name: "Learn" }).waitFor();
+    await main.getByRole("heading", { level: 1, name: "System design" }).waitFor();
+    await main.getByRole("tab", { name: "Learn", selected: true }).waitFor();
     await main
       .locator(".mc-learn-row")
       .filter({ has: page.locator(".mc-learn-name", { hasText: /^Foundations$/ }) })
@@ -1004,6 +1021,12 @@ try {
     await until("the Caching part", async () =>
       (await page.evaluate(() => location.hash)).endsWith("/caching-basics"),
     );
+    // The page is titled with the part, and its facts are the part's own (C5).
+    await main.getByRole("heading", { level: 1, name: "Caching", exact: true }).waitFor();
+    await main
+      .locator(".mc-lesson-facts")
+      .filter({ hasText: /^Part 6 of 11 · \d+ min read · 0 of 5 cards known$/ })
+      .waitFor();
     await main
       .locator(".mc-lesson-body")
       .getByRole("heading", { name: "Cache architectures" })
@@ -1013,14 +1036,36 @@ try {
     await until("the last part", async () =>
       (await page.evaluate(() => location.hash)).endsWith("/interview-guide"),
     );
-    const practice = main.getByRole("region", { name: "Practice this topic" });
-    await practice.waitFor();
-    await practice
-      .getByRole("link", { name: /Quiz: / })
-      .first()
+    // It ends with its own cards and quiz, then the whole topic in two rows, which open Cards &
+    // quizzes at Foundations (C11). No quiz is listed twice.
+    const whole = main.getByRole("region", { name: "The whole topic" });
+    const quizzes = whole.getByRole("link", { name: /^Quizzes, 0 of 10 passed, / });
+    await quizzes.waitFor();
+    await main
+      .getByRole("region", { name: "Practice this part" })
+      .getByRole("link", { name: /^Quiz: / })
       .waitFor();
-    assert.equal(await practice.getByRole("link", { name: /Quiz: / }).count(), 10);
-    await practice.getByRole("link", { name: /Flashcards/ }).waitFor();
+    assert.equal(await main.getByRole("link", { name: /^Quiz: / }).count(), 1);
+    const flashcards = whole.getByRole("link", {
+      name: /^Flashcards, Foundations, 50 cards, /,
+    });
+    for (const row of [quizzes, flashcards]) {
+      await row.click();
+      await main.getByRole("tab", { name: /^Cards & quizzes/, selected: true }).waitFor();
+      const fold = main.getByRole("button", { name: "Hide the parts of Foundations" });
+      await fold.waitFor();
+      await until("Foundations to be in view", () =>
+        fold.evaluate((button) => {
+          const { top, bottom } = button.getBoundingClientRect();
+          return top >= 0 && bottom <= innerHeight;
+        }),
+      );
+      // Folded again, so that each row is seen to open it.
+      await fold.click();
+      await main.getByRole("button", { name: "Show the parts of Foundations" }).waitFor();
+      await page.goBack();
+      await whole.waitFor();
+    }
 
     // Read marks every part. Study cards starts the deck; one card right, one wrong.
     const lessonEnd = main.getByRole("navigation", { name: "Lesson" });
@@ -1031,51 +1076,63 @@ try {
       async () => (await read.getAttribute("aria-pressed")) === "true",
     );
     await lessonEnd.getByRole("link", { name: "Study cards" }).click();
-    const count = page.locator(".mc-bar-count");
-    await count.filter({ hasText: "Card 1 of 50" }).waitFor();
+    // The progress line says how far along it is, and the bar the score, from the first answer (C7).
+    const position = page.locator(".mc-session-position");
+    const score = page.locator(".mc-bar-count");
+    await position.filter({ hasText: /^1 of 50$/ }).waitFor();
+    assert.equal(await score.textContent(), "");
     await page.keyboard.press("Space");
     await page.getByRole("button", { name: /I got it right/ }).waitFor();
     await page.keyboard.press("2");
-    await count.filter({ hasText: "Card 2 of 50" }).waitFor();
+    await position.filter({ hasText: /^2 of 50$/ }).waitFor();
+    await score.filter({ hasText: /^1 right so far$/ }).waitFor();
     await page.keyboard.press("Space");
     await page.getByRole("button", { name: /I got it wrong/ }).waitFor();
     await page.keyboard.press("1");
     await page.getByRole("button", { name: /Show answer/ }).waitFor();
     await page.locator(".mc-app-bar-up").click();
-    await main.getByRole("region", { name: "Practice this topic" }).waitFor();
+    await whole.waitFor();
 
     // Cards & quizzes: one known, one due; take the Caching quiz and pass it.
-    await sidebar("Cards & quizzes").click();
-    await main.getByRole("heading", { level: 1, name: "Cards & quizzes" }).waitFor();
-    await main.locator(".mc-cards-table").waitFor();
+    await openPlace("System design", "Cards & quizzes");
+    await main.getByRole("tab", { name: "Cards & quizzes 1 due", selected: true }).waitFor();
+    await main.locator(".mc-list-table").waitFor();
     const line = await main.locator(".mc-cards-line").textContent();
-    assert.match(line, /50 cards · 1 known · 1 due/);
-    assert.match(line, /0 of 10 quizzes passed/);
-    await main.getByRole("link", { name: "Study Foundations" }).waitFor();
-    await main.getByRole("tab", { name: /^Quizzes/ }).click();
-    await main.getByRole("link", { name: "Take Caching" }).click();
+    assert.equal(line, "1 of 50 cards known · 0 of 10 quizzes passed");
+    await main.getByRole("link", { name: "Study the 1 due" }).waitFor();
+    // One list: Foundations folds open into its parts, each with its quiz on its row (C4).
+    await main.getByRole("link", { name: "Foundations, flashcards, 1 due, study" }).waitFor();
+    await main.getByRole("button", { name: "Show the parts of Foundations" }).click();
+    await main.getByRole("link", { name: "Quiz: Caching, not taken" }).waitFor();
+    assert.equal(await main.getByRole("link", { name: /^Quiz: / }).count(), 10);
+    await main.getByRole("link", { name: "Quiz: Caching, not taken" }).click();
     for (const [at, letter] of ["a", "c", "b", "d", "a"].entries()) {
-      await count.filter({ hasText: `Question ${at + 1} of 5` }).waitFor();
+      await position.filter({ hasText: `${at + 1} of 5` }).waitFor();
       await page.getByRole("radiogroup", { name: "Choices" }).waitFor();
       await page.keyboard.press(letter);
       await page.keyboard.press("Enter");
       await page.getByText(/^Right\.$/).waitFor();
+      await score.filter({ hasText: `${at + 1} right so far` }).waitFor();
       await page.keyboard.press("Enter");
     }
     await page.getByRole("heading", { level: 1, name: "Passed" }).waitFor();
     await page.locator(".mc-app-bar-up").click();
-    await main.getByRole("heading", { level: 1, name: "Cards & quizzes" }).waitFor();
-    await main.getByRole("tab", { name: /^Quizzes/ }).click();
-    await main.getByRole("link", { name: "Retake Caching" }).waitFor();
-    const caching = await main.locator(".mc-cards-table tr", { hasText: "Caching" }).textContent();
-    assert.match(caching, /best 5 of 5/);
-    assert.match(caching, /passed/);
+    await main.getByRole("tab", { name: /^Cards & quizzes/, selected: true }).waitFor();
+    // The topic is still open, and the passed quiz is a tick and its score.
+    const quiz = main.getByRole("link", { name: "Quiz: Caching, best 5 of 5" });
+    await quiz.waitFor();
+    assert.equal(await quiz.getByRole("img", { name: "Passed" }).count(), 1);
+    assert.equal(
+      await main.locator(".mc-cards-line").textContent(),
+      "1 of 50 cards known · 1 of 10 quizzes passed",
+    );
 
-    // Review has the Foundations deck as one due row; answer its card right.
+    // Review has the Foundations deck as one due row, under its subject; answer its card right.
     await sidebar("Review").click();
     await main.getByRole("heading", { level: 1, name: "Review" }).waitFor();
-    await main.getByRole("link", { name: "Review Foundations" }).click();
-    await count.filter({ hasText: "Card 1 of 1" }).waitFor();
+    await main.getByRole("heading", { name: "System design · 1 deck" }).waitFor();
+    await main.getByRole("link", { name: "Foundations, flashcards, 1 due, review" }).click();
+    await position.filter({ hasText: /^1 of 1$/ }).waitFor();
     await page.keyboard.press("Space");
     await page.getByRole("button", { name: /I got it right/ }).waitFor();
     await page.keyboard.press("2");

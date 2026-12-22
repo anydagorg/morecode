@@ -3,7 +3,7 @@
   "info": {
     "title": "MoreCode API",
     "description": "The one door into MoreCode: the UI, the CLI and the MCP server all use it. Every request needs the per-launch token, as `Authorization: Bearer <token>` (it is in `server.json` in the data directory) or as the cookie the browser gets from `/?token=<token>`. Every error is `{ code, message }`.",
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "paths": {
     "/api/activity": {
@@ -1823,7 +1823,7 @@
         "tags": [
           "settings"
         ],
-        "summary": "Change the theme, the primary colour, the text sizes, whether topics are hidden, whether places are kept, whether the timer starts when you type, which sidebar sections are folded or which decks are open",
+        "summary": "Change the theme, the primary colour, the text sizes, whether topics are hidden, whether places are kept, whether the timer starts when you type, or which decks and topics are open",
         "operationId": "updateSettings",
         "requestBody": {
           "content": {
@@ -5906,8 +5906,8 @@
           "blind",
           "remember_place",
           "timer_on_typing",
-          "folded_sections",
-          "open_decks"
+          "open_decks",
+          "open_topics"
         ],
         "properties": {
           "app_text_percent": {
@@ -5926,19 +5926,22 @@
             "description": "The size of the text in the code editor, and of nothing else.",
             "minimum": 0
           },
-          "folded_sections": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Subject"
-            },
-            "description": "The sidebar's sections that are folded to their name: a section is a subject, and each is\nlisted once, in the order they were folded. None by default."
-          },
           "open_decks": {
             "type": "array",
             "items": {
               "type": "string"
             },
             "description": "The decks of Cards & quizzes that are open into their lesson parts, each as `<subject>/<topic\nslug>` (`system-design/foundations`) and listed once, in the order they were opened. None by\ndefault; a deck no installed pack has stays listed, and opens again if it comes back."
+          },
+          "open_topics": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The topics of Learn that are open into their lesson parts, each as `<subject>/<topic slug>`\n(`system-design/foundations`) and listed once, in the order they were opened. Null until one\nwas opened or folded: Learn then has the current topic open. A topic no installed pack has\nstays listed."
           },
           "primary": {
             "type": "string",
@@ -5986,16 +5989,6 @@
             "description": "From 10 to 28.",
             "minimum": 0
           },
-          "folded_sections": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/Subject"
-            },
-            "description": "The sections to keep folded, replacing the list: `[]` unfolds every one."
-          },
           "open_decks": {
             "type": [
               "array",
@@ -6005,6 +5998,16 @@
               "type": "string"
             },
             "description": "The decks to keep open into their parts, each as `<subject>/<topic slug>`, replacing the\nlist: `[]` folds every one. Anything else is 422 `invalid_open_decks`."
+          },
+          "open_topics": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The topics to keep open into their parts on Learn, each as `<subject>/<topic slug>`,\nreplacing the list: `[]` folds every one. Anything else is 422 `invalid_open_topics`."
           },
           "primary": {
             "type": [

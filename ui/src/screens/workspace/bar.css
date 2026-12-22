@@ -9,8 +9,9 @@
 }
 
 /*
- * The name gives way first, down to a few words, so that the pills stay on one row beside it; the
- * pills wrap only when they are wider than what the name, the slash and the star leave.
+ * The name is cut only when the bar has no room left, and it is what gives way (C10), down to two or
+ * three letters, so that the pills stay on one row beside it; the pills wrap only when they are wider
+ * than what those letters, the slash and the star leave. The Question tab's heading has the name whole.
  */
 .mc-bar-name {
   flex: 0 1 auto;
@@ -27,7 +28,7 @@
   flex: none;
   /* Never narrower than its widest pill: below that the name gives way again. */
   min-width: min-content;
-  max-width: calc(100% - 8em - var(--mc-ui-control-md) - 4 * var(--mc-ui-space-2));
+  max-width: calc(100% - 2em - var(--mc-ui-control-md) - 4 * var(--mc-ui-space-2));
   flex-wrap: wrap;
   align-items: center;
   gap: var(--mc-ui-space-1);
@@ -91,6 +92,13 @@
   padding-top: 0;
   padding-bottom: 0;
   font-size: calc(13px * var(--mc-text-scale));
+}
+
+/* Reset: its icon alone, 32 px wide as Settings is, with its name as its tooltip (C10). */
+.mc-app-bar-actions .mc-bar-icon {
+  justify-content: center;
+  width: calc(32px * var(--mc-text-scale));
+  padding: 0;
 }
 
 .mc-app-bar-actions .mc-button:disabled {

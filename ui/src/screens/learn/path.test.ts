@@ -6,6 +6,7 @@ import {
   neighbours,
   nextTopic,
   nextUnsolved,
+  pageOf,
   partName,
   partOf,
   partPath,
@@ -163,4 +164,19 @@ test("a part's neighbours are the parts either side of it, so Next walks the les
     next: undefined,
   });
   expect(neighbours(topic, undefined)).toEqual({ previous: undefined, next: undefined });
+});
+
+test("every part but the first has a page of its own, numbered by its place in the lesson (C5)", () => {
+  fc.assert(
+    fc.property(path, (topics) => {
+      for (const topic of topics) {
+        const { parts } = topic.lesson;
+        expect(pageOf(topic, undefined)).toBeNull();
+        expect(parts.map((one) => pageOf(topic, one)?.number)).toEqual(
+          parts.map((_, at) => (at === 0 ? undefined : at + 1)),
+        );
+        for (const one of parts.slice(1)) expect(pageOf(topic, one)?.part).toBe(one);
+      }
+    }),
+  );
 });

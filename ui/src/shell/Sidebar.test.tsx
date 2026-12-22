@@ -55,7 +55,7 @@ test("every item has its name as its tooltip, for the rail of icons", async () =
   await screen.findByRole("heading", { level: 1, name: "Today" });
   // The first place says Today, as its screen's title does; no item says Home.
   expect(sidebar().queryByRole("link", { name: /^Home/ })).toBeNull();
-  for (const name of ["Today", "Review", "Problems", "Learn", "Settings"]) {
+  for (const name of ["Today", "Review", "Algorithms", "Settings"]) {
     expect(
       sidebar()
         .getByRole("link", { name: new RegExp(`^${name}`) })
@@ -96,7 +96,7 @@ test("Settings is a link to the page, lit there, and opens no panel", async () =
   ).toBeNull();
 });
 
-const PLACES = ["Today", "Review", "Problems", "Learn", "Settings"];
+const PLACES = ["Today", "Review", "Algorithms", "Settings"];
 
 /** Every link of the sidebar but the brand's, in the order Tab reaches them. */
 const links = () =>
@@ -105,14 +105,14 @@ const links = () =>
     .filter((one) => !one.classList.contains("mc-brand"));
 const lit = () => links().filter((one) => one.getAttribute("aria-current"));
 
-test("on a lesson, and on each of its parts, Learn is the only lit item", async () => {
+test("on a lesson, and on each of its parts, its subject is the only lit item", async () => {
   for (const [path, title] of [
     ["/learn/two-pointers", /Two Pointers/],
-    ["/learn/sliding-window/fixed-window", /Sliding Window/],
+    ["/learn/sliding-window/fixed-window", /Fixed window/],
   ] as const) {
     open(path);
     await screen.findByRole("heading", { level: 1, name: title });
-    expect(lit().map((one) => one.textContent)).toEqual(["Learn"]);
+    expect(lit().map((one) => one.textContent)).toEqual(["Algorithms"]);
     expect(lit()[0]?.getAttribute("aria-current")).toBe("page");
     cleanup();
   }
@@ -122,10 +122,10 @@ test("the sidebar names places and lists no topic, on every screen, and lights a
   const addresses = [
     ["/today", "Today"],
     ["/review", "Review"],
-    ["/problems", "Problems"],
-    ["/learn", "Learn"],
-    ["/learn/arrays-and-hashing", "Learn"],
-    ["/wiki/interview-day", "Learn"],
+    ["/problems", "Algorithms"],
+    ["/learn", "Algorithms"],
+    ["/learn/arrays-and-hashing", "Algorithms"],
+    ["/wiki/interview-day", "Algorithms"],
     ["/settings", "Settings"],
   ] as const;
   for (const [path, place] of addresses) {

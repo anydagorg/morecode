@@ -9,12 +9,12 @@ import { daysAgo, type Review } from "../../reviews";
 import { openedFrom } from "../cards/origin";
 import { problemPath } from "../problems/ProblemTable";
 
-/** "Back in 3 days" for a problem that comes back after the next step; "Mastered" for the last one. */
-export function ifPassedLabel(review: Pick<Review, "if_passed">): string {
+/** What passing gives, in the step's tooltip: "Pass and it comes back in 3 days", or its last step. */
+export function ifPassedTip(review: Pick<Review, "if_passed">): string {
   const passed = review.if_passed;
   // `null` is a problem with no step: one mastered, which the user gave a date by hand.
-  if (passed?.kind !== "next_step") return "Mastered";
-  return `Back in ${passed.days} ${passed.days === 1 ? "day" : "days"}`;
+  if (passed?.kind !== "next_step") return "Pass and it is mastered";
+  return `Pass and it comes back in ${passed.days} ${passed.days === 1 ? "day" : "days"}`;
 }
 
 /** When it was last solved, as a list says it: "Today", "Yesterday", "3 days ago". */
@@ -60,16 +60,13 @@ export const rowKey = (row: QueueRow): string =>
 export const rowName = (row: QueueRow): string =>
   row.kind === "deck" ? row.name : row.problem.title;
 
+/** What opening a row of the queue does, for its link's name (C3). */
+export const rowDoes = (row: QueueRow): string =>
+  row.kind === "deck" ? `flashcards, ${row.due} due, review` : "review";
+
 /** "3 cards", "1 card": how many of a deck's cards are due. */
 export const dueCards = (deck: Pick<DeckRow, "due">): string =>
   `${deck.due} ${deck.due === 1 ? "card" : "cards"}`;
-
-/** "6 of 14 known". */
-export const knownWords = (deck: Pick<DeckRow, "known" | "cards">): string =>
-  `${deck.known} of ${deck.cards} known`;
-
-/** What the If you pass column says of a deck: each card keeps its own days. */
-export const DECK_IF_PASSED = "Each card on its own";
 
 /** When a deck was last studied, as a list says it: "Today", "Yesterday", "3 days ago". */
 export function lastDoneLabel(deck: Pick<DeckRow, "answered_at">, now = new Date()): string {
@@ -84,9 +81,3 @@ export const rowAddress = (row: QueueRow): string =>
   row.kind === "deck"
     ? openedFrom(studyAddress(row.subject, row.topic), { from: "review" })
     : problemPath(row.problem.slug, { from: "review" });
-
-/** The name of a subject, as a deck row's pill says it. */
-export const SUBJECT_NAMES: Readonly<Record<Schemas["Subject"], string>> = {
-  algorithms: "Algorithms",
-  "system-design": "System design",
-};

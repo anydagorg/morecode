@@ -3,16 +3,19 @@ import type { Quiz } from "./cards";
 import {
   bestLabel,
   type Deck,
+  deckMeta,
   deckStatus,
   decksOf,
+  folds,
   knownLabel,
   partLabel,
-  partVerb,
-  quizRows,
+  quizDoes,
   quizStatus,
-  studyDue,
+  quizzesStatus,
+  studyDoes,
   studyOf,
   studyOfPart,
+  topicRows,
   totalsOf,
 } from "./cards";
 
@@ -67,19 +70,16 @@ test("a part's session holds the part's due cards, or every card when none is du
   );
 });
 
-test("a part row's verb follows its cards: Study, Again, Start (P5)", () => {
-  expect(partVerb({ known: 3, cards: 5, due: 1 })).toBe("Study");
-  expect(partVerb({ known: 5, cards: 5, due: 0 })).toBe("Again");
-  expect(partVerb({ known: 0, cards: 5, due: 0 })).toBe("Start");
-  expect(partVerb({ known: 2, cards: 5, due: 0 })).toBe("Study");
+test("a row says its state and what opening it does: study, study again, start (C3)", () => {
+  expect(studyDoes({ known: 3, cards: 5, due: 1 })).toBe("1 due, study");
+  expect(studyDoes({ known: 5, cards: 5, due: 0 })).toBe("5 of 5 known, study again");
+  expect(studyDoes({ known: 0, cards: 5, due: 0 })).toBe("new, start");
+  expect(studyDoes({ known: 2, cards: 5, due: 0 })).toBe("2 of 5 known, study");
+  expect(quizDoes(quiz("One", "A"))).toBe("not taken, take");
+  const best = { score: 5, questions: 5 } as Quiz["best"];
+  expect(quizDoes(quiz("One", "A", { attempts: 2, best }))).toBe("best 5 of 5, take again");
   expect(partLabel({ slug: "networking", title: "Networking" })).toBe("Networking");
   expect(partLabel({ slug: "networking", title: null })).toBe("networking");
-});
-
-test("Study the N due opens one session of the section, none when nothing is due", () => {
-  const decks = [deck("A", 14, 14), deck("B", 10, 4, 1), deck("C", 14, 6, 3)];
-  expect(studyDue("system-design", decks)).toBe("/study/system-design");
-  expect(studyDue("system-design", [deck("A", 14, 14), deck("B", 10)])).toBeNull();
 });
 
 test("a deck's dot and words follow its cards", () => {
@@ -103,14 +103,86 @@ test("a quiz's dot and best score", () => {
   );
 });
 
-test("quizzes follow the path's topics, with their groups; a quiz of an unknown topic is last", () => {
-  const topics = [deck("A", 1, 0, 0, "One"), deck("B", 1, 0, 0, "Two")] as never;
-  const rows = quizRows({ topics }, [
-    quiz("Lost", "Z"),
-    quiz("B1", "B"),
-    quiz("A2", "A"),
-    quiz("A1", "A"),
+/* A topic with a lesson of `parts` (each a slug), and a deck with the parts that have cards. */
+const topic = (name: string, parts: string[], cards = 0) =>
+  ({
+    ...deck(name, cards),
+    lesson: { parts: parts.map((slug) => ({ slug, title: slug })) },
+  }) as Deck;
+const deckOf = (name: string, parts: string[]) => ({
+  topic: name.toLowerCase(),
+  parts: parts.map((slug) => ({
+    slug,
+    title: `The ${slug}`,
+    cards: 5,
+    known: 0,
+    due: 0,
+    new: 5,
+    mastered: 0,
+  })),
+});
+const names = (list: readonly { name: string }[]) => list.map(({ name }) => name);
+const titles = (list: readonly Quiz[]) => list.map(({ title }) => title);
+
+test("a topic folds into its parts that have cards or a quiz, in the lesson's order (C4)", () => {
+  const topics = [topic("A", ["one", "two", "three", "four"], 10)];
+  const [row] = topicRows(
+    { topics },
+    [deckOf("A", ["elsewhere", "three", "one"])],
+    [
+      quiz("On four", "A", { part: "four" }),
+      quiz("On one", "A", { part: "one" }),
+      quiz("Again on one", "A", { part: "one" }),
+      quiz("On all of it", "A"),
+      quiz("On a page not in the lesson", "A", { part: "lost" }),
+    ],
+  );
+  if (!row) throw new Error("no row");
+  expect(folds(row)).toBe(true);
+  // A part not in the lesson comes after, and one with nothing to practise is not listed.
+  expect(names(row.parts)).toEqual(["one", "three", "four", "The elsewhere"]);
+  expect(row.parts.map((part) => [part.cards?.cards, part.quiz?.title])).toEqual([
+    [5, "On one"],
+    [5, undefined],
+    [undefined, "On four"],
+    [5, undefined],
   ]);
-  expect(rows.map((row) => row.quiz.title)).toEqual(["A2", "A1", "B1", "Lost"]);
-  expect(rows.map((row) => row.topic?.group ?? null)).toEqual(["One", "One", "Two", null]);
+  // Every other quiz has a row of its own: none is out of reach.
+  expect(titles(row.own)).toEqual(["Again on one", "On all of it", "On a page not in the lesson"]);
+  expect(row.quizzes).toHaveLength(5);
+});
+
+test("a topic with fewer than two parts is one row, unless it has several quizzes (C4)", () => {
+  const topics = [topic("A", ["one"], 5), topic("B", ["one"], 5), topic("C", ["one"])];
+  const decks = [deckOf("A", ["one"]), deckOf("B", ["one"])];
+  const rows = topicRows({ topics }, decks, [
+    quiz("A1", "A", { part: "one" }),
+    quiz("B1", "B", { part: "one" }),
+    quiz("B2", "B"),
+  ]);
+  expect(names(rows)).toEqual(["A", "B"]);
+  expect(rows.map(folds)).toEqual([false, true]);
+  expect(rows.map((row) => row.parts)).toEqual([[], []]);
+  expect(rows.map((row) => titles(row.own))).toEqual([[], ["B1", "B2"]]);
+});
+
+test("rows follow the path, and a topic with a quiz and no cards has one too", () => {
+  const topics = [topic("B", []), topic("Empty", []), topic("A", [], 3)];
+  const rows = topicRows({ topics }, [], [quiz("Lost", "Z"), quiz("B1", "B")]);
+  expect(names(rows)).toEqual(["B", "A", "Lost"]);
+  expect(rows.map((row) => row.deck?.name)).toEqual([undefined, "A", undefined]);
+});
+
+test("the dot of a topic's quizzes follows how many are passed (C11)", () => {
+  const passed = { passed: true };
+  const not = { passed: false };
+  expect(quizzesStatus([not, not])).toBe("todo");
+  expect(quizzesStatus([passed, not])).toBe("progress");
+  expect(quizzesStatus([passed, passed])).toBe("done");
+});
+
+test("a lesson says of its topic's deck how many cards it has, and how many are due (C11)", () => {
+  expect(deckMeta(deck("A", 50, 12, 15))).toBe("50 cards · 15 due");
+  expect(deckMeta(deck("A", 5, 5))).toBe("5 cards");
+  expect(deckMeta(deck("A", 1))).toBe("1 card");
 });

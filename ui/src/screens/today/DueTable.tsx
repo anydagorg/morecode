@@ -1,53 +1,71 @@
 import { CalendarCheck } from "lucide-react";
 import { Link } from "react-router";
-import { PROBLEMS, REVIEW } from "../../addresses";
-import { problemPath } from "../problems/ProblemTable";
-import {
-  dueCards,
-  type QueueRow,
-  rowAddress,
-  rowKey,
-  rowName,
-  SUBJECT_NAMES,
-} from "../review/queue";
-import { aboutMinutes } from "./model";
-import { TopicPill } from "./Pill";
+import { PROBLEMS } from "../../addresses";
+import { RowChevron, RowLink } from "../../components/RowLink";
+import "../../components/list.css";
+import { DueGroups } from "../review/DueGroups";
+import { problemsIn } from "../review/groups";
+import { dueCards, type QueueRow, rowAddress, rowDoes, rowKey, rowName } from "../review/queue";
 
-/** Where a review opens: the problem as a review, whose arrows go along the problems due. */
-export const reviewPath = (slug: string) => problemPath(slug, { from: "review" });
+/** A problem's main topic; none for a deck, or while the problem's topics are hidden. */
+const topicOf = (row: QueueRow): string | undefined =>
+  row.kind === "deck" || row.problem.topics_hidden ? undefined : row.problem.topics[0];
 
-/** What a row's pill says: a problem's main topic, or a deck's subject and its cards due. */
-function pillOf(row: QueueRow): string | undefined {
-  if (row.kind === "deck") return `${SUBJECT_NAMES[row.subject]} · ${dueCards(row)}`;
-  // While topics are hidden, nothing on a problem says what it is about.
-  return row.problem.topics_hidden ? undefined : row.problem.topics[0];
+/** The rows of one group: each its own link (C3). A group of decks alone has no Topic column. */
+function DueList({ rows }: { rows: readonly QueueRow[] }) {
+  const topics = problemsIn(rows).length > 0;
+  return (
+    <div className="mc-list">
+      <table className="mc-list-table">
+        <thead className="mc-sr-only">
+          <tr>
+            <th scope="col">{topics ? "Problem" : "Deck"}</th>
+            {topics && <th scope="col">Topic</th>}
+            <th scope="col">Open</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => {
+            const topic = topicOf(row);
+            return (
+              <tr key={rowKey(row)} className="mc-link-row">
+                <td className="mc-list-name">
+                  <RowLink to={rowAddress(row)} does={rowDoes(row)}>
+                    {rowName(row)}
+                  </RowLink>
+                  {row.kind === "deck" && (
+                    <span className="mc-today-cards">{dueCards(row)} due</span>
+                  )}
+                </td>
+                {topics && (
+                  <td className="mc-list-fact">
+                    {topic !== undefined && <span className="mc-today-topic">{topic}</span>}
+                  </td>
+                )}
+                <td className="mc-list-end">
+                  <RowChevron />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 /**
- * Today's queue (S11): each problem due a title, its topic and Review, each deck with cards due its
- * topic, "System design · 3 cards" and Review (the Review screen has the rest), and "View queue";
- * or the empty state, whose button is not a primary one: Pick up has the action.
+ * Today's queue (S11), grouped by subject as Review's is once two have something due (C12): each
+ * problem its title and topic, each deck its name and "15 cards due"; Review has the rest. How many
+ * are due is in the line of numbers and on Start review, not here. Or the empty state, whose button
+ * is not a primary one: Pick up has the action.
  */
-export function DueForReview({
-  due,
-  estimateSeconds,
-}: {
-  due: readonly QueueRow[];
-  estimateSeconds: number | null | undefined;
-}) {
-  const about = aboutMinutes(estimateSeconds);
+export function DueForReview({ due }: { due: readonly QueueRow[] }) {
   return (
     <section className="mc-today-section" aria-labelledby="mc-today-due">
-      <header className="mc-today-section-head">
-        <h2 id="mc-today-due">Due for review</h2>
-        <span className="mc-today-count">
-          {due.length}
-          {about && due.length > 0 ? ` · ${about}` : ""}
-        </span>
-        <Link className="mc-today-more" to={REVIEW}>
-          View queue
-        </Link>
-      </header>
+      <h2 className="mc-today-section-title" id="mc-today-due">
+        Due for review
+      </h2>
       {due.length === 0 ? (
         <div className="mc-today-empty">
           <CalendarCheck className="lucide" aria-hidden="true" />
@@ -57,41 +75,9 @@ export function DueForReview({
           </Link>
         </div>
       ) : (
-        <table className="mc-today-table">
-          <thead className="mc-sr-only">
-            <tr>
-              <th scope="col">Problem</th>
-              <th scope="col">Topic</th>
-              <th scope="col">Review</th>
-            </tr>
-          </thead>
-          <tbody>
-            {due.map((row) => {
-              const name = rowName(row);
-              const pill = pillOf(row);
-              const to = rowAddress(row);
-              return (
-                <tr key={rowKey(row)}>
-                  <td>
-                    <Link className="mc-today-problem" to={to}>
-                      {name}
-                    </Link>
-                  </td>
-                  <td>{pill && <TopicPill name={pill} />}</td>
-                  <td className="mc-today-action">
-                    <Link
-                      className="mc-button mc-today-small"
-                      to={to}
-                      aria-label={`Review ${name}`}
-                    >
-                      Review
-                    </Link>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <DueGroups rows={due} heading="h3" labels="several-due">
+          {(group) => <DueList rows={group.rows} />}
+        </DueGroups>
       )}
     </section>
   );

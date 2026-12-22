@@ -1,11 +1,12 @@
-/* Cards & quizzes (S9) and a lesson's deck and quizzes. Theme variables only. */
+/* Cards & quizzes (S9, C4). Theme variables only. */
 
 .mc-cards-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--mc-ui-space-3);
+  gap: var(--mc-ui-space-2) var(--mc-ui-space-3);
+  margin-bottom: var(--mc-ui-space-3);
 }
 
 .mc-cards-study {
@@ -16,21 +17,12 @@
 }
 
 .mc-cards-line {
-  margin: var(--mc-ui-space-2) 0 0;
+  margin: 0;
 }
 
-.mc-cards-scroll {
-  overflow-x: auto;
-}
-
-/* The state dot sits in a narrow first column. */
-.mc-rv-table .mc-cards-dot {
-  width: 1%;
-  padding-right: 0;
-}
-
-.mc-cards-dot .mc-dot {
-  display: flex;
+.mc-cards-line b {
+  color: var(--mc-color-ink);
+  font-weight: 600;
 }
 
 .mc-cards-empty {
@@ -40,13 +32,19 @@
   color: var(--mc-color-slate);
 }
 
-/* A deck folds open into its parts (P5): the chevron before its name and the parts' count after it. */
+/* Opened at a topic, its rows are not against the edge of the window. */
+.mc-cards-topic > tr {
+  scroll-margin-block: var(--mc-ui-space-3);
+}
+
+/* A topic folds open into its parts (P5): the chevron before its name and the parts' count after it. */
 .mc-cards-chevron {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: calc(20px * var(--mc-text-scale));
   height: calc(20px * var(--mc-text-scale));
+  margin-left: calc(-20px * var(--mc-text-scale) - 6px);
   margin-right: 6px;
   padding: 0;
   border: none;
@@ -67,38 +65,66 @@
   height: calc(14px * var(--mc-text-scale));
 }
 
-/* "10 parts", in the muted 13 px after the deck's name. */
+/* The chevron hangs before the name, so a name that wraps goes on under itself. */
+tr.mc-cards-folding {
+  --list-indent: calc(20px * var(--mc-text-scale) + 6px);
+}
+
+/* "10 parts", in the muted 13 px after the topic's name. */
 .mc-cards-parts {
   margin-left: 8px;
   color: var(--mc-color-muted);
   font-size: calc(13px * var(--mc-text-scale));
+  white-space: nowrap;
 }
 
-/* A part's name, indented under its deck's. */
-tr.mc-cards-part .mc-rv-name {
-  padding-left: calc(52px * var(--mc-text-scale));
+/* A part's name, or a quiz's, indented under its topic's. */
+tr.mc-cards-part {
+  --list-indent: calc(44px * var(--mc-text-scale));
+}
+
+tr.mc-cards-part .mc-row-link {
+  font-weight: 400;
+}
+
+/* A topic with several quizzes and no cards, whose name is not a link. */
+.mc-cards-name {
+  font-weight: 500;
+}
+
+/* The bar and "3 of 5"; the tick and "5 of 5". A box of its own, which the cell centres. */
+.mc-cards-known,
+.mc-cards-quiz {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  width: max-content;
+  max-width: 100%;
+  gap: 2px 8px;
+}
+
+/* A quiz's link, which its cell fills: the fill under the pointer says it is not the row's. */
+a.mc-cards-quiz {
+  border-radius: var(--mc-ui-radius-control);
+  color: inherit;
+  text-decoration: none;
+}
+
+.mc-row-second:hover > a.mc-cards-quiz {
+  background: var(--mc-color-paper200);
+  box-shadow: 0 0 0 5px var(--mc-color-paper200);
   color: var(--mc-color-ink);
 }
 
 /* "3 due", in the action's colours as the Continue pill is. */
-.mc-cards-due,
-.mc-cards-passed {
+.mc-cards-due {
   display: inline-block;
   padding: 1px 7px;
   border-radius: 4px;
+  background: var(--mc-color-action-fill);
+  color: var(--mc-color-action-text);
   font-size: calc(12.5px * var(--mc-text-scale));
   font-weight: 600;
   line-height: 1.4;
   white-space: nowrap;
-}
-
-.mc-cards-due {
-  background: var(--mc-color-action-fill);
-  color: var(--mc-color-action-text);
-}
-
-.mc-cards-passed {
-  margin-left: 8px;
-  background: var(--mc-color-successSoft);
-  color: var(--mc-color-successText);
 }

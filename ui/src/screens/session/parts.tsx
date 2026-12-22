@@ -11,7 +11,10 @@ export function Frame({ children }: { children: ReactNode }) {
   );
 }
 
-/** A 4 px bar in the action colour with "4 of 14" at its end. */
+/**
+ * A 4 px bar in the action colour with "4 of 14" at its end: the one place that says the count (C7),
+ * so it is also what a screen reader hears when the next one comes.
+ */
 export function Progress({ at, of, label }: { at: number; of: number; label: string }) {
   return (
     <div className="mc-session-progress">
@@ -25,7 +28,7 @@ export function Progress({ at, of, label }: { at: number; of: number; label: str
       >
         <span style={{ width: `${of === 0 ? 0 : Math.min(100, (at / of) * 100)}%` }} />
       </div>
-      <span className="mc-session-position">
+      <span className="mc-session-position" aria-live="polite">
         {at} of {of}
       </span>
     </div>

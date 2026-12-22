@@ -1,8 +1,8 @@
 /*
  * Open where you left off (#364, docs/architecture/ui.md, "Where you left off"): the list's place
  * and the problem last opened are kept in `localStorage` while the setting is on; after a restart
- * the app opens on Today, which offers to continue the problem left half done, and Problems in the
- * sidebar opens the list as it was. A place that is gone leads to the list, and a place kept by an
+ * the app opens on Today, which offers to continue the problem left half done, a subject's row in the
+ * sidebar opens the tab last open in it (C9), and Problems opens the list as it was. A place that is gone leads to the list, and a place kept by an
  * older version (1 or 2, which only nightlies wrote) is dropped, not converted.
  */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -30,7 +30,14 @@ function start(path: string, mock: Mock = createMockApi()) {
 
 const click = (element: Element) => act(async () => fireEvent.click(element));
 const nav = () => within(screen.getByRole("navigation", { name: "Main" }));
-const press = (name: "Today" | "Problems" | "Learn") => click(nav().getByRole("link", { name }));
+/** Goes to a place: a subject's are the tabs of its page, and a problem's bar has Problems itself. */
+async function press(name: "Today" | "Problems" | "Learn") {
+  const link = nav().queryByRole("link", { name });
+  if (link) return click(link);
+  await click(nav().getByRole("link", { name: "Algorithms" }));
+  const tab = screen.getByRole("tab", { name: new RegExp(`^${name}`) });
+  if (tab.getAttribute("aria-selected") !== "true") await click(tab);
+}
 const onToday = () => screen.findByRole("heading", { level: 1, name: "Today" });
 const onList = () => screen.findByRole("table");
 const onProblem = () => screen.findByRole("heading", { level: 1, hidden: true, name: /./ });
@@ -241,6 +248,41 @@ test("the switch in Settings clears what was kept when it goes off, and keeps th
   expect(written.opened.pathname + written.opened.search).toBe(opened);
 });
 
+test("the tab last open in a subject is kept, and only a place is read as one", async () => {
+  start("/problems");
+  await onList();
+  cleanup();
+  expect(JSON.parse(kept() ?? "null").tabs).toEqual({ algorithms: "problems" });
+  expect(readKept()?.tabs).toEqual({ algorithms: "problems" });
+
+  // Kept before a subject had a page: read as it is, with no tab.
+  keep(place());
+  expect(readKept()).toEqual(place());
+  keep(place({ tabs: { algorithms: "problems", "system-design": "roadmap", other: 3 } }));
+  expect(readKept()?.tabs).toEqual({ algorithms: "problems" });
+  for (const junk of [null, [], "learn", { algorithms: null }]) {
+    keep(place({ tabs: junk }));
+    expect(readKept()).toEqual(place());
+  }
+});
+
+test("with the setting off, a subject's row opens Learn after a restart", async () => {
+  const mock = createMockApi();
+  mock.data.settings.remember_place = false;
+  start("/problems", mock);
+  await onList();
+  // In the page's life the tab is still the one left.
+  await press("Today");
+  await click(nav().getByRole("link", { name: "Algorithms" }));
+  await onList();
+  cleanup();
+  expect(kept()).toBeNull();
+  const app = start("/", mock);
+  await onToday();
+  await click(nav().getByRole("link", { name: "Algorithms" }));
+  expect(app.at()).toBe("/learn");
+});
+
 test("the switch says what it does, in the words of Problems", async () => {
   start("/settings?section=practice");
   expect(await screen.findByRole("switch", { name: PLACE })).toBeTruthy();
@@ -405,6 +447,7 @@ test("what the app writes, it reads back as it was", () => {
           search: fc.constantFrom("", "?topic=Stack", "?set=blind-75&text=a+b"),
           list: fc.record({ key: fc.constantFrom("", "topic=Stack"), scrollTop: scroll }),
         }),
+        tabs: fc.constantFrom(undefined, { algorithms: "problems" }, { "system-design": "cards" }),
       }),
       (value) => {
         keep(value);

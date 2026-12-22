@@ -873,25 +873,18 @@ fn drafts_stars_settings_the_machine_and_packs() {
     assert_eq!(timer["timer_on_typing"], false);
     assert_eq!(timer["remember_place"], false);
     assert_eq!(mcp.ok("get_settings", json!({}))["timer_on_typing"], false);
-    assert_eq!(settings["folded_sections"], json!([]));
-    let folded = mcp.ok(
-        "update_settings",
-        json!({"folded_sections": ["system-design"]}),
-    );
-    assert_eq!(folded["folded_sections"], json!(["system-design"]));
-    assert_eq!(folded["timer_on_typing"], false);
-    assert_eq!(
-        mcp.ok("get_settings", json!({}))["folded_sections"],
-        json!(["system-design"])
-    );
-    let unfolded = mcp.ok("update_settings", json!({"folded_sections": []}));
-    assert_eq!(unfolded["folded_sections"], json!([]));
     assert_eq!(settings["open_decks"], json!([]));
     let open = mcp.ok(
         "update_settings",
         json!({"open_decks": ["system-design/foundations"]}),
     );
     assert_eq!(open["open_decks"], json!(["system-design/foundations"]));
+    assert_eq!(settings["open_topics"], json!(null));
+    let open = mcp.ok(
+        "update_settings",
+        json!({"open_topics": ["system-design/foundations"]}),
+    );
+    assert_eq!(open["open_topics"], json!(["system-design/foundations"]));
     let sizes = json!({"code_size_px": 18, "app_text_percent": 125});
     let changed = mcp.ok("update_settings", sizes);
     assert_eq!(changed["code_size_px"], 18);

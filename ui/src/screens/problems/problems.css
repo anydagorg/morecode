@@ -1,38 +1,27 @@
 /* The Problems screen (docs/design/mvp.md, "Problems"). Colours come from the theme, as everywhere. */
 
-/* The window never scrolls: the page is as high as the pane, and only the table scrolls in it. */
+/*
+ * Algorithms' page is as high as the pane while Problems is open (`../subject.css`), and only the table
+ * scrolls in it.
+ */
 .mc-problems {
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-}
-
-.mc-problems-inner {
-  box-sizing: border-box;
   display: flex;
   flex: 1;
   flex-direction: column;
   gap: var(--mc-ui-space-3);
-  width: 100%;
   min-height: 0;
-  max-width: calc(880px + 96px);
-  margin: 0 auto;
-  padding: 44px 48px 20px;
 }
 
-.mc-problems-head {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.mc-problems-sub {
+/* What the filters keep, and how much of it is solved. */
+.mc-problems-count {
   margin: 0;
   color: var(--mc-color-slate);
 }
 
-/* One row of filters, a rule under it. */
+/*
+ * One row of filters, a rule under it. At 1000 px of window it has 664 px: the search takes what the
+ * selects and the star leave, 150 px at least, and under that the row wraps.
+ */
 .mc-filters {
   display: flex;
   flex-wrap: wrap;
@@ -45,8 +34,7 @@
 .mc-search {
   position: relative;
   display: flex;
-  flex: 1 1 calc(120px * var(--mc-text-scale));
-  max-width: calc(320px * var(--mc-text-scale));
+  flex: 1 1 calc(150px * var(--mc-text-scale));
   align-items: center;
 }
 
@@ -60,9 +48,9 @@
 }
 
 .mc-search input,
-.mc-filters select {
-  min-height: var(--mc-ui-control-md);
-  padding: var(--mc-ui-space-1) 10px;
+.mc-filter,
+.mc-starred-only {
+  height: calc(32px * var(--mc-text-scale));
   border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
   border-radius: var(--mc-ui-radius-control);
   background: var(--mc-color-card);
@@ -70,57 +58,61 @@
 
 .mc-search input {
   width: 100%;
-  padding-left: calc(32px * var(--mc-text-scale));
+  padding: 0 4px 0 calc(30px * var(--mc-text-scale));
 }
 
-/* A select with its label before it: small, in the label's muted colour. */
+/*
+ * A select that names itself. Its width is fixed, so that choosing a value moves nothing: Set has room
+ * for "NeetCode 150" and Status for "Not solved", and a long topic is cut.
+ */
 .mc-filter {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--mc-color-muted);
-  font-size: var(--mc-ui-text-md);
-}
-
-.mc-filter select {
-  max-width: calc(92px * var(--mc-text-scale));
+  flex: none;
+  width: calc(96px * var(--mc-text-scale));
   padding: 0 6px;
   color: var(--mc-color-ink);
   font-size: var(--mc-ui-text-md);
+  text-overflow: ellipsis;
 }
 
-/* Starred only: a toggle, with the In progress fill when it is on. */
-.mc-chip {
+.mc-filter-set {
+  width: calc(128px * var(--mc-text-scale));
+}
+
+.mc-filter-status {
+  width: calc(104px * var(--mc-text-scale));
+}
+
+/* Starred only: a star that toggles, filled in amber on the In progress fill when it is on. */
+.mc-starred-only {
   display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: 5px;
-  min-height: var(--mc-ui-control-md);
-  padding: 0 10px;
-  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
-  border-radius: var(--mc-ui-radius-control);
-  background: var(--mc-color-card);
-  color: var(--mc-color-ink);
-  font-size: var(--mc-ui-text-md);
-  font-weight: 500;
+  justify-content: center;
+  width: calc(32px * var(--mc-text-scale));
+  padding: 0;
   cursor: pointer;
 }
 
-.mc-chip:hover {
+.mc-starred-only:hover {
   background: var(--mc-color-paper100);
 }
 
-.mc-chip[aria-pressed="true"] {
+.mc-starred-only[aria-pressed="true"] {
   background: var(--mc-color-warningSoft);
-  color: var(--mc-color-warningText);
 }
 
-.mc-chip .lucide,
 .mc-topics-hidden .lucide {
   width: calc(14px * var(--mc-text-scale));
   height: calc(14px * var(--mc-text-scale));
 }
 
-.mc-chip .lucide {
+.mc-starred-only .lucide {
+  width: calc(16px * var(--mc-text-scale));
+  height: calc(16px * var(--mc-text-scale));
+  color: var(--mc-color-slate);
+}
+
+.mc-starred-only[aria-pressed="true"] .lucide {
   color: var(--mc-color-warning);
   fill: currentColor;
 }
@@ -136,60 +128,54 @@
   fill: currentColor;
 }
 
-/* Positioned, so the rows' text for screen readers scrolls here and does not stretch the page. */
+/* The list scrolls here (`.mc-list` is positioned, so its text for screen readers does too). */
 .mc-table-view {
-  position: relative;
   flex: 0 1 auto;
   min-height: 0;
   overflow: auto;
+  /* `useRowLayout` holds the row in view itself. */
+  overflow-anchor: none;
 }
 
 /* Fixed columns: which rows are drawn must not change their widths. */
 .mc-table {
-  width: 100%;
-  min-width: calc(560px * var(--mc-text-scale));
-  border-collapse: separate;
-  border-spacing: 0;
   table-layout: fixed;
+  --list-row-height: var(--mc-ui-row-list);
+  --list-end-width: calc(32px * var(--mc-text-scale));
 }
 
-.mc-table th,
-.mc-table td {
-  height: var(--mc-ui-row-list);
-  padding: 0 var(--mc-ui-space-2);
-  overflow: hidden;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The headers are in the label style. */
+/* The headers stay in view, with a rule of their own. */
 .mc-table th {
   position: sticky;
   top: 0;
   z-index: 1;
+  height: var(--mc-ui-row-list);
   border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
   background: var(--mc-color-card);
-  color: var(--mc-color-muted);
-  font-size: var(--mc-ui-text-sm);
-  font-weight: 600;
-  letter-spacing: 0.02em;
 }
 
-.mc-table td {
-  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
-}
-
-.mc-table td.mc-spacer {
+.mc-list-table.mc-table tbody .mc-list-spacer,
+.mc-list-table.mc-table tbody .mc-list-spacer td {
+  flex: 1;
   padding: 0;
   border: 0;
 }
 
-.mc-table td.mc-col-star {
+.mc-list-table.mc-table tbody tr:first-child,
+.mc-list-table.mc-table tbody tr:first-child td {
+  border-top: 0;
+}
+
+/* Both topics show under the name; a column cuts what does not fit, and its tooltip has them all. */
+.mc-topics {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mc-list-table.mc-table .mc-list-end {
   padding: 0 2px;
 }
 
-.mc-table th.mc-col-star,
 .mc-col-star {
   width: calc(40px * var(--mc-text-scale));
 }
@@ -210,8 +196,7 @@
   cursor: pointer;
 }
 
-.mc-row:hover td,
-.mc-row:focus-within td {
+.mc-list-table .mc-row:focus-within {
   background: var(--mc-color-paper);
 }
 
@@ -223,17 +208,8 @@
 
 /* The problem left half done: its row tinted in the chrome's colour, and the Open mark (an
  * `ActionPill`). */
-.mc-row.mc-row-open td {
+.mc-list-table tbody .mc-row.mc-row-open {
   background: var(--mc-color-paper100);
-}
-
-/* A long title gives way, so that the mark after it stays in view. */
-.mc-row-open .mc-title {
-  display: inline-block;
-  max-width: calc(100% - 64px * var(--mc-text-scale));
-  overflow: hidden;
-  text-overflow: ellipsis;
-  vertical-align: middle;
 }
 
 .mc-star {

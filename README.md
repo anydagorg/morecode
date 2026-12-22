@@ -73,17 +73,17 @@ solution in the editor, then:
 
 Stuck? Open a hint, one at a time, or the solution.
 
-**3. Follow the learning path.** Once Two Sum says **Accepted**, open **Learn** in the sidebar:
-Arrays & Hashing comes first, and each topic leads to the next.
+**3. Follow the learning path.** Once Two Sum says **Accepted**, open **Algorithms** in the sidebar, at its
+**Learn** tab: Arrays & Hashing comes first, and each topic leads to the next.
 
 ## What it does
 
 ### Start from today
 
-The app opens on Today: one line with your streak and your numbers (solved, in review, mastered,
-cards known), the problems and decks due for review with their topic, the topic to pick up in each
-subject, your progress by topic, and this week's seven days with your best streak. No daily goal: a
-day counts when you solve a problem, do a review, answer a card or read a lesson.
+The app opens on Today: one line with your streak and your numbers (due and the time it takes,
+solved, cards known), the problems and decks due for review, the topic to pick up in each subject,
+and this week's seven days with your best streak. No daily goal: a day counts when you
+solve a problem, do a review, answer a card or read a lesson.
 
 <p align="center">
   <picture>
@@ -157,7 +157,7 @@ The same pages open beside a problem, so you can read without leaving your code.
 
 ### Study system design
 
-System design has its own section beside Algorithms: a lesson path, flashcards and quizzes, all in
+System design has its own page beside Algorithms: a lesson path, flashcards and quizzes, all in
 the same Today and Review. The **Foundations** lesson covers networking, API design, data modeling,
 database indexing, caching, sharding, consistent hashing, CAP theorem, back-of-the-envelope
 estimation and the interview guide. Its parts are read one at a time, then practised with a deck of
@@ -173,7 +173,7 @@ estimation and the interview guide. Its parts are read one at a time, then pract
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/system-design-cards-dark.png">
-    <img src="docs/assets/system-design-cards.png" alt="Cards & quizzes for System design: the Foundations deck with its 50 cards, 12 known, 3 due and a Study button">
+    <img src="docs/assets/system-design-cards.png" alt="Cards & quizzes for System design: Foundations open into its ten parts, each with how many of its cards are known and its quiz, and the button Study the 3 due">
   </picture>
 </p>
 

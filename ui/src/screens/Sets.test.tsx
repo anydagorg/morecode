@@ -45,7 +45,7 @@ test("the Set filter offers All and the packs' sets", async () => {
   expect(
     Array.from(setSelect().querySelectorAll("option"), (one) => [one.value, one.textContent]),
   ).toEqual([
-    ["", "All"],
+    ["", "Set"],
     ["blind-75", "Blind 75"],
   ]);
   expect(setSelect().value).toBe("");
@@ -82,15 +82,13 @@ test("a set holds only its own problems", async () => {
   set.sections = [{ title: null, problems: ["merge-k-sorted-lists", "two-sum"] }];
   await open("/problems?set=blind-75", mock);
   await waitFor(() => expect(titles()).toEqual([TWO, MERGE]));
-  expect(screen.getByRole("status").textContent).toBe(
-    "2 problems · 1 solved · by topic, easiest first",
-  );
+  expect(screen.getByRole("status").textContent).toBe("2 of 3 problems · 1 solved");
 });
 
 test("the other filters apply inside a set, and clearing them clears the set too", async () => {
   const { location } = await open("/problems?set=blind-75&status=unsolved");
   await waitFor(() => expect(titles()).toEqual([LONGEST, MERGE]));
-  expect(screen.getByText("2 of 3 problems · 1 solved · by topic, easiest first")).toBeTruthy();
+  expect(screen.getByText("2 of 3 problems · 1 solved")).toBeTruthy();
 
   await act(async () =>
     fireEvent.change(screen.getByRole("combobox", { name: "Difficulty" }), {

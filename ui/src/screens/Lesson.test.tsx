@@ -27,6 +27,8 @@ function open(path: string, mock: Mock = createMockApi()) {
 
 const click = (element: Element) => act(async () => fireEvent.click(element));
 const main = () => within(screen.getByRole("main"));
+/** Learn is drawn: the first tab of its subject's page, whose title is the subject (C9). */
+const onLearn = () => screen.findByText(/^\d+ of \d+ topics done$/);
 const heading = (name: string) => screen.findByRole("heading", { level: 1, name });
 /** Learn's row of a topic, by its name. */
 const row = (name: string) => {
@@ -42,7 +44,7 @@ const readButton = () => screen.getByRole("button", { name: "Read" });
 
 test("Learn lists every topic of the path under its group, each row to its lesson", async () => {
   open("/learn");
-  await heading("Learn");
+  await onLearn();
   expect(
     main().getByText(
       "20 topics, easiest first. Start with any one: read its lesson, then solve its problems.",
@@ -96,7 +98,7 @@ test("a lesson has its breadcrumb, its facts, its parts, its problems and the wa
   const { at } = open("/learn/sliding-window");
   await heading("Sliding Window");
   const crumbs = within(main().getByRole("navigation", { name: "Breadcrumb" }));
-  expect(crumbs.getByRole("link", { name: "Learn" }).getAttribute("href")).toBe("/learn");
+  expect(crumbs.getByRole("link", { name: "Algorithms" }).getAttribute("href")).toBe("/learn");
   expect(crumbs.queryByRole("link", { name: "Learning path" })).toBeNull();
 
   // The facts are one line under the title, the topic before it a link.
@@ -139,8 +141,10 @@ test("a lesson has its breadcrumb, its facts, its parts, its problems and the wa
   const practice = within(main().getByRole("region", { name: "Practice this topic" }));
   expect(practice.getByText("0 of 1 solved")).toBeTruthy();
   const problem = practice.getByRole("link", { name: new RegExp(LONGEST) });
-  expect(problem.textContent).toContain("Medium");
-  expect(within(problem).getByRole("img").getAttribute("aria-label")).toBe("In progress");
+  expect(problem.getAttribute("aria-label")).toBe(`${LONGEST}, solve`);
+  const row = problem.closest("li") as HTMLElement;
+  expect(row.textContent).toContain("Medium");
+  expect(within(row).getByRole("img").getAttribute("aria-label")).toBe("In progress");
   // Opened from here, a problem leads back to the part it was opened from.
   expect(problem.getAttribute("href")).toBe(
     "/problems/longest-substring?from=wiki&page=fixed-window",
@@ -219,7 +223,7 @@ test("Read marks every part of the lesson, and the topic's state follows on Lear
   expect(main().queryByRole("link", { name: /^Solve / })).toBeNull();
 
   await act(() => router.navigate("/learn"));
-  await heading("Learn");
+  await onLearn();
   expect(state("Arrays & Hashing")).toBe("Done");
   expect(main().getByText("1 of 20 topics done")).toBeTruthy();
 
@@ -230,7 +234,7 @@ test("Read marks every part of the lesson, and the topic's state follows on Lear
   await waitFor(() => expect(readButton().getAttribute("aria-pressed")).toBe("false"));
   expect(mock.requests).toContain("DELETE /api/wiki/hash-map-lookup/read");
   await act(() => router.navigate("/learn"));
-  await heading("Learn");
+  await onLearn();
   expect(state("Arrays & Hashing")).toBe("In progress");
 });
 
@@ -239,7 +243,7 @@ test("Read marks each part of a lesson of several, and only those not read yet",
   const api = createApi({ baseUrl: "http://mock", fetch: mock.fetch });
   await api.client.PUT("/api/wiki/{slug}/read", { params: { path: { slug: "fixed-window" } } });
   const { router } = open("/learn/sliding-window/fixed-window", mock);
-  await heading("Sliding Window");
+  await heading("Fixed window");
   const before = mock.requests.length;
   await click(readButton());
   await waitFor(() => expect(readButton().getAttribute("aria-pressed")).toBe("true"));
@@ -250,7 +254,7 @@ test("Read marks each part of a lesson of several, and only those not read yet",
   ]);
   // Read, with a problem not solved: in progress, not done.
   await act(() => router.navigate("/learn"));
-  await heading("Learn");
+  await onLearn();
   expect(state("Sliding Window")).toBe("In progress");
 });
 
@@ -263,7 +267,7 @@ test("a lesson with no problem is done once it is read", async () => {
   await click(readButton());
   await waitFor(() => expect(readButton().getAttribute("aria-pressed")).toBe("true"));
   await act(() => router.navigate("/learn"));
-  await heading("Learn");
+  await onLearn();
   expect(state("Big-O")).toBe("Done");
 });
 
@@ -291,7 +295,7 @@ test("a refused unmark of one part says so, though the lesson is no longer read"
     return Response.json({ slug, read: false, read_at: null });
   });
   open("/learn/sliding-window/fixed-window", mock);
-  await heading("Sliding Window");
+  await heading("Fixed window");
   expect(readButton().getAttribute("aria-pressed")).toBe("true");
   await click(readButton());
   // Two parts are unmarked, so the lesson is not read; the third's refusal is still said.
@@ -386,7 +390,7 @@ test("says when there is no such topic, no path at all, or no answer", async () 
     } satisfies Schemas["Path"]),
   );
   open("/learn", empty);
-  expect(await screen.findByText("No problem pack has a learning path to show.")).toBeTruthy();
+  expect(await screen.findByText("No Algorithms pack has a learning path to show.")).toBeTruthy();
 
   document.body.replaceChildren();
   const broken = createMockApi();
@@ -409,7 +413,7 @@ test("while topics are hidden, the lesson names no problem that is not solved", 
 
   document.body.replaceChildren();
   open("/learn/sliding-window/fixed-window", mock);
-  await heading("Sliding Window");
+  await heading("Fixed window");
   expect(main().queryByText(LONGEST)).toBeNull();
   expect(main().getByText("1 more is not listed while topics are hidden.")).toBeTruthy();
   expect(main().queryByRole("link", { name: /^Solve / })).toBeNull();
@@ -438,6 +442,73 @@ test("a problem's Lesson tab shows its topic's lesson, with its parts and Read",
   await waitFor(() =>
     expect(panel.getByRole("button", { name: "Read" }).getAttribute("aria-pressed")).toBe("true"),
   );
+});
+
+test("a part after the overview is titled with the part, its topic in the breadcrumb and its own facts (C5)", async () => {
+  const { at } = open("/learn/sliding-window/fixed-window");
+  await heading("Fixed window");
+  expect(main().getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  // The topic is in the header once: the breadcrumb's link to the overview.
+  const crumbs = () => within(main().getByRole("navigation", { name: "Breadcrumb" }));
+  const topic = crumbs().getByRole("link", { name: "Sliding Window" });
+  expect(topic.getAttribute("href")).toBe("/learn/sliding-window");
+  expect(document.querySelector(".mc-lesson-head")?.textContent).not.toContain("Sliding Window");
+  // An algorithms part has no cards to count.
+  expect(document.querySelector(".mc-lesson-facts")?.textContent).toMatch(
+    /^Part 3 of 3 · \d+ min read$/,
+  );
+
+  await click(topic);
+  expect(at()).toBe("/learn/sliding-window");
+  await heading("Sliding Window");
+  expect(crumbs().queryByRole("link", { name: "Sliding Window" })).toBeNull();
+});
+
+test("the overview leaves out a group that has the topic's own name (C5)", async () => {
+  const mock = createMockApi();
+  const real = await createApi({ baseUrl: "http://mock", fetch: mock.fetch }).client.GET(
+    "/api/path",
+    {},
+  );
+  const path = real.data as Schemas["Path"];
+  mock.on("GET /api/path", () =>
+    Response.json({
+      ...path,
+      topics: path.topics.map((one) =>
+        one.slug === "sliding-window" ? { ...one, group: one.name } : one,
+      ),
+    } satisfies Schemas["Path"]),
+  );
+  open("/learn/sliding-window", mock);
+  await heading("Sliding Window");
+  expect(document.querySelector(".mc-lesson-facts")?.textContent).toMatch(
+    /^\d+ min read · builds on Two Pointers · 0 of 1 solved$/,
+  );
+});
+
+test("the Lesson tab has the part's title and facts too, its topic over them as the way back (C5)", async () => {
+  open("/problems/longest-substring");
+  await heading(LONGEST);
+  await click(screen.getByRole("tab", { name: "Lesson" }));
+  const panel = within(screen.getByRole("tabpanel"));
+  const title = (name: string) => panel.findByRole("heading", { level: 2, name });
+  const facts = () => document.querySelector(".mc-ws-lesson .mc-lesson-facts")?.textContent;
+  await title("Sliding Window");
+  expect(facts()).toMatch(
+    /^Core patterns · \d+ min read · builds on Two Pointers · 0 of 1 solved$/,
+  );
+  // On the overview the topic is the title, and nothing is over it.
+  expect(panel.queryByRole("button", { name: "Sliding Window" })).toBeNull();
+
+  await click(panel.getByRole("button", { name: /^In this lesson/ }));
+  await click(panel.getByRole("button", { name: "Fixed window" }));
+  await title("Fixed window");
+  expect(panel.queryByRole("heading", { name: "Sliding Window" })).toBeNull();
+  expect(facts()).toMatch(/^Part 3 of 3 · \d+ min read$/);
+
+  await click(panel.getByRole("button", { name: "Sliding Window" }));
+  expect(document.activeElement).toBe(await title("Sliding Window"));
+  expect(await panel.findByText("Keep a window over the input and slide it.")).toBeTruthy();
 });
 
 test("with topics hidden, the Lesson tab names none until Show", async () => {
@@ -491,7 +562,7 @@ async function withOneRead() {
 test("from 1000 px a lesson's parts are a contents list beside the text, with ticks and the count (S14)", async () => {
   windowIs(true);
   const { at } = open("/learn/sliding-window/fixed-window", await withOneRead());
-  await heading("Sliding Window");
+  await heading("Fixed window");
   // A part is its own page, so the list is drawn again after a link is followed.
   const contents = () => within(main().getByRole("navigation", { name: "Parts" }));
   expect(contents().getByText("In this lesson")).toBeTruthy();
@@ -526,7 +597,7 @@ test("from 1000 px a lesson's parts are a contents list beside the text, with ti
 test("in a narrow window a lesson's parts are folded to one line that names the open part and the count (P1)", async () => {
   windowIs(false);
   open("/learn/sliding-window/variable-window", await withOneRead());
-  await heading("Sliding Window");
+  await heading("Variable window");
   const bar = main().getByRole("button", { name: /^In this lesson/ });
   expect(bar.textContent).toBe("In this lesson2. Variable window1 of 3 read");
   expect(bar.getAttribute("aria-expanded")).toBe("false");
@@ -540,7 +611,7 @@ test("in a narrow window a lesson's parts are folded to one line that names the 
 test("the folded line opens the list: every part in order, the open one marked, the read one ticked", async () => {
   windowIs(false);
   open("/learn/sliding-window/fixed-window", await withOneRead());
-  await heading("Sliding Window");
+  await heading("Fixed window");
   const bar = main().getByRole("button", { name: /^In this lesson/ });
   await click(bar);
   expect(bar.getAttribute("aria-expanded")).toBe("true");
@@ -565,7 +636,7 @@ test("the folded line opens the list: every part in order, the open one marked, 
 test("picking a part goes to it and the list is folded again there", async () => {
   windowIs(false);
   const { at } = open("/learn/sliding-window/fixed-window", await withOneRead());
-  await heading("Sliding Window");
+  await heading("Fixed window");
   await click(main().getByRole("button", { name: /^In this lesson/ }));
   await click(
     within(main().getByRole("navigation", { name: "Parts" })).getByRole("link", {

@@ -1002,8 +1002,8 @@ fn settings_and_the_machine() {
             "app_text_percent",
             "remember_place",
             "timer_on_typing",
-            "folded_sections",
             "open_decks",
+            "open_topics",
         ],
     );
     assert_eq!(home.ok(&["config", "get", "theme"]), "system\n");
@@ -1033,26 +1033,13 @@ fn settings_and_the_machine() {
         home.ok(&["config", "set", "timer_on_typing", "on"]),
         "timer_on_typing = true\n"
     );
-    // Folded sections: subjects, one or a list, or none.
-    assert_eq!(home.ok(&["config", "get", "folded_sections"]), "[]\n");
-    assert_eq!(
-        home.ok(&["config", "set", "folded_sections", "system-design"]),
-        "folded_sections = [\"system-design\"]\n"
-    );
-    assert_eq!(
-        home.json(&[
-            "config",
-            "set",
-            "folded_sections",
-            "algorithms, system-design"
-        ])["folded_sections"],
-        serde_json::json!(["algorithms", "system-design"])
-    );
-    home.refused(&["config", "set", "folded_sections", "cooking"]);
-    assert_eq!(
-        home.json(&["config", "set", "folded_sections", "none"])["folded_sections"],
-        serde_json::json!([])
-    );
+    // The sidebar has no sections to fold: the setting is gone.
+    for refused in [
+        &["config", "get", "folded_sections"][..],
+        &["config", "set", "folded_sections", "none"],
+    ] {
+        contains(&home.refused(refused), &["folded_sections"]);
+    }
     assert_eq!(
         home.json(&["config", "set", "theme", "paper"])["theme"],
         "paper"
@@ -2030,6 +2017,16 @@ fn study_part_studies_the_cards_of_one_lesson_part() {
     assert_eq!(
         home.ok(&["config", "set", "open_decks", "none"]),
         "open_decks = []\n"
+    );
+    // So is which topics are open on Learn.
+    assert_eq!(home.ok(&["config", "get", "open_topics"]), "null\n");
+    assert_eq!(
+        home.ok(&["config", "set", "open_topics", "system-design/caching"]),
+        "open_topics = [\"system-design/caching\"]\n"
+    );
+    assert_eq!(
+        home.ok(&["config", "set", "open_topics", "none"]),
+        "open_topics = []\n"
     );
 }
 

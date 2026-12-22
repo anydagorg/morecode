@@ -1,5 +1,5 @@
 /*
- * Settings, at the right of a problem's bar: it opens the quick panel, whose All settings goes to
+ * Settings, an icon at the right of a problem's bar (C10): it opens the quick panel, whose All settings goes to
  * the Settings page (docs/architecture/ui.md, "The quick panel"). The sidebar's Settings is a link
  * to the page itself (`Sidebar.tsx`).
  */
@@ -24,11 +24,11 @@ export function SettingsButton({ className }: { className: string }) {
         aria-haspopup="dialog"
         aria-expanded={quick}
         aria-controls={quick ? "mc-quick-settings" : undefined}
+        aria-label="Settings"
         title="Settings"
         onClick={() => setQuick((open) => !open)}
       >
         <SlidersHorizontal aria-hidden="true" />
-        <span className="mc-side-text">Settings</span>
       </button>
       {quick && button.current && (
         <QuickSettings

@@ -69,7 +69,7 @@ way: https://claude.ai/artifact/JttgsvWad2DWFYzujCVDYS.
 | B4 | "Stuck? Reread" opens the Lesson tab at the part it names; the problem's Related reading is cut. Links write `/learn/…` addresses, not `/wiki/…`. |
 | B5 | A lesson part ends with "Next: <part> →"; the last part ends with Read and "Next topic: <topic> →". Read is offered on the last part only. |
 | B6 | Cut, as each is shown elsewhere: Today's Progress by topic; Today's due table down to the titles, their topic and Review; Review's Coming up, and How it works folded once a first review is done; Learn's status chip; the lesson's facts table, as one line under the title; the `{ }` tile, for the topic's own drawing; the Settings panel from the sidebar (the sidebar opens the page; the panel stays in the problem's bar) and its Code row; Problems' second count. |
-| B7 | One word for each thing: Today (the sidebar said Home); Learn for the topics screen's title; System, Paper, Paper dark for the theme, in that order, in the panel and on the page; "3 due today · 11 in review" before the streak's "One review today keeps it". |
+| B7 | One word for each thing: Today (the sidebar said Home); Learn for the topics screen's title; System, Paper, Paper dark for the theme, in that order, in the panel and on the page; "3 due today · 11 in review" before the streak's "One review today keeps it". Today's line now says "6 due · about 116 min", without "in review" (C12). |
 | B8 | The timer starts on the first change to the code, with a setting to turn that off. The play button stays. |
 | B9 | Ctrl K finds lessons and their parts too, under Lessons, above Problems. |
 | B10 | The logo is the mark alone, ink frame and accent dot, with no tile, in the sidebar and in the problem's bar: the app icon's drawing. |
@@ -89,17 +89,17 @@ work: a sample pack drives the build and the tests, and the real pack comes last
 
 | ID | Decision |
 |---|---|
-| S1 | The sidebar has a section per subject. Search, Today and Review on top, then "Algorithms" (Problems, Learn) and "System design" (Cards & quizzes, Learn), Settings at its foot. A section's label folds it to its name and what is due in it ("2 decks due"), and the fold is remembered. In the rail a label is a short line. A third subject is a third section. |
+| S1 | The sidebar has a section per subject. Search, Today and Review on top, then "Algorithms" (Problems, Learn) and "System design" (Cards & quizzes, Learn), Settings at its foot. A section's label folds it to its name and what is due in it ("2 decks due"), and the fold is remembered. In the rail a label is a short line. A third subject is a third section. Replaced by C9. |
 | S2 | A subject comes from its packs: `pack.toml` names its `subject`, and the packs we ship are `algorithms`. A section shows only when a pack of its subject is installed, so without a system design pack the app is as it was. |
-| S3 | Inside System design, Cards & quizzes comes before Learn, as Problems comes before Learn. |
-| S4 | A section's places say their section in a small label over the title ("System design", then "Learn"); the titles stay Problems, Learn and Cards & quizzes. |
+| S3 | Inside System design, Cards & quizzes comes before Learn, as Problems comes before Learn. Replaced by C9. |
+| S4 | A section's places say their section in a small label over the title ("System design", then "Learn"); the titles stay Problems, Learn and Cards & quizzes. Replaced by C9. |
 | S5 | System design's Learn and lessons are the algorithms screens: groups, easiest first, plain dots, Continue on the current topic (B13, B14). Where Algorithms says "2 of 6 solved", it says "6 of 14 known". |
 | S6 | A system design topic is Done when its lesson is read and every card is known, In progress as soon as either has started (as M10). A quiz never holds a topic back. |
 | S7 | A flashcard shows its question, then its answer, then **I got it wrong** and **I got it right** (keys 1 and 2). A wrong card comes back before the session ends and starts its days again; a right one comes back on day 1, 3, 7 and 30, as problems do (M4). A card is known while its last answer was right. |
 | S8 | A quiz is multiple-choice questions, each checked at once with why and a link to the lesson part. The best score is kept; 8 of 10 or more passes. Quizzes do not come back in Review. |
-| S9 | Cards & quizzes is the counterpart of Problems: one row per topic, tabs Flashcards and Quizzes, and "Study the N due", the section's own review. |
-| S10 | A card session or a quiz opens full screen like a problem, with the problem's bar: one back named after where it was opened from (B3), its name and pills, and a counter where Run and Submit are. |
-| S11 | Today and Review hold both subjects in one queue. A deck with due cards is one row ("Caching · System design · 3 cards") between the problems. |
+| S9 | Cards & quizzes is the counterpart of Problems: one row per topic, tabs Flashcards and Quizzes, and "Study the N due", the section's own review. Its tabs are replaced by C4. |
+| S10 | A card session or a quiz opens full screen like a problem, with the problem's bar: one back named after where it was opened from (B3), its name and pills, and a counter where Run and Submit are. Its pills are dropped, and its counter made the score, by C7. |
+| S11 | Today and Review hold both subjects in one queue. A deck with due cards is one row ("Caching · System design · 3 cards") between the problems. On Review, a group per subject replaces "between the problems" and the pill (C2), and on Today too (C12). |
 | S12 | The Review badge counts the queue's rows: a deck with due cards counts once. |
 | S13 | Today's Pick up has one card per section with something half done; its line of numbers adds "32 of 160 cards known". |
 | S14 | A lesson's parts are a contents list beside the text, in both sections: "In this lesson", a tick on each part read, the open one marked, "2 of 4 read", in view while the page scrolls. Under about 1250 px of window, and in a problem's Lesson tab, it is a row of underlined tabs with the same ticks. Replaces the row of part buttons (M8). The narrow form is replaced by P1. |
@@ -121,9 +121,34 @@ pictures are also on the branch `assets/polish-0.8`. Issues #477 to #483, milest
 | P2 | No icon over a lesson's title. A topic with no drawing of its own shows no icon anywhere, and the "open frame" fallback, which looked like the logo, is gone. Topics with a drawing keep it on Today's card and in a problem's pills (#478). |
 | P3 | A key is shown once, on the button it presses: Space on Show answer, 1 and 2 on the two answers, Enter on Check and Next. The hint lines under the card and the quiz go (#479). |
 | P4 | The done dot's tick is drawn at the dot's full size on a 16-unit grid, so it is centred and sharp at every text size (#480). |
-| P5 | A deck on Cards & quizzes folds open into its lesson parts, each with its counts and its own Study. Every lesson part ends with "Practice this part": its cards, and its quiz when one belongs to it. Today and Review still show one row per deck. Route, CLI and MCP (#481). |
+| P5 | A deck on Cards & quizzes folds open into its lesson parts, each with its counts and its own Study. Every lesson part ends with "Practice this part": its cards, and its quiz when one belongs to it. Today and Review still show one row per deck. Route, CLI and MCP (#481). A part's own Study is replaced by its row, which has its quiz too, by C4. The last part's "Practice this topic" is replaced in System design by C11. |
 | P6 | Updates live in a card over Settings at the foot of the sidebar: "Up to date · Check", then "MoreCode 0.8.0 · Download", then a bar with "37 of 91 MB", then "Restart to update". Downloading waits for the click; the timed checks stay. Hovering shows the release's notes (a nightly's: its commits). Settings › Updates keeps all it has (#482). |
 | P7 | Settings › Appearance has a primary colour: green (the default), blue (the logo's), purple, rose or graphite, each with a light and a dark shade in the theme files. The done dots follow it; the success colours stay green. Route, CLI and MCP (#483). |
+
+## The consistency round (agreed 2026-12-22)
+
+Version 0.9.0 brings the screens back in line before data engineering and machine learning content
+arrive. System design put one long topic, decks and quizzes on screens drawn for twenty short topics
+and 150 problems, and a third and a fourth subject would repeat what went wrong. Each of the twelve
+changes was chosen from the app as it is beside the app with the change drawn in, at
+https://claude.ai/artifact/4bfwKCBBTUURJgv7ZDASzD. The pictures are also on the branch
+`assets/consistency-0.9`. The eight rules behind the changes are in
+[`design/mvp.md`](design/mvp.md), "Rules for every screen". Issues #495 to #506, milestone 0.9.0.
+
+| ID | Decision |
+|---|---|
+| C1 | In a list the name is the last thing to shrink. From 760 px of list width, columns leave in a set order before the name loses a character (on Review: If you pass, Last done, then Difficulty), and a name that still does not fit wraps onto a second line. Under 760 px a row is two lines, the name and then its facts in muted 13 px, with no column headers. Review, Problems, Cards & quizzes and Today's due list (#495). |
+| C2 | Review's Due today is a group per subject under Learn's label ("Algorithms · 5 problems", "System design · 1 deck"), each with columns that fit its rows: a deck has Due, Known (Learn's bar, "12 of 50") and Last studied. The subject pill goes, as the label says it, and so does "If you pass", which the step's tooltip says. A new subject is a new group. Changes S11's "between the problems" (#496). |
+| C3 | A row has no button. The whole row is the link, a chevron at its right marks it, and the row under the pointer fills, as rows on Problems and Learn behave. Take, Retake, Study, Again, Start and Review leave the rows of Cards & quizzes, Today, Review and a lesson's practice. A screen's one primary button stays (#497). |
+| C4 | Cards & quizzes is one list with no tabs. A topic folds open into its parts (P5), and a part's row has its cards known, with Learn's bar, and its quiz: a tick and the best score, or an empty dot. The Group, Cards and Questions columns and the "passed" pill go. The line under the title is "12 of 50 cards known · 2 of 10 quizzes passed". Changes S9's tabs (#498). |
+| C5 | A lesson part is titled with the part ("Caching"). The breadcrumb carries the topic, and the facts are the part's own: "Part 6 of 11 · 6 min read · 0 of 5 cards known". The overview keeps the topic's title and totals, and leaves its group out of the line where the group has the topic's own name (#499). |
+| C6 | On Learn, a topic whose parts have cards or a quiz of their own folds open into them, as a deck does: a chevron, an indent, "11 parts", and each part with its tick, its minutes and its cards. Continue marks the next unread part, and the counter counts parts ("6 of 11 parts read"). One topic is "1 topic", and a group that holds one topic of its own name draws no label. Algorithms' Learn does not change. Changes S5 (#500). |
+| C7 | A card session and a quiz say the count once, by the progress line. The bar's counter is the score ("1 right so far"), the subject and topic pills go, as the back says where the session came from, and the page is white. The bar is C10's: the mark alone, Settings as its icon. Changes S10's pills (#501). |
+| C8 | A list's header is the title with its count beside it ("Problems", then "152 problems · 48 solved"), and one row of filters down to 1000 px of window. A select shows its own name (Set, Topic, Difficulty, Status) until a value is chosen, and Starred only is a star that toggles. "by topic, easiest first" leaves the count lines, and every page of the sidebar starts 28 px from the top, where it started 44. Changes B13's wording on Problems (#502). |
+| C9 | The sidebar has one row per subject: Search, Today and Review, then Algorithms, System design and every other subject installed, and Settings at its foot. A subject's row opens its page, titled with the subject, with its places as tabs in Review's style (Learn, then Problems or Cards & quizzes), each with its count. The row opens the tab that was open last. The section's name over a title goes. Addresses do not change. Replaces S1, S3 and S4, and changes B7, B12 and C8: Learn, Problems and Cards & quizzes have no title of their own, and Problems' count is the first line under the tabs (#503). |
+| C10 | The problem's bar shows the mark alone (B10 said so, and the bar still wrote MoreCode). Reset and Settings are icons with their names as tooltips; Run keeps its icon and its word, Submit its word. The problem's name is cut only when the bar has no room left (#504). |
+| C11 | The last part of a lesson ends with "Practice this part", then "The whole topic" in two rows: its flashcards and its quizzes ("2 of 10 passed"), each opening Cards & quizzes at the topic. It no longer lists every quiz a second time. Algorithms keeps its list of problems there. Changes P5's "Practice this topic" (#505). |
+| C12 | Today says what is due once: "6 due · about 116 min" in the line of numbers, and "Start review · 6" on the button, as on Review. The count beside "Due for review", View queue, "48 in review" and "0 mastered" go. The due list is grouped by subject as on Review (C2), so a deck has no pill, and its count follows its name ("15 cards due") (#506). |
 
 ## Repository layout (target)
 
