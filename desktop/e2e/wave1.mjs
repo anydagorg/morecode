@@ -1030,7 +1030,7 @@ try {
       .waitFor();
     assert.equal(await main.getByRole("link", { name: /^Quiz: / }).count(), 1);
     const flashcards = whole.getByRole("link", {
-      name: /^Flashcards: Foundations, 50 cards · new, /,
+      name: /^Flashcards, Foundations, 50 cards, /,
     });
     for (const row of [quizzes, flashcards]) {
       await row.click();

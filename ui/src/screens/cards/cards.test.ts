@@ -181,9 +181,8 @@ test("the dot of a topic's quizzes follows how many are passed (C11)", () => {
   expect(quizzesStatus([passed, passed])).toBe("done");
 });
 
-test("a lesson says of its topic's deck how many cards it has, how many are known and due (C11)", () => {
-  expect(deckMeta(deck("A", 50, 12, 15))).toBe("50 cards · 12 known · 15 due");
-  expect(deckMeta(deck("A", 50, 0, 1))).toBe("50 cards · 1 due");
-  expect(deckMeta(deck("A", 5, 5))).toBe("5 cards · 5 known");
-  expect(deckMeta(deck("A", 1))).toBe("1 card · new");
+test("a lesson says of its topic's deck how many cards it has, and how many are due (C11)", () => {
+  expect(deckMeta(deck("A", 50, 12, 15))).toBe("50 cards · 15 due");
+  expect(deckMeta(deck("A", 5, 5))).toBe("5 cards");
+  expect(deckMeta(deck("A", 1))).toBe("1 card");
 });

@@ -50,12 +50,9 @@ test("the last part ends with the whole topic in two rows, and no quiz listed ag
   const section = within(await whole());
   await section.findByRole("link", { name: /^Quizzes/ });
   const links = section.getAllByRole("link");
-  expect(links.map(said)).toEqual([
-    "Flashcards: Caching5 cards · 2 known · 3 due",
-    "Quizzes0 of 2 passed",
-  ]);
+  expect(links.map(said)).toEqual(["Flashcards5 cards · 3 due", "Quizzes0 of 2 passed"]);
   expect(links.map((link) => link.getAttribute("aria-label"))).toEqual([
-    "Flashcards: Caching, 5 cards · 2 known · 3 due, open in Cards & quizzes",
+    "Flashcards, Caching, 5 cards · 3 due, open in Cards & quizzes",
     "Quizzes, 0 of 2 passed, open in Cards & quizzes",
   ]);
   expect(links.map(dot)).toEqual(["In progress", "Not started"]);
@@ -65,7 +62,7 @@ test("the last part ends with the whole topic in two rows, and no quiz listed ag
   expect(main().queryByRole("link", { name: /^Quiz: / })).toBeNull();
 });
 
-test.each([/^Flashcards: Caching/, /^Quizzes/])(
+test.each([/^Flashcards, Caching/, /^Quizzes/])(
   "the whole topic's row %s opens Cards & quizzes with the topic open",
   async (name) => {
     const router = await open("/sd/learn/caching/cache-invalidation");
@@ -116,7 +113,7 @@ test("a topic with no quiz has the flashcards row alone", async () => {
     within(await whole())
       .getAllByRole("link")
       .map(said),
-  ).toEqual(["Flashcards: Caching5 cards · 2 known · 3 due"]);
+  ).toEqual(["Flashcards5 cards · 3 due"]);
 });
 
 test("an algorithms lesson still ends with its list of problems (C11)", async () => {
@@ -147,7 +144,7 @@ test("with no card due it says Study cards and takes every card", async () => {
     "/study/system-design/caching?all=1&from=wiki&page=cache-invalidation",
   );
   const deck = within(await whole()).getByRole("link", { name: /^Flashcards/ });
-  expect(said(deck)).toBe("Flashcards: Caching5 cards · 5 known");
+  expect(said(deck)).toBe("Flashcards5 cards");
   expect(dot(deck)).toBe("Done");
 });
 

@@ -184,8 +184,8 @@ function WholeTopic({ topic, subject }: { topic: Topic; subject: SubjectId }) {
           <PracticeRow
             to={cardsAt(topic.slug)}
             status={deckStatus(topic)}
-            name={`Flashcards: ${topic.name}`}
-            does={`${cards}, open in Cards & quizzes`}
+            name="Flashcards"
+            does={`${topic.name}, ${cards}, open in Cards & quizzes`}
           >
             <Meta>{cards}</Meta>
           </PracticeRow>
@@ -254,7 +254,7 @@ function Practice({
             name="Flashcards"
             does={studyDoes(topic)}
           >
-            <Meta>{`${plural(topic.cards, "card")}${topic.due > 0 ? ` · ${topic.due} due` : ""}`}</Meta>
+            <Meta>{deckMeta(topic)}</Meta>
           </PracticeRow>
         )}
         {quizzes.map((quiz) => (

@@ -76,14 +76,9 @@ export function quizzesStatus(quizzes: readonly Pick<Quiz, "passed">[]): Status 
   return passed === quizzes.length ? "done" : "progress";
 }
 
-/** What a lesson says of its topic's deck (C11): "50 cards · 12 known · 15 due", "50 cards · new". */
-export function deckMeta(deck: Pick<Deck, "known" | "due" | "cards">): string {
-  const counts = [
-    ...(deck.known > 0 ? [`${deck.known} known`] : []),
-    ...(deck.due > 0 ? [`${deck.due} due`] : []),
-  ];
-  return [plural(deck.cards, "card"), ...(counts.length > 0 ? counts : ["new"])].join(" · ");
-}
+/** What a lesson says of its topic's deck: "50 cards · 15 due", or "50 cards" when none is due. */
+export const deckMeta = (deck: Pick<Deck, "due" | "cards">): string =>
+  `${plural(deck.cards, "card")}${deck.due > 0 ? ` · ${deck.due} due` : ""}`;
 
 /** A deck's known cards in words: "6 of 14 known", or "new" before any card was answered. */
 export const knownLabel = (deck: Pick<Deck, "known" | "due" | "cards">): string =>

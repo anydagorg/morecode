@@ -402,8 +402,8 @@ screen: on its overview the breadcrumb "System design / Caching" and the facts "
 12 min read · builds on Requirements and estimates · 6 of 14 cards known"; on a part, the part's
 title and facts, its cards included (C5); the parts as above (S14). Every part ends with
 **Practice this part** (P5): the part's flashcards and, when one is its, its quiz. Its last part
-then has **The whole topic** (C11), with no count beside the heading, in two rows: **Flashcards:
-Foundations** ("50 cards · 12 known · 15 due", or "50 cards · new") and **Quizzes** ("2 of 10
+then has **The whole topic** (C11), with no count beside the heading, in two rows: **Flashcards**
+("50 cards · 15 due", or "50 cards" with none due) and **Quizzes** ("2 of 10
 passed"), whose dot is empty with none passed, half with some and done with all. Both open Cards &
 quizzes at the topic, open and in view (C4), and no quiz is listed there, as each part has offered
 its own. A topic with no quiz has the flashcards row only. Its primary button is **Study 3 cards**

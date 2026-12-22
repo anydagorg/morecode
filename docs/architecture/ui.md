@@ -1577,9 +1577,9 @@ other part at its own (`partPath`). From the top:
   and no quiz has no such section; see [hidden topics](#hidden-topics) for those left out. A topic
   with no lesson has no parts, and its page is the last.
 - **The whole topic** (`WholeTopic`, C11), **on the last part of a System design lesson only**, after
-  Practice this part, with no count beside the heading: **Flashcards: Foundations** with "50 cards ·
-  12 known · 15 due" (`deckMeta`; "50 cards · new" while none was answered) and the dot its row has
-  in [Cards & quizzes](#cards--quizzes), and **Quizzes** with "2 of 10 passed" and a dot that is not
+  Practice this part, with no count beside the heading: **Flashcards** with "50 cards · 15 due"
+  (`deckMeta`; "50 cards" with none due; the topic is in the link's name, for a screen reader) and
+  the dot its row has in [Cards & quizzes](#cards--quizzes), and **Quizzes** with "2 of 10 passed" and a dot that is not
   started with none passed, in progress with some and done with all (`quizzesStatus`). Both open
   `cardsAt(topic)`, `#/cards?topic=foundations`. The quizzes are `GET /api/quizzes?subject=&topic=`:
   a lesson shows without their row while they load, if they cannot be read, and when there is none.
