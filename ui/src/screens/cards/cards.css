@@ -19,18 +19,9 @@
   margin: var(--mc-ui-space-2) 0 0;
 }
 
-.mc-cards-scroll {
-  overflow-x: auto;
-}
-
-/* The state dot sits in a narrow first column. */
-.mc-rv-table .mc-cards-dot {
-  width: 1%;
-  padding-right: 0;
-}
-
-.mc-cards-dot .mc-dot {
-  display: flex;
+/* Room at the right for the widest of Study, Start, Again, Take and Retake. */
+.mc-cards-table {
+  --list-end-width: calc(68px * var(--mc-text-scale));
 }
 
 .mc-cards-empty {
@@ -47,6 +38,7 @@
   justify-content: center;
   width: calc(20px * var(--mc-text-scale));
   height: calc(20px * var(--mc-text-scale));
+  margin-left: calc(-20px * var(--mc-text-scale) - 6px);
   margin-right: 6px;
   padding: 0;
   border: none;
@@ -67,16 +59,25 @@
   height: calc(14px * var(--mc-text-scale));
 }
 
+/* The chevron hangs before the name, so a name that wraps goes on under itself. */
+tr.mc-cards-deck {
+  --list-indent: calc(20px * var(--mc-text-scale) + 6px);
+}
+
 /* "10 parts", in the muted 13 px after the deck's name. */
 .mc-cards-parts {
   margin-left: 8px;
   color: var(--mc-color-muted);
   font-size: calc(13px * var(--mc-text-scale));
+  white-space: nowrap;
 }
 
 /* A part's name, indented under its deck's. */
-tr.mc-cards-part .mc-rv-name {
-  padding-left: calc(52px * var(--mc-text-scale));
+tr.mc-cards-part {
+  --list-indent: calc(44px * var(--mc-text-scale));
+}
+
+tr.mc-cards-part .mc-list-name {
   color: var(--mc-color-ink);
 }
 

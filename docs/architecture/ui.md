@@ -19,7 +19,7 @@
 | `src/main.tsx` | Fonts, styles, the first theme, the hash router |
 | `src/App.tsx`, `src/routes.tsx` | The providers and the route table |
 | `src/addresses.ts` | The [addresses](#addresses) of the places, the one source for a link to them |
-| `src/components/` | [Shared parts](#shared-parts) that several screens draw: the status dot and the review step |
+| `src/components/` | [Shared parts](#shared-parts) that several screens draw: the status dot, the review step and the [lists](#lists) |
 | `src/shell/` | The [sidebar](#the-sidebar), the problem's bar and its [update button](#the-update-button), the [Settings page](#settings), the [data change](#changing-all-the-data), the [sandbox notice](#the-sandbox-notice), the error boundary, the loading, empty and error states, `useLoad`, and the [desktop bridge](desktop.md#the-bridge) (`desktop.ts`, a copy of the shell's file; `useDesktop()` is `null` without it), and the [text sizes](#text-sizes) |
 | `src/screens/` | One file per screen, with a folder beside it for a screen's parts |
 | `src/topics/` | A topic's [drawing](#topic-icons), by name; a topic with none gets no icon |
@@ -375,6 +375,57 @@ What #391 to #402 build on, with its rules in one place. Each has a test beside 
   list's count beside its title, on its baseline), `.mc-button-primary`
   (the action colours, on a `.mc-button` only; `a.mc-button` makes a link look like a button) and `.mc-sr-only`.
 
+### Lists
+
+Review's three tabs, Problems, Cards & quizzes' two and Today's due list are one kind of table, with
+one stylesheet, `components/list.css` (C1, [#495](https://github.com/anydagorg/morecode/issues/495)).
+**The name is the last thing to shrink**: it is never cut, other columns leave before it is narrow,
+and it wraps. A list is a `<div class="mc-list">`, a size container named `mc-list`, around a
+`<table class="mc-list-table">`; so the form follows the list's own width, whatever the sidebar or
+the window does. The cells say what they are, and a screen writes no rule for either form:
+
+| Class | The cell |
+|---|---|
+| `mc-list-state` | the [status dot](#shared-parts), before the name |
+| `mc-list-name` | the name, a `mc-list-link` when it is a link; `--list-indent` on the row moves it in, with what is under it |
+| `mc-list-fact` | a fact: a column when wide, on the second line when narrow |
+| `mc-list-leaves-1` … `-4` | a column that leaves, 1 first. One that is not also a `mc-list-fact` is in no two-line row |
+| `mc-list-due` | the due pill: before the end, at the right in both forms |
+| `mc-list-end` | the action, the mark or the star, at the right; `--list-end-width` is its width in two lines (28 px unless said) |
+
+- **Columns** from 760 px of list. The four widths are 74em, 62em, 56em and 50em of the list's text
+  (1036, 868, 784 and 700 px at 100%), each about where the name would have less than 23em (320 px),
+  so a larger text, whose columns are wider, reaches them sooner. With a list of at most 880 px, what
+  leaves first is not seen at 100%. A screen gives each column the number that fits what is beside it.
+
+  | List | Leaves, in order |
+  |---|---|
+  | Review, Due today | If you pass (1), Last solved (2), Difficulty (3) |
+  | Review, Upcoming and Mastered | Difficulty (3) |
+  | Problems | Topic (4) |
+  | Flashcards | Group (2), Cards (3) |
+  | Quizzes | Group (1), Questions (2), Topic (3) |
+  | Today | none |
+
+- **Two lines** under `max(760px, 44em)`, which is 760 px up to 125% text and more above it: the row
+  is a flex box, the name takes its first line, the facts wrap on the second, and the dot, the due pill
+  and the end are placed at the sides, with room kept for them. Under 32em (a browser's narrow window)
+  a list with due pills puts them and the action on the facts' line.
+- **For a screen reader** a row is the same in both forms. Chromium keeps the roles of a table
+  whose parts are laid out otherwise, and the header is hidden from sight only, so each fact still has
+  its column's name. Two rules follow: a **header has the same classes as its cells**, or it would
+  name the column beside it, and an **empty cell is not hidden**, for the same reason.
+- **The action** is `components/ListAction.tsx`: a 28 px button, a link named "Review Two Sum". With
+  an `icon` it is that icon alone in two lines, its word as the tooltip (Review, Today); without one
+  it keeps its word (Cards & quizzes).
+- A pill or a word in a fact that may be long takes `max-width: var(--list-fact-max, 150px)`, or the
+  class `mc-list-cut`: cut at that width in a column, at the list's in two lines.
+
+`components/list.test.tsx` holds the classes in every list, with names of 70 characters, and
+`desktop/e2e/layout.mjs` what needs a layout: at every size, no name cut, no action out of its list
+and no list that scrolls sideways, and in Chrome the same with long names and the rows a screen
+reader has in two lines.
+
 ## The update card
 
 `shell/UpdateCard.tsx`, at the foot of the [sidebar](#the-sidebar) above Settings, and
@@ -477,7 +528,7 @@ From the top:
   title (a link), its Topic pill (the main topic, left out while topics are [hidden](#hidden-topics);
   a switch in the quick settings over Today reads the reviews again, as `onBlindChange` asks) and a
   small **Review** button. The step, the difficulty and when it was last solved are the Review
-  screen's, not repeated here (B6). The table has its header for a screen reader only. The problem
+  screen's, not repeated here (B6). It is a [list](#lists), with its header for a screen reader only. The problem
   and the button open the problem as a review, as Start review does. With nothing due: "Nothing to
   review today. Solve a new problem and it comes back tomorrow." and **Find a problem**, an ordinary
   button, as Pick up has the action. The table is `queue`: at most five problems as the server says,
@@ -525,7 +576,7 @@ From the top:
   and the action colour once something is done; a day missed, or still to come, is quiet. The list
   is named "This week, day by day" and each day says its state to a screen reader ("Monday: done",
   "Thursday, today: nothing yet", "Friday: to come").
-- **Small windows.** The page is a size container: under 560 px the table drops its Topic column.
+- **Small windows.** The due list has [two lines](#lists) to a row, with the Topic under the name.
   Under 900 px the sidebar is the rail ([the sidebar](#the-sidebar)).
 
 The 16-week heat map, the area cards and Progress by topic are gone, with their tests: the learning
@@ -556,16 +607,17 @@ included: change them together.
   when not). **One list by topic, easiest topics first, that scrolls inside its pane**, no pages; the
   page itself never scrolls (`.mc-problems` is as high as the pane, only `.mc-table-view` scrolls).
   The path's order is the server's (`sort=path`): topic by topic, a topic's problems in pack order.
-  A click anywhere else on a row opens the problem.
+  A click anywhere else on a row opens the problem. It is a [list](#lists) with columns of fixed
+  widths, so that the rows drawn do not change them.
 - **The filters.** They fit on one row down to 1000 px of window with the sidebar open; the search
   takes what the others leave, and under 150 px of it the row wraps. A select is a
   `problems/FilterSelect.tsx`: its empty choice (`""`) reads its name, a chosen value takes the
   name's place, and `aria-label` keeps the name for a screen reader. The star is `.mc-starred-only`,
   with `aria-pressed` and its name as `aria-label` and tooltip. **Set** is a pack's set (Blind 75,
-  NeetCode 150): it keeps those problems, in the path's order, not the set's own, with no section titles. **Topic** finds a problem under any
-  of its topics. **Difficulty** is one; **Status** is Solved or **Not solved** (a problem
-  not started and one attempted). A pack with no set has no Set select. **Clear filters** clears them
-  all, the set too.
+  NeetCode 150): it keeps those problems, in the path's order, not the set's own, with no section
+  titles. **Topic** finds a problem under any of its topics. **Difficulty** is one; **Status** is
+  Solved or **Not solved** (a problem not started and one attempted). A pack with no set has no Set
+  select. **Clear filters** clears them all, the set too.
 - **Empty.** With Starred only and nothing starred: "No starred problems yet. Star a problem to find
   it here later." Otherwise "No problems match these filters." with **Clear filters**. A set that
   cannot be read shows the reason with **Try again** and **Show all problems**.
@@ -615,7 +667,7 @@ included: change them together.
   found three ways, with no sidebar item of its own:
   - **On the list** its row is tinted in the chrome's colour (`--mc-color-paper100`, hover
     included) with an **Open** mark after the title: the [action pill](#shared-parts), as Learn's
-    Continue is. A long title gives way so the mark stays in view.
+    Continue is. A long title wraps, and the mark follows its last word.
   - **In [Ctrl K](#the-jump-box)** it comes first when it matches.
   - **On [Today](#today)** Pick up offers to continue it.
 
@@ -627,9 +679,16 @@ included: change them together.
   (`shell/SolveTimer.tsx`).
 - **Topics** are shown in the order the server gives, the main one first, here and in a problem's
   Question tab. The topic filter finds a problem under any of them. Each is a pill; the column cuts
-  what does not fit, and the row's tooltip still holds the whole list.
-- **The table draws only the rows in view**, each the theme's `ui.row.list` high; a test holds a
-  keystroke over 1,000 problems under 16 ms. A row must therefore never wrap.
+  what does not fit, and the cell's tooltip still holds the whole list. In two lines all are shown.
+- **The table draws only the rows in view**; a test holds a keystroke over 1,000 problems under
+  16 ms. A row is at least the theme's `ui.row.list` high, and as high as its name and its topics
+  need, so its height is only known once it is drawn. `problems/useRowLayout.ts` measures the rows
+  drawn, after each draw and when the list's width changes, and `problems/rowLayout.ts` (pure, with
+  property tests) places every row from those heights; a row not drawn yet counts as their average.
+  When heights turn out other than they counted, the list is scrolled so that **the row at the top of
+  the view stays there**: scrolling up from the end, a resize and a new text size do not move it (the
+  browser's own `overflow-anchor` is off). The heights are kept, for one width and text size, while
+  the page lives, so the list left is found again at the same row.
 - **Stars** (`PUT`/`DELETE /api/stars/{slug}`) show at once and are sent one after another for each
   problem; a refused one goes back to what the server last confirmed, with a message. The star in a
   problem's bar is the same state, so a star changes on the row and in the workspace.
@@ -659,6 +718,7 @@ only show what `GET /api/reviews` says, through `reviews.ts`, and work out no da
   - **The tabs** are a `tablist` of **Due today**, **Upcoming** and **Mastered**, each with its
     count in the muted colour, over one `tabpanel` named by the current tab. The arrow keys, Home and
     End move between them (the tab in focus is the one with `tabindex=0`).
+    Each is a [list](#lists), which says what leaves and what is on a row's second line.
     **Due today** is `queue` (at most five problems, and the decks with cards due, the server's
     order; S11): Problem, Topic, Difficulty, Step, Last solved ("Today", "Yesterday", "3 days ago"),
     **If you pass** and a **Review** button. A deck (`DeckRow`) is its topic, the pill "System
@@ -1374,8 +1434,8 @@ Nothing counts a state: the server does.
   `POST /api/card-sessions`): every due card of the section across its decks, so it holds the N the
   button counts.
 - An empty tab says so; no path in the pack is an empty state; a failed read, an error with Try again.
-  The table scrolls sideways inside its own box in a narrow window; the window never scrolls
-  (`desktop/e2e/layout.mjs` walks both tabs).
+  Both tables are [lists](#lists), in two lines in a narrow window; neither a list nor the window
+  scrolls sideways (`desktop/e2e/layout.mjs` walks both tabs).
 
 ## A lesson
 
@@ -1771,7 +1831,7 @@ included (90, 100, 110, 125 or 150). `theme/sizes.ts` has the values; the server
   a jump, and the settings win over it.
 - **The app's text** is the theme's, scaled: `withTextSize` multiplies `ui.text`, `ui.leading`,
   `ui.control` and `ui.row`, so `useTheme().theme` and the `--mc-*` variables agree (the problem list
-  counts on the height of its rows). Spaces stay, so that more fits. A length written in a stylesheet
+  takes the least height of its rows from it). Spaces stay, so that more fits. A length written in a stylesheet
   that has to grow with the text (an icon, a column of a table) is
   `calc(15px * var(--mc-text-scale))`. The wiki's pictures are laid out in their own
   pixels and enlarged with `zoom`; a `--mc-ui-text-*` inside them is divided by the scale, as it has

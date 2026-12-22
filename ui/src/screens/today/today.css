@@ -1,10 +1,6 @@
 /* The Today screen (docs/design/mvp.md, "Today"). Colours come from the theme only (scripts/check-colours.mjs). */
 
 /* The page is the theme's page surface (white in Paper) from `.mc-main`; this box scrolls itself. */
-.mc-today .mc-page-inner {
-  container-type: inline-size;
-}
-
 .mc-today-date {
   margin: 0 0 4px;
   color: var(--mc-color-muted);
@@ -120,59 +116,21 @@
   margin-left: auto;
 }
 
-/* Due for review: a title, its topic and Review in a table with no box, a rule above and between rows. */
-.mc-today-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.mc-today-table td {
-  height: calc(40px * var(--mc-text-scale));
-  padding: 0 var(--mc-ui-space-2);
-  border-top: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
-}
-
-.mc-today-table td:first-child {
-  width: 40%;
-  padding-left: 0;
-}
-
-.mc-today-table td:last-child {
-  width: 1%;
-  padding-right: 0;
-}
-
-.mc-today-table tbody tr:hover {
-  background: var(--mc-color-paper);
-}
-
+/* Due for review: a list (components/list.css) whose names are 600. */
 .mc-today-problem {
-  color: var(--mc-color-ink);
   font-weight: 600;
-  text-decoration: none;
-}
-
-.mc-today-problem:hover {
-  text-decoration: underline;
-}
-
-.mc-today-action {
-  text-align: right;
-}
-
-/* A button in a table row is 28 px high. */
-.mc-today-small {
-  min-height: calc(28px * var(--mc-text-scale));
-  padding: 0 10px;
-  font-size: calc(13px * var(--mc-text-scale));
 }
 
 .mc-today-pill {
   display: inline-block;
   padding: 1px 7px;
   border-radius: 4px;
+  max-width: var(--list-fact-max, 240px);
+  overflow: hidden;
   font-size: calc(12.5px * var(--mc-text-scale));
   font-weight: 500;
+  text-overflow: ellipsis;
+  vertical-align: middle;
   white-space: nowrap;
 }
 
@@ -326,13 +284,6 @@
 .mc-today-day[data-state="today"] .mc-today-letter {
   color: var(--mc-color-ink);
   font-weight: 600;
-}
-
-/* A narrow main column: the table drops its Topic. */
-@container (max-width: 560px) {
-  .mc-today-table td:nth-child(2) {
-    display: none;
-  }
 }
 
 /* Pick up with a card per section (S13): the second under the first, 8px apart. */

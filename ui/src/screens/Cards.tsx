@@ -12,6 +12,7 @@ import { Link } from "react-router";
 import { CARDS, quizAddress, SYSTEM_DESIGN } from "../addresses";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
+import { ListAction } from "../components/ListAction";
 import { SectionLabel } from "../components/SectionLabel";
 import { StatusDot } from "../components/StatusDot";
 import { openDeck, useOpenDecks } from "../openDecks";
@@ -45,6 +46,18 @@ type Tab = "flashcards" | "quizzes";
 
 const here = { from: "cards" } as const;
 
+/*
+ * The columns that leave as the list narrows, those that say least first (components/list.css). The
+ * rows are in the groups' order, and "12 of 50 known" has the cards in it; most quizzes have the
+ * same number of questions, and a quiz's title says its topic or its part. In the two-line form a
+ * deck has how many cards are known under its name, a quiz its topic and its best score.
+ */
+const DECK_GROUP = "mc-list-leaves-2";
+const DECK_CARDS = "mc-list-leaves-3";
+const QUIZ_GROUP = "mc-list-leaves-1";
+const QUESTIONS = "mc-list-leaves-2";
+const QUIZ_TOPIC = "mc-list-fact mc-list-leaves-3";
+
 function GroupPill({ group }: { group: string | null }) {
   return group === null ? null : (
     <span className="mc-rv-pill mc-rv-topic" title={group}>
@@ -76,11 +89,11 @@ function DeckRow({
   const folded = parts.length >= 2;
   return (
     <>
-      <tr>
-        <td className="mc-cards-dot">
+      <tr className={folded ? "mc-cards-deck" : undefined}>
+        <td className="mc-list-state">
           <StatusDot status={deckStatus(deck)} />
         </td>
-        <td className="mc-rv-name">
+        <td className="mc-list-name">
           {folded && (
             <button
               type="button"
@@ -94,25 +107,21 @@ function DeckRow({
               {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
             </button>
           )}
-          <Link className="mc-rv-link" to={address}>
+          <Link className="mc-list-link" to={address}>
             {deck.name}
           </Link>
           {folded && <span className="mc-cards-parts">{plural(parts.length, "part")}</span>}
         </td>
-        <td>
+        <td className={DECK_GROUP}>
           <GroupPill group={deck.group} />
         </td>
-        <td className="mc-rv-muted">{plural(deck.cards, "card")}</td>
-        <td className="mc-rv-muted">{knownLabel(deck)}</td>
-        <td>{due && <span className="mc-cards-due">{deck.due} due</span>}</td>
-        <td className="mc-rv-end">
-          <Link
-            className={`mc-button mc-rv-review${due ? " mc-button-primary" : ""}`}
-            to={address}
-            aria-label={`${verb} ${deck.name}`}
-          >
-            {verb}
-          </Link>
+        <td className={`mc-list-muted ${DECK_CARDS}`}>{plural(deck.cards, "card")}</td>
+        <td className="mc-list-fact mc-list-muted">{knownLabel(deck)}</td>
+        <td className="mc-list-due">
+          {due && <span className="mc-cards-due">{deck.due} due</span>}
+        </td>
+        <td className="mc-list-end">
+          <ListAction to={address} word={verb} name={deck.name} primary={due} />
         </td>
       </tr>
       {open && parts.map((part) => <PartRow key={part.slug} deck={deck} part={part} />)}
@@ -128,22 +137,16 @@ function PartRow({ deck, part }: { deck: Deck; part: DeckPart }) {
   const address = openedFrom(studyOfPart(SYSTEM_DESIGN, deck, part), here);
   return (
     <tr className="mc-cards-part">
-      <td className="mc-cards-dot">
+      <td className="mc-list-state">
         <StatusDot status={deckStatus(part)} />
       </td>
-      <td className="mc-rv-name">{name}</td>
-      <td />
-      <td className="mc-rv-muted">{plural(part.cards, "card")}</td>
-      <td className="mc-rv-muted">{knownLabel(part)}</td>
-      <td>{due && <span className="mc-cards-due">{part.due} due</span>}</td>
-      <td className="mc-rv-end">
-        <Link
-          className={`mc-button mc-rv-review${due ? " mc-button-primary" : ""}`}
-          to={address}
-          aria-label={`${verb} ${name}`}
-        >
-          {verb}
-        </Link>
+      <td className="mc-list-name">{name}</td>
+      <td className={DECK_GROUP} />
+      <td className={`mc-list-muted ${DECK_CARDS}`}>{plural(part.cards, "card")}</td>
+      <td className="mc-list-fact mc-list-muted">{knownLabel(part)}</td>
+      <td className="mc-list-due">{due && <span className="mc-cards-due">{part.due} due</span>}</td>
+      <td className="mc-list-end">
+        <ListAction to={address} word={verb} name={name} primary={due} />
       </td>
     </tr>
   );
@@ -166,19 +169,23 @@ function Flashcards({
     );
   }
   return (
-    <div className="mc-cards-scroll">
-      <table className="mc-rv-table mc-cards-table">
+    <div className="mc-list">
+      <table className="mc-list-table mc-cards-table">
         <thead>
           <tr>
-            <th scope="col" className="mc-cards-dot">
+            <th scope="col" className="mc-list-state">
               <span className="mc-sr-only">State</span>
             </th>
             <th scope="col">Deck</th>
-            <th scope="col">Group</th>
-            <th scope="col">Cards</th>
+            <th scope="col" className={DECK_GROUP}>
+              Group
+            </th>
+            <th scope="col" className={DECK_CARDS}>
+              Cards
+            </th>
             <th scope="col">Known</th>
             <th scope="col">Due</th>
-            <th scope="col" className="mc-rv-end">
+            <th scope="col" className="mc-list-end">
               <span className="mc-sr-only">Study</span>
             </th>
           </tr>
@@ -213,33 +220,34 @@ function QuizRow({ quiz, group }: { quiz: Quiz; group: string | null }) {
   const taken = quiz.attempts > 0;
   return (
     <tr>
-      <td className="mc-cards-dot">
+      <td className="mc-list-state">
         <StatusDot status={quizStatus(quiz)} />
       </td>
-      <td className="mc-rv-name">
-        <Link className="mc-rv-link" to={address}>
+      <td className="mc-list-name">
+        <Link className="mc-list-link" to={address}>
           {quiz.title}
         </Link>
       </td>
-      <td>
-        <span className="mc-rv-muted">{quiz.topic}</span>
+      <td className={`mc-list-muted ${QUIZ_TOPIC}`}>
+        <span className="mc-list-cut" title={quiz.topic}>
+          {quiz.topic}
+        </span>
       </td>
-      <td>
+      <td className={QUIZ_GROUP}>
         <GroupPill group={group} />
       </td>
-      <td className="mc-rv-muted">{plural(quiz.question_count, "question")}</td>
-      <td className="mc-rv-muted">
+      <td className={`mc-list-muted ${QUESTIONS}`}>{plural(quiz.question_count, "question")}</td>
+      <td className="mc-list-fact mc-list-muted">
         {bestLabel(quiz)}
         {quiz.passed && <span className="mc-cards-passed">passed</span>}
       </td>
-      <td className="mc-rv-end">
-        <Link
-          className={`mc-button mc-rv-review${taken ? "" : " mc-button-primary"}`}
+      <td className="mc-list-end">
+        <ListAction
           to={address}
-          aria-label={`${taken ? "Retake" : "Take"} ${quiz.title}`}
-        >
-          {taken ? "Retake" : "Take"}
-        </Link>
+          word={taken ? "Retake" : "Take"}
+          name={quiz.title}
+          primary={!taken}
+        />
       </td>
     </tr>
   );
@@ -254,19 +262,25 @@ function Quizzes({ path, quizzes }: { path: Path; quizzes: readonly Quiz[] }) {
     );
   }
   return (
-    <div className="mc-cards-scroll">
-      <table className="mc-rv-table mc-cards-table">
+    <div className="mc-list">
+      <table className="mc-list-table mc-cards-table">
         <thead>
           <tr>
-            <th scope="col" className="mc-cards-dot">
+            <th scope="col" className="mc-list-state">
               <span className="mc-sr-only">State</span>
             </th>
             <th scope="col">Quiz</th>
-            <th scope="col">Topic</th>
-            <th scope="col">Group</th>
-            <th scope="col">Questions</th>
+            <th scope="col" className={QUIZ_TOPIC}>
+              Topic
+            </th>
+            <th scope="col" className={QUIZ_GROUP}>
+              Group
+            </th>
+            <th scope="col" className={QUESTIONS}>
+              Questions
+            </th>
             <th scope="col">Best</th>
-            <th scope="col" className="mc-rv-end">
+            <th scope="col" className="mc-list-end">
               <span className="mc-sr-only">Take</span>
             </th>
           </tr>

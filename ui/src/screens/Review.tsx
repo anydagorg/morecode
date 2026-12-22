@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { PROBLEMS, SYSTEM_DESIGN } from "../addresses";
 import { useApi } from "../api/context";
 import { blindSettled, onBlindChange } from "../blind";
+import { ListAction } from "../components/ListAction";
 import { ReviewStep, reviewStepOf } from "../components/ReviewStep";
 import {
   dayLabel,
@@ -36,6 +37,23 @@ import {
 } from "./review/queue";
 import "./review/review.css";
 
+/*
+ * The columns that leave as the list narrows, in this order (components/list.css): If you pass, Last
+ * done, then Difficulty, which is on the second line again in the two-line form.
+ */
+const IF_PASSED = "mc-list-leaves-1";
+const LAST = "mc-list-leaves-2";
+const DIFFICULTY = "mc-list-fact mc-list-leaves-3";
+
+/** The class of a column's header: when it leaves, as its cells do. */
+const LEAVES: Readonly<Record<string, string>> = {
+  "": "mc-list-end",
+  Difficulty: DIFFICULTY,
+  "Last solved": LAST,
+  "Last done": LAST,
+  "If you pass": IF_PASSED,
+};
+
 /** The problem's main topic, or none while topics are hidden until a problem is solved. */
 function TopicPill({ review }: { review: ReviewOf }) {
   const { topics, topics_hidden: hidden } = review.problem;
@@ -55,26 +73,26 @@ function DifficultyPill({ review }: { review: ReviewOf }) {
 /** The step the problem is on, none when it has none: a mastered one. */
 function StepCell({ review }: { review: ReviewOf }) {
   const step = reviewStepOf(review.step);
-  return <td>{step !== null && <ReviewStep step={step} />}</td>;
+  return <td className="mc-list-fact">{step !== null && <ReviewStep step={step} />}</td>;
 }
 
 function Row({ review, tab }: { review: ReviewOf; tab: Tab }) {
   const { problem } = review;
   return (
     <tr>
-      <td className="mc-rv-name">
-        <Link className="mc-rv-link" to={problemPath(problem.slug, { from: "review" })}>
+      <td className="mc-list-name">
+        <Link className="mc-list-link" to={problemPath(problem.slug, { from: "review" })}>
           {problem.title}
         </Link>
       </td>
-      <td>
+      <td className="mc-list-fact">
         <TopicPill review={review} />
       </td>
-      <td>
+      <td className={DIFFICULTY}>
         <DifficultyPill review={review} />
       </td>
       {tab === "mastered" ? (
-        <td className="mc-rv-muted">
+        <td className="mc-list-fact mc-list-muted">
           {review.mastered_on === null ? "" : formatDay(review.mastered_on)}
         </td>
       ) : (
@@ -82,20 +100,19 @@ function Row({ review, tab }: { review: ReviewOf; tab: Tab }) {
           <StepCell review={review} />
           {tab === "due" ? (
             <>
-              <td className="mc-rv-muted">{lastSolvedLabel(review)}</td>
-              <td>{ifPassedLabel(review)}</td>
-              <td className="mc-rv-end">
-                <Link
-                  className="mc-button mc-rv-review"
+              <td className={`mc-list-muted ${LAST}`}>{lastSolvedLabel(review)}</td>
+              <td className={IF_PASSED}>{ifPassedLabel(review)}</td>
+              <td className="mc-list-end">
+                <ListAction
                   to={problemPath(problem.slug, { from: "review" })}
-                  aria-label={`Review ${problem.title}`}
-                >
-                  Review
-                </Link>
+                  word="Review"
+                  name={problem.title}
+                  icon={Play}
+                />
               </td>
             </>
           ) : (
-            <td>
+            <td className="mc-list-fact">
               {review.days !== null && review.day !== null && dayLabel(review.days, review.day)}
             </td>
           )}
@@ -114,22 +131,20 @@ function DeckRow({ deck }: { deck: DeckOf }) {
   const to = rowAddress(deck);
   return (
     <tr>
-      <td className="mc-rv-name">
-        <Link className="mc-rv-link" to={to}>
+      <td className="mc-list-name">
+        <Link className="mc-list-link" to={to}>
           {deck.name}
         </Link>
       </td>
-      <td>
+      <td className="mc-list-fact">
         <span className="mc-rv-pill mc-rv-topic">{SUBJECT_NAMES[deck.subject]}</span>
       </td>
-      <td className="mc-rv-cards">{dueCards(deck)}</td>
-      <td className="mc-rv-muted">{knownWords(deck)}</td>
-      <td className="mc-rv-muted">{lastDoneLabel(deck)}</td>
-      <td>{DECK_IF_PASSED}</td>
-      <td className="mc-rv-end">
-        <Link className="mc-button mc-rv-review" to={to} aria-label={`Review ${deck.name}`}>
-          Review
-        </Link>
+      <td className={`mc-rv-cards ${DIFFICULTY}`}>{dueCards(deck)}</td>
+      <td className="mc-list-fact mc-list-muted">{knownWords(deck)}</td>
+      <td className={`mc-list-muted ${LAST}`}>{lastDoneLabel(deck)}</td>
+      <td className={IF_PASSED}>{DECK_IF_PASSED}</td>
+      <td className="mc-list-end">
+        <ListAction to={to} word="Review" name={deck.name} icon={Play} />
       </td>
     </tr>
   );
@@ -174,7 +189,7 @@ function Heads({ names }: { names: readonly string[] }) {
         {names.map((name, at) => (
           // The heads of one table never move.
           // biome-ignore lint/suspicious/noArrayIndexKey: a fixed row
-          <th key={at} scope="col" className={name === "" ? "mc-rv-end" : undefined}>
+          <th key={at} scope="col" className={LEAVES[name]}>
             {name === "" ? <span className="mc-sr-only">Review</span> : name}
           </th>
         ))}
@@ -186,14 +201,16 @@ function Heads({ names }: { names: readonly string[] }) {
 function Table({ reviews, tab }: { reviews: readonly ReviewOf[]; tab: Tab }) {
   if (reviews.length === 0) return <Empty tab={tab} />;
   return (
-    <table className="mc-rv-table">
-      <Heads names={HEADS[tab]} />
-      <tbody>
-        {reviews.map((review) => (
-          <Row key={review.problem.slug} review={review} tab={tab} />
-        ))}
-      </tbody>
-    </table>
+    <div className="mc-list">
+      <table className="mc-list-table">
+        <Heads names={HEADS[tab]} />
+        <tbody>
+          {reviews.map((review) => (
+            <Row key={review.problem.slug} review={review} tab={tab} />
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -202,18 +219,20 @@ function DueTable({ rows }: { rows: readonly QueueRow[] }) {
   if (rows.length === 0) return <Empty tab="due" />;
   const decks = rows.some((row) => row.kind === "deck");
   return (
-    <table className="mc-rv-table">
-      <Heads names={decks ? DUE_WITH_DECKS : HEADS.due} />
-      <tbody>
-        {rows.map((row) =>
-          row.kind === "deck" ? (
-            <DeckRow key={rowKey(row)} deck={row} />
-          ) : (
-            <Row key={rowKey(row)} review={row} tab="due" />
-          ),
-        )}
-      </tbody>
-    </table>
+    <div className="mc-list">
+      <table className="mc-list-table">
+        <Heads names={decks ? DUE_WITH_DECKS : HEADS.due} />
+        <tbody>
+          {rows.map((row) =>
+            row.kind === "deck" ? (
+              <DeckRow key={rowKey(row)} deck={row} />
+            ) : (
+              <Row key={rowKey(row)} review={row} tab="due" />
+            ),
+          )}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

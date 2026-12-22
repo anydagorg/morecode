@@ -131,60 +131,54 @@
   fill: currentColor;
 }
 
-/* Positioned, so the rows' text for screen readers scrolls here and does not stretch the page. */
+/* The list scrolls here (`.mc-list` is positioned, so its text for screen readers does too). */
 .mc-table-view {
-  position: relative;
   flex: 0 1 auto;
   min-height: 0;
   overflow: auto;
+  /* `useRowLayout` holds the row in view itself. */
+  overflow-anchor: none;
 }
 
 /* Fixed columns: which rows are drawn must not change their widths. */
 .mc-table {
-  width: 100%;
-  min-width: calc(560px * var(--mc-text-scale));
-  border-collapse: separate;
-  border-spacing: 0;
   table-layout: fixed;
+  --list-row-height: var(--mc-ui-row-list);
+  --list-end-width: calc(32px * var(--mc-text-scale));
 }
 
-.mc-table th,
-.mc-table td {
-  height: var(--mc-ui-row-list);
-  padding: 0 var(--mc-ui-space-2);
-  overflow: hidden;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The headers are in the label style. */
+/* The headers stay in view, with a rule of their own. */
 .mc-table th {
   position: sticky;
   top: 0;
   z-index: 1;
+  height: var(--mc-ui-row-list);
   border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
   background: var(--mc-color-card);
-  color: var(--mc-color-muted);
-  font-size: var(--mc-ui-text-sm);
-  font-weight: 600;
-  letter-spacing: 0.02em;
 }
 
-.mc-table td {
-  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
-}
-
-.mc-table td.mc-spacer {
+.mc-list-table.mc-table tbody .mc-list-spacer,
+.mc-list-table.mc-table tbody .mc-list-spacer td {
+  flex: 1;
   padding: 0;
   border: 0;
 }
 
-.mc-table td.mc-col-star {
+.mc-list-table.mc-table tbody tr:first-child,
+.mc-list-table.mc-table tbody tr:first-child td {
+  border-top: 0;
+}
+
+/* Both topics show under the name; a column cuts what does not fit, and its tooltip has them all. */
+.mc-topics {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mc-list-table.mc-table .mc-list-end {
   padding: 0 2px;
 }
 
-.mc-table th.mc-col-star,
 .mc-col-star {
   width: calc(40px * var(--mc-text-scale));
 }
@@ -205,8 +199,7 @@
   cursor: pointer;
 }
 
-.mc-row:hover td,
-.mc-row:focus-within td {
+.mc-list-table .mc-row:focus-within {
   background: var(--mc-color-paper);
 }
 
@@ -218,17 +211,8 @@
 
 /* The problem left half done: its row tinted in the chrome's colour, and the Open mark (an
  * `ActionPill`). */
-.mc-row.mc-row-open td {
+.mc-list-table tbody .mc-row.mc-row-open {
   background: var(--mc-color-paper100);
-}
-
-/* A long title gives way, so that the mark after it stays in view. */
-.mc-row-open .mc-title {
-  display: inline-block;
-  max-width: calc(100% - 64px * var(--mc-text-scale));
-  overflow: hidden;
-  text-overflow: ellipsis;
-  vertical-align: middle;
 }
 
 .mc-star {

@@ -28,7 +28,6 @@
   line-height: 1.5;
 }
 
-.mc-rv-muted,
 .mc-rv-count {
   color: var(--mc-color-muted);
 }
@@ -132,77 +131,14 @@
   color: var(--mc-color-slate);
 }
 
-/* The tables: no box, a rule above and between rows. */
 .mc-rv-panel {
   margin-top: var(--mc-ui-space-2);
 }
 
-.mc-rv-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--mc-ui-text-lg);
-}
-
-.mc-rv-table th {
-  height: calc(32px * var(--mc-text-scale));
-  padding: 0 var(--mc-ui-space-2);
-  color: var(--mc-color-muted);
-  font-size: var(--mc-ui-text-sm);
-  font-weight: var(--mc-ui-weight-strong);
-  letter-spacing: 0.02em;
-  text-align: left;
-  white-space: nowrap;
-}
-
-.mc-rv-table td {
-  height: calc(40px * var(--mc-text-scale));
-  padding: 0 var(--mc-ui-space-2);
-  border-top: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
-  white-space: nowrap;
-}
-
-.mc-rv-table tbody tr:hover {
-  background: var(--mc-color-paper);
-}
-
-/* The name takes what the other columns leave and is cut when it is too long. */
-.mc-rv-table .mc-rv-name {
-  width: 100%;
-  max-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.mc-rv-link {
-  color: var(--mc-color-ink);
-  font-weight: 500;
-  text-decoration: none;
-}
-
-.mc-rv-link:hover {
-  text-decoration: underline;
-}
-
-.mc-rv-end {
-  text-align: right;
-}
-
-.mc-rv-table .mc-rv-end {
-  width: 1%;
-}
-
-.mc-rv-review {
-  display: inline-flex;
-  align-items: center;
-  min-height: calc(28px * var(--mc-text-scale));
-  padding: 0 var(--mc-ui-space-3);
-  text-decoration: none;
-}
-
-/* A topic or a difficulty. */
+/* A topic or a difficulty, in a list's row (components/list.css). */
 .mc-rv-pill {
   display: inline-block;
-  max-width: 150px;
+  max-width: var(--list-fact-max, 150px);
   overflow: hidden;
   padding: 1px 7px;
   border-radius: 4px;

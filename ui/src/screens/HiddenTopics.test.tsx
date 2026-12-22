@@ -108,7 +108,8 @@ test.each([
   expect(topicsOf(TWO)?.textContent).toBe("Arrays & Hashing");
   expect(topicsOf(TWO)?.getAttribute("title")).toBe("Arrays & Hashing");
   for (const title of [LONGEST, MERGE]) {
-    expect(topicsOf(title)?.outerHTML).toBe('<td class="mc-topics"></td>');
+    expect(topicsOf(title)?.getAttributeNames()).toEqual(["class"]);
+    expect(topicsOf(title)?.childNodes.length).toBe(0);
   }
 
   expect(screen.queryByRole("combobox", { name: "Topic" })).toBeNull();
