@@ -1,6 +1,7 @@
-import { CalendarCheck } from "lucide-react";
+import { CalendarCheck, Play } from "lucide-react";
 import { Link } from "react-router";
 import { PROBLEMS, REVIEW } from "../../addresses";
+import { ListAction } from "../../components/ListAction";
 import { problemPath } from "../problems/ProblemTable";
 import {
   dueCards,
@@ -57,41 +58,37 @@ export function DueForReview({
           </Link>
         </div>
       ) : (
-        <table className="mc-today-table">
-          <thead className="mc-sr-only">
-            <tr>
-              <th scope="col">Problem</th>
-              <th scope="col">Topic</th>
-              <th scope="col">Review</th>
-            </tr>
-          </thead>
-          <tbody>
-            {due.map((row) => {
-              const name = rowName(row);
-              const pill = pillOf(row);
-              const to = rowAddress(row);
-              return (
-                <tr key={rowKey(row)}>
-                  <td>
-                    <Link className="mc-today-problem" to={to}>
-                      {name}
-                    </Link>
-                  </td>
-                  <td>{pill && <TopicPill name={pill} />}</td>
-                  <td className="mc-today-action">
-                    <Link
-                      className="mc-button mc-today-small"
-                      to={to}
-                      aria-label={`Review ${name}`}
-                    >
-                      Review
-                    </Link>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div className="mc-list">
+          <table className="mc-list-table">
+            <thead className="mc-sr-only">
+              <tr>
+                <th scope="col">Problem</th>
+                <th scope="col">Topic</th>
+                <th scope="col">Review</th>
+              </tr>
+            </thead>
+            <tbody>
+              {due.map((row) => {
+                const name = rowName(row);
+                const pill = pillOf(row);
+                const to = rowAddress(row);
+                return (
+                  <tr key={rowKey(row)}>
+                    <td className="mc-list-name">
+                      <Link className="mc-list-link mc-today-problem" to={to}>
+                        {name}
+                      </Link>
+                    </td>
+                    <td className="mc-list-fact">{pill && <TopicPill name={pill} />}</td>
+                    <td className="mc-list-end">
+                      <ListAction to={to} word="Review" name={name} icon={Play} />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );

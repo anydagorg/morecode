@@ -242,7 +242,7 @@ test("a row opens its deck's session: the due cards, or every card for a deck wi
     "/study/system-design/load-balancing?all=1&from=cards",
   );
   // The name opens it too.
-  expect(row("Caching")?.querySelector("a.mc-rv-link")?.getAttribute("href")).toBe(
+  expect(row("Caching")?.querySelector("a.mc-list-link")?.getAttribute("href")).toBe(
     "/study/system-design/caching?from=cards",
   );
 });

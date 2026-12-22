@@ -58,8 +58,15 @@ design's JetBrains Mono is not used. The text-size settings keep scaling all of 
 - Tab (`.tb`): 32px high, padding 0 10px, radius 6, no border, Muted; hover `#F7F5F1`; current
   `#F1EDE6`, Heading, weight 600.
 - Pill: padding 1px 7px, radius 4, 12.5px, weight 500.
-- Table: no box, a 1px Rule above and between rows, rows 36 to 40px, headers in the label style,
-  Row hover.
+- Table (a list of rows; C1): no box, a 1px Rule above and between rows, rows 36 to 40px, headers in
+  the label style, Row hover. The name is the last thing to shrink. It is never cut: it wraps (a row
+  with a second line is about 56px). The form follows the width of the list, not of the window:
+  - **From 760px, columns.** As the list narrows they leave in the order its screen says, each
+    where the name would have less than about 320px.
+  - **Under 760px, two lines** (about 54px): the name, then its facts in Muted 13px, pills as they
+    are, 8px apart. The headers are not drawn, and stay for a screen reader. The state dot stays
+    at the left, and a due pill and the row's action or star at the right, each centred on the row.
+  - The widths where a column leaves grow with the text size, and so does the 760px over 125%.
 - Callout: Callout fill and border, radius 8, padding 12px 14px.
 - Main column: padding 44px 48px, content at most 880px wide (760px for a lesson), centred.
 
@@ -124,8 +131,9 @@ From the top:
   as the day's work.
 - **Due for review** · 4 · about 25 min, with "View queue" (13px, Muted, to `/review`). A list, one
   row for each problem with no header (B6): its title, its Topic (pill) and a small **Review**
-  button. The step, the difficulty and when it was last solved are on Review. Empty: "Nothing to
-  review today. Solve a new problem and it comes back tomorrow." with a **Find a problem** button
+  button, both at the right. No column leaves, as the name has room; in two lines the Topic is under
+  the name and Review is a 28px button with a play icon alone, its word as the tooltip (C1). The
+  step, the difficulty and when it was last solved are on Review. Empty: "Nothing to review today. Solve a new problem and it comes back tomorrow." with a **Find a problem** button
   to `/problems`, an ordinary one: Pick up has the action.
 - **Pick up where you left off**: a Callout row with, for a topic that has a drawing
   (`topics/TopicIcon.tsx`), a 36px white tile holding it, and no tile for a topic without one or
@@ -163,8 +171,13 @@ The 16-week heat map and the area cards go.
   after (B6); the reader can open or fold it at any time.
 - Tabs **Due today 4**, **Upcoming 9**, **Mastered 6** (the count in Muted). Due today: Problem,
   Topic, Difficulty, Step, Last solved, **If you pass** ("Back in 3 days", "Back in 7 days", "Back in
-  30 days", "Mastered"), and a **Review** button. Upcoming: Problem, Topic, Difficulty, Step, Comes
+  30 days", "Mastered"), and a **Review** button. The columns leave in this order (C1): If you pass
+  (there is no room for it in 880px, the most a list has), then Last solved, then
+  Difficulty. In two lines the Topic, the Difficulty and the step are
+  under the name, and Review is a 28px button with a play icon alone, its word as the tooltip.
+  Upcoming: Problem, Topic, Difficulty, Step, Comes
   back ("Tomorrow", "Saturday", "2 January"). Mastered: Problem, Topic, Difficulty, Mastered on.
+  Only Difficulty leaves there, and in two lines every fact is under the name.
   The empty Due today is Today's empty state.
 
 Coming up is cut (B6): Upcoming has the same days.
@@ -181,10 +194,14 @@ The Progress tab goes; its review queue was the old place for this.
   The filters stay in the address, as now.
 - The table: a solved dot, Problem (a link to the workspace), Topic, Difficulty, and a 32px star
   button that stars and unstars (amber when starred). By topic, easiest topics first, in one list that
-  scrolls inside its pane; no pages.
+  scrolls inside its pane; no pages. The columns have fixed widths, and Topic, as the list is by
+  topic, is the one that leaves, only at a text size over 100% (C1). In columns a Topic that does not
+  fit is cut and its tooltip has the rest; in two lines every topic is under the name, with the
+  Difficulty, and the star stays at the right.
 - **The problem left half done** (B2), the last one opened while it is not solved: its row is tinted
   Chrome (`#F3EEE7`), with an **Open** pill after the title (Action fill, white text, 12.5px, 600,
-  radius 4, padding 1px 7px). Once it is solved the mark goes, as Continue on Today and its place in
+  radius 4, padding 1px 7px), which goes on to the next line with a title that wraps. Once it is
+  solved the mark goes, as Continue on Today and its place in
   Ctrl K do.
 - Empty with Starred only: "No starred problems yet. Star a problem to find it here later." Empty
   otherwise: "No problems match these filters." with a **Clear filters** button.
@@ -344,8 +361,13 @@ cards** (or **Study cards** when none is due).
 open into them (P5): a chevron before its name, "10 parts" in muted 13px after it, and, open, a row
 per part under it, indented, in the lesson's order, with the same columns over the part's cards and
 **Study** with cards due, **Again** when all are known, **Start** when new. Which decks are open is
-kept across restarts. Quizzes: a row per quiz with its topic, "10
-questions", "best 7 of 10", "passed" or "not taken", and **Take** or **Retake**.
+kept across restarts. Quizzes: a row per quiz with its topic, its group, "10
+questions", "best 7 of 10", "passed" or "not taken", and **Take** or **Retake**. The columns leave in
+this order (C1): on Flashcards the group, then the cards' count, which "6 of 14 known" has in it; on
+Quizzes the group (no room for it in 880px), then the questions, then the topic. In two
+lines a deck or a part has "6 of 14 known" under its name, with its due pill and its button at the
+right, and a quiz its topic and its best score ("Foundations · best 7 of 10"). The buttons keep their
+words.
 
 **A card session (S7, S10).** Full screen, the problem's bar: "‹ Caching · lesson" (or "‹ Review",
 "‹ Cards & quizzes"), "/ Flashcards", pills "System design" and the topic (a part's session its

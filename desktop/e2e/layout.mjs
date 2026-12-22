@@ -3,7 +3,9 @@
  * scroll"). jsdom has no layout, so this is checked here: each screen is opened in a small window
  * and walked through sizes and the jumps between them, at three text sizes, with everything in it
  * scrolled to its end at each one. The Settings page is walked too, with Advanced open and with the
- * questions that Import and Reset ask; in Chrome, a problem that was left comes back as it was.
+ * questions that Import and Reset ask; in Chrome, a problem that was left comes back as it was. In
+ * every list a name is whole and nothing of a row is outside it, with names longer than any of the
+ * packs' too (C1).
  *
  * It runs in Chrome, or the browser that `MORECODE_E2E_BROWSER` names, on a `morecode serve` of its
  * own, then in the Electron shell. `MORECODE_BIN` is the binary, with `packs/` beside it or a debug
@@ -324,6 +326,23 @@ function faults() {
   if (innerWidth > 760 && innerHeight >= 560) {
     expect("the height of what .mc-main scrolls", main.scrollHeight, main.clientHeight);
   }
+  // In a list no name is cut, and nothing of a row is outside it (docs/architecture/ui.md, "Lists").
+  for (const list of document.querySelectorAll(".mc-list")) {
+    expect("the width of what a list scrolls", list.scrollWidth, list.clientWidth);
+    const { left } = list.getBoundingClientRect();
+    const right = left + list.clientWidth;
+    for (const name of list.querySelectorAll("td.mc-list-name")) {
+      if (name.scrollWidth > name.clientWidth + 1 || name.scrollHeight > name.clientHeight + 1) {
+        found.push(`a name is cut: ${name.textContent}`);
+      }
+    }
+    for (const part of list.querySelectorAll("td.mc-list-end > *, td.mc-list-due > *")) {
+      const box = part.getBoundingClientRect();
+      if (box.left < left - 1 || box.right > right + 1) {
+        found.push(`"${part.textContent || part.ariaLabel}" is out of its list`);
+      }
+    }
+  }
   if (dialog) {
     const { left, top, right, bottom } = dialog.getBoundingClientRect();
     if (left < -1 || top < -1 || right > innerWidth + 1 || bottom > innerHeight + 1) {
@@ -350,9 +369,9 @@ function faults() {
 }
 
 /** Walks every screen of `page` through the sizes. `resize` gives the window's inside a size. */
-async function walk(page, origin, resize, screens = SCREENS) {
+async function walk(page, origin, resize, screens = SCREENS, { texts = TEXT, sizes = SIZES } = {}) {
   const wrong = [];
-  for (const text of TEXT) {
+  for (const text of texts) {
     await page.evaluate(async (app_text_percent) => {
       const saved = await fetch("/api/settings", {
         method: "PATCH",
@@ -371,7 +390,7 @@ async function walk(page, origin, resize, screens = SCREENS) {
         String(text / 100),
       );
       await opened(page);
-      for (const [width, height] of [FIRST, ...SIZES]) {
+      for (const [width, height] of [FIRST, ...sizes]) {
         await resize(width, height);
         await page.waitForFunction(
           ([w, h]) => innerWidth === w && innerHeight === h,
@@ -432,6 +451,257 @@ await step("The window never scrolls, with System design installed too, in a bro
     await browser?.close();
     await stop();
     packs.remove();
+  }
+});
+
+/** Names longer than any in the packs, as other subjects bring them. */
+const LONG = [
+  "Designing a rate limiter for a multi-tenant API gateway at global scale",
+  "Construct Binary Tree from Preorder and Inorder Traversal, once more",
+];
+const DECK = "Foundations of distributed systems, from networking to interview day";
+
+/** Gives the lists long names, and a full queue to review, over what the server answers. */
+async function withLongNames(page) {
+  const rename = (from, items) =>
+    items.map((one, at) => ({ ...one, title: LONG[(at + from) % LONG.length] }));
+  const answer = (path, change) =>
+    page.route(
+      (url) => url.pathname === path,
+      async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({ response, json: await change(await response.json(), route) });
+      },
+    );
+  await answer("/api/problems", (problems) => rename(0, problems));
+  await answer("/api/quizzes", (quizzes) => rename(0, quizzes));
+  await answer("/api/path", (path) => {
+    if (path.topics[0]?.slug === "foundations") {
+      Object.assign(path.topics[0], { name: DECK, known: 12, due: 5 });
+    }
+    return path;
+  });
+  await answer("/api/decks", (decks) =>
+    decks.map((deck) => ({
+      ...deck,
+      name: DECK,
+      parts: rename(0, deck.parts).map((part) => ({ ...part, due: 1 })),
+    })),
+  );
+  await answer("/api/settings", (settings) => ({
+    ...settings,
+    open_decks: ["system-design/foundations"],
+  }));
+  await answer("/api/reviews", async (_, route) => {
+    const api = async (path) =>
+      (await route.fetch({ url: new URL(path, route.request().url()).href })).json();
+    const review = (problem, more) => ({
+      problem,
+      state: "due",
+      day: "2026-12-01",
+      days: -20,
+      step: 3,
+      if_passed: { kind: "next_step", days: 30 },
+      mastered_on: null,
+      by_hand: false,
+      started_at: null,
+      solved_at: Date.UTC(2026, 9, 1),
+      solve_time_seconds: null,
+      struggles: [],
+      ...more,
+    });
+    const problems = rename(0, await api("/api/problems"));
+    const today = problems.slice(0, 5).map((one) => review(one));
+    const deck = { ...(await api("/api/decks?subject=system-design"))[0], name: DECK, due: 15 };
+    return {
+      today,
+      queue: [
+        ...today.map((one) => ({ kind: "problem", ...one })),
+        { kind: "deck", ...deck, answered_at: Date.UTC(2026, 9, 1) },
+      ],
+      due: 6,
+      coming: problems.slice(5, 40).map((one) => review(one, { state: "coming", days: 3 })),
+      mastered: problems
+        .slice(40, 50)
+        .map((one) => review(one, { state: "mastered", step: null, mastered_on: "2026-12-01" })),
+    };
+  });
+}
+
+const listTab = (name) => async (page) => {
+  await page.getByRole("tab", { name }).click();
+  await page.locator(".mc-list-table").waitFor();
+};
+const list = (page) => page.locator(".mc-list-table").waitFor();
+const LISTS = [
+  ["Today's due list", "/today", list],
+  ["Review's due list", "/review", list],
+  ["Review's Upcoming", "/review", listTab(/^Upcoming/)],
+  ["Review's Mastered", "/review", listTab(/^Mastered/)],
+  ["the problems", "/problems", list],
+  ["the decks and their parts", "/cards", list],
+  ["the quizzes", "/cards", listTab(/^Quizzes/)],
+];
+
+/** The list's rows as a screen reader has them, each a list of [role, name]. */
+async function accessibleRows(page) {
+  const session = await page.context().newCDPSession(page);
+  const { nodes } = await session.send("Accessibility.getFullAXTree");
+  await session.detach();
+  const byId = new Map(nodes.map((node) => [node.nodeId, node]));
+  const inside = (node) =>
+    (node.childIds ?? [])
+      .map((id) => byId.get(id))
+      .filter(Boolean)
+      .flatMap((child) => (child.ignored ? inside(child) : [child]));
+  const text = (node) => node.name?.value || inside(node).map(text).join(" ").trim();
+  return nodes
+    .filter((node) => !node.ignored && node.role?.value === "row")
+    .map((row) => inside(row).map((cell) => [cell.role.value, text(cell)]));
+}
+
+await step("A list never cuts a long name, and its two lines keep their columns", async () => {
+  const packs = withSystemDesign();
+  const { address, stop } = await serve({ MORECODE_PACKS: packs.dir });
+  let browser = null;
+  try {
+    browser = await chromium.launch({
+      ...(executablePath ? { executablePath } : { channel: "chrome" }),
+    });
+    const page = await browser.newPage();
+    await page.addInitScript(bridge);
+    await page.goto(address);
+    await page.getByRole("button", { name: /^System design/ }).waitFor();
+    await withLongNames(page);
+    const { origin } = new URL(address);
+    const resize = (width, height) => page.setViewportSize({ width, height });
+    const sizes = [1280, 1180, 1110, 1000, 860, 800, 720, 640, 480].map((width) => [width, 700]);
+    await walk(page, origin, resize, LISTS, { texts: [125, 150, 100], sizes });
+
+    // The headers are out of sight in two lines, and still there to name each cell.
+    await resize(720, 700);
+    for (const [name, path, opened] of LISTS) {
+      await page.goto(`${origin}/#${path}`);
+      await page.reload();
+      await opened(page);
+      const shown = await page.locator(".mc-list-table").evaluate((table) => ({
+        twoLines: getComputedStyle(table).display === "block",
+        header: table.querySelector("thead").offsetHeight,
+      }));
+      assert.deepEqual(shown, { twoLines: true, header: 1 }, `${name} is not in two lines`);
+      const all = await accessibleRows(page);
+      const head = all.find((row) => row.some(([role]) => role === "columnheader"));
+      const rows = all.filter((row) => row !== head);
+      assert(
+        head?.length > 1 && head.every(([role]) => role === "columnheader"),
+        `${name}: ${head}`,
+      );
+      assert(rows.length > 0, `${name} has no rows for a screen reader`);
+      for (const row of rows) {
+        assert.deepEqual(
+          row.map(([role]) => role),
+          head.map(() => "cell"),
+          `${name}: ${row}`,
+        );
+      }
+    }
+  } finally {
+    await browser?.close();
+    await stop();
+    packs.remove();
+  }
+});
+
+/** The row at the top of the problem list's view, how far it is scrolled, and what is wrong. */
+function topRow() {
+  const view = document.querySelector(".mc-table-view");
+  const box = view.getBoundingClientRect();
+  const head = view.querySelector("thead").offsetHeight;
+  const top = box.top + (head > 1 ? head : 0);
+  const rows = [...view.querySelectorAll(".mc-row")]
+    .map((row) => ({ at: Number(row.dataset.position), box: row.getBoundingClientRect() }))
+    .filter((row) => row.box.bottom > top + 0.5 && row.box.top < box.bottom - 0.5);
+  const found = [];
+  if (!rows.length || rows[0].box.top > top + 1) found.push("a gap at the top");
+  if (!rows.length || rows.at(-1).box.bottom < box.bottom - 1) found.push("a gap at the bottom");
+  rows.slice(1).forEach((row, i) => {
+    if (Math.abs(row.box.top - rows[i].box.bottom) > 1) found.push(`a gap at row ${row.at}`);
+  });
+  const focused = document.activeElement.closest(".mc-row")?.getBoundingClientRect();
+  return {
+    at: rows[0]?.at,
+    offset: Math.round((rows[0]?.box.top ?? 0) - top),
+    found,
+    focusInView: focused && focused.top >= top - 1 && focused.bottom <= box.bottom + 1,
+  };
+}
+
+await step("The problem list keeps its place, with rows as high as their names", async () => {
+  const { address, stop } = await serve();
+  let browser = null;
+  try {
+    browser = await chromium.launch({
+      ...(executablePath ? { executablePath } : { channel: "chrome" }),
+    });
+    const page = await browser.newPage({ viewport: { width: 720, height: 700 } });
+    await page.goto(address);
+    await page.getByRole("heading", { name: "Due for review" }).waitFor();
+    await withLongNames(page);
+    await page.goto(`${new URL(address).origin}/#/problems`);
+    await page.locator(".mc-row").first().waitFor();
+    const settled = async (what) => {
+      await page.waitForTimeout(150);
+      const row = await page.evaluate(topRow);
+      assert.deepEqual(row.found, [], what);
+      return row;
+    };
+    await page.mouse.move(400, 500);
+    let last = -1;
+    for (let turn = 0; turn < 8; turn += 1) {
+      await page.mouse.wheel(0, 500);
+      const { at } = await settled("scrolling down");
+      assert(at > last, `row ${at} is at the top after row ${last}`);
+      last = at;
+    }
+    // From the end, over rows that were never drawn.
+    await page.evaluate(() => {
+      const view = document.querySelector(".mc-table-view");
+      view.scrollTop = view.scrollHeight;
+    });
+    last = (await settled("at the end")).at;
+    for (let turn = 0; turn < 5; turn += 1) {
+      await page.mouse.wheel(0, -500);
+      const { at } = await settled("scrolling up");
+      assert(at < last, `row ${at} is at the top after row ${last}`);
+      last = at;
+    }
+    const left = await settled("before a resize");
+    await page.setViewportSize({ width: 1280, height: 700 });
+    assert.equal((await settled("in columns")).at, left.at, "the row at the top, in columns");
+    await page.setViewportSize({ width: 720, height: 700 });
+    assert.equal((await settled("in two lines again")).at, left.at, "the row at the top, again");
+
+    const before = await settled("before leaving");
+    await page.evaluate(() => {
+      location.hash = "#/learn";
+    });
+    await page.locator(".mc-learn-row").first().waitFor();
+    await page.goBack();
+    await page.locator(".mc-row").first().waitFor();
+    assert.deepEqual(
+      await settled("back on the list"),
+      before,
+      "the list is not where it was left",
+    );
+
+    await page.getByRole("searchbox", { name: "Search problems" }).focus();
+    for (let row = 0; row < 25; row += 1) {
+      await page.keyboard.press("ArrowDown");
+      assert((await page.evaluate(topRow)).focusInView, `row ${row} has the focus out of view`);
+    }
+  } finally {
+    await browser?.close();
+    await stop();
   }
 });
 

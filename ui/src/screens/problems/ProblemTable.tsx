@@ -5,6 +5,7 @@ import {
   useCallback,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -18,13 +19,20 @@ import { StatusDot } from "../../components/StatusDot";
 import { useTheme } from "../../theme/ThemeProvider";
 import { DIFFICULTIES, type Status } from "./filters";
 import { type Origin, originQuery } from "./origin";
+import { useRowLayout } from "./useRowLayout";
+import "../../components/list.css";
 
 type Problem = Schemas["ProblemSummary"];
 
 /** Rows drawn past each edge of the view, so that scrolling shows no gap. */
 const OVERSCAN = 5;
-/** The table's columns. */
-const COLUMNS = 5;
+
+/**
+ * The Topic column: a fact, and the one column that leaves (components/list.css), as the list is by
+ * topic and its rows repeat it. It only does at a large text: else the name has room down to the
+ * two-line form.
+ */
+const TOPIC = "mc-list-fact mc-list-leaves-4";
 
 /** The icons of a problem's status, for the screens that have not moved to the status dot. */
 export const STATUS_ICONS = {
@@ -88,28 +96,28 @@ const Row = memo(function Row({ problem, setId, position, line, onStar, onOpen, 
         if (!(event.target as Element).closest("a, button")) onOpen(slug);
       }}
     >
-      <td className="mc-col-status">
+      <td className="mc-list-state">
         <StatusDot status={DOT[problem.status]} />
       </td>
-      <td title={problem.title}>
+      <td className="mc-list-name">
         <Link className="mc-title" to={problemPath(slug, setId)}>
           {problem.title}
         </Link>
         {open && <OpenMark />}
       </td>
-      <td className="mc-topics" title={topics} aria-label={topics}>
+      <td className={`mc-topics ${TOPIC}`} title={topics} aria-label={topics}>
         {named.map((topic) => (
           <span key={topic} className="mc-tag mc-topic-tag">
             {topic}
           </span>
         ))}
       </td>
-      <td className="mc-col-difficulty">
+      <td className="mc-list-fact">
         <span className={`mc-tag mc-tag-${problem.difficulty}`}>
           {DIFFICULTIES[problem.difficulty]}
         </span>
       </td>
-      <td className="mc-col-star">
+      <td className="mc-list-end">
         <button
           type="button"
           className="mc-star"
@@ -129,12 +137,13 @@ function OpenMark() {
   return <ActionPill title="Left half done: open it to go on">Open</ActionPill>;
 }
 
-function Spacer({ height, columns }: { height: number; columns: number }) {
+/** One cell, as a column can leave: a cell over five would then draw a fifth, empty one. */
+function Spacer({ height }: { height: number }) {
   if (height <= 0) return null;
   return (
     // biome-ignore lint/a11y/noAriaHiddenOnFocusable: an empty cell has nothing to focus.
-    <tr aria-hidden="true">
-      <td className="mc-spacer" colSpan={columns} style={{ height }} />
+    <tr className="mc-list-spacer" aria-hidden="true">
+      <td style={{ height }} />
     </tr>
   );
 }
@@ -147,8 +156,8 @@ export interface TableHandle {
 }
 
 /**
- * Only the rows in view are in the page, so a thousand problems cost what twenty do. Every row has
- * the theme's list height, which is what places them.
+ * Only the rows in view are in the page, so a thousand problems cost what twenty do. A row is as
+ * high as its name needs (C1); `useRowLayout` measures the rows drawn, which is what places them.
  */
 export function ProblemTable({
   problems,
@@ -200,12 +209,13 @@ export function ProblemTable({
     if (box.current) box.current.scrollTop = scrollTop;
   }, [scrollKey]);
 
-  const visible = Math.ceil(windowHeight / rowHeight) + 2 * OVERSCAN;
-  const start = Math.max(
-    0,
-    Math.min(Math.floor(scrollTop / rowHeight) - OVERSCAN, problems.length - visible),
-  );
-  const end = Math.min(problems.length, start + visible);
+  const slugs = useMemo(() => problems.map((problem) => problem.slug), [problems]);
+  const layout = useRowLayout(box, slugs, rowHeight, scrollTop, setScrollTop);
+  const { at, top, total } = layout.current;
+  // A shorter list than the one that was scrolled is drawn at its end.
+  const from = Math.max(0, Math.min(scrollTop, total - windowHeight));
+  const start = Math.max(0, at(from) - OVERSCAN);
+  const end = Math.min(problems.length, at(from + windowHeight) + 1 + OVERSCAN);
 
   useImperativeHandle(
     ref,
@@ -213,34 +223,40 @@ export function ProblemTable({
       focusRow(position) {
         const view = box.current;
         if (!view || position < 0 || position >= problems.length) return;
-        // The header stays on top of the view and is one row high.
-        const below = (position + 2) * rowHeight - view.clientHeight;
-        const top = Math.min(position * rowHeight, Math.max(view.scrollTop, below));
-        view.scrollTop = top;
-        flushSync(() => setScrollTop(top));
+        // The header stays on top of the view in columns, and is out of sight in two lines.
+        const head = view.querySelector("thead")?.offsetHeight ?? 0;
+        // Rows not drawn before are measured as they are, which can move the one asked for.
+        for (let tries = 0; tries < 3; tries += 1) {
+          const { top } = layout.current;
+          const below = top(position + 1) + (head > 1 ? head : 0) - view.clientHeight;
+          const to = Math.min(top(position), Math.max(view.scrollTop, below));
+          if (tries > 0 && Math.abs(to - view.scrollTop) < 1) break;
+          view.scrollTop = to;
+          flushSync(() => setScrollTop(to));
+        }
         view
           .querySelector<HTMLElement>(`[data-position="${position}"] a`)
           ?.focus({ preventScroll: true });
       },
       openRow: onOpen,
     }),
-    [problems.length, rowHeight, onOpen],
+    [problems.length, layout, onOpen],
   );
 
   return (
     <div
-      className="mc-table-view"
+      className="mc-list mc-table-view"
       ref={box}
       onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
     >
-      <table className="mc-table" aria-rowcount={problems.length + 1}>
+      <table className="mc-list-table mc-table" aria-rowcount={problems.length + 1}>
         <thead>
           <tr aria-rowindex={1}>
             <th className="mc-col-status">
               <span className="mc-sr-only">Status</span>
             </th>
             <th>Problem</th>
-            <th className="mc-col-topic">Topic</th>
+            <th className={`mc-col-topic ${TOPIC}`}>Topic</th>
             <th className="mc-col-difficulty">Difficulty</th>
             <th className="mc-col-star">
               <span className="mc-sr-only">Starred</span>
@@ -248,7 +264,7 @@ export function ProblemTable({
           </tr>
         </thead>
         <tbody>
-          <Spacer height={start * rowHeight} columns={COLUMNS} />
+          <Spacer height={top(start)} />
           {problems.slice(start, end).map((problem, i) => (
             <Row
               key={problem.slug}
@@ -261,7 +277,7 @@ export function ProblemTable({
               open={problem.slug === openSlug}
             />
           ))}
-          <Spacer height={(problems.length - end) * rowHeight} columns={COLUMNS} />
+          <Spacer height={total - top(end)} />
         </tbody>
       </table>
     </div>

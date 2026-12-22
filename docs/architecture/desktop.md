@@ -162,7 +162,7 @@ AppImage's own runtime and mount are not tried.
 |---|---|
 | `desktop/e2e/wave1.mjs` | 1 to 9 in the Electron app with Playwright, step 7 with the CLI and step 8 with an MCP client over `morecode mcp`'s stdio, all on one data directory |
 | `desktop/e2e/browser.mjs` | 10: the app in Chrome, from a `morecode serve` it starts, or from `MORECODE_E2E_URL` |
-| `desktop/e2e/layout.mjs` | none of the script's: every screen in Chrome, then in the Electron app, through window sizes from 400 × 400 to 2560 × 1400 and text at 90, 100 and 150 %, checking that [the window never scrolls](ui.md#what-may-scroll) |
+| `desktop/e2e/layout.mjs` | none of the script's: every screen in Chrome, then in the Electron app, through window sizes from 400 × 400 to 2560 × 1400 and text at 90, 100 and 150 %, checking that [the window never scrolls](ui.md#what-may-scroll) and that [no list cuts a name](ui.md#lists), nor one with names longer than the packs' |
 | `desktop/e2e/resize.mjs` | none of the script's: the handles between a problem's [panes](ui.md#the-panes) in Chrome, dragged past both ends in a large and a small window and with text at 90, 100 and 150 %, checking that no control is lost, that the sizes are kept, and that the editor is drawn right |
 
 Step 4 departs from the script's words: no example of Longest Substring expects 2, so a case of the

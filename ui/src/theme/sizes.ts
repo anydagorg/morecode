@@ -66,7 +66,7 @@ const GROWING = ["text", "leading", "control", "row"] as const;
 
 /**
  * `theme` with its text, and the rows and controls that hold it, at `percent` of their size. Only
- * the text keeps a part of a pixel: the problem list counts on rows of whole ones.
+ * the text keeps a part of a pixel: the rules between rows are drawn sharp on whole ones.
  */
 export function withTextSize(theme: Theme, percent: number): Theme {
   const scale = percent / 100;
