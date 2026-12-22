@@ -374,3 +374,35 @@ and **Study 3 cards**. The line of numbers adds "**32** of 160 cards known".
 
 **Ctrl K (S15).** System design's topics, parts and decks are found too, each row with its section
 ("Caching · System design · lesson").
+
+## Rules for every screen (C1 to C12)
+
+The consistency round of 0.9.0 (`../plan.md`, C1 to C12) found that its twelve faults came from
+eight rules that were missing or not kept. They hold for every screen above and decide a new one,
+such as a data engineering or machine learning screen, before it is drawn. Each issue of the round
+rewrites its screen's section above as it lands; until then, where a section and a rule disagree,
+the rule and the plan's decision win. The round's pictures, the app as it is beside the app with
+each change, are at https://claude.ai/artifact/4bfwKCBBTUURJgv7ZDASzD and on the branch
+`assets/consistency-0.9`.
+
+1. **The name is the last thing to shrink.** In a list, columns leave in a set order before the
+   name loses a character, and a name that still does not fit wraps. Under 760px of list width a
+   row is two lines: the name, then its facts in Muted 13px, and no column headers (C1).
+2. **One row anatomy.** A row is made of these, in this order: the state dot, the name, a Muted
+   suffix for a count ("11 parts", "15 cards due"), facts, a progress bar, a due pill, a chevron.
+   A screen uses the parts it needs and adds none (C2, C3, C4, C11).
+3. **A fact appears once per screen.** A count that is in the main button is not also in the line
+   under the title, in a heading and in the rows. A column that says the same on every row is not a
+   column: it is one label over the rows. Topic and Group never sit side by side (C3, C4, C7, C12).
+4. **Remove, then an icon, then words.** What can leave the screen with nothing lost is removed.
+   What is needed is an icon, with its name as a tooltip, when an icon says it. It is words, or an
+   icon with words, only when the icon alone would not be understood (C7, C8, C10).
+5. **Green is for one button and for what is due.** One primary button per screen, and none in a
+   row. A green pill always means due. A blue pill always means a topic, never a subject or a
+   group (C2, C3).
+6. **A title names what is open.** The part being read, not the topic that holds it. The totals
+   beside a title belong to the same thing (C5).
+7. **A container that repeats its only child is not drawn.** A group named like its one topic, a
+   tab that holds one deck, a counter of one (C5, C6).
+8. **A list of big things folds open.** What is made of parts shows them as a deck does: a chevron,
+   an indent, "11 parts" (C4, C6, C9).
