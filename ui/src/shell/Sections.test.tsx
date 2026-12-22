@@ -295,14 +295,14 @@ test("a System design lesson names its section, and every address stays in it", 
   const next_topic = await main().findByRole("link", { name: /^Next topic: Partitioning data/ });
   expect(next_topic.getAttribute("href")).toBe("/sd/learn/partitioning-data");
   expect(main().queryByRole("link", { name: /^Solve/ })).toBeNull();
-  // Its Practice section is its deck and quiz (S9): none of the cards is answered yet. The last
-  // part's own Practice this part (P5) comes first, with the part's flashcards.
+  // None of the cards is answered yet. The last part's own Practice this part (P5) comes first, with
+  // the part's flashcards, then the whole topic's (C11).
   expect(main().getByRole("link", { name: "Study cards" }).getAttribute("href")).toBe(
     "/study/system-design/caching?all=1&from=wiki&page=cache-invalidation",
   );
   const part = within(await main().findByRole("region", { name: "Practice this part" }));
   expect(part.getByRole("link", { name: /Flashcards: Invalidation/ })).toBeTruthy();
-  const topic = within(main().getByRole("region", { name: "Practice this topic" }));
+  const topic = within(main().getByRole("region", { name: "The whole topic" }));
   expect(topic.getByRole("link", { name: /Flashcards/ })).toBeTruthy();
   expect(router.state.location.pathname).toBe("/sd/learn/caching/cache-invalidation");
 });
