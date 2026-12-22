@@ -37,15 +37,23 @@ const key = (name: string) => fireEvent.keyDown(document.body, { key: name });
 const bar = () => within(screen.getByRole("banner"));
 const question = () => document.querySelector(".mc-card-question")?.textContent;
 const count = () => document.querySelector(".mc-bar-count")?.textContent;
+/** How far along the session is, which only the progress line says (C7). */
+const at = (card: number, of: number) =>
+  screen.findByText(`${card} of ${of}`, { selector: ".mc-session-position" });
+const part = () => document.querySelector(".mc-card-part")?.textContent;
+const pills = () => document.querySelectorAll(".mc-app-bar .mc-pill");
 
-test("has the problem's bar and no sidebar, with the counter where Run and Submit are", async () => {
+test("has the problem's bar and no sidebar, no pills, and says the count once", async () => {
   await open([STUDY]);
   await screen.findByRole("button", { name: /Show answer/ });
   expect(screen.queryByRole("navigation", { name: "Sidebar" })).toBeNull();
   expect(bar().getByText("Flashcards")).toBeTruthy();
-  expect(bar().getByText("System design")).toBeTruthy();
-  expect(bar().getByText("Caching")).toBeTruthy();
-  expect(count()).toBe("Card 1 of 5");
+  expect(pills()).toHaveLength(0);
+  // The score is the bar's from the first answer; the card keeps its part's name.
+  expect(count()).toBe("");
+  await at(1, 5);
+  expect(document.body.textContent?.match(/of 5/g)).toHaveLength(1);
+  expect(part()).toBe("Caching");
   expect(screen.getByRole("progressbar", { name: "Cards in this session" })).toBeTruthy();
 });
 
@@ -62,7 +70,7 @@ test("works by keyboard only: Space shows the answer, 1 and 2 answer", async () 
   expect(screen.getByRole("button", { name: /I got it wrong/ })).toBeTruthy();
   expect(screen.getByRole("button", { name: /I got it right/ })).toBeTruthy();
   key("2");
-  await screen.findByText("Card 2 of 5", { selector: ".mc-bar-count" });
+  await at(2, 5);
   expect(question()).not.toBe(first);
   // The answer is hidden again for the next card.
   expect(screen.getByRole("button", { name: /Show answer/ })).toBeTruthy();
@@ -108,7 +116,7 @@ test("works by mouse: Show answer, then the two buttons say what comes of them",
   ).toBeTruthy();
   const right = screen.getByRole("button", { name: /I got it right.*back tomorrow/ });
   fireEvent.click(right);
-  await screen.findByText("Card 2 of 5", { selector: ".mc-bar-count" });
+  await at(2, 5);
 });
 
 test("a wrong card comes back before the end, and the session ends with its summary", async () => {
@@ -117,18 +125,18 @@ test("a wrong card comes back before the end, and the session ends with its summ
   const wrong = question();
   key(" ");
   key("1");
-  // The wrong count is the bar's.
-  await screen.findByText("Card 1 of 5 · 1 due · 1 wrong so far", { selector: ".mc-bar-count" });
+  // An answer, though not a right one: the score shows, and the card does not count as done.
+  await screen.findByText("0 right so far", { selector: ".mc-bar-count" });
+  await at(1, 5);
   // Everything else first.
   const seen: (string | undefined)[] = [];
-  for (let at = 0; at < 4; at += 1) {
+  for (let right = 1; right <= 4; right += 1) {
     await screen.findByRole("button", { name: /Show answer/ });
     seen.push(question());
     key(" ");
     key("2");
-    await screen.findByText(at < 3 ? new RegExp(`^Card ${at + 2} of 5`) : /./, {
-      selector: ".mc-bar-count",
-    });
+    await screen.findByText(`${right} right so far`, { selector: ".mc-bar-count" });
+    await at(right + 1, 5);
   }
   expect(seen).not.toContain(wrong);
   // The wrong one, last, and it answered right ends the session.
@@ -146,38 +154,31 @@ test("a wrong card comes back before the end, and the session ends with its summ
   expect(screen.getByRole("link", { name: "Back to Cards & quizzes" })).toBeTruthy();
 });
 
-test("a part's session holds only that part's cards, the bar names it, and its summary studies it again", async () => {
+test("a part's session holds only that part's cards, each names it, and its summary studies it again", async () => {
   const mock = createMockApi({
     subjects: ["algorithms", "system-design"],
     cards: new Map([["Caching", { known: 2, due: 3 }]]),
   });
   await open(["/study/system-design/caching?part=cache-invalidation"], mock);
   await screen.findByRole("button", { name: /Show answer/ });
-  expect(count()).toBe("Card 1 of 2 · 2 due");
-  // The bar: the part as a third pill after the topic's (P5).
-  expect([...document.querySelectorAll(".mc-bar-pill")].map((pill) => pill.textContent)).toEqual([
-    "System design",
-    "Caching",
-    "Invalidation",
-  ]);
+  await at(1, 2);
+  expect(pills()).toHaveLength(0);
+  expect(part()).toBe("Invalidation");
   // Only the part's cards, in the deck's order.
   expect(question()).toBe("What are the two ways to keep a cached copy fresh?");
-  for (let at = 1; at <= 2; at += 1) {
+  for (let card = 1; card <= 2; card += 1) {
     await screen.findByRole("button", { name: /Show answer/ });
     key(" ");
     key("2");
-    await screen.findByText(at < 2 ? new RegExp(`^Card ${at + 1} of 2`) : "Session complete", {
+    await screen.findByText(card < 2 ? `${card} right so far` : "Session complete", {
       selector: ".mc-bar-count",
     });
   }
   // Again studies the same part, every card of it.
   fireEvent.click(screen.getByRole("button", { name: "Study every card again" }));
-  await screen.findByText("Card 1 of 2", { selector: ".mc-bar-count" });
-  expect([...document.querySelectorAll(".mc-bar-pill")].map((pill) => pill.textContent)).toEqual([
-    "System design",
-    "Caching",
-    "Invalidation",
-  ]);
+  await at(1, 2);
+  expect(count()).toBe("");
+  expect(part()).toBe("Invalidation");
 });
 
 test("a part with nothing due says so, and offers its every card", async () => {
@@ -215,22 +216,20 @@ test("Study the N due opens one session of every due card of the section, each w
   await open(["/cards"], mock);
   fireEvent.click(await screen.findByRole("link", { name: "Study the 5 due" }));
   await screen.findByRole("button", { name: /Show answer/ });
-  expect(count()).toBe("Card 1 of 5 · 5 due");
+  await at(1, 5);
   expect(bar().getByText("Flashcards")).toBeTruthy();
-  expect(bar().getByText("System design")).toBeTruthy();
-  expect(document.querySelectorAll(".mc-bar-pill")).toHaveLength(1);
+  expect(pills()).toHaveLength(0);
   expect(bar().getByRole("link", { name: /Cards & quizzes/ })).toBeTruthy();
   // Deck by deck in the path's order; each card says its topic and its part.
-  const part = () => document.querySelector(".mc-card-part")?.textContent;
   expect(part()).toBe("Load balancing");
   expect(question()).toBe("What does a load balancer do?");
   const parts: (string | null | undefined)[] = [];
-  for (let at = 1; at <= 5; at += 1) {
+  for (let card = 1; card <= 5; card += 1) {
     await screen.findByRole("button", { name: /Show answer/ });
     parts.push(part());
     key(" ");
     key("2");
-    await screen.findByText(at < 5 ? new RegExp(`^Card ${at + 1} of 5`) : "Session complete", {
+    await screen.findByText(card < 5 ? `${card} right so far` : "Session complete", {
       selector: ".mc-bar-count",
     });
   }
@@ -335,9 +334,9 @@ test("a reload carries on with the session, not a new one", async () => {
   await screen.findByRole("button", { name: /Show answer/ });
   key(" ");
   key("2");
-  await screen.findByText("Card 2 of 5", { selector: ".mc-bar-count" });
+  await at(2, 5);
   cleanup();
   // The same entry, drawn again: the tab kept the session's id.
   render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
-  await screen.findByText("Card 2 of 5", { selector: ".mc-bar-count" });
+  await at(2, 5);
 });

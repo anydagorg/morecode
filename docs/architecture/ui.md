@@ -89,10 +89,10 @@ screen. Settings is a screen, [a page](#settings): the sidebar's Settings is a l
 bar's button opens the [quick panel](#the-quick-panel) first, whose **All settings** goes to the page.
 
 A **card session and a quiz** have this bar too (`isSessionPath`, S10): the same mark, Settings icon and one back, then
-"/", the screen's name (**Flashcards**, **Quiz: Choosing a cache**) and its pills (the subject, the
-topic, and a part's session its part as a third pill, P5), and where the timer, Run and Submit are,
-the counter ("Card 4 of 14 · 3 due", "Question 3 of 10 · 2 right so far"). `screens/session/SessionBar.tsx`
-fills the two slots as the workspace does, and
+"/" and the screen's name (**Flashcards**, **Quiz: Choosing a cache**), with no pills (C7), and where the
+timer, Run and Submit are, the score ("1 right so far", `.mc-bar-count`), from the first answer, right or
+wrong. How far along it is, only the progress line under the bar says ("4 of 14").
+`screens/session/SessionBar.tsx` fills the two slots as the workspace does, and
 the back is the screen's `useBarBack` too. What the back says and where it goes is **where the
 screen was opened from**. A link can say so in the address, as a plain query string, as a problem's
 origin does (`screens/session/opened.ts`, `readOpened`): `?from=cards` (Cards & quizzes), `?from=review`
@@ -1639,7 +1639,8 @@ problem](#a-problem) and a page in no lesson, all in `screens/wiki/`.
 `#/study/<subject>/<topic>` (`?all=1` for every card, `?part=<slug>` for one lesson part's, P5):
 `screens/Study.tsx` (S7, S10; `docs/design/mvp.md`,
 "System design"), full screen under [the problem's bar](#the-shell), in a column at most 640 px wide
-whose box (`.mc-session`) scrolls only in a short window. **The server decides every step**: the screen
+whose box (`.mc-session`) scrolls only in a short window. The page is `.mc-main`'s `--mc-color-card`, as
+on every other screen, so the card is a callout on it (C7). **The server decides every step**: the screen
 starts a session (`POST /api/decks/{subject}/{topic}/sessions`, `every_card` for `?all=1`, `part` for
 `?part=`), shows the
 card its `next` names, sends each answer (`POST /api/card-sessions/{id}/answers`, `right: true|false`)
@@ -1647,8 +1648,7 @@ and draws the session it gets back, so which card comes next (a wrong one comes 
 after the others) and when the session is `over` are never worked out here.
 
 `#/study/<subject>` is **the section's session** (S9): every due card of the subject (`POST
-/api/card-sessions`), deck by deck in the path's order. Its bar has the subject's pill and no
-topic's, the card says its topic with its part ("Caching · Invalidation"; the topic alone when the
+/api/card-sessions`), deck by deck in the path's order. The card says its topic with its part ("Caching · Invalidation"; the topic alone when the
 part is the topic's own page or there is none), and its end has no **Study every card again**.
 
 - **The card** (Callout fill and border, radius 10, padding 28 × 32): the lesson part it comes from
@@ -1658,11 +1658,10 @@ part is the topic's own page or there is none), and its end has no **Study every
   (primary; "back tomorrow", "back in 3 days" or "mastered" from the card's `if_right`), keys **1 and
   2**. The keys work only once the answer is shown, and the focus rests on the card, never on a button,
   so that a second Space cannot answer for the reader. A `wiki:` link in a card goes to its lesson.
-- **The numbers**: a 4 px bar in the action colour with "4 of 14" (the cards done, plus the one shown),
-  and in the bar "Card 4 of 14 · 3 due" (the session's `due`: its part's, its deck's, or its
-  section's, now),
-  then "· 1 wrong so far" once a card has been answered wrong. The right ones are in the card's
-  number already.
+- **The numbers**, each said once (C7): a 4 px bar in the action colour with "4 of 14" (the cards done,
+  plus the one shown; `Progress`, whose text a screen reader hears when it changes), and in the
+  problem's bar the score, "3 right so far" (the session's `right`), once a card has been answered,
+  right or wrong. The wrong answers are counted on the summary.
 - **The keys** are shown once, on the button each presses (the `Key` component, a `<kbd>` after the
   button's words, drawn in `currentColor` so that it is readable on the primary button in both
   themes): **Show answer** `Space`, **I got it wrong** `1` and **I got it right** `2` (on the name's
@@ -1684,7 +1683,8 @@ part is the topic's own page or there is none), and its end has no **Study every
 `#/quiz/<slug>`: `screens/Quiz.tsx` (S8, S10), the same frame. It reads the quiz without its answers
 (`GET /api/quizzes/{slug}`) and the subject's path, for the links.
 
-- **A question** (the same card): "Question 3" over the question (20 px, 600) and its choices as rows
+- **A question** (the same card, named "Question 3" for a screen reader only): the question (20 px, 600)
+  and its choices as rows
   (radius 8) with a lettered circle, real radio buttons that only look so (arrow keys move between
   them). Keys **A to D** pick, **Enter** (or **Check**) checks it: `POST /api/quizzes/{slug}/check`
   marks the right choice in Action and a wrong pick in Hard, and shows **Right.** or **Not quite.**,
@@ -1693,7 +1693,8 @@ part is the topic's own page or there is none), and its end has no **Study every
   score** on the last), goes on. **A key is shown once, on the button it presses** (the `Key`
   component, a `<kbd>` after the button's words): **Check**, **Next question** and **See the score**
   show `Enter`, the choices show their letters, and no line of hints is kept under the card.
-- **The bar** says "Question 3 of 10 · 2 right so far".
+- **The numbers**: "3 of 10" by the progress line, and "2 right so far" in the bar from the first check
+  (C7). At the end the bar says "Finished · 8 of 10 right".
 - **The last answer** scores the attempt (`POST /api/quizzes/{slug}/attempts`, the choices in order):
   "Passed" or "Not passed yet", the score, the best score (the server's, which keeps the best), what
   it takes to pass (80 %: "8 of 10"), "A new best score." when it beat an earlier one, what was missed
