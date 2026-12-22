@@ -13,7 +13,7 @@
 //! | `review_dates`, `attempt_events` | [`Store::review_history`], [`Store::review_histories`], [`Store::set_review_date`], [`Store::start_review`], [`Store::note_opened`] |
 //! | `quiz_attempts` | [`Store::record_quiz_attempt`], [`Store::quiz_attempts`], [`Store::quiz_records`] |
 //! | `custom_cases` | [`Store::add_custom_case`], [`Store::custom_cases`], [`Store::delete_custom_case`] |
-//! | `settings` | [`Store::setting`], [`Store::settings`], [`Store::set_setting`], [`Store::set_settings`], [`Store::delete_setting`], [`Store::blind`], [`Store::remember_place`], [`Store::timer_on_typing`], [`Store::folded_sections`], [`Store::open_decks`], [`Store::record_agent_use`], [`Store::last_agent_use`] |
+//! | `settings` | [`Store::setting`], [`Store::settings`], [`Store::set_setting`], [`Store::set_settings`], [`Store::delete_setting`], [`Store::blind`], [`Store::remember_place`], [`Store::timer_on_typing`], [`Store::open_decks`], [`Store::record_agent_use`], [`Store::last_agent_use`] |
 //! | `problems`, `problem_topics`, `problems_fts` (index) | [`Store::replace_index`], [`Store::problem`], [`Store::problems`], [`Store::search_titles`] |
 //! | `wiki_pages` (index) | [`Store::replace_wiki_index`], [`Store::search_wiki`] |
 //! | the index joined with `progress` and `submissions` | [`Catalog::search`](crate::catalog::Catalog::search) |
@@ -116,7 +116,7 @@ pub use clock::{Clock, Date, ManualClock, SystemClock};
 pub use custom_cases::{CaseOrigin, CustomCase, NewCustomCase};
 pub use drafts::{Draft, Worked};
 pub use error::{Result, StoreError};
-pub use folds::{FOLDED_SECTIONS_SETTING, OPEN_DECKS_SETTING, OPEN_TOPICS_SETTING};
+pub use folds::{OPEN_DECKS_SETTING, OPEN_TOPICS_SETTING};
 pub use index::{Difficulty, IndexProblem};
 pub use migrations::LATEST_VERSION;
 pub use not_run::NotRun;

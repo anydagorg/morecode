@@ -1,14 +1,13 @@
 //! The theme, the primary colour, the text sizes, whether topics are hidden, whether the app opens where you left off,
-//! whether the timer starts when you type, which sidebar sections are folded and which decks
-//! and topics are open into their parts.
+//! whether the timer starts when you type, and which decks and topics are open into their parts.
 
 use std::ops::RangeInclusive;
 
 use axum::Json;
 use axum::extract::State;
 use morecode_core::store::{
-    BLIND_SETTING, FOLDED_SECTIONS_SETTING, OPEN_DECKS_SETTING, OPEN_TOPICS_SETTING,
-    REMEMBER_PLACE_SETTING, Store, TIMER_ON_TYPING_SETTING,
+    BLIND_SETTING, OPEN_DECKS_SETTING, OPEN_TOPICS_SETTING, REMEMBER_PLACE_SETTING, Store,
+    TIMER_ON_TYPING_SETTING,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -60,9 +59,6 @@ pub(crate) struct Settings {
     /// The solve timer starts on the first change to the code of a problem whose timer is not
     /// running or paused. The timer is the app's; with this off it starts only from its button.
     timer_on_typing: bool,
-    /// The sidebar's sections that are folded to their name: a section is a subject, and each is
-    /// listed once, in the order they were folded. None by default.
-    folded_sections: Vec<Subject>,
     /// The decks of Cards & quizzes that are open into their lesson parts, each as `<subject>/<topic
     /// slug>` (`system-design/foundations`) and listed once, in the order they were opened. None by
     /// default; a deck no installed pack has stays listed, and opens again if it comes back.
@@ -89,8 +85,6 @@ pub(crate) struct SettingsUpdate {
     blind: Option<bool>,
     remember_place: Option<bool>,
     timer_on_typing: Option<bool>,
-    /// The sections to keep folded, replacing the list: `[]` unfolds every one.
-    folded_sections: Option<Vec<Subject>>,
     /// The decks to keep open into their parts, each as `<subject>/<topic slug>`, replacing the
     /// list: `[]` folds every one. Anything else is 422 `invalid_open_decks`.
     open_decks: Option<Vec<String>>,
@@ -154,19 +148,6 @@ fn checked(
         .transpose()
 }
 
-/// The folded sections the store keeps, each once, those that are not a subject left out.
-fn folded(store: &Store) -> Result<Vec<Subject>, morecode_core::store::StoreError> {
-    let mut sections = Vec::new();
-    for id in store.folded_sections()? {
-        if let Ok(subject) = serde_json::from_value::<Subject>(serde_json::Value::from(id))
-            && !sections.contains(&subject)
-        {
-            sections.push(subject);
-        }
-    }
-    Ok(sections)
-}
-
 /// Whether `name` names a topic, and so its deck, as `<subject>/<topic slug>`, whether or not a
 /// pack has it.
 fn is_topic_name(name: &str) -> bool {
@@ -218,7 +199,6 @@ fn current(app: &App) -> Result<Settings, ApiError> {
         blind: app.store(Store::blind)?,
         remember_place: app.store(Store::remember_place)?,
         timer_on_typing: app.store(Store::timer_on_typing)?,
-        folded_sections: app.store(folded)?,
         open_decks: named(&app.store(Store::open_decks)?),
         open_topics: app.store(Store::open_topics)?.as_deref().map(named),
     })
@@ -247,7 +227,7 @@ fn is_theme_name(name: &str) -> bool {
 
 #[utoipa::path(
     patch, path = "/api/settings", operation_id = "updateSettings", tag = "settings",
-    summary = "Change the theme, the primary colour, the text sizes, whether topics are hidden, whether places are kept, whether the timer starts when you type, which sidebar sections are folded or which decks and topics are open",
+    summary = "Change the theme, the primary colour, the text sizes, whether topics are hidden, whether places are kept, whether the timer starts when you type, or which decks and topics are open",
     request_body = SettingsUpdate,
     responses((status = 200, description = "The settings now", body = Settings), Failures),
 )]
@@ -319,19 +299,6 @@ pub(crate) async fn patch(
                 (
                     TIMER_ON_TYPING_SETTING,
                     update.timer_on_typing.map(serde_json::Value::from),
-                ),
-                (
-                    FOLDED_SECTIONS_SETTING,
-                    update.folded_sections.as_ref().map(|sections| {
-                        // Each once, as the first fold left it.
-                        let mut once: Vec<&Subject> = Vec::new();
-                        for section in sections {
-                            if !once.contains(&section) {
-                                once.push(section);
-                            }
-                        }
-                        serde_json::json!(once)
-                    }),
                 ),
                 (
                     OPEN_DECKS_SETTING,

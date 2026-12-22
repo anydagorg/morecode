@@ -563,10 +563,6 @@ struct SettingsUpdate {
     /// running or paused. Off, it starts only from its button.
     #[serde(skip_serializing_if = "Option::is_none")]
     timer_on_typing: Option<bool>,
-    /// The sidebar's sections to keep folded to their name, as the subjects they are, replacing
-    /// the list; `[]` unfolds every one.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    folded_sections: Option<Vec<Subject>>,
     /// The decks of Cards & quizzes to keep open into their lesson parts, each as `<subject>/<topic
     /// slug>` (`system-design/foundations`), replacing the list; `[]` folds every one.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1473,11 +1469,10 @@ impl Server {
         description = "Read the settings: the theme, `primary`, the colour of the main buttons, the text sizes, `blind`, whether a problem's \
                        topics are hidden until it is solved, `remember_place`, whether the app \
                        opens where the user left off, `timer_on_typing`, whether the solve timer \
-                       starts on the first change to the code, `folded_sections`, the \
-                       sidebar's sections folded to their name, `open_decks`, the decks of \
-                       Cards & quizzes open into their lesson parts, and `open_topics`, the \
-                       topics of Learn open into theirs (null until one was opened or folded: the \
-                       current topic is then open).",
+                       starts on the first change to the code, `open_decks`, the decks of Cards & \
+                       quizzes open into their lesson parts, and `open_topics`, the topics of \
+                       Learn open into theirs (null until one was opened or folded: the current \
+                       topic is then open).",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_settings(&self) -> CallToolResult {

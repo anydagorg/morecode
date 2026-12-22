@@ -949,17 +949,10 @@ fn config(session: &Session, command: Config) -> Result<(), Failure> {
                 ("blind" | "remember_place" | "timer_on_typing", "on") => Value::Bool(true),
                 ("blind" | "remember_place" | "timer_on_typing", "off") => Value::Bool(false),
                 ("theme" | "primary", _) => Value::String(value),
-                // Subjects, as one word or several with commas; `none` unfolds every section.
-                ("folded_sections", "none") => Value::Array(Vec::new()),
                 // Decks or topics, as `<subject>/<topic>`, one or several with commas; `none` folds
                 // them all.
                 ("open_decks" | "open_topics", "none") => Value::Array(Vec::new()),
                 ("open_decks" | "open_topics", list) if !list.starts_with('[') => Value::Array(
-                    list.split(',')
-                        .map(|one| Value::String(one.trim().to_owned()))
-                        .collect(),
-                ),
-                ("folded_sections", list) if !list.starts_with('[') => Value::Array(
                     list.split(',')
                         .map(|one| Value::String(one.trim().to_owned()))
                         .collect(),
