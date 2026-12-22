@@ -133,8 +133,8 @@ From the top:
   row for each problem with no header (B6): its title, its Topic (pill) and a small **Review**
   button, both at the right. No column leaves, as the name has room; in two lines the Topic is under
   the name and Review is a 28px button with a play icon alone, its word as the tooltip (C1). The
-  step, the difficulty and when it was last solved are on Review. Empty: "Nothing to review today. Solve a new problem and it comes back tomorrow." with a **Find a problem** button
-  to `/problems`, an ordinary one: Pick up has the action.
+  step, the difficulty and when it was last solved are on Review. Empty: "Nothing to review today.
+  Solve a new problem and it comes back tomorrow." with a **Find a problem** button to `/problems`, an ordinary one: Pick up has the action.
 - **Pick up where you left off**: a Callout row with, for a topic that has a drawing
   (`topics/TopicIcon.tsx`), a 36px white tile holding it, and no tile for a topic without one or
   while its topic is hidden (P2: no fallback; the text then starts at the card's padding), the
@@ -173,10 +173,9 @@ The 16-week heat map and the area cards go.
   Topic, Difficulty, Step, Last solved, **If you pass** ("Back in 3 days", "Back in 7 days", "Back in
   30 days", "Mastered"), and a **Review** button. The columns leave in this order (C1): If you pass
   (there is no room for it in 880px, the most a list has), then Last solved, then
-  Difficulty. In two lines the Topic, the Difficulty and the step are
-  under the name, and Review is a 28px button with a play icon alone, its word as the tooltip.
-  Upcoming: Problem, Topic, Difficulty, Step, Comes
-  back ("Tomorrow", "Saturday", "2 January"). Mastered: Problem, Topic, Difficulty, Mastered on.
+  Difficulty. In two lines the Topic, the Difficulty and the step are under the name, and Review is
+  a 28px button with a play icon alone, its word as the tooltip. Upcoming: Problem, Topic,
+  Difficulty, Step, Comes back ("Tomorrow", "Saturday", "2 January"). Mastered: Problem, Topic, Difficulty, Mastered on.
   Only Difficulty leaves there, and in two lines every fact is under the name.
   The empty Due today is Today's empty state.
 
@@ -364,8 +363,8 @@ per part under it, indented, in the lesson's order, with the same columns over t
 kept across restarts. Quizzes: a row per quiz with its topic, its group, "10
 questions", "best 7 of 10", "passed" or "not taken", and **Take** or **Retake**. The columns leave in
 this order (C1): on Flashcards the group, then the cards' count, which "6 of 14 known" has in it; on
-Quizzes the group (no room for it in 880px), then the questions, then the topic. In two
-lines a deck or a part has "6 of 14 known" under its name, with its due pill and its button at the
+Quizzes the group (no room for it in 880px), then the questions, then the topic. In two lines
+a deck or a part has "6 of 14 known" under its name, with its due pill and its button at the
 right, and a quiz its topic and its best score ("Foundations · best 7 of 10"). The buttons keep their
 words.
 
