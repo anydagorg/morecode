@@ -1019,14 +1019,36 @@ try {
     await until("the last part", async () =>
       (await page.evaluate(() => location.hash)).endsWith("/interview-guide"),
     );
-    const practice = main.getByRole("region", { name: "Practice this topic" });
-    await practice.waitFor();
-    await practice
-      .getByRole("link", { name: /Quiz: / })
-      .first()
+    // It ends with its own cards and quiz, then the whole topic in two rows, which open Cards &
+    // quizzes at Foundations (C11). No quiz is listed twice.
+    const whole = main.getByRole("region", { name: "The whole topic" });
+    const quizzes = whole.getByRole("link", { name: /^Quizzes, 0 of 10 passed, / });
+    await quizzes.waitFor();
+    await main
+      .getByRole("region", { name: "Practice this part" })
+      .getByRole("link", { name: /^Quiz: / })
       .waitFor();
-    assert.equal(await practice.getByRole("link", { name: /Quiz: / }).count(), 10);
-    await practice.getByRole("link", { name: /Flashcards/ }).waitFor();
+    assert.equal(await main.getByRole("link", { name: /^Quiz: / }).count(), 1);
+    const flashcards = whole.getByRole("link", {
+      name: /^Flashcards: Foundations, 50 cards · new, /,
+    });
+    for (const row of [quizzes, flashcards]) {
+      await row.click();
+      await main.getByRole("heading", { level: 1, name: "Cards & quizzes" }).waitFor();
+      const fold = main.getByRole("button", { name: "Hide the parts of Foundations" });
+      await fold.waitFor();
+      await until("Foundations to be in view", () =>
+        fold.evaluate((button) => {
+          const { top, bottom } = button.getBoundingClientRect();
+          return top >= 0 && bottom <= innerHeight;
+        }),
+      );
+      // Folded again, so that each row is seen to open it.
+      await fold.click();
+      await main.getByRole("button", { name: "Show the parts of Foundations" }).waitFor();
+      await page.goBack();
+      await whole.waitFor();
+    }
 
     // Read marks every part. Study cards starts the deck; one card right, one wrong.
     const lessonEnd = main.getByRole("navigation", { name: "Lesson" });
@@ -1052,7 +1074,7 @@ try {
     await page.keyboard.press("1");
     await page.getByRole("button", { name: /Show answer/ }).waitFor();
     await page.locator(".mc-app-bar-up").click();
-    await main.getByRole("region", { name: "Practice this topic" }).waitFor();
+    await whole.waitFor();
 
     // Cards & quizzes: one known, one due; take the Caching quiz and pass it.
     await sidebar("Cards & quizzes").click();

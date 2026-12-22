@@ -208,16 +208,13 @@ const SECTIONED = [
   ["a System design lesson", "/sd/learn/foundations", lesson],
   ["a part of a System design lesson", "/sd/learn/foundations/networking", lesson],
   [
-    // Foundations ends with The interview guide, which carries the Practice section.
-    "the last part of a System design lesson, with its Practice section",
+    // Foundations ends with The interview guide, which carries the whole topic's two rows (C11).
+    "the last part of a System design lesson, with the whole topic",
     "/sd/learn/foundations/interview-guide",
     async (page) => {
       await lesson(page);
-      await page.getByRole("region", { name: "Practice this topic" }).waitFor();
-      await page
-        .getByRole("link", { name: /Quiz: / })
-        .first()
-        .waitFor();
+      await page.getByRole("region", { name: "The whole topic" }).waitFor();
+      await page.getByRole("link", { name: /^Quizzes, / }).waitFor();
     },
   ],
   [

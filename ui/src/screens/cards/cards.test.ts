@@ -3,6 +3,7 @@ import type { Quiz } from "./cards";
 import {
   bestLabel,
   type Deck,
+  deckMeta,
   deckStatus,
   decksOf,
   folds,
@@ -10,6 +11,7 @@ import {
   partLabel,
   quizDoes,
   quizStatus,
+  quizzesStatus,
   studyDoes,
   studyOf,
   studyOfPart,
@@ -169,4 +171,19 @@ test("rows follow the path, and a topic with a quiz and no cards has one too", (
   const rows = topicRows({ topics }, [], [quiz("Lost", "Z"), quiz("B1", "B")]);
   expect(names(rows)).toEqual(["B", "A", "Lost"]);
   expect(rows.map((row) => row.deck?.name)).toEqual([undefined, "A", undefined]);
+});
+
+test("the dot of a topic's quizzes follows how many are passed (C11)", () => {
+  const passed = { passed: true };
+  const not = { passed: false };
+  expect(quizzesStatus([not, not])).toBe("todo");
+  expect(quizzesStatus([passed, not])).toBe("progress");
+  expect(quizzesStatus([passed, passed])).toBe("done");
+});
+
+test("a lesson says of its topic's deck how many cards it has, how many are known and due (C11)", () => {
+  expect(deckMeta(deck("A", 50, 12, 15))).toBe("50 cards · 12 known · 15 due");
+  expect(deckMeta(deck("A", 50, 0, 1))).toBe("50 cards · 1 due");
+  expect(deckMeta(deck("A", 5, 5))).toBe("5 cards · 5 known");
+  expect(deckMeta(deck("A", 1))).toBe("1 card · new");
 });

@@ -303,9 +303,10 @@ At most 760px wide.
   - A part that is not the last ends with **← <previous part>** at the left (none on the first) and
     a primary **Next: <part> →** at the right, which opens that part at its top. It has no Practice
     list and no Read.
-  - The last part ends with **Practice this part**, then **Practice this topic**, with "2 of 5
-    solved": rows of a solved dot, the
-    name, its Difficulty and the chevron, each to the workspace. Under it, **← <previous part>** at the left;
+  - The last part of an algorithms lesson ends with **Practice this topic**, with "2 of 5 solved":
+    rows of a solved dot, the name, its Difficulty and the chevron, each to the workspace. The last
+    part of a system design lesson ends with **Practice this part**, then **The whole topic** in two
+    rows (C11; "System design" below). Under either, **← <previous part>** at the left;
     at the right **Read** (marks the whole lesson read, and shows a tick once read; #375's mark),
     **Next topic: <topic> →** (none after the last topic) and **Solve <next unsolved problem>**
     (primary). **Read** is offered here only.
@@ -400,10 +401,13 @@ above): "1 topic in 11 parts. Read a part, then study its cards." and "6 of 11 p
 screen: on its overview the breadcrumb "System design / Caching" and the facts "Building blocks ·
 12 min read · builds on Requirements and estimates · 6 of 14 cards known"; on a part, the part's
 title and facts, its cards included (C5); the parts as above (S14). Every part ends with
-**Practice this part** (P5): the part's flashcards and, when one is its, its quiz. Its last part's
-**Practice this topic** lists the topic's deck ("Flashcards", "14 cards · 3 due") and its quizzes
-("Quiz: Choosing a cache", "best 7 of 10" or "not taken"), and its primary button is **Study 3
-cards** (or **Study cards** when none is due).
+**Practice this part** (P5): the part's flashcards and, when one is its, its quiz. Its last part
+then has **The whole topic** (C11), with no count beside the heading, in two rows: **Flashcards:
+Foundations** ("50 cards · 12 known · 15 due", or "50 cards · new") and **Quizzes** ("2 of 10
+passed"), whose dot is empty with none passed, half with some and done with all. Both open Cards &
+quizzes at the topic, open and in view (C4), and no quiz is listed there, as each part has offered
+its own. A topic with no quiz has the flashcards row only. Its primary button is **Study 3 cards**
+(or **Study cards** when none is due).
 
 **Cards & quizzes (`/cards`; S9, C4).** The section label, the title **Cards & quizzes** and **Study
 the 15 due** (the one primary button; none when nothing is due) at the right; the line "**12** of 50

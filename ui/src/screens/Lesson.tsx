@@ -2,14 +2,16 @@
  * `#/learn/<topic>` and `#/learn/<topic>/<part>` (`#/sd/learn/…` for System design): a topic's lesson (M8; docs/design/mvp.md, "A
  * lesson"; docs/architecture/ui.md, "A lesson"). The topic's wiki pages are its parts, the overview
  * first; the page shown is the part the address names, and the title and the line of facts under it
- * are that part's (C5; `learn/LessonFacts.tsx`): the topic's on the overview. Then the way on: each part ends with the next, and the last with the problems, Read and the next
- * topic.
+ * are that part's (C5; `learn/LessonFacts.tsx`): the topic's on the overview. Then the way on: each
+ * part ends with the next, and the last with the problems, or the topic's cards and quizzes (C11),
+ * Read and the next topic.
  */
 import { FileQuestion } from "lucide-react";
 import { type ReactNode, useCallback } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router";
 import {
   ALGORITHMS,
+  cardsAt,
   learnPath,
   lessonPath,
   quizAddress,
@@ -22,11 +24,13 @@ import { EmptyState, ErrorState, Loading } from "../shell/states";
 import {
   bestLabel,
   type DeckPart,
+  deckMeta,
   deckStatus,
   partLabel,
   plural,
   quizDoes,
   quizStatus,
+  quizzesStatus,
   studyDoes,
   studyOf,
   studyOfPart,
@@ -161,9 +165,50 @@ function PracticePart({ topic, part, subject }: { topic: Topic; part: Part; subj
 }
 
 /**
- * The end of a lesson's last part: what to practise next (S9). The topic's problems, its deck
- * (**Flashcards**, with how many are due) and its quizzes (with the best score), each a row that
- * opens it. A session or quiz opened from here comes back to the part.
+ * The end of a System design lesson's last part, after Practice this part (C11): the topic's
+ * flashcards and its quizzes, a row each, which open Cards & quizzes at the topic. The quizzes are
+ * not listed, as each part has offered its own.
+ */
+function WholeTopic({ topic, subject }: { topic: Topic; subject: SubjectId }) {
+  const quizzes = useTopicQuizzes(subject, topic.name);
+  if (topic.cards === 0 && quizzes.length === 0) return null;
+  const cards = deckMeta(topic);
+  const passed = `${quizzes.filter((quiz) => quiz.passed).length} of ${quizzes.length} passed`;
+  return (
+    <section className="mc-lesson-practice" aria-labelledby="mc-lesson-whole-topic">
+      <div className="mc-lesson-practice-head">
+        <h2 id="mc-lesson-whole-topic">The whole topic</h2>
+      </div>
+      <ul>
+        {topic.cards > 0 && (
+          <PracticeRow
+            to={cardsAt(topic.slug)}
+            status={deckStatus(topic)}
+            name={`Flashcards: ${topic.name}`}
+            does={`${cards}, open in Cards & quizzes`}
+          >
+            <Meta>{cards}</Meta>
+          </PracticeRow>
+        )}
+        {quizzes.length > 0 && (
+          <PracticeRow
+            to={cardsAt(topic.slug)}
+            status={quizzesStatus(quizzes)}
+            name="Quizzes"
+            does={`${passed}, open in Cards & quizzes`}
+          >
+            <Meta>{passed}</Meta>
+          </PracticeRow>
+        )}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * The end of an algorithms lesson's last part: what to practise next. The topic's problems, then its
+ * deck and its quizzes should a pack bring some (S9), each a row that opens it. A session or quiz
+ * opened from here comes back to the part.
  */
 function Practice({
   topic,
@@ -367,9 +412,12 @@ function LessonScreen({
                 <p className="mc-lesson-none">This topic has no lesson to read yet.</p>
               )}
               {part && <PracticePart topic={topic} part={part} subject={subject} />}
-              {neighbours(topic, part).next === undefined && (
-                <Practice topic={topic} part={part} subject={subject} />
-              )}
+              {neighbours(topic, part).next === undefined &&
+                (subject === SYSTEM_DESIGN ? (
+                  <WholeTopic topic={topic} subject={subject} />
+                ) : (
+                  <Practice topic={topic} part={part} subject={subject} />
+                ))}
               <End path={path} topic={topic} part={part} subject={subject} onChange={onChange} />
             </div>
             {part && beside && (

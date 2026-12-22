@@ -69,6 +69,22 @@ export const deckStatus = (deck: Pick<Deck, "known" | "cards" | "due">): Status 
 export const quizStatus = (quiz: Pick<Quiz, "passed" | "attempts">): Status =>
   quiz.passed ? "done" : quiz.attempts > 0 ? "progress" : "todo";
 
+/** The dot of a topic's quizzes together (C11): done when all are passed, started when some are. */
+export function quizzesStatus(quizzes: readonly Pick<Quiz, "passed">[]): Status {
+  const passed = quizzes.filter((quiz) => quiz.passed).length;
+  if (passed === 0) return "todo";
+  return passed === quizzes.length ? "done" : "progress";
+}
+
+/** What a lesson says of its topic's deck (C11): "50 cards · 12 known · 15 due", "50 cards · new". */
+export function deckMeta(deck: Pick<Deck, "known" | "due" | "cards">): string {
+  const counts = [
+    ...(deck.known > 0 ? [`${deck.known} known`] : []),
+    ...(deck.due > 0 ? [`${deck.due} due`] : []),
+  ];
+  return [plural(deck.cards, "card"), ...(counts.length > 0 ? counts : ["new"])].join(" · ");
+}
+
 /** A deck's known cards in words: "6 of 14 known", or "new" before any card was answered. */
 export const knownLabel = (deck: Pick<Deck, "known" | "due" | "cards">): string =>
   deck.known === 0 && deck.due === 0 ? "new" : `${deck.known} of ${deck.cards} known`;
