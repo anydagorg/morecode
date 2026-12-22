@@ -98,7 +98,7 @@ work: a sample pack drives the build and the tests, and the real pack comes last
 | S7 | A flashcard shows its question, then its answer, then **I got it wrong** and **I got it right** (keys 1 and 2). A wrong card comes back before the session ends and starts its days again; a right one comes back on day 1, 3, 7 and 30, as problems do (M4). A card is known while its last answer was right. |
 | S8 | A quiz is multiple-choice questions, each checked at once with why and a link to the lesson part. The best score is kept; 8 of 10 or more passes. Quizzes do not come back in Review. |
 | S9 | Cards & quizzes is the counterpart of Problems: one row per topic, tabs Flashcards and Quizzes, and "Study the N due", the section's own review. Its tabs are replaced by C4. |
-| S10 | A card session or a quiz opens full screen like a problem, with the problem's bar: one back named after where it was opened from (B3), its name and pills, and a counter where Run and Submit are. |
+| S10 | A card session or a quiz opens full screen like a problem, with the problem's bar: one back named after where it was opened from (B3), its name and pills, and a counter where Run and Submit are. Its pills are dropped, and its counter made the score, by C7. |
 | S11 | Today and Review hold both subjects in one queue. A deck with due cards is one row ("Caching · System design · 3 cards") between the problems. |
 | S12 | The Review badge counts the queue's rows: a deck with due cards counts once. |
 | S13 | Today's Pick up has one card per section with something half done; its line of numbers adds "32 of 160 cards known". |

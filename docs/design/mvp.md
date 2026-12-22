@@ -372,19 +372,21 @@ per part under it, indented, in the lesson's order, with the same columns over t
 kept across restarts. Quizzes: a row per quiz with its topic, "10
 questions", "best 7 of 10", "passed" or "not taken", and **Take** or **Retake**.
 
-**A card session (S7, S10).** Full screen, the problem's bar: "‹ Caching · lesson" (or "‹ Review",
-"‹ Cards & quizzes"), "/ Flashcards", pills "System design" and the topic (a part's session its
-part as a third pill), and "Card 4 of 14 · 3
-due" at the right where Run and Submit are. In the middle, at most 640px wide: a 4px Action bar
-with "4 of 14", then the card (Callout fill and border, radius 10, padding 28px 32px): its part
+**A card session (S7, S10, C7).** Full screen, the problem's bar: the mark, "‹ Caching · lesson" (or
+"‹ Review", "‹ Cards & quizzes"), "/ Flashcards", and at the right, where Run and Submit are, the
+score, "1 right so far" (13px, Muted), then the Settings icon. The score shows from the first
+answer, right or wrong. There are no pills: the back says where the session came from. On the Page
+colour, white in Paper, at most 640px wide: a 4px Action bar with "4 of 14", the one place that says
+the count, then the card (Callout fill and border, radius 10, padding 28px 32px): its part
 (12px, 600, Muted), the question (20px, 600, Ink) and **Show answer** (Space). Shown, the answer
 sits under a Rule (16px, Secondary) and two buttons fill the width: **✕ I got it wrong** ("again
 before you finish") and **✓ I got it right** (primary, "back in 3 days"), keys 1 and 2. Each key is
 shown once, in a small box after the words of the button it presses; no line of hints is kept under
 the card. The end of the session says how many were right and offers the way back.
 
-**A quiz (S8, S10).** The same frame: "/ Quiz: Choosing a cache" and "Question 3 of 10 · 2 right so
-far". The question (20px, 600), then four options as rows (radius 8, a lettered circle A to D);
+**A quiz (S8, S10, C7).** The same bar, score and page: "/ Quiz: Choosing a cache", "2 right so far",
+and "3 of 10" at the end of the progress bar. The card starts with the question (20px, 600), with no
+"Question 3" over it, then four options as rows (radius 8, a lettered circle A to D);
 **Check** (Enter) marks the right one in Action and a wrong pick in Hard, then shows "**Right.**"
 or "**Not quite.**" and why, with a link to the lesson part, and **Next question** (Enter). The last
 question gives the score, "passed" at 8 of 10, and the best score.

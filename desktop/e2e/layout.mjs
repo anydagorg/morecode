@@ -175,7 +175,7 @@ const endOfSession = async (page) => {
 const endOfQuiz = async (page) => {
   for (let question = 1; question <= QUIZ_QUESTIONS; question += 1) {
     await page
-      .locator(".mc-bar-count", { hasText: `Question ${question} of ${QUIZ_QUESTIONS}` })
+      .locator(".mc-session-position", { hasText: `${question} of ${QUIZ_QUESTIONS}` })
       .waitFor();
     await page.keyboard.press("a");
     await page.keyboard.press("Enter");

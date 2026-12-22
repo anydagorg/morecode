@@ -1031,12 +1031,16 @@ try {
       async () => (await read.getAttribute("aria-pressed")) === "true",
     );
     await lessonEnd.getByRole("link", { name: "Study cards" }).click();
-    const count = page.locator(".mc-bar-count");
-    await count.filter({ hasText: "Card 1 of 50" }).waitFor();
+    // The progress line says how far along it is, and the bar the score, from the first answer (C7).
+    const position = page.locator(".mc-session-position");
+    const score = page.locator(".mc-bar-count");
+    await position.filter({ hasText: /^1 of 50$/ }).waitFor();
+    assert.equal(await score.textContent(), "");
     await page.keyboard.press("Space");
     await page.getByRole("button", { name: /I got it right/ }).waitFor();
     await page.keyboard.press("2");
-    await count.filter({ hasText: "Card 2 of 50" }).waitFor();
+    await position.filter({ hasText: /^2 of 50$/ }).waitFor();
+    await score.filter({ hasText: /^1 right so far$/ }).waitFor();
     await page.keyboard.press("Space");
     await page.getByRole("button", { name: /I got it wrong/ }).waitFor();
     await page.keyboard.press("1");
@@ -1055,11 +1059,12 @@ try {
     await main.getByRole("tab", { name: /^Quizzes/ }).click();
     await main.getByRole("link", { name: "Take Caching" }).click();
     for (const [at, letter] of ["a", "c", "b", "d", "a"].entries()) {
-      await count.filter({ hasText: `Question ${at + 1} of 5` }).waitFor();
+      await position.filter({ hasText: `${at + 1} of 5` }).waitFor();
       await page.getByRole("radiogroup", { name: "Choices" }).waitFor();
       await page.keyboard.press(letter);
       await page.keyboard.press("Enter");
       await page.getByText(/^Right\.$/).waitFor();
+      await score.filter({ hasText: `${at + 1} right so far` }).waitFor();
       await page.keyboard.press("Enter");
     }
     await page.getByRole("heading", { level: 1, name: "Passed" }).waitFor();
@@ -1075,7 +1080,7 @@ try {
     await sidebar("Review").click();
     await main.getByRole("heading", { level: 1, name: "Review" }).waitFor();
     await main.getByRole("link", { name: "Review Foundations" }).click();
-    await count.filter({ hasText: "Card 1 of 1" }).waitFor();
+    await position.filter({ hasText: /^1 of 1$/ }).waitFor();
     await page.keyboard.press("Space");
     await page.getByRole("button", { name: /I got it right/ }).waitFor();
     await page.keyboard.press("2");

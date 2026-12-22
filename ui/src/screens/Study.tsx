@@ -4,11 +4,10 @@
  * it wrong** and **I got it right** (keys 1 and 2). The server decides every step: which card is
  * next (a wrong one comes back before the end) and when the session is over; this draws what it
  * says. `?all=1` studies every card of the deck, not only the due ones; `?part=<slug>` only the
- * cards of one lesson part (P5), whose name the bar says as a third pill.
+ * cards of one lesson part (P5). The bar says the score so far, and each card its part (C7).
  *
  * `#/study/<subject>` is the section's own review (S9, "Study the N due"): one session of every due
- * card of the subject, across its decks. Its bar has the subject's pill and no topic's, and each card
- * says its topic with its part.
+ * card of the subject, across its decks. Each card says its topic with its part.
  */
 import { Check, FileQuestion, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -22,7 +21,7 @@ import { useLoad } from "../shell/useLoad";
 import { lessonOf, usePath } from "./learn/path";
 import { useSessionBar } from "./session/back";
 import { Frame, Key, Progress, useScreenKeys } from "./session/parts";
-import { SessionBar, SUBJECT_NAMES } from "./session/SessionBar";
+import { rightSoFar, SessionBar, SUBJECT_NAMES } from "./session/SessionBar";
 import { WikiAddressProvider } from "./wiki/WikiLink";
 import { Markdown } from "./workspace/Markdown";
 import type { ProblemBack } from "./workspace/setNavigation";
@@ -260,21 +259,8 @@ function Deck({ start, back }: { start: Session; back: ProblemBack | null }) {
   const over = session.over || !current;
   const count = over
     ? "Session complete"
-    : `Card ${position} of ${total}${session.due > 0 ? ` · ${session.due} due` : ""}${
-        // The right ones are in the card's number already; the wrong ones come back.
-        session.wrong > 0 ? ` · ${session.wrong} wrong so far` : ""
-      }`;
-  // A part's session names its part as a third pill after the topic's (P5).
-  const partPill = session.part?.title ?? session.part?.slug;
-  const bar = (
-    <SessionBar
-      title="Flashcards"
-      subject={subject}
-      topic={deck?.name}
-      part={partPill}
-      count={count}
-    />
-  );
+    : rightSoFar(session.right, session.right + session.wrong > 0);
+  const bar = <SessionBar title="Flashcards" count={count} />;
 
   if (over) {
     return (
