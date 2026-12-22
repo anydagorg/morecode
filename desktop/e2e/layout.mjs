@@ -705,6 +705,56 @@ await step("The problem list keeps its place, with rows as high as their names",
   }
 });
 
+await step(
+  "Every page starts at the same height, and Problems' filters fit on one row",
+  async () => {
+    const packs = withSystemDesign();
+    const { address, stop } = await serve({ MORECODE_PACKS: packs.dir });
+    let browser = null;
+    try {
+      browser = await chromium.launch({
+        ...(executablePath ? { executablePath } : { channel: "chrome" }),
+      });
+      // The narrowest window with the filters on one row, the sidebar open (C8).
+      const page = await browser.newPage({ viewport: { width: 1000, height: 560 } });
+      const { origin } = new URL(address);
+      await page.goto(address);
+      for (const path of [
+        "/today",
+        "/review",
+        "/problems",
+        "/learn",
+        "/sd/learn",
+        "/cards",
+        "/settings",
+      ]) {
+        await page.goto(`${origin}/#${path}`);
+        const inner = page.locator(".mc-page-inner, .mc-problems-inner");
+        await inner.locator("h1").waitFor();
+        const top = await inner.evaluate(
+          (box) => box.firstElementChild.getBoundingClientRect().top,
+        );
+        assert.equal(top, 28, `${path} starts at ${top} px`);
+      }
+      for (const query of ["", "?set=blind-75&topic=Arrays+%26+Hashing&difficulty=medium"]) {
+        await page.goto(`${origin}/#/problems${query}`);
+        await page.locator(".mc-row").first().waitFor();
+        const row = await page.locator(".mc-filters").evaluate((bar) => ({
+          tops: [...bar.children].map((one) => Math.round(one.getBoundingClientRect().top)),
+          search: bar.querySelector(".mc-search").getBoundingClientRect().width,
+        }));
+        assert.equal(row.tops.length, 6);
+        assert.equal(new Set(row.tops).size, 1, `the filters' tops: ${row.tops}`);
+        assert(row.search >= 150, `the search is ${row.search} px wide`);
+      }
+    } finally {
+      await browser?.close();
+      await stop();
+      packs.remove();
+    }
+  },
+);
+
 await step("The jump box opens from Ctrl K and Search, in the editor too", async () => {
   const { address, stop } = await serve();
   let browser = null;

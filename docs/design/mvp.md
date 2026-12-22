@@ -33,7 +33,7 @@ In `ui/src` they are theme values (`--mc-*`); no colour literal goes outside the
 | Topic pill | `#E8EFFD` on `#1D4ED8` | |
 | Easy | `#E3F3EA` on `#166534` | also Done, Accepted, mastered |
 | Medium | `#F7ECDC` on `#92400E` | |
-| In progress | `#FFF4E0` on `#92400E` | also Starred only when on |
+| In progress | `#FFF4E0` on `#92400E` | also the Starred only star when on |
 | Not started | `#F1EFEA` on `#5F5E5B` | also the timer pill, a segmented control's track |
 | Hard | `#FDE8E8` on `#B42318` | also Reset progress (border `#F3C9C5`) |
 | Streak and star | `#F59E0B` | the flame, a starred problem; an unstarred star is `#A8A29A` |
@@ -68,7 +68,8 @@ design's JetBrains Mono is not used. The text-size settings keep scaling all of 
     at the left, and a due pill and the row's action or star at the right, each centred on the row.
   - The widths where a column leaves grow with the text size, and so does the 760px over 125%.
 - Callout: Callout fill and border, radius 8, padding 12px 14px.
-- Main column: padding 44px 48px, content at most 880px wide (760px for a lesson), centred.
+- Main column: padding 28px 48px 44px (every page of the sidebar starts 28px from the top, so a
+  title does not jump from place to place; C8), content at most 880px wide (760px for a lesson), centred.
 
 **Two indicators.**
 - *Review step:* four segments, each 12 by 4, radius 2, 2px apart. Steps done are Action, the
@@ -185,11 +186,17 @@ The Progress tab goes; its review queue was the old place for this.
 
 ## Problems (`/problems`; M5, M12, stars)
 
-- Title **Problems**, "150 problems · 23 solved" under it.
-- One row of filters, a Rule under it: a search input (icon inside, "Search by name", at most
-  320px), then small labelled selects (13px label in Muted, the select 30px): **Set** (All, Blind 75,
-  NeetCode 150), **Topic**, **Difficulty** (Any, Easy, Medium, Hard), **Status** (All, Solved, Not
-  solved), and a **Starred only** toggle button with an amber star (pressed: In progress fill).
+- Title **Problems** with its count beside it, on its baseline and 14px after it, in Secondary (C8).
+  It is the one place the count is said (B6): "152 problems · 48 solved", "75 of 152 problems · 30
+  solved" with a set or another filter, "12 starred · 9 solved" with Starred only. Solved counts the
+  picked set's problems, or all of them. The list has no count under it.
+- One row of filters down to 1000px of window with the sidebar open, a Rule under it (C8). Each
+  control is 32px high, 10px apart: a search input (icon inside, "Search by name") that takes the
+  room left, 150px at least; four selects (128, 96, 96 and 104px) that name themselves, with no
+  label outside: **Set** (Blind 75, NeetCode 150), **Topic**, **Difficulty** (Easy, Medium, Hard) and **Status**
+  (Solved, Not solved); and **Starred only**, a 32px star that toggles, with its name as its tooltip.
+  A select's empty choice reads its name, and a chosen value takes its place; a screen reader gets
+  the name either way. The star is an outline, and filled in amber on the In progress fill when on.
   The filters stay in the address, as now.
 - The table: a solved dot, Problem (a link to the workspace), Topic, Difficulty, and a 32px star
   button that stars and unstars (amber when starred). By topic, easiest topics first, in one list that
@@ -204,9 +211,6 @@ The Progress tab goes; its review queue was the old place for this.
   Ctrl K do.
 - Empty with Starred only: "No starred problems yet. Star a problem to find it here later." Empty
   otherwise: "No problems match these filters." with a **Clear filters** button.
-- One line under the title says the count, once (B6): "150 problems · 9 solved · by topic, easiest
-  first", "12 of 150 problems · …" while filtered, "12 starred · …" with Starred only. The list has no
-  count of its own under it.
 
 The List | Roadmap switch, the Roadmap graph and the own-lists menu go.
 

@@ -18,21 +18,13 @@
   min-height: 0;
   max-width: calc(880px + 96px);
   margin: 0 auto;
-  padding: 44px 48px 20px;
+  padding: 28px 48px 20px;
 }
 
-.mc-problems-head {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.mc-problems-sub {
-  margin: 0;
-  color: var(--mc-color-slate);
-}
-
-/* One row of filters, a rule under it. */
+/*
+ * One row of filters, a rule under it. At 1000 px of window it has 664 px: the search takes what the
+ * selects and the star leave, 150 px at least, and under that the row wraps.
+ */
 .mc-filters {
   display: flex;
   flex-wrap: wrap;
@@ -45,8 +37,7 @@
 .mc-search {
   position: relative;
   display: flex;
-  flex: 1 1 calc(120px * var(--mc-text-scale));
-  max-width: calc(320px * var(--mc-text-scale));
+  flex: 1 1 calc(150px * var(--mc-text-scale));
   align-items: center;
 }
 
@@ -60,9 +51,9 @@
 }
 
 .mc-search input,
-.mc-filters select {
-  min-height: var(--mc-ui-control-md);
-  padding: var(--mc-ui-space-1) 10px;
+.mc-filter,
+.mc-starred-only {
+  height: calc(32px * var(--mc-text-scale));
   border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
   border-radius: var(--mc-ui-radius-control);
   background: var(--mc-color-card);
@@ -70,57 +61,61 @@
 
 .mc-search input {
   width: 100%;
-  padding-left: calc(32px * var(--mc-text-scale));
+  padding: 0 4px 0 calc(30px * var(--mc-text-scale));
 }
 
-/* A select with its label before it: small, in the label's muted colour. */
+/*
+ * A select that names itself. Its width is fixed, so that choosing a value moves nothing: Set has room
+ * for "NeetCode 150" and Status for "Not solved", and a long topic is cut.
+ */
 .mc-filter {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--mc-color-muted);
-  font-size: var(--mc-ui-text-md);
-}
-
-.mc-filter select {
-  max-width: calc(92px * var(--mc-text-scale));
+  flex: none;
+  width: calc(96px * var(--mc-text-scale));
   padding: 0 6px;
   color: var(--mc-color-ink);
   font-size: var(--mc-ui-text-md);
+  text-overflow: ellipsis;
 }
 
-/* Starred only: a toggle, with the In progress fill when it is on. */
-.mc-chip {
+.mc-filter-set {
+  width: calc(128px * var(--mc-text-scale));
+}
+
+.mc-filter-status {
+  width: calc(104px * var(--mc-text-scale));
+}
+
+/* Starred only: a star that toggles, filled in amber on the In progress fill when it is on. */
+.mc-starred-only {
   display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: 5px;
-  min-height: var(--mc-ui-control-md);
-  padding: 0 10px;
-  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
-  border-radius: var(--mc-ui-radius-control);
-  background: var(--mc-color-card);
-  color: var(--mc-color-ink);
-  font-size: var(--mc-ui-text-md);
-  font-weight: 500;
+  justify-content: center;
+  width: calc(32px * var(--mc-text-scale));
+  padding: 0;
   cursor: pointer;
 }
 
-.mc-chip:hover {
+.mc-starred-only:hover {
   background: var(--mc-color-paper100);
 }
 
-.mc-chip[aria-pressed="true"] {
+.mc-starred-only[aria-pressed="true"] {
   background: var(--mc-color-warningSoft);
-  color: var(--mc-color-warningText);
 }
 
-.mc-chip .lucide,
 .mc-topics-hidden .lucide {
   width: calc(14px * var(--mc-text-scale));
   height: calc(14px * var(--mc-text-scale));
 }
 
-.mc-chip .lucide {
+.mc-starred-only .lucide {
+  width: calc(16px * var(--mc-text-scale));
+  height: calc(16px * var(--mc-text-scale));
+  color: var(--mc-color-slate);
+}
+
+.mc-starred-only[aria-pressed="true"] .lucide {
   color: var(--mc-color-warning);
   fill: currentColor;
 }

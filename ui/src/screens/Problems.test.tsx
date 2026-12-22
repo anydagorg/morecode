@@ -57,18 +57,18 @@ test("shows each problem with its dot, name, topic, difficulty and a star", asyn
   expect(screen.queryByText("1.2 ms")).toBeNull();
 });
 
-test("says its count once, in the line under the title, and nothing under the list", async () => {
+test("says its count once, beside the title, and nothing under the list", async () => {
   await open();
   const line = () => screen.getByRole("status");
-  expect(line().textContent).toBe("3 problems · 1 solved · by topic, easiest first");
-  // The line is the title's own, and the list has no count of its own.
+  expect(line().textContent).toBe("3 problems · 1 solved");
+  // It is beside the title, and the list has no count of its own.
   expect(line().previousElementSibling?.textContent).toBe("Problems");
   expect(document.querySelector(".mc-count")).toBeNull();
   await type("sort");
-  expect(line().textContent).toBe("1 of 3 problems · 1 solved · by topic, easiest first");
+  expect(line().textContent).toBe("1 of 3 problems · 1 solved");
   await type("");
   await click(starredOnly());
-  expect(line().textContent).toBe("1 starred · 1 solved · by topic, easiest first");
+  expect(line().textContent).toBe("1 starred · 1 solved");
 });
 
 test("lists the problems in the learning path's order, whatever the pack's", async () => {
@@ -103,12 +103,8 @@ test("shows the main topic first, and finds a problem under any of its topics", 
 test("has one row of filters: search, Set, Topic, Difficulty, Status and Starred only", async () => {
   await open();
   const row = document.querySelector(".mc-filters");
-  const controls = Array.from(
-    row?.querySelectorAll("input, select, button") ?? [],
-    (one) =>
-      one.getAttribute("aria-label") ??
-      one.closest("label")?.firstChild?.textContent ??
-      one.textContent,
+  const controls = Array.from(row?.querySelectorAll("input, select, button") ?? [], (one) =>
+    one.getAttribute("aria-label"),
   );
   expect(controls).toEqual([
     "Search problems",
@@ -123,9 +119,40 @@ test("has one row of filters: search, Set, Topic, Difficulty, Status and Starred
       screen.getByRole("combobox", { name }).querySelectorAll("option"),
       (option) => option.textContent,
     );
-  expect(options("Set")).toEqual(["All", "Blind 75"]);
-  expect(options("Difficulty")).toEqual(["Any", "Easy", "Medium", "Hard"]);
-  expect(options("Status")).toEqual(["All", "Solved", "Not solved"]);
+  expect(options("Set")).toEqual(["Set", "Blind 75"]);
+  expect(options("Difficulty")).toEqual(["Difficulty", "Easy", "Medium", "Hard"]);
+  expect(options("Status")).toEqual(["Status", "Solved", "Not solved"]);
+  expect(options("Topic")[0]).toBe("Topic");
+});
+
+test("a select reads its name until a value is chosen, and keeps it for a screen reader", async () => {
+  await open("/problems?set=blind-75&difficulty=easy&difficulty=hard");
+  const reads = (name: string) =>
+    screen.getByRole<HTMLSelectElement>("combobox", { name }).selectedOptions[0]?.textContent;
+  // What the address has shows as chosen, and each is still found by its name.
+  expect(reads("Set")).toBe("Blind 75");
+  expect(reads("Difficulty")).toBe("Easy, Hard");
+  expect(reads("Topic")).toBe("Topic");
+  expect(reads("Status")).toBe("Status");
+  await choose("Status", "solved");
+  expect(reads("Status")).toBe("Solved");
+  await choose("Set", "");
+  expect(reads("Set")).toBe("Set");
+});
+
+test("the star toggles Starred only, and says its name and its state", async () => {
+  await open();
+  // A button of the page's own, so the keyboard's Enter and Space press it as a click does.
+  expect(starredOnly().tagName).toBe("BUTTON");
+  expect(starredOnly().title).toBe("Starred only");
+  expect(starredOnly().textContent).toBe("");
+  expect(starredOnly().getAttribute("aria-pressed")).toBe("false");
+  await click(starredOnly());
+  expect(starredOnly().getAttribute("aria-pressed")).toBe("true");
+  expect(titles()).toEqual([LONGEST]);
+  await click(starredOnly());
+  expect(starredOnly().getAttribute("aria-pressed")).toBe("false");
+  expect(titles()).toHaveLength(3);
 });
 
 test.each([
@@ -295,9 +322,7 @@ test("says why Starred only is empty, and that no problem matches otherwise", as
     screen.getByText("No starred problems yet. Star a problem to find it here later."),
   ).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
-  expect(screen.getByRole("status").textContent).toBe(
-    "0 starred · 1 solved · by topic, easiest first",
-  );
+  expect(screen.getByRole("status").textContent).toBe("0 starred · 1 solved");
 });
 
 test("a click on a row opens its problem", async () => {

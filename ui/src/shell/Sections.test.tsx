@@ -89,7 +89,7 @@ test("a place says its section over its title when there are sections", async ()
   await screen.findByRole("heading", { level: 1, name: "Problems" });
   await waitFor(() => expect(main().getByText("Algorithms")).toBeTruthy());
   const title = (name: string) => main().getByRole("heading", { level: 1, name });
-  expect(title("Problems").previousElementSibling?.textContent).toBe("Algorithms");
+  expect(title("Problems").parentElement?.previousElementSibling?.textContent).toBe("Algorithms");
 
   await act(() => router.navigate("/learn"));
   await waitFor(() =>

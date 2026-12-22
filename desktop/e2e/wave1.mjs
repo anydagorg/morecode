@@ -474,7 +474,7 @@ try {
     const search = page.getByRole("searchbox", { name: "Search problems" });
     const times = await search.evaluate(async (box) => {
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
-      const count = document.querySelector(".mc-problems-sub");
+      const count = document.querySelector(".mc-title-count");
       const type = (value) => {
         set.call(box, value);
         box.dispatchEvent(new Event("input", { bubbles: true }));
@@ -526,10 +526,10 @@ try {
     // Checked before the topic: the topic alone can give the same rows with the difficulty ignored,
     // as the starter pack's only Sliding Window problem is Medium.
     assert(MEDIUM > 0 && MEDIUM < PROBLEMS.size, `${MEDIUM} of the packs' problems are Medium`);
-    const mediums = `${MEDIUM} of ${PROBLEMS.size} problems · 0 solved · by topic, easiest first`;
+    const mediums = `${MEDIUM} of ${PROBLEMS.size} problems · 0 solved`;
     await until(
       `the count to say "${mediums}"`,
-      async () => (await page.locator(".mc-problems-sub").textContent()) === mediums,
+      async () => (await page.locator(".mc-title-count").textContent()) === mediums,
     );
     await page.getByRole("combobox", { name: "Topic" }).selectOption("Sliding Window");
     assert.equal(await difficulty.inputValue(), "medium");
