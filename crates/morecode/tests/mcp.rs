@@ -892,6 +892,12 @@ fn drafts_stars_settings_the_machine_and_packs() {
         json!({"open_decks": ["system-design/foundations"]}),
     );
     assert_eq!(open["open_decks"], json!(["system-design/foundations"]));
+    assert_eq!(settings["open_topics"], json!(null));
+    let open = mcp.ok(
+        "update_settings",
+        json!({"open_topics": ["system-design/foundations"]}),
+    );
+    assert_eq!(open["open_topics"], json!(["system-design/foundations"]));
     let sizes = json!({"code_size_px": 18, "app_text_percent": 125});
     let changed = mcp.ok("update_settings", sizes);
     assert_eq!(changed["code_size_px"], 18);
