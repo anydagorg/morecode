@@ -8,18 +8,6 @@
   gap: var(--mc-ui-space-3);
 }
 
-.mc-rv-start {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.mc-rv-start .lucide {
-  width: calc(14px * var(--mc-text-scale));
-  height: calc(14px * var(--mc-text-scale));
-  fill: currentColor;
-}
-
 .mc-rv-intro {
   max-width: 640px;
   margin: var(--mc-ui-space-2) 0 var(--mc-ui-space-3);

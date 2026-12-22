@@ -549,7 +549,7 @@ announces a change.
 
 | Route | For |
 |---|---|
-| `GET /api/reviews` | today's queue (`queue`: the problems due and the decks with cards due, S11) and its count (`due`), what is in review (`today` and `coming` that are due or coming, not `never`), what is mastered, each problem's last solve |
+| `GET /api/reviews` | today's queue (`queue`: the problems due and the decks with cards due, S11) |
 | `GET /api/path` | Pick up and Start here (the `current` topic, its group and read time) |
 | `GET /api/path?subject=system-design` | with a System design pack installed, its Pick up card (S13) |
 | `GET /api/problems/<slug>`, `GET /api/drafts/<slug>` | Pick up's problem [left half done](#problems), when there is one |
@@ -558,24 +558,28 @@ announces a change.
 
 From the top:
 
-- **The date** ("Thursday 17 December", Muted), the title **Today** and **Start review** (primary, a
-  play icon) at the right, which opens the first row of the queue: a problem as a review, `#/problems/<slug>?from=review`,
+- **The date** ("Thursday 17 December", Muted), the title **Today** and **Start review · 6** (primary, a
+  play icon) at the right, which is Review's own button (`StartReview` in `screens/review/`, so the
+  two cannot differ; C12). It opens the first row of the queue: a problem as a review, `#/problems/<slug>?from=review`,
   as the [Review screen](#reviews) does (the bar says "‹ Review", and the arrows go along the due
   problems), or a deck's session of its due cards, `studyAddress` (`#/study/<subject>/<topic>?from=review`). No
   button when nothing is due.
 - **One line of numbers**, a list named "Your numbers", with a rule under it: the flame and "**6-day
   streak**. One review today keeps it." ("Solve a problem today to keep it." with nothing due,
-  "Done for today." once something is done, "Start a streak today." at 0), "**3** due today",
-  "**13** in review" (every problem with a day, so it is read beside the day's count) and "**23** of
-  150 solved · **6** mastered" in the Easy text colour, and with a pack that has flashcards "**32** of
-  160 cards known" (`cards_known` and `cards` of `GET /api/today`'s areas; S13). "Due today" is `due`,
-  the rows of the queue, as the badge counts them. While any of the three routes
-  loads, or after one fails, the line says so in its place.
-- **Due for review** with its count and "about 25 min" (the server's estimate, left out without one),
-  **View queue** (to `#/review`) and a list of three columns, one row for each row of `queue`
-  (S11). A deck with cards due is its topic's name, and the pill "System design · 3 cards", and
-  opens its session (`rowAddress` in `screens/review/queue.ts`). A problem is the
-  title and its Topic pill (the main topic, left out while topics are [hidden](#hidden-topics);
+  "Done for today." once something is done, "Start a streak today." at 0), "**6** due · about
+  116 min" (the rows of `queue`, as the badge counts them, and the server's estimate, left out without
+  one or with nothing due), "**23** of 150 solved" in the Easy text colour, and with a pack that has
+  flashcards "**32** of 160 cards known" (`cards_known` and `cards` of `GET /api/today`'s areas; S13).
+  What is in review and what is mastered are not here: they are the counts on Review's tabs (C12). While
+  any of the three routes loads, or after one fails, the line says so in its place.
+- **Due for review** (`today/DueTable.tsx`), a heading with no count and no link beside it (C12), over
+  one row for each row of `queue` (S11). The rows are in Review's groups, `DueGroups` with
+  `heading="h3"` and `labels="several-due"`: a label per subject when two have something due, and none
+  when one has, even with two installed, as its count would be the line's again. A group is a list
+  of its own. A deck with cards due is its topic's name and "3 cards due" in the muted 13 px
+  (`.mc-today-cards`, in the name's cell; under the name in two lines), with no pill and, in a group
+  of decks alone, no Topic column; it opens its session (`rowAddress` in `screens/review/queue.ts`). A
+  problem is the title and its Topic pill (`.mc-today-topic`; the main topic, left out while topics are [hidden](#hidden-topics);
   a switch in the quick settings over Today reads the reviews again, as `onBlindChange` asks).
   A row is [its own link](#a-row-that-is-a-link). The step, the difficulty and when it was last
   solved are the Review screen's, not repeated here (B6). It is a [list](#lists), with its header for
@@ -626,7 +630,8 @@ From the top:
   and the action colour once something is done; a day missed, or still to come, is quiet. The list
   is named "This week, day by day" and each day says its state to a screen reader ("Monday: done",
   "Thursday, today: nothing yet", "Friday: to come").
-- **Small windows.** The due list has [two lines](#lists) to a row, with the Topic under the name.
+- **Small windows.** The due list has [two lines](#lists) to a row, with the Topic or a deck's cards due
+  under the name.
   Under 900 px the sidebar is the rail ([the sidebar](#the-sidebar)).
 
 The 16-week heat map, the area cards and Progress by topic are gone, with their tests: the learning
@@ -756,7 +761,7 @@ only show what `GET /api/reviews` says, through `reviews.ts`, and work out no da
   (docs/design/mvp.md, "Review"), reads `GET /api/reviews` when it opens and again when the hidden
   topics switch (`onBlindChange`), waiting for a save in flight (`blindSettled`), and draws, from
   the top: the title with **Start review · 4** (primary, a link to the queue's first row; none when
-  nothing is due; the count is `queue`'s),
+  nothing is due; the count is `queue`'s; `review/StartReview.tsx`, Today's too),
   **How it works ›**, and the tabs. The page scrolls (`.mc-page`).
   - **How it works** is a button (`aria-expanded`) under the title; open, it shows the explanation
     and a callout of the steps (Solved → Day 1 → Day 3 → Day 7 → Day 30 → Mastered, the last in the
@@ -776,6 +781,7 @@ only show what `GET /api/reviews` says, through `reviews.ts`, and work out no da
     function that draws the rows of one group, so another screen can give them other columns. The
     rule is in `review/groups.ts` (`dueGroups`, `countOf`, `problemsIn`, `decksIn`): the queue's order
     is kept in a group, a subject with nothing due has none, and with one subject there is no label.
+    (Today asks for labels only with several subjects due: `labels="several-due"`.)
     Problems have Problem, Topic, Difficulty, Step and Last solved ("Today", "Yesterday", "3 days
     ago"). Decks (`DeckRow`) have Deck, Due ("3 cards"), Known (Learn's `Bar` and "6 of 14") and Last
     studied, and open their session (`studyAddress`, with `?from=review`). A subject with both due
@@ -804,8 +810,8 @@ only show what `GET /api/reviews` says, through `reviews.ts`, and work out no da
     to the problems on either side that are still due, and the next problem's list no longer has it.
   - Changing a date is not here: the [result panel](#after-a-submit) and the CLI do it.
   The sidebar's badge counts the due ones.
-- **Start review** is on [Today](#today), not on the list: it opens the first problem due (the
-  longest overdue), as the Review screen's does. With nothing due there is no button.
+- **Start review** is on [Today](#today) too, the same component, not on Problems: it opens the
+  queue's first row (the longest overdue). With nothing due there is no button.
 
 ### Hidden topics
 
@@ -1012,7 +1018,7 @@ old addresses [redirect](#addresses). The roadmap's routes, `GET /api/roadmaps` 
   (a lesson's Practice this topic, at the part shown, and a wiki page's Problems; the bar says "‹
   Hash map lookup · lesson", and the back goes to the part's own address, `#/learn/<topic>/<part>`,
   read from `GET /api/path`; a page no lesson shows goes to `#/wiki/<slug>`) and
-  `?from=review` (Today's Start review and Review buttons, and the Review screen). With a `set` in the address the set wins; an unknown `from`, or one without what it
+  `?from=review` (Start review and the due rows, on Today and on Review). With a `set` in the address the set wins; an unknown `from`, or one without what it
   needs, is no origin, and so are the `?from=roadmap&…` the removed Roadmap's topic panel wrote
   (#402) and the `?from=progress` of the removed Progress screen. `useProblemSetNav` takes the
   origin as well and gives the back, and the order where there is one:
