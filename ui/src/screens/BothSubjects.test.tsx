@@ -77,38 +77,54 @@ const badge = () =>
     return found.textContent;
   });
 
-test("Review: a deck with cards due is one row among the problems, and the badge counts it once", async () => {
-  const { where } = open("/review", withDecks());
-  const table = await main().findByRole("table");
-  await waitFor(() =>
-    expect(rowNames(table)).toEqual([
-      "Two Sum",
-      "Caching",
-      "Longest Substring Without Repeating Characters",
-      "Requirements",
-    ]),
-  );
-  const heads = within(table)
+const headsOf = (table: HTMLElement) =>
+  within(table)
     .getAllByRole("columnheader")
     .map((head) => head.textContent);
-  expect(heads.slice(0, 6)).toEqual([
-    "To review",
+
+test("Review: a group per subject with its own columns, and the badge counts a deck once", async () => {
+  const { where } = open("/review", withDecks());
+  // The sidebar's order of subjects, though a deck is second in the queue.
+  await waitFor(() =>
+    expect(
+      main()
+        .getAllByRole("heading", { level: 2 })
+        .map((label) => label.textContent),
+    ).toEqual(["Algorithms · 2 problems", "System design · 2 decks"]),
+  );
+  const problems = within(
+    main().getByRole("region", { name: "Algorithms · 2 problems" }),
+  ).getByRole("table");
+  expect(rowNames(problems)).toEqual(["Two Sum", "Longest Substring Without Repeating Characters"]);
+  expect(headsOf(problems)).toEqual([
+    "Problem",
     "Topic",
     "Difficulty",
     "Step",
-    "Last done",
-    "If you pass",
+    "Last solved",
+    "Open",
   ]);
-  const caching = within(within(table).getAllByRole("row")[2] as HTMLElement)
-    .getAllByRole("cell")
-    .map((cell) => cell.textContent);
-  expect(caching.slice(1, 6)).toEqual([
-    "System design",
-    "3 cards",
-    "1 of 5 known",
-    expect.any(String),
-    "Each card on its own",
+  const decks = within(main().getByRole("region", { name: "System design · 2 decks" })).getByRole(
+    "table",
+  );
+  expect(rowNames(decks)).toEqual(["Caching", "Requirements"]);
+  expect(headsOf(decks)).toEqual(["Deck", "Due", "Known", "Last studied", "Open"]);
+  const caching = within(decks).getAllByRole("row")[1] as HTMLElement;
+  // "due" and "known" are in two lines only, where no header says them (components/list.css).
+  expect([...caching.querySelectorAll(".mc-list-word")].map((word) => word.textContent)).toEqual([
+    " due",
+    " known",
   ]);
+  for (const word of caching.querySelectorAll(".mc-list-word")) word.textContent = "";
+  expect(
+    within(caching)
+      .getAllByRole("cell")
+      .map((cell) => cell.textContent),
+  ).toEqual(["Caching", "3 cards", "1 of 5", expect.stringMatching(/ago$|day$/), ""]);
+  expect(caching.querySelector<HTMLElement>(".mc-share > span")?.style.width).toBe("20%");
+  // A pill is a topic: none names a subject.
+  const pills = [...document.querySelectorAll(".mc-rv-topic")].map((pill) => pill.textContent);
+  expect(pills).toEqual(["Arrays & Hashing", "Sliding Window"]);
   expect(main().getByRole("tab", { name: /^Due today/ }).textContent).toBe("Due today 4");
   expect(main().getByRole("link", { name: /^Start review/ }).textContent).toContain("4");
   // Two problems and two decks: four rows, each deck once however many cards it has due.
@@ -211,11 +227,14 @@ test("with only Algorithms installed, Today, Review and Ctrl K are as they were"
 
   await act(async () => router.navigate("/review"));
   const queue = await main().findByRole("table");
-  const heads = within(queue)
-    .getAllByRole("columnheader")
-    .map((head) => head.textContent);
-  expect(heads[0]).toBe("Problem");
-  expect(heads[4]).toBe("Last solved");
+  expect(headsOf(queue).slice(0, 5)).toEqual([
+    "Problem",
+    "Topic",
+    "Difficulty",
+    "Step",
+    "Last solved",
+  ]);
+  expect(main().queryByRole("heading", { level: 2 })).toBeNull();
   await click(main().getByRole("button", { name: "How it works" }));
   expect(main().getByText(/Your old code stays hidden until you submit/)).toBeTruthy();
 

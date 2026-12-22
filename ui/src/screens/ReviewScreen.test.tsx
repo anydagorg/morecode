@@ -48,6 +48,11 @@ const rowOf = (title: string) => {
   if (!row) throw new Error(`no row for ${title}`);
   return row;
 };
+/** The tooltip of the row's step, which its link is described by; null with none. */
+const tipOf = (row: HTMLElement) => {
+  const id = within(row).getByRole("link").getAttribute("aria-describedby");
+  return id === null ? null : document.getElementById(id);
+};
 const cells = (row: HTMLElement) =>
   [...row.querySelectorAll("td")].map((cell) => cell.textContent?.trim() ?? "");
 
@@ -177,23 +182,31 @@ test("the tabs count what they list and move with the arrow keys, which the pane
   expect(main().getByRole("tabpanel").getAttribute("aria-labelledby")).toBe(tab(/^Upcoming/).id);
 });
 
-test("Due today: the problem, its topic and difficulty, the step, when it was solved and what passing gives", async () => {
+test("Due today: the problem, its topic and difficulty, the step and when it was solved", async () => {
   show(queue());
   await ready();
   expect(
     panel()
       .getAllByRole("columnheader")
       .map((head) => head.textContent),
-  ).toEqual(["Problem", "Topic", "Difficulty", "Step", "Last solved", "If you pass", "Open"]);
+  ).toEqual(["Problem", "Topic", "Difficulty", "Step", "Last solved", "Open"]);
   const row = rowOf(TWO);
-  expect(cells(row).slice(0, 6)).toEqual([
+  expect(cells(row).filter((_, at) => at !== 3)).toEqual([
     TWO,
     "Arrays & Hashing",
     "Easy",
-    "Day 3",
     "3 days ago",
-    "Back in 7 days",
+    "",
   ]);
+  expect(row.querySelector(".mc-step")?.textContent).toBe("Day 3");
+  // Algorithms alone has no label (rule 7), and nothing of the queue is a region of its own.
+  expect(panel().queryByRole("heading")).toBeNull();
+  expect(panel().queryByRole("region")).toBeNull();
+  // What passing gives is the step's tooltip, which the keyboard's focus on the row shows.
+  expect(tipOf(row)?.textContent).toBe("Pass and it comes back in 7 days");
+  expect(within(row).queryByRole("tooltip")).toBeNull();
+  await act(async () => within(row).getByRole("link").focus());
+  expect(within(row).getByRole("tooltip")).toBe(tipOf(row));
   // The step has its accessible name, counted from 1.
   expect(within(row).getByRole("img", { name: "Day 3 review, step 2 of 4" })).toBeTruthy();
   const review = within(row).getByRole("link", { name: `${TWO}, review` });
@@ -213,6 +226,7 @@ test("Upcoming says when each comes back, and Mastered when it was mastered, wit
   expect(cells(row)[3]).toBe("Day 1");
   expect(cells(row)[4]).toBe("Tomorrow");
   expect(within(row).getByRole("img", { name: "Day 1 review, step 1 of 4" })).toBeTruthy();
+  expect(tipOf(row)).toBeNull();
   // Not due: the row opens the problem, and is no review.
   expect(within(row).getByRole("link").getAttribute("aria-label")).toBe(`${LONGEST}, open`);
 
@@ -227,22 +241,22 @@ test("Upcoming says when each comes back, and Mastered when it was mastered, wit
   expect(within(mastered).queryByRole("img")).toBeNull();
 });
 
-test("a mastered problem with a date set by hand says Mastered under If you pass and draws no step", async () => {
+test("a mastered problem with a date set by hand draws no step, and so no tooltip", async () => {
   const mock = withReviews({ "two-sum": [0, { step: null, by_hand: true }] });
   show(mock);
   await ready();
   const row = rowOf(TWO);
   expect(cells(row)[3]).toBe("");
-  expect(cells(row)[5]).toBe("Mastered");
+  expect(tipOf(row)).toBeNull();
   expect(within(row).queryByRole("img")).toBeNull();
 });
 
-test("the last step says Mastered under If you pass", async () => {
+test("the last step's tooltip says that it is mastered", async () => {
   show(withReviews({ "two-sum": [0, { step: 3 }] }));
   await ready();
   const row = rowOf(TWO);
-  expect(cells(row)[3]).toBe("Day 30");
-  expect(cells(row)[5]).toBe("Mastered");
+  expect(row.querySelector(".mc-step")?.textContent).toBe("Day 30");
+  expect(tipOf(row)?.textContent).toBe("Pass and it is mastered");
 });
 
 test("with nothing due there is no Start review, and Due today says so and leads to the problems", async () => {

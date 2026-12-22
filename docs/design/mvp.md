@@ -176,13 +176,25 @@ The 16-week heat map and the area cards go.
   a Callout row: "Solved → Day 1 → Day 3 → Day 7 → Day 30 → Mastered", each a white pill with a
   Chrome line border, Mastered in Easy colours. It is open until a first review is done, and folded
   after (B6); the reader can open or fold it at any time.
-- Tabs **Due today 4**, **Upcoming 9**, **Mastered 6** (the count in Muted). Due today: Problem,
-  Topic, Difficulty, Step, Last solved, **If you pass** ("Back in 3 days", "Back in 7 days", "Back in
-  30 days", "Mastered"), and the chevron: the row opens the review (C3). The
-  columns leave in this order (C1): If you pass
-  (there is no room for it in 880px, the most a list has), then Last solved, then
-  Difficulty. In two lines the Topic, the Difficulty and the step are under the name. The rows
-  of the other two tabs open their problem, with the same chevron. Upcoming: Problem, Topic,
+- Tabs **Due today 6**, **Upcoming 9**, **Mastered 6** (the count in Muted).
+- **Due today is a group per subject** (C2), in the sidebar's order of subjects, 28px apart. Each has
+  a label in the style of Learn's (12px, 600, Muted), with its count in regular weight: "**Algorithms**
+  · 5 problems", "**System design** · 1 deck". A subject with nothing due has no group, and with one
+  subject installed there is no label. Each group has columns that fit its rows, then the chevron:
+  the row opens the review (C3).
+  - **Problems:** Problem, Topic (pill), Difficulty (pill), Step, Last solved. The columns leave in
+    this order (C1): Last solved, then Difficulty. In two lines the Topic, the Difficulty and the
+    step are under the name.
+  - **Decks:** Deck, Due ("15 cards"), Known (Learn's 60px bar, then "12 of 50"), Last studied. In two
+    lines, which have no headers, the facts say it: "15 cards due", the bar, "12 of 50 known".
+  - **The step's tooltip** says what passing gives: "Pass and it comes back in 3 days" (7, 30), or
+    "Pass and it is mastered". It is under the step, Ink with the card's
+    colour for its text, radius 6, while the pointer is on the step or the keyboard's focus is on the
+    row; Escape hides it.
+  - No pill names a subject: a blue pill is a topic (rule 5). Start review and the badge count rows
+    (S12), in the queue's own order, so the first to review may be in the second group.
+- Upcoming and Mastered hold problems only, so they have no groups. Their rows
+  open their problem, with the same chevron. Upcoming: Problem, Topic,
   Difficulty, Step, Comes back ("Tomorrow", "Saturday", "2 January"). Mastered: Problem, Topic, Difficulty, Mastered on.
   Only Difficulty leaves there, and in two lines every fact is under the name.
   The empty Due today is Today's empty state.
@@ -431,9 +443,9 @@ or "**Not quite.**" and why, with a link to the lesson part, and **Next question
 question gives the score, "passed" at 8 of 10, and the best score.
 
 **Today and Review (S11, S12, S13).** A deck with due cards is a row of the due list on both: its
-topic's name, and the pill "System design · 3 cards"; the row opens its card session at the due
-cards (C3). On Review its Difficulty is "3 cards", its Step "6 of 14 known", If you pass "Each
-card on its own". The badge and "N due today" count rows. Pick up shows a card per section with
+topic's name, and on Today the pill "System design · 3 cards"; the row opens its card session at the
+due cards (C3). On Review it is in System design's group, with columns of its own (C2).
+The badge and "N due today" count rows. Pick up shows a card per section with
 something half done, the second under the first (8px apart); System design's says "Continue
 Caching", "System design · 1 of 4 lesson parts read · 6 of 14 cards known", with **Open lesson**
 and **Study 3 cards**. The line of numbers adds "**32** of 160 cards known".

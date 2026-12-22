@@ -186,10 +186,9 @@
   margin: 0;
 }
 
-/* A deck's cards due, where a problem has its difficulty pill: plain words, as in the mock-up. */
-.mc-rv-cards {
-  color: var(--mc-color-ink);
-  font-size: calc(12.5px * var(--mc-text-scale));
-  font-weight: 600;
-  white-space: nowrap;
+/* How many of a deck's cards are known: Learn's bar, then the words. */
+.mc-rv-known {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mc-ui-space-2);
 }

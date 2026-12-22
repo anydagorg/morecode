@@ -1,0 +1,9 @@
+/* What is due, in a group per subject (DueGroups.tsx; C2). Its label is Learn's `mc-learn-label`. */
+
+.mc-due-group + .mc-due-group {
+  margin-top: 28px;
+}
+
+.mc-due-group-count {
+  font-weight: 400;
+}

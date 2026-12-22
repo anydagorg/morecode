@@ -1082,9 +1082,10 @@ try {
     assert.match(caching, /best 5 of 5/);
     assert.match(caching, /passed/);
 
-    // Review has the Foundations deck as one due row; answer its card right.
+    // Review has the Foundations deck as one due row, under its subject; answer its card right.
     await sidebar("Review").click();
     await main.getByRole("heading", { level: 1, name: "Review" }).waitFor();
+    await main.getByRole("heading", { name: "System design · 1 deck" }).waitFor();
     await main.getByRole("link", { name: "Foundations, flashcards, 1 due, review" }).click();
     await position.filter({ hasText: /^1 of 1$/ }).waitFor();
     await page.keyboard.press("Space");
