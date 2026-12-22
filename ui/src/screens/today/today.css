@@ -117,7 +117,7 @@
 }
 
 /* Due for review: a list (components/list.css) whose names are 600. */
-.mc-today-problem {
+.mc-today-section .mc-row-link {
   font-weight: 600;
 }
 

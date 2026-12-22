@@ -35,6 +35,8 @@ async function open(path: string, cards: MockDecks = STUDIED) {
 }
 
 const main = () => within(screen.getByRole("main"));
+/** What a link's row says: its name and its facts. */
+const said = (link: HTMLElement) => link.closest("li")?.textContent;
 const practice = () => main().findByRole("region", { name: "Practice this topic" });
 
 test("the last part ends with the topic's deck and its quiz, each a row that opens it", async () => {
@@ -42,13 +44,13 @@ test("the last part ends with the topic's deck and its quiz, each a row that ope
   const section = within(await practice());
   expect(section.getByText("2 of 5 cards known")).toBeTruthy();
   const deck = section.getByRole("link", { name: /Flashcards/ });
-  expect(deck.textContent).toContain("5 cards · 3 due");
+  expect(said(deck)).toContain("5 cards · 3 due");
   // Opened from the part, so the session's back comes to it.
   expect(deck.getAttribute("href")).toBe(
     "/study/system-design/caching?from=wiki&page=cache-invalidation",
   );
   const quiz = await section.findByRole("link", { name: /Quiz: Choosing a cache/ });
-  expect(quiz.textContent).toContain("not taken");
+  expect(said(quiz)).toContain("not taken");
   expect(quiz.getAttribute("href")).toBe(
     "/quiz/choosing-a-cache?from=wiki&page=cache-invalidation",
   );
@@ -70,9 +72,9 @@ test("with no card due it says Study cards and takes every card", async () => {
     "/study/system-design/caching?all=1&from=wiki&page=cache-invalidation",
   );
   const deck = within(await practice()).getByRole("link", { name: /Flashcards/ });
-  expect(deck.textContent).toContain("5 cards");
-  expect(deck.textContent).not.toContain("due");
-  expect(deck.querySelector("[role=img]")?.getAttribute("aria-label")).toBe("Done");
+  expect(said(deck)).toContain("5 cards");
+  expect(said(deck)).not.toContain("due");
+  expect(deck.closest("li")?.querySelector("[role=img]")?.getAttribute("aria-label")).toBe("Done");
 });
 
 test("a part that is not the last has Practice this part, not the topic's, and no Study in its way on", async () => {
@@ -87,8 +89,8 @@ test("Practice this part holds the part's flashcards, with their counts and the 
   await open("/sd/learn/caching/cache-eviction");
   const section = within(await main().findByRole("region", { name: "Practice this part" }));
   const deck = section.getByRole("link", { name: /Flashcards: Eviction/ });
-  expect(deck.textContent).toContain("1 card · new");
-  expect(deck.textContent).toContain("Study");
+  expect(said(deck)).toContain("1 card · new");
+  expect(deck.getAttribute("aria-label")).toBe("Flashcards: Eviction, new, start");
   // Opened from the part, its session holds the part's cards and comes back to it.
   expect(deck.getAttribute("href")).toBe(
     "/study/system-design/caching?part=cache-eviction&all=1&from=wiki&page=cache-eviction",
@@ -99,7 +101,8 @@ test("Practice this part lists the quiz whose questions all link to the part, an
   await open("/sd/learn/caching/cache-eviction");
   const section = within(await main().findByRole("region", { name: "Practice this part" }));
   const quiz = await section.findByRole("link", { name: /Quiz: When the cache is full/ });
-  expect(quiz.textContent).toContain("2 questions · not taken");
+  expect(quiz.getAttribute("aria-label")).toBe("Quiz: When the cache is full, not taken, take");
+  expect(said(quiz)).toContain("2 questions · not taken");
   expect(quiz.getAttribute("href")).toBe(
     "/quiz/when-the-cache-is-full?from=wiki&page=cache-eviction",
   );
@@ -115,7 +118,7 @@ test("the last part shows Practice this part first, then Practice this topic", a
   expect(part.compareDocumentPosition(topic) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const section = within(part);
   const deck = section.getByRole("link", { name: /Flashcards: Invalidation/ });
-  expect(deck.textContent).toContain("2 cards · 2 due");
+  expect(said(deck)).toContain("2 cards · 2 due");
   expect(deck.getAttribute("href")).toBe(
     "/study/system-design/caching?part=cache-invalidation&from=wiki&page=cache-invalidation",
   );
@@ -127,7 +130,7 @@ test("the topic's first part ends with its flashcards too", async () => {
   await open("/sd/learn/caching");
   const section = within(await main().findByRole("region", { name: "Practice this part" }));
   const deck = section.getByRole("link", { name: /Flashcards: Caching/ });
-  expect(deck.textContent).toContain("1 card · 1 due");
+  expect(said(deck)).toContain("1 card · 1 due");
   expect(deck.getAttribute("href")).toBe(
     "/study/system-design/caching?part=caching&from=wiki&page=caching",
   );

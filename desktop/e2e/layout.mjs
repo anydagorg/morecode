@@ -233,10 +233,10 @@ const SECTIONED = [
     "/cards",
     async (page) => {
       await page.getByRole("tab", { name: /^Quizzes/ }).click();
-      // A quiz walked to its score earlier in this run is "Retake" now.
+      // A quiz walked to its score earlier in this run is one to take again.
       await page
         .getByRole("tabpanel")
-        .getByRole("link", { name: /^(Take|Retake) / })
+        .getByRole("link", { name: /, quiz, .*, take( again)?$/ })
         .first()
         .waitFor();
     },
@@ -603,6 +603,107 @@ await step("A list never cuts a long name, and its two lines keep their columns"
           head.map(() => "cell"),
           `${name}: ${row}`,
         );
+      }
+    }
+  } finally {
+    await browser?.close();
+    await stop();
+    packs.remove();
+  }
+});
+
+/** The points of a row that do not open it, a fold's own aside: the whole row is its link (C3). */
+function deadSpots(row) {
+  row.scrollIntoView({ block: "center" });
+  const box = row.getBoundingClientRect();
+  const link = row.querySelector(".mc-row-link");
+  const dead = [];
+  for (let x = box.left + 2; x < box.right - 1; x += 6) {
+    for (const y of [box.top + 3, box.top + box.height / 2, box.bottom - 3]) {
+      const hit = document.elementFromPoint(x, y);
+      const fold = hit?.closest("button");
+      if (hit !== link && !(fold && row.contains(fold))) dead.push(`${x}, ${y}: ${hit?.className}`);
+    }
+  }
+  const fold = row.querySelector("button")?.getBoundingClientRect();
+  if (fold) {
+    const at = document.elementFromPoint(fold.left + fold.width / 2, fold.top + fold.height / 2);
+    if (!at?.closest("button")) dead.push("its fold is under the link");
+  }
+  if (row.querySelector(".mc-button")) dead.push("a button");
+  return dead;
+}
+
+await step("A click anywhere on a row opens it, and its link is its one tab stop", async () => {
+  const packs = withSystemDesign();
+  const { address, stop } = await serve({ MORECODE_PACKS: packs.dir });
+  let browser = null;
+  try {
+    browser = await chromium.launch({
+      ...(executablePath ? { executablePath } : { channel: "chrome" }),
+    });
+    const named = await browser.newPage();
+    const renamed = await browser.newPage();
+    for (const page of [named, renamed]) {
+      await page.goto(address);
+      await page.getByRole("button", { name: /^System design/ }).waitFor();
+    }
+    await withLongNames(renamed);
+    const { origin } = new URL(address);
+    const practice = (page) =>
+      page
+        .getByRole("link", { name: /^Quiz: / })
+        .last()
+        .waitFor();
+    const places = [
+      ...LISTS.filter(([, path]) => path !== "/problems"),
+      ["a lesson's practice", "/sd/learn/foundations/interview-guide", practice],
+      [
+        "the problems of a lesson",
+        "/learn/sliding-window/window-with-a-deque",
+        (page) => page.locator(".mc-link-row").first().waitFor(),
+      ],
+    ];
+    for (const [name, path, opened] of places) {
+      // A lesson finds its quizzes by its topic's own name.
+      const page = path.includes("/learn/") ? named : renamed;
+      for (const width of [1280, 720]) {
+        await page.setViewportSize({ width, height: 700 });
+        const open = async () => {
+          await page.goto(`${origin}/#${path}`);
+          await page.reload();
+          await opened(page);
+        };
+        await open();
+        const rows = page.locator(".mc-link-row");
+        const count = await rows.count();
+        assert(count > 0, `${name} has no rows that are links`);
+        for (let at = 0; at < Math.min(count, 14); at += 1) {
+          assert.deepEqual(
+            await rows.nth(at).evaluate(deadSpots),
+            [],
+            `${name}, ${width} px, ${at}`,
+          );
+        }
+        const stops = await rows
+          .first()
+          .evaluate((row) =>
+            [...row.querySelectorAll("a, button, [tabindex]")].map((one) => one.localName),
+          );
+        assert.equal(stops.filter((one) => one === "a").length, 1, `${name}: ${stops}`);
+        assert(stops.length <= 2, `${name}: ${stops}`);
+
+        // The pointer on the chevron, at the far end from the name, and Enter on the name.
+        const link = rows.first().locator(".mc-row-link");
+        const to = await link.getAttribute("href");
+        await rows.first().scrollIntoViewIfNeeded();
+        const { x, y, width: wide, height } = await rows.first().boundingBox();
+        await page.mouse.click(x + wide - 12, y + height / 2);
+        await page.waitForURL((url) => url.hash === to);
+        await open();
+        await link.focus();
+        await page.keyboard.press("Enter");
+        await page.waitForURL((url) => url.hash === to);
       }
     }
   } finally {

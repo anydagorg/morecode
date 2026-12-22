@@ -7,9 +7,10 @@ import {
   decksOf,
   knownLabel,
   partLabel,
-  partVerb,
+  quizDoes,
   quizRows,
   quizStatus,
+  studyDoes,
   studyDue,
   studyOf,
   studyOfPart,
@@ -67,11 +68,14 @@ test("a part's session holds the part's due cards, or every card when none is du
   );
 });
 
-test("a part row's verb follows its cards: Study, Again, Start (P5)", () => {
-  expect(partVerb({ known: 3, cards: 5, due: 1 })).toBe("Study");
-  expect(partVerb({ known: 5, cards: 5, due: 0 })).toBe("Again");
-  expect(partVerb({ known: 0, cards: 5, due: 0 })).toBe("Start");
-  expect(partVerb({ known: 2, cards: 5, due: 0 })).toBe("Study");
+test("a row says its state and what opening it does: study, study again, start (C3)", () => {
+  expect(studyDoes({ known: 3, cards: 5, due: 1 })).toBe("1 due, study");
+  expect(studyDoes({ known: 5, cards: 5, due: 0 })).toBe("5 of 5 known, study again");
+  expect(studyDoes({ known: 0, cards: 5, due: 0 })).toBe("new, start");
+  expect(studyDoes({ known: 2, cards: 5, due: 0 })).toBe("2 of 5 known, study");
+  expect(quizDoes(quiz("One", "A"))).toBe("not taken, take");
+  const best = { score: 5, questions: 5 } as Quiz["best"];
+  expect(quizDoes(quiz("One", "A", { attempts: 2, best }))).toBe("best 5 of 5, take again");
   expect(partLabel({ slug: "networking", title: "Networking" })).toBe("Networking");
   expect(partLabel({ slug: "networking", title: null })).toBe("networking");
 });

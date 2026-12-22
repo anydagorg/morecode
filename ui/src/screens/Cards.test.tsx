@@ -34,7 +34,11 @@ async function open(cards: MockDecks = STUDIED, mock?: Mock) {
 }
 
 const main = () => within(screen.getByRole("main"));
-const row = (name: string) => main().getByRole("link", { name }).closest("tr");
+/** The row of a deck or a quiz: its link's name starts with the row's (a part's says "part of"). */
+const row = (name: string) =>
+  main()
+    .getByRole("link", { name: new RegExp(`^${name}, (flashcards|quiz), `) })
+    .closest("tr");
 const cells = (tr: HTMLElement | null) =>
   [...(tr?.querySelectorAll("td") ?? [])].map((cell) => cell.textContent);
 
@@ -59,7 +63,7 @@ test("Flashcards lists a row per deck in Learn's order, with its group and its c
     "4 cards",
     "4 of 4 known",
     "2 due",
-    "Study",
+    "",
   ]);
   expect(cells(row("Load balancing"))).toEqual([
     "",
@@ -68,7 +72,7 @@ test("Flashcards lists a row per deck in Learn's order, with its group and its c
     "3 cards",
     "new",
     "",
-    "Start",
+    "",
   ]);
   expect(cells(row("Caching"))[4]).toBe("2 of 5 known");
   expect(cells(row("Caching"))[5]).toBe("3 due");
@@ -111,7 +115,7 @@ test("a deck of one part is a row as before, with no chevron and no parts' count
   expect(cells(row("Requirements"))[1]).toBe("Requirements");
 });
 
-test("a deck folds open into its parts, in the lesson's order, each with its counts and button", async () => {
+test("a deck folds open into its parts, in the lesson's order, each with its counts and session", async () => {
   await open();
   const chevron = () => main().getByRole("button", { name: "Show the parts of Caching" });
   expect(chevron().getAttribute("aria-expanded")).toBe("false");
@@ -131,9 +135,9 @@ test("a deck folds open into its parts, in the lesson's order, each with its cou
     "1 card",
     "1 of 1 known",
     "1 due",
-    "Study",
+    "",
   ]);
-  expect(cells(rows[at + 2] ?? null)).toEqual(["", "Eviction", "", "1 card", "new", "", "Start"]);
+  expect(cells(rows[at + 2] ?? null)).toEqual(["", "Eviction", "", "1 card", "new", "", ""]);
   expect(cells(rows[at + 3] ?? null)).toEqual([
     "",
     "Invalidation",
@@ -141,26 +145,26 @@ test("a deck folds open into its parts, in the lesson's order, each with its cou
     "2 cards",
     "1 of 2 known",
     "2 due",
-    "Study",
+    "",
   ]);
-  // A part's button opens the part's session: its due cards, or every card when none is due.
+  // A part's row opens the part's session: its due cards, or every card when none is due.
   expect(
     within(rows[at + 1] as HTMLElement)
-      .getByRole("link", { name: "Study Caching" })
+      .getByRole("link", { name: "Caching, part of Caching, 1 due, study" })
       .getAttribute("href"),
   ).toBe("/study/system-design/caching?part=caching&from=cards");
   expect(
     within(rows[at + 2] as HTMLElement)
-      .getByRole("link", { name: "Start Eviction" })
+      .getByRole("link", { name: "Eviction, part of Caching, new, start" })
       .getAttribute("href"),
   ).toBe("/study/system-design/caching?part=cache-eviction&all=1&from=cards");
   // A part's dot is over its cards.
   expect(rows[at + 1]?.querySelector("[role=img]")?.getAttribute("aria-label")).toBe("Done");
   expect(rows[at + 2]?.querySelector("[role=img]")?.getAttribute("aria-label")).toBe("Not started");
-  // The deck's own row keeps its button.
+  // The deck's own row still opens the deck's session.
   expect(
     within(rows[at] as HTMLElement)
-      .getByRole("link", { name: "Study Caching" })
+      .getByRole("link", { name: "Caching, flashcards, 3 due, study" })
       .getAttribute("href"),
   ).toBe("/study/system-design/caching?from=cards");
 });
@@ -168,12 +172,12 @@ test("a deck folds open into its parts, in the lesson's order, each with its cou
 test("a part all whose cards are known is studied again", async () => {
   await open();
   fireEvent.click(main().getByRole("button", { name: "Show the parts of Requirements" }));
-  const again = main().getByRole("link", { name: "Again Estimates" });
+  const again = main().getByRole("link", {
+    name: "Estimates, part of Requirements, 2 of 2 known, study again",
+  });
   expect(again.getAttribute("href")).toBe(
     "/study/system-design/requirements?part=estimates&all=1&from=cards",
   );
-  // Nothing due in the part: its button is not primary.
-  expect(again.classList.contains("mc-button-primary")).toBe(false);
 });
 
 test("which decks are open is a setting, kept across a restart", async () => {
@@ -235,30 +239,35 @@ test("Study the N due counts every due card and opens one session of the section
 
 test("a row opens its deck's session: the due cards, or every card for a deck with none due", async () => {
   await open();
-  expect(main().getByRole("link", { name: "Study Caching" }).getAttribute("href")).toBe(
-    "/study/system-design/caching?from=cards",
-  );
-  expect(main().getByRole("link", { name: "Start Load balancing" }).getAttribute("href")).toBe(
-    "/study/system-design/load-balancing?all=1&from=cards",
-  );
-  // The name opens it too.
-  expect(row("Caching")?.querySelector("a.mc-list-link")?.getAttribute("href")).toBe(
-    "/study/system-design/caching?from=cards",
-  );
+  expect(
+    main().getByRole("link", { name: "Caching, flashcards, 3 due, study" }).getAttribute("href"),
+  ).toBe("/study/system-design/caching?from=cards");
+  expect(
+    main()
+      .getByRole("link", { name: "Load balancing, flashcards, new, start" })
+      .getAttribute("href"),
+  ).toBe("/study/system-design/load-balancing?all=1&from=cards");
 });
 
-test("a deck with a card due has the primary Study; one without has the plain one", async () => {
+test("the one primary button is Study the N due, and a deck with none due opens every card", async () => {
+  await open();
+  const primary = () =>
+    [...document.querySelectorAll(".mc-button-primary")].map((one) => one.textContent);
+  expect(primary()).toEqual(["Study the 5 due"]);
+  cleanup();
   await open(new Map([["Requirements", { known: 4, due: 0 }]]));
+  expect(primary()).toEqual([]);
   expect(main().queryByRole("link", { name: /^Study the/ })).toBeNull();
-  const study = main().getByRole("link", { name: "Study Requirements" });
-  expect(study.classList.contains("mc-button-primary")).toBe(false);
+  const study = main().getByRole("link", {
+    name: "Requirements, flashcards, 4 of 4 known, study again",
+  });
   expect(study.getAttribute("href")).toBe("/study/system-design/requirements?all=1&from=cards");
 });
 
 test("with nothing studied there is nothing due and every deck is new", async () => {
   await open(new Map());
   expect(main().queryByRole("link", { name: /^Study the/ })).toBeNull();
-  expect(main().getAllByRole("link", { name: /^Start / })).toHaveLength(4);
+  expect(main().getAllByRole("link", { name: /, new, start$/ })).toHaveLength(4);
   expect(main().getByText(/^17 cards · 0 known · 0 due · 0 of 2 quizzes passed/)).toBeTruthy();
 });
 
@@ -277,9 +286,9 @@ test("Quizzes lists a row per quiz with its topic, questions and best score", as
     "Building blocks",
     "10 questions",
     "not taken",
-    "Take",
+    "",
   ]);
-  const take = main().getByRole("link", { name: "Take Choosing a cache" });
+  const take = main().getByRole("link", { name: "Choosing a cache, quiz, not taken, take" });
   expect(take.getAttribute("href")).toBe("/quiz/choosing-a-cache?from=cards");
 });
 
@@ -299,7 +308,11 @@ test("a quiz taken says its best score, and a retake is offered", async () => {
   await open(STUDIED, mock);
   fireEvent.click(main().getByRole("tab", { name: /Quizzes/ }));
   expect(cells(row("Choosing a cache"))[5]).toMatch(/^best \d+ of 10/);
-  expect(main().getByRole("link", { name: "Retake Choosing a cache" })).toBeTruthy();
+  expect(
+    main()
+      .getByRole("link", { name: /^Choosing a cache, quiz, best \d+ of 10, take again$/ })
+      .getAttribute("href"),
+  ).toBe("/quiz/choosing-a-cache?from=cards");
 });
 
 test("the tabs move with the arrow keys", async () => {

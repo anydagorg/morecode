@@ -1,8 +1,8 @@
 /*
  * `#/cards`: Cards & quizzes, System design's counterpart of Problems (S3, S9; docs/design/mvp.md,
  * "System design"). Two tabs. Flashcards: a row per topic that has a deck, in Learn's order and under
- * Learn's groups, with its cards, how many are known and due, and Study or Start. Quizzes: a row per
- * quiz with its best score and Take or Retake. **Study the N due**, the section's own review, opens
+ * Learn's groups, with its cards and how many are known and due. Quizzes: a row per quiz with its
+ * best score. A row is its own link (C3). **Study the N due**, the section's own review, opens
  * the first deck with a card due. Everything is `GET /api/path` and `GET /api/quizzes`; a row opens a
  * full-screen session or quiz (#459), which names its back after where it was opened from.
  */
@@ -12,7 +12,7 @@ import { Link } from "react-router";
 import { CARDS, quizAddress, SYSTEM_DESIGN } from "../addresses";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
-import { ListAction } from "../components/ListAction";
+import { RowChevron, RowLink } from "../components/RowLink";
 import { SectionLabel } from "../components/SectionLabel";
 import { StatusDot } from "../components/StatusDot";
 import { openDeck, useOpenDecks } from "../openDecks";
@@ -26,11 +26,12 @@ import {
   decksOf,
   knownLabel,
   partLabel,
-  partVerb,
   plural,
   type Quiz,
+  quizDoes,
   quizRows,
   quizStatus,
+  studyDoes,
   studyDue,
   studyOf,
   studyOfPart,
@@ -38,6 +39,7 @@ import {
 } from "./cards/cards";
 import { openedFrom } from "./cards/origin";
 import { type Path, readPath } from "./learn/path";
+import "../components/list.css";
 import "./review/review.css";
 import "./learn/learn.css";
 import "./cards/cards.css";
@@ -69,7 +71,7 @@ function GroupPill({ group }: { group: string | null }) {
 /**
  * A deck's row, and, open, its parts' rows under it (P5). A deck whose cards name two or more parts
  * folds open with a chevron before its name; its parts are in the lesson's order, each with its own
- * counts and button, and which decks are open is kept as the `open_decks` setting.
+ * counts and session, and which decks are open is kept as the `open_decks` setting.
  */
 function DeckRow({
   deck,
@@ -84,12 +86,10 @@ function DeckRow({
 }) {
   const address = openedFrom(studyOf(SYSTEM_DESIGN, deck), here);
   const due = deck.due > 0;
-  // A deck none of whose cards was answered is started, not studied.
-  const verb = knownLabel(deck) === "new" ? "Start" : "Study";
   const folded = parts.length >= 2;
   return (
     <>
-      <tr className={folded ? "mc-cards-deck" : undefined}>
+      <tr className={folded ? "mc-link-row mc-cards-deck" : "mc-link-row"}>
         <td className="mc-list-state">
           <StatusDot status={deckStatus(deck)} />
         </td>
@@ -107,9 +107,9 @@ function DeckRow({
               {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
             </button>
           )}
-          <Link className="mc-list-link" to={address}>
+          <RowLink to={address} does={`flashcards, ${studyDoes(deck)}`}>
             {deck.name}
-          </Link>
+          </RowLink>
           {folded && <span className="mc-cards-parts">{plural(parts.length, "part")}</span>}
         </td>
         <td className={DECK_GROUP}>
@@ -121,7 +121,7 @@ function DeckRow({
           {due && <span className="mc-cards-due">{deck.due} due</span>}
         </td>
         <td className="mc-list-end">
-          <ListAction to={address} word={verb} name={deck.name} primary={due} />
+          <RowChevron />
         </td>
       </tr>
       {open && parts.map((part) => <PartRow key={part.slug} deck={deck} part={part} />)}
@@ -131,22 +131,24 @@ function DeckRow({
 
 /** A part's row: the same columns as its deck's, over the part's cards only. */
 function PartRow({ deck, part }: { deck: Deck; part: DeckPart }) {
-  const name = partLabel(part);
   const due = part.due > 0;
-  const verb = partVerb(part);
   const address = openedFrom(studyOfPart(SYSTEM_DESIGN, deck, part), here);
   return (
-    <tr className="mc-cards-part">
+    <tr className="mc-link-row mc-cards-part">
       <td className="mc-list-state">
         <StatusDot status={deckStatus(part)} />
       </td>
-      <td className="mc-list-name">{name}</td>
+      <td className="mc-list-name">
+        <RowLink to={address} does={`part of ${deck.name}, ${studyDoes(part)}`}>
+          {partLabel(part)}
+        </RowLink>
+      </td>
       <td className={DECK_GROUP} />
       <td className={`mc-list-muted ${DECK_CARDS}`}>{plural(part.cards, "card")}</td>
       <td className="mc-list-fact mc-list-muted">{knownLabel(part)}</td>
       <td className="mc-list-due">{due && <span className="mc-cards-due">{part.due} due</span>}</td>
       <td className="mc-list-end">
-        <ListAction to={address} word={verb} name={name} primary={due} />
+        <RowChevron />
       </td>
     </tr>
   );
@@ -170,7 +172,7 @@ function Flashcards({
   }
   return (
     <div className="mc-list">
-      <table className="mc-list-table mc-cards-table">
+      <table className="mc-list-table">
         <thead>
           <tr>
             <th scope="col" className="mc-list-state">
@@ -186,7 +188,7 @@ function Flashcards({
             <th scope="col">Known</th>
             <th scope="col">Due</th>
             <th scope="col" className="mc-list-end">
-              <span className="mc-sr-only">Study</span>
+              <span className="mc-sr-only">Open</span>
             </th>
           </tr>
         </thead>
@@ -217,16 +219,15 @@ function Flashcards({
 
 function QuizRow({ quiz, group }: { quiz: Quiz; group: string | null }) {
   const address = openedFrom(quizAddress(quiz.slug), here);
-  const taken = quiz.attempts > 0;
   return (
-    <tr>
+    <tr className="mc-link-row">
       <td className="mc-list-state">
         <StatusDot status={quizStatus(quiz)} />
       </td>
       <td className="mc-list-name">
-        <Link className="mc-list-link" to={address}>
+        <RowLink to={address} does={`quiz, ${quizDoes(quiz)}`}>
           {quiz.title}
-        </Link>
+        </RowLink>
       </td>
       <td className={`mc-list-muted ${QUIZ_TOPIC}`}>
         <span className="mc-list-cut" title={quiz.topic}>
@@ -242,12 +243,7 @@ function QuizRow({ quiz, group }: { quiz: Quiz; group: string | null }) {
         {quiz.passed && <span className="mc-cards-passed">passed</span>}
       </td>
       <td className="mc-list-end">
-        <ListAction
-          to={address}
-          word={taken ? "Retake" : "Take"}
-          name={quiz.title}
-          primary={!taken}
-        />
+        <RowChevron />
       </td>
     </tr>
   );
@@ -263,7 +259,7 @@ function Quizzes({ path, quizzes }: { path: Path; quizzes: readonly Quiz[] }) {
   }
   return (
     <div className="mc-list">
-      <table className="mc-list-table mc-cards-table">
+      <table className="mc-list-table">
         <thead>
           <tr>
             <th scope="col" className="mc-list-state">
@@ -281,7 +277,7 @@ function Quizzes({ path, quizzes }: { path: Path; quizzes: readonly Quiz[] }) {
             </th>
             <th scope="col">Best</th>
             <th scope="col" className="mc-list-end">
-              <span className="mc-sr-only">Take</span>
+              <span className="mc-sr-only">Open</span>
             </th>
           </tr>
         </thead>
