@@ -141,7 +141,9 @@ A channel is a rule over the list of releases, not a file of its own. The shell 
 and picks the version. electron-updater then reads that release's manifest and downloads its file.
 
 1. `GET https://api.github.com/repos/anydagorg/morecode/releases?per_page=50`, with no token. This
-   is one request per check, and the limit for an address with no token is 60 an hour.
+   is one request per check, and the limit for an address with no token is 60 an hour. Redirects are
+   followed: GitHub answers 301 at a repository's old address once it, or its organization, is renamed,
+   and an installed app only knows the address it was built with.
 2. Keep each release whose tag, without a leading `v`, is semver, that is not a draft, and whose
    assets include this architecture's manifest. 0.1.x has none, so it is never offered.
 3. **Stable** keeps those with `prerelease: false` and no `-` in the version. **Nightly** keeps them
