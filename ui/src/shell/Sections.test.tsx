@@ -324,7 +324,7 @@ test("Cards & quizzes is a place of its own, under its section's name", async ()
   open("/cards");
   await main().findByRole("heading", { level: 1, name: "Cards & quizzes" });
   expect(main().getByText("System design")).toBeTruthy();
-  expect(await main().findByRole("tab", { name: /Flashcards/ })).toBeTruthy();
+  expect(await main().findByRole("table")).toBeTruthy();
 });
 
 test("a system design page opened by its wiki address is under System design", async () => {

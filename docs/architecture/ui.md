@@ -50,7 +50,7 @@ them to screens. A link to a place uses the constant, never the string.
 | `#/learn/<topic>`, `#/learn/<topic>/<part>` | [a lesson](#a-lesson), at its overview or at another part | Learn, and the topic in the path |
 | `#/sd/learn` | [Learn](#learn) of System design, the same screen fed `GET /api/path?subject=system-design` | System design's Learn |
 | `#/sd/learn/<topic>`, `#/sd/learn/<topic>/<part>` | [a lesson](#a-lesson) of System design | System design's Learn |
-| `#/cards` | [Cards & quizzes](#cards--quizzes) of System design: its decks and quizzes ([sidebar](#sections-s1)) | Cards & quizzes |
+| `#/cards` | [Cards & quizzes](#cards--quizzes) of System design: its decks and quizzes ([sidebar](#sections-s1)); with `?topic=<slug>`, opened at that topic (`cardsAt`) | Cards & quizzes |
 | `#/study/<subject>/<topic>`, with `?all=1` for every card and `?part=<slug>` (P5) for one lesson part's; `#/study/<subject>`, every due card of the section; `#/quiz/<slug>` | a card session and a quiz, full screen (`studyAddress`, `studyDueAddress`, `quizAddress` in `addresses.ts`); opened from Cards & quizzes with `?from=cards`, from a lesson with `?from=wiki&page=<part>`, from a deck row of Today or Review with `?from=review` | none |
 | `#/wiki/<slug>#section` | the lesson or part that shows the page ([`learn/redirects.tsx`](#a-lesson)), or the page alone when no lesson does | Learn |
 | `#/settings`, `#/settings?section=agents\|machine\|practice\|text\|timer\|blind` | the [Settings page](#settings), with Advanced open at that part (`blind`: the Hide topics switch, in Appearance) | Settings, at the foot |
@@ -378,7 +378,7 @@ What #391 to #402 build on, with its rules in one place. Each has a test beside 
 
 ### Lists
 
-Review's three tabs, Problems, Cards & quizzes' two and Today's due list are one kind of table, with
+Review's three tabs, Problems, Cards & quizzes and Today's due list are one kind of table, with
 one stylesheet, `components/list.css` (C1, [#495](https://github.com/anydagorg/morecode/issues/495)).
 **The name is the last thing to shrink**: it is never cut, other columns leave before it is narrow,
 and it wraps. A list is a `<div class="mc-list">`, a size container named `mc-list`, around a
@@ -406,8 +406,7 @@ the window does. The cells say what they are, and a screen writes no rule for ei
   | Review, the decks due | Last studied (4) |
   | Review, Upcoming and Mastered | Difficulty (3) |
   | Problems | Topic (4) |
-  | Flashcards | Group (2), Cards (3) |
-  | Quizzes | Group (1), Questions (2), Topic (3) |
+  | Cards & quizzes | none |
   | Today | none |
 
 - **Two lines** under `max(760px, 44em)`, which is 760 px up to 125% text and more above it: the row
@@ -452,6 +451,11 @@ parts, and `components/rowLink.css` their one style, for a `<tr>` of a [list](#l
   anywhere opens it, a middle click opens it as any link, and it is one tab stop. The row needs the
   class `mc-link-row`: it is what the cover is placed in. A `<button>` in the row (a deck's fold)
   is beside the link, never in it, and lies over the cover.
+- **A second link** (C4), to something else than what the row opens, is alone in a cell with the class
+  `mc-row-second`: `<td className="mc-list-fact mc-row-second"><Link …/></td>`. The cell lies over the
+  cover and the link fills it, so it is one more tab stop, and its tooltip shows. Its accessible name
+  tells it apart from the row's: "Quiz: Caching, best 5 of 5". Only a part's quiz on Cards &
+  quizzes is one.
 - **`does`** is what the row says and what opening it does. The link's accessible name is the name,
   then that: "Caching, quiz, best 5 of 5, take again", "Eviction, part of Caching, new, start",
   "Two Sum, review". `studyDoes` and `quizDoes` (`cards/cards.ts`) and `rowDoes`
@@ -466,9 +470,10 @@ parts, and `components/rowLink.css` their one style, for a `<tr>` of a [list](#l
 - Problems is not one of these: its row ends with the star and has no chevron, and a click on it is
   handled by the row (`ProblemTable.tsx`). Nor is Learn, whose rows have no chevron at the right.
 
-`components/list.test.tsx` holds that each row has one link and no button, and
-`desktop/e2e/layout.mjs`, at 1280 and 720 px, that no point of a row is dead, that a click on the
-chevron and Enter on the name open the link's address, and that a fold is not under the cover; and,
+`components/list.test.tsx` holds that each row has one link, a second only in its own cell, and no
+button, and `desktop/e2e/layout.mjs`, at 1280 and 720 px, that no point of a row is dead, that a click
+on the chevron and Enter on the name open the link's address, that a fold is not under the cover,
+and that every point of a second link's cell is that link's, which Tab reaches after the row's; and,
 at 480 px too, that the step's tooltip shows by the pointer and by the keyboard, whole and over all else.
 
 ## The update card
@@ -1439,52 +1444,62 @@ and the same. **Cards & quizzes** is its section's other place, [below](#cards--
 
 ## Cards & quizzes
 
-`#/cards`: `screens/Cards.tsx` (S9; `docs/design/mvp.md`, "System design"), System design's
-counterpart of Problems, in one page that scrolls (`.mc-page`). It reads three routes together,
-`GET /api/path?subject=system-design` (each topic's `group`, `cards`, `known` and `due`, in Learn's
-order), `GET /api/decks?subject=system-design` (each deck's `parts`, P5) and
-`GET /api/quizzes?subject=system-design` (the best score and `passed`); what the page
-decides is only which rows to draw and where they lead (`screens/cards/cards.ts`, with unit tests).
-Nothing counts a state: the server does.
+`#/cards`: `screens/Cards.tsx` (S9, C4; `docs/design/mvp.md`, "System design"), System design's
+counterpart of Problems, in one page that scrolls (`.mc-page`): the head, a line, and one list. The
+parts are in `screens/cards/`, so that another page can show the list without the screen:
+
+- **`useCards(subject)`** (`useCards.ts`) reads three routes together,
+  `GET /api/path?subject=…` (each topic's `cards`, `known` and `due`, in Learn's order),
+  `GET /api/decks?subject=…` (each deck's `parts`, P5) and `GET /api/quizzes?subject=…` (each quiz's
+  `part`, best score and `passed`), and gives the `rows` and the `totals`.
+- **`<CardsList subject rows at />`** (`CardsList.tsx`) is the list. `at` is the slug of the topic to
+  open it at, or null.
+- **`topicRows`** (`cards.ts`, with unit tests) decides which rows there are, and `studyOf`,
+  `studyOfPart` and `quizAddress` where they lead. Nothing counts a state: the server does.
+
+What is on the page:
 
 - **The head**: the section's name over the title **Cards & quizzes** ([sections](#sections-s1)) and,
   at the right, the primary **Study the N due**, where N is every card due in the section; it is not
-  drawn when nothing is. A line under the title: "17 cards · 6 known · 5 due · 1 of 3 quizzes passed
-  · by topic, easiest first".
-- **Tabs** (Review's: `role="tablist"`, arrow keys, Home and End): **Flashcards 14** and **Quizzes 3**,
-  each with its count.
-- **Flashcards**: a table row per topic that has a deck (`decksOf`: `cards` above 0), in the path's
-  order, so under the groups as Learn gives them (the group is a column of pills, as Review's Topic).
-  A 16 px [status dot](#shared-parts) (done when every card is known, in progress when one was
-  answered, not started otherwise), the name, its group, "14 cards", "6 of 14 known" (or "new" while
-  no card was answered), and a "3 due" pill in the action colours when some are due.
-- **A deck folds open into its parts** (P5). A deck whose cards name two or more parts has a chevron
-  before its name (a button, `aria-expanded`, "Show the parts of Foundations") and "10 parts" in
-  muted 13 px after it; one with fewer is a row as above, with no chevron. Open, each part is a row
-  under its deck, its name indented under the deck's, in the lesson's order (a part not in the
-  lesson after those); a card with no part is counted in the deck's row only. A part's row has the
-  same columns over its cards: its dot (the same rules), no group, "5 cards", "new" or "3 of 5
-  known" and its due pill; its session holds only the part's cards (`studyOfPart`, `?part=`). The
-  deck's own row still opens the whole deck's session. Which decks are open is the `open_decks` setting
-  (`screens/openDecks.ts`, as `folded_sections` is kept): a list of `<subject>/<topic>` saved with
-  `PATCH /api/settings`, read at the start and after a reset or restore, so it survives a restart
-  and follows the user's data.
-- **Quizzes**: a row per quiz in the path's topic order (`quizRows`): its dot (done when passed, in
-  progress when taken), title, topic, group, "10 questions", "best 7 of 10" or "not taken" with a
-  green "passed".
-- **Where a row leads**: a row is [its own link](#a-row-that-is-a-link), and the page's one primary
-  button is Study the N due. A deck opens `studyAddress` over its due cards, or over every card
-  (`?all=1`) when none is due, as the server refuses a session of due cards when there are none
-  (`nothing_due`) and a new deck has none (`studyOf`); a part's row opens the part's session
-  (`studyOfPart`). A quiz opens `quizAddress`. Both carry
-  `?from=cards` (`cards/origin.ts`), so the full-screen screen can name its back "Cards & quizzes"
-  (S10).
+  drawn when nothing is. The line under the title: "**6** of 17 cards known · **1** of 2 quizzes
+  passed".
+- **A topic's row**, for each topic with cards or a quiz, in the path's order: a 16 px
+  [status dot](#shared-parts) over its cards (done when every card is known, in progress when one was
+  answered, not started otherwise), the name, "10 parts" in muted 13 px, Learn's bar with "12 of 50"
+  ("50 cards" while none was answered), "2 of 10 passed", and a "15 due" pill in the action colours.
+- **It folds open into its parts** (P5), as a topic of [Learn](#learn) does: a chevron before its name
+  (a button, `aria-expanded`, "Show the parts of Foundations"), then a row per part that has cards or a
+  quiz, indented, in the lesson's order (a part not in the lesson after those). A card with no part is
+  counted in the topic's row only.
+- **A part's row** has the same columns over its cards, and its quiz: the one whose `part` it is, as
+  under a lesson's part. The mark is a done dot when it is passed, else the empty ring, with the best
+  score once it was taken ("5 of 5"); the dot's name and the link's tooltip say "Passed", "Not passed
+  yet" or "Not taken".
+- **A quiz with a row of its own** comes after the parts: one that belongs to no part, and a part's
+  second one, so that every quiz can be opened from the list. A topic with fewer than two parts is one
+  row with no fold, its one quiz in its Quiz cell; with several it folds into them ("2 quizzes").
+- **Where a row leads**: a row is [its own link](#a-row-that-is-a-link), to its cards: `studyAddress`
+  over the due ones, or over every card (`?all=1`) when none is due, as the server refuses a session of
+  due cards when there are none (`nothing_due`); a part's holds only the part's cards (`?part=`). Its
+  Quiz cell is a second link, to `quizAddress`. Where there are no cards the row itself opens the quiz,
+  and has no dot and no second link; a topic with several quizzes and no cards opens nothing, it only
+  folds. Each address carries `?from=cards` (`cards/origin.ts`), so the full-screen screen can name its
+  back "Cards & quizzes" (S10).
+- **Which topics are open** is the `open_decks` setting (`openDecks.ts`, as `folded_sections` is
+  kept): a list of `<subject>/<topic>` saved with `PATCH /api/settings`, read at the start and after a
+  reset or restore, so it survives a restart and follows the user's data. It is not Learn's
+  `open_topics`.
+- **Opened at a topic** (C4): `cardsAt(topic)`, `#/cards?topic=<slug>`. The visit opens the topic once, as
+  a press on its chevron does, so it is remembered too, and brings its rows into view: all of them when
+  they fit, else from the topic's own. Folded after that, it stays folded until the link is followed
+  again. A slug the list does not have changes nothing.
 - **Study the N due** opens the section's session, `studyDueAddress` (`#/study/system-design`,
   `POST /api/card-sessions`): every due card of the section across its decks, so it holds the N the
   button counts.
-- An empty tab says so; no path in the pack is an empty state; a failed read, an error with Try again.
-  Both tables are [lists](#lists), in two lines in a narrow window; neither a list nor the window
-  scrolls sideways (`desktop/e2e/layout.mjs` walks both tabs).
+- An empty list says so; no path in the pack is an empty state; a failed read, an error with Try again.
+  The table is a [list](#lists) from which no column leaves, in two lines in a narrow window, with
+  "known", "Quiz" and "quizzes" in words there (`mc-list-word`); neither the list nor the window
+  scrolls sideways (`desktop/e2e/layout.mjs`).
 
 ## A lesson
 

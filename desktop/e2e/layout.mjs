@@ -221,23 +221,15 @@ const SECTIONED = [
     },
   ],
   [
-    "Cards & quizzes",
-    "/cards",
+    // Opened at a topic, which is then open and stays so for the walks after this one (C4).
+    "Cards & quizzes, opened at a topic",
+    "/cards?topic=foundations",
     async (page) => {
       await page.getByRole("heading", { level: 1, name: "Cards & quizzes" }).waitFor();
-      await page.getByRole("tabpanel").getByRole("table").waitFor();
-    },
-  ],
-  [
-    "Cards & quizzes, its Quizzes tab",
-    "/cards",
-    async (page) => {
-      await page.getByRole("tab", { name: /^Quizzes/ }).click();
-      // A quiz walked to its score earlier in this run is one to take again.
+      await page.getByRole("button", { name: "Hide the parts of Foundations" }).waitFor();
       await page
-        .getByRole("tabpanel")
-        .getByRole("link", { name: /, quiz, .*, take( again)?$/ })
-        .first()
+        .getByRole("link", { name: /^Quiz: / })
+        .nth(9)
         .waitFor();
     },
   ],
@@ -474,7 +466,10 @@ async function withLongNames(page) {
       },
     );
   await answer("/api/problems", (problems) => rename(0, problems));
-  await answer("/api/quizzes", (quizzes) => rename(0, quizzes));
+  // Each is on its topic by the topic's name, as the path has it below.
+  await answer("/api/quizzes", (quizzes) =>
+    rename(0, quizzes).map((quiz) => ({ ...quiz, topic: DECK })),
+  );
   await answer("/api/path", (path) => {
     if (path.topics[0]?.slug === "foundations") {
       Object.assign(path.topics[0], { name: DECK, known: 12, due: 5 });
@@ -545,8 +540,7 @@ const LISTS = [
   ["Review's Upcoming", "/review", listTab(/^Upcoming/)],
   ["Review's Mastered", "/review", listTab(/^Mastered/)],
   ["the problems", "/problems", list],
-  ["the decks and their parts", "/cards", list],
-  ["the quizzes", "/cards", listTab(/^Quizzes/)],
+  ["the topics, their parts and their quizzes", "/cards", list],
 ];
 
 /** The rows of each list as a screen reader has them, each row a list of [role, name]. */
@@ -627,17 +621,28 @@ await step("A list never cuts a long name, and its two lines keep their columns"
   }
 });
 
-/** The points of a row that do not open it, a fold's own aside: the whole row is its link (C3). */
+/**
+ * The points of a row that open nothing, or what they should not: the whole row is its link (C3), but
+ * for its fold and the cell with a link of its own (C4), which is that link from edge to edge.
+ */
 function deadSpots(row) {
   row.scrollIntoView({ block: "center" });
   const box = row.getBoundingClientRect();
   const link = row.querySelector(".mc-row-link");
+  const cell = row.querySelector(".mc-row-second")?.getBoundingClientRect();
+  const inCell = (x, y) =>
+    cell && x > cell.left + 1 && x < cell.right - 1 && y > cell.top + 1 && y < cell.bottom - 1;
+  const second = row.querySelector(".mc-row-second > a");
   const dead = [];
   for (let x = box.left + 2; x < box.right - 1; x += 6) {
     for (const y of [box.top + 3, box.top + box.height / 2, box.bottom - 3]) {
       const hit = document.elementFromPoint(x, y);
       const fold = hit?.closest("button");
-      if (hit !== link && !(fold && row.contains(fold))) dead.push(`${x}, ${y}: ${hit?.className}`);
+      const other = second?.contains(hit);
+      if (hit !== link && !other && !(fold && row.contains(fold))) {
+        dead.push(`${x}, ${y}: ${hit?.className}`);
+      }
+      if (inCell(x, y) && !other) dead.push(`${x}, ${y}: under the second link`);
     }
   }
   const fold = row.querySelector("button")?.getBoundingClientRect();
@@ -645,8 +650,38 @@ function deadSpots(row) {
     const at = document.elementFromPoint(fold.left + fold.width / 2, fold.top + fold.height / 2);
     if (!at?.closest("button")) dead.push("its fold is under the link");
   }
+  if (cell) {
+    const at = document.elementFromPoint(cell.left + cell.width / 2, cell.top + cell.height / 2);
+    if (!second.contains(at)) dead.push("its second link is under the first");
+    if (cell.width < 24 || cell.height < 20) dead.push("its second link is too small to press");
+  }
   if (row.querySelector(".mc-button")) dead.push("a button");
   return dead;
+}
+
+/** Tab goes from a row's link to its second one, and a click on its cell or Enter follows it (C4). */
+async function followsSecond(page, row, open, name) {
+  const [first, second] = [row.locator(".mc-row-link"), row.locator(".mc-row-second > a")];
+  assert.equal(await row.locator("a, button, [tabindex]").count(), 2, `${name}: its tab stops`);
+  const [one, other] = [
+    await first.getAttribute("aria-label"),
+    await second.getAttribute("aria-label"),
+  ];
+  assert.match(other, /^Quiz: .+, (not taken|best \d+ of \d+)$/, name);
+  assert.notEqual(one, other, name);
+  const to = await second.getAttribute("href");
+  assert.notEqual(to, await first.getAttribute("href"), name);
+  await second.scrollIntoViewIfNeeded();
+  const { x, y, width, height } = await row.locator(".mc-row-second").boundingBox();
+  await page.mouse.click(x + width - 3, y + height / 2);
+  await page.waitForURL((url) => url.hash === to);
+  await open();
+  await first.focus();
+  await page.keyboard.press("Tab");
+  assert(await second.evaluate((el) => el === document.activeElement), `${name}: Tab went past it`);
+  await page.keyboard.press("Enter");
+  await page.waitForURL((url) => url.hash === to);
+  await open();
 }
 
 await step("A click anywhere on a row opens it, and its link is its one tab stop", async () => {
@@ -707,6 +742,10 @@ await step("A click anywhere on a row opens it, and its link is its one tab stop
           );
         assert.equal(stops.filter((one) => one === "a").length, 1, `${name}: ${stops}`);
         assert(stops.length <= 2, `${name}: ${stops}`);
+        // A cell with a link of its own is one more, with a name that tells it apart.
+        const second = page.locator(".mc-link-row:has(.mc-row-second)").first();
+        if (path === "/cards") assert.equal(await second.count(), 1, `${name} has no Quiz link`);
+        if (await second.count()) await followsSecond(page, second, open, name);
 
         // The pointer on the chevron, at the far end from the name, and Enter on the name.
         const link = rows.first().locator(".mc-row-link");
@@ -721,6 +760,45 @@ await step("A click anywhere on a row opens it, and its link is its one tab stop
         await page.waitForURL((url) => url.hash === to);
       }
     }
+  } finally {
+    await browser?.close();
+    await stop();
+    packs.remove();
+  }
+});
+
+await step("Cards & quizzes opened at a topic has it open and in view, once a visit", async () => {
+  const packs = withSystemDesign();
+  const { address, stop } = await serve({ MORECODE_PACKS: packs.dir });
+  let browser = null;
+  try {
+    browser = await chromium.launch({
+      ...(executablePath ? { executablePath } : { channel: "chrome" }),
+    });
+    // Too short a window for the topic's rows: its own is at the top of them.
+    const page = await browser.newPage({ viewport: { width: 1280, height: 460 } });
+    await page.goto(address);
+    await page.getByRole("button", { name: /^System design/ }).waitFor();
+    await page.goto(`${new URL(address).origin}/#/cards?topic=foundations`);
+    const fold = page.getByRole("button", { name: "Hide the parts of Foundations" });
+    await fold.waitFor();
+    const top = () =>
+      page
+        .getByRole("link", { name: /^Foundations, flashcards/ })
+        .evaluate((link) => Math.round(link.closest("tr").getBoundingClientRect().top));
+    assert.equal(await top(), 12, "the topic's row is not at the top of a short window");
+    await fold.click();
+    // Folded by hand, it is folded on the next visit without the topic.
+    await page.getByRole("button", { name: "Show the parts of Foundations" }).waitFor();
+    await page.evaluate(() => {
+      location.hash = "#/sd/learn";
+    });
+    await page.locator(".mc-learn-row").first().waitFor();
+    await page.evaluate(() => {
+      location.hash = "#/cards";
+    });
+    await page.getByRole("button", { name: "Show the parts of Foundations" }).waitFor();
+    assert((await top()) > 100, "the page does not start at its top");
   } finally {
     await browser?.close();
     await stop();

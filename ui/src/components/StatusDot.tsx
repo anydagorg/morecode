@@ -22,9 +22,16 @@ export const STATUS_OF: Readonly<Record<Schemas["TopicState"], Status>> = {
   not_started: "todo",
 };
 
-export function StatusDot({ status }: { status: Status }) {
+export function StatusDot({
+  status,
+  name = STATUS_NAMES[status],
+}: {
+  status: Status;
+  /** What it says when the state has a word of its own: a quiz is "Passed". */
+  name?: string;
+}) {
   return (
-    <span className="mc-dot" data-status={status} role="img" aria-label={STATUS_NAMES[status]}>
+    <span className="mc-dot" data-status={status} role="img" aria-label={name}>
       {status === "done" && (
         <svg className="mc-dot-tick" viewBox="0 0 16 16" aria-hidden="true">
           <path d="M4.75 8.25l2.25 2.25 4.25-4.75" />

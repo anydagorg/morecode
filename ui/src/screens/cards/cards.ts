@@ -3,14 +3,14 @@
  * out from `GET /api/path` (a deck's counts and its place) and `GET /api/quizzes` (the best scores).
  * Nothing here counts a state: the server decides them (S6, S7, S8).
  */
-import { type SubjectId, studyAddress, studyDueAddress } from "../../addresses";
+import { type SubjectId, studyAddress } from "../../addresses";
 import type { Schemas } from "../../api/client";
 import type { Status } from "../../components/StatusDot";
-import type { Path, Topic } from "../learn/path";
+import type { Part, Path, Topic } from "../learn/path";
 
 export type Quiz = Schemas["QuizSummary"];
 
-/** A topic with a deck, with where it is on the path: the row of Flashcards. */
+/** A topic with a deck, with where it is on the path. */
 export type Deck = Topic;
 
 /** A lesson part of a deck (P5): the deck's cards that come from that wiki page. */
@@ -57,14 +57,6 @@ export const studyOfPart = (
 export const partLabel = (part: Pick<DeckPart, "slug" | "title">): string =>
   part.title ?? part.slug;
 
-/**
- * "Study the N due": one session of every due card of the section, across its decks (`POST
- * /api/card-sessions`), so it holds the N the button counts; null when nothing is due.
- */
-export function studyDue(subject: SubjectId, decks: readonly Deck[]): string | null {
-  return decks.some((deck) => deck.due > 0) ? studyDueAddress(subject) : null;
-}
-
 /** The dot of a deck: done when every card is known (S6), started when one was answered. */
 export const deckStatus = (deck: Pick<Deck, "known" | "cards" | "due">): Status =>
   deck.known === deck.cards && deck.cards > 0
@@ -103,18 +95,84 @@ export const quizDoes = (quiz: Pick<Quiz, "best" | "attempts">): string =>
 export const plural = (n: number, one: string, many = `${one}s`): string =>
   `${n} ${n === 1 ? one : many}`;
 
-/**
- * The quizzes in the path's order, topic by topic (as Learn lists them), each with its topic's
- * group. A quiz's topic is named as the path names it; one the path does not have comes last.
- */
-export function quizRows(
-  path: Pick<Path, "topics">,
+/** A lesson part's row (C4): its cards and its quiz, one of which it has. */
+export interface PartRow {
+  slug: string;
+  name: string;
+  cards: DeckPart | null;
+  quiz: Quiz | null;
+}
+
+/** A topic's row (C4), and the rows it folds open into. */
+export interface TopicRow {
+  slug: string;
+  name: string;
+  /** Null for a topic with quizzes and no cards. */
+  deck: Deck | null;
+  /** Its quizzes, those of its parts too: what its Quiz cell counts. */
+  quizzes: readonly Quiz[];
+  /** The parts that have cards or a quiz, in the lesson's order; none when there are fewer than two. */
+  parts: readonly PartRow[];
+  /** The quizzes with a row of their own, after the parts: no other row leads to them. */
+  own: readonly Quiz[];
+}
+
+/** Whether a topic folds open: it has a row to show under its own. */
+export const folds = (row: Pick<TopicRow, "parts" | "own">): boolean =>
+  row.parts.length + row.own.length > 0;
+
+/** A topic's parts that have cards or a quiz; a part that is not in the lesson comes after. */
+function partRows(
+  lesson: readonly Pick<Part, "slug" | "title">[],
+  cards: readonly DeckPart[],
   quizzes: readonly Quiz[],
-): { quiz: Quiz; topic: Topic | undefined }[] {
-  const at = (quiz: Quiz) => path.topics.findIndex((topic) => topic.name === quiz.topic);
-  const place = (quiz: Quiz) => (at(quiz) < 0 ? path.topics.length : at(quiz));
-  return quizzes
-    .map((quiz, order) => ({ quiz, order }))
-    .sort((a, b) => place(a.quiz) - place(b.quiz) || a.order - b.order)
-    .map(({ quiz }) => ({ quiz, topic: path.topics[at(quiz)] }));
+): PartRow[] {
+  const named = lesson.map(({ slug, title }) => ({ slug, name: title }));
+  const others = cards
+    .filter((part) => !lesson.some(({ slug }) => slug === part.slug))
+    .map((part) => ({ slug: part.slug, name: partLabel(part) }));
+  return [...named, ...others]
+    .map((part) => ({
+      ...part,
+      cards: cards.find((one) => one.slug === part.slug && one.cards > 0) ?? null,
+      quiz: quizzes.find((quiz) => quiz.part === part.slug) ?? null,
+    }))
+    .filter((part) => part.cards || part.quiz);
+}
+
+/**
+ * The rows of Cards & quizzes: a topic for each that has cards or a quiz, in the path's order. A
+ * topic with fewer than two parts is one row, unless it has several quizzes, as a row leads to one.
+ */
+export function topicRows(
+  path: Pick<Path, "topics">,
+  decks: readonly Pick<Schemas["DeckState"], "topic" | "parts">[],
+  quizzes: readonly Quiz[],
+): TopicRow[] {
+  const rows = path.topics.map((topic): TopicRow => {
+    const own = quizzes.filter((quiz) => quiz.topic === topic.name);
+    const cards = decks.find((deck) => deck.topic === topic.slug)?.parts ?? [];
+    const parts = partRows(topic.lesson.parts, cards, own);
+    const row = {
+      slug: topic.slug,
+      name: topic.name,
+      deck: topic.cards > 0 ? topic : null,
+      quizzes: own,
+    };
+    return parts.length < 2
+      ? { ...row, parts: [], own: own.length > 1 ? own : [] }
+      : { ...row, parts, own: own.filter((quiz) => !parts.some((part) => part.quiz === quiz)) };
+  });
+  // A quiz on a topic the path does not have is still one to take.
+  const lost = quizzes
+    .filter((quiz) => !path.topics.some((topic) => topic.name === quiz.topic))
+    .map((quiz) => ({
+      slug: quiz.slug,
+      name: quiz.title,
+      deck: null,
+      quizzes: [quiz],
+      parts: [],
+      own: [],
+    }));
+  return [...rows.filter((row) => row.deck || row.quizzes.length > 0), ...lost];
 }

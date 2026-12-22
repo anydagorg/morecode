@@ -1059,11 +1059,15 @@ try {
     await main.getByRole("heading", { level: 1, name: "Cards & quizzes" }).waitFor();
     await main.locator(".mc-list-table").waitFor();
     const line = await main.locator(".mc-cards-line").textContent();
-    assert.match(line, /50 cards · 1 known · 1 due/);
-    assert.match(line, /0 of 10 quizzes passed/);
-    await main.getByRole("link", { name: /^Foundations, flashcards/ }).waitFor();
-    await main.getByRole("tab", { name: /^Quizzes/ }).click();
-    await main.getByRole("link", { name: "Caching, quiz, not taken, take" }).click();
+    assert.equal(line, "1 of 50 cards known · 0 of 10 quizzes passed");
+    await main.getByRole("link", { name: "Study the 1 due" }).waitFor();
+    // One list: Foundations folds open into its parts, each with its quiz on its row (C4).
+    assert.equal(await main.getByRole("tab").count(), 0);
+    await main.getByRole("link", { name: "Foundations, flashcards, 1 due, study" }).waitFor();
+    await main.getByRole("button", { name: "Show the parts of Foundations" }).click();
+    await main.getByRole("link", { name: "Quiz: Caching, not taken" }).waitFor();
+    assert.equal(await main.getByRole("link", { name: /^Quiz: / }).count(), 10);
+    await main.getByRole("link", { name: "Quiz: Caching, not taken" }).click();
     for (const [at, letter] of ["a", "c", "b", "d", "a"].entries()) {
       await position.filter({ hasText: `${at + 1} of 5` }).waitFor();
       await page.getByRole("radiogroup", { name: "Choices" }).waitFor();
@@ -1076,11 +1080,14 @@ try {
     await page.getByRole("heading", { level: 1, name: "Passed" }).waitFor();
     await page.locator(".mc-app-bar-up").click();
     await main.getByRole("heading", { level: 1, name: "Cards & quizzes" }).waitFor();
-    await main.getByRole("tab", { name: /^Quizzes/ }).click();
-    await main.getByRole("link", { name: "Caching, quiz, best 5 of 5, take again" }).waitFor();
-    const caching = await main.locator(".mc-list-table tr", { hasText: "Caching" }).textContent();
-    assert.match(caching, /best 5 of 5/);
-    assert.match(caching, /passed/);
+    // The topic is still open, and the passed quiz is a tick and its score.
+    const quiz = main.getByRole("link", { name: "Quiz: Caching, best 5 of 5" });
+    await quiz.waitFor();
+    assert.equal(await quiz.getByRole("img", { name: "Passed" }).count(), 1);
+    assert.equal(
+      await main.locator(".mc-cards-line").textContent(),
+      "1 of 50 cards known · 1 of 10 quizzes passed",
+    );
 
     // Review has the Foundations deck as one due row, under its subject; answer its card right.
     await sidebar("Review").click();

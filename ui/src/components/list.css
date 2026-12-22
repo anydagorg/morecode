@@ -266,9 +266,13 @@
 
 /*
  * A very narrow browser window, or a large text in a narrow one: the due pill and the chevron are on
- * the facts' line, so that the name has the whole width.
+ * the facts' line, so that the name has the whole width, and a fact wraps as the name does.
  */
 @container mc-list (width < 32em) {
+  .mc-list-table .mc-list-fact {
+    white-space: normal;
+  }
+
   .mc-list-table > tbody > tr:has(> .mc-list-due),
   .mc-list-table > tbody > tr:has(> .mc-list-due:not(:empty)) {
     --list-after: var(--mc-ui-space-2);
