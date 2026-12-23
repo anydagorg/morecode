@@ -40,6 +40,7 @@ mod load;
 mod manifest;
 mod meta;
 mod quiz;
+mod ring;
 mod roadmap;
 mod scene;
 mod set;
@@ -63,6 +64,7 @@ pub use load::{
 pub use manifest::{FORMAT, Manifest, Source, Subject, is_slug};
 pub use meta::{Checker, DEFAULT_TOLERANCE, Difficulty, Limits, Meta, Param, Signature};
 pub use quiz::{Choice, MAX_CHOICES, MIN_CHOICES, Question, Quiz, QuizFile};
+pub use ring::{RingArc, RingKey, RingNode, RingPicture};
 pub use roadmap::{Roadmap, RoadmapFile, RoadmapTopic};
 pub use scene::{
     Bar, BarsPicture, Hop, Icon, Layout, Move, Place, RecordsPicture, Route, ScenePart,

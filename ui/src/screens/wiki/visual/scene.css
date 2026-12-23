@@ -404,6 +404,67 @@ svg.mc-scene text {
   }
 }
 
+/* ---------------------------------------------------------------- a hash ring */
+
+.mc-ring-circle {
+  fill: none;
+  stroke: var(--shade);
+  stroke-width: 7;
+}
+
+.mc-ring-arc {
+  fill: none;
+  stroke: var(--mark);
+  stroke-width: 13;
+}
+
+.mc-ring-node > rect {
+  fill: var(--mc-color-card);
+}
+
+.mc-ring-node[data-mark] > rect {
+  fill: var(--mark-soft);
+  stroke: var(--mark);
+  stroke-width: 2;
+}
+
+.mc-ring-node[data-mark="now"] > rect {
+  fill: var(--main);
+}
+
+.mc-ring-node > path {
+  stroke: var(--mark);
+  stroke-width: 2;
+}
+
+.mc-scene.mc-ring text {
+  text-anchor: middle;
+}
+
+.mc-scene .mc-ring-node > text:not(.mc-note) {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.mc-scene[data-small] .mc-ring-node > text {
+  font-size: 12px;
+}
+
+.mc-scene .mc-ring-node[data-mark="now"] > text:not(.mc-note) {
+  fill: var(--on-main);
+}
+
+.mc-ring > .mc-note {
+  font-family: var(--mc-font-sans);
+  font-size: 13px;
+}
+
+.mc-ring-start {
+  fill: var(--mc-color-paper);
+  stroke: var(--mc-color-ink);
+  stroke-width: 1.6;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mc-scale[data-reached] .mc-scale-fill {
     animation: none;

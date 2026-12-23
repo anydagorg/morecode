@@ -18,6 +18,13 @@ export function pictureWords(picture: Schemas["Picture"]): string {
         return picture.bars.map((bar) => pair(bar.name, bar.text));
       case "records":
         return [picture.cols, ...picture.rows].map((row) => row.join(", "));
+      case "ring":
+        return [
+          [picture.title, picture.note].filter(Boolean).join(", "),
+          ...picture.nodes
+            .filter(({ id }) => !picture.hidden.includes(id))
+            .map(({ name, at }) => `${name} at ${at}`),
+        ];
       default:
         return [];
     }

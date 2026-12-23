@@ -247,7 +247,28 @@ const records = fc
     }),
   );
 
-const system = fc.oneof(scenes, bars, records) as unknown as fc.Arbitrary<fc.Arbitrary<Picture>>;
+const rings = fc.integer({ min: 1, max: 12 }).map((count) => {
+  const at = fc.nat({ max: 99 });
+  const id = fc.constantFrom(...indices(count));
+  return fc.record({
+    kind: fc.constant("ring"),
+    size: fc.constant(100),
+    nodes: fc.constant(
+      indices(count).map((n) => ({ id: n, name: n, at: Math.floor((Number(n) * 100) / count) })),
+    ),
+    keys: fc.array(fc.record({ at, to: fc.option(at) }), { maxLength: 4 }),
+    arcs: fc.array(fc.record({ from: at, to: at, mark }), { maxLength: 8 }),
+    marks: marksOf(indices(count)),
+    gone: fc.uniqueArray(id),
+    hidden: fc.uniqueArray(id),
+    title: fc.option(word(12)),
+    note: fc.option(word(20)),
+  });
+});
+
+const system = fc.oneof(scenes, bars, records, rings) as unknown as fc.Arbitrary<
+  fc.Arbitrary<Picture>
+>;
 const pictures = fc.oneof(
   arrays,
   rows,

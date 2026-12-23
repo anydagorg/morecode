@@ -89,6 +89,7 @@ def _picture(kind: str, **fields) -> dict:
     optional = (
         *("window", "pointers", "marks", "arrows", "labels", "calls", "directed"),
         *("narrow", "wires", "filled", "badges", "values", "back", "hidden", "moves", "notes"),
+        *("keys", "arcs", "gone", "title", "note"),
     )
     kept = {
         k: v for k, v in fields.items() if k not in optional or (v or (k == "calls" and v == []))
@@ -682,6 +683,60 @@ def records(
         notes={_key(of): note for of, note in (notes or {}).items()},
     )
     return picture | ({} if focus is None else {"focus": cols.index(focus)})
+
+
+class Ring:
+    """Servers at their places on a circle; `draw` is a picture of them at one moment."""
+
+    def __init__(self, size, nodes):
+        self.size = size
+        self.nodes = [{"id": text(id), "name": text(name), "at": at} for id, name, at in nodes]
+
+    def owner(self, key, without=()) -> str:
+        """The id of the server a key belongs to: the first one clockwise from it."""
+        without = {text(id) for id in without}
+        there = [node for node in self.nodes if node["id"] not in without]
+        return min(there, key=lambda node: (node["at"] - key) % self.size)["id"]
+
+    def at(self, id) -> int:
+        return next(node["at"] for node in self.nodes if node["id"] == text(id))
+
+    def draw(
+        self,
+        keys=(),
+        arcs=(),
+        gone=(),
+        hidden=(),
+        title=None,
+        note=None,
+        now=None,
+        open=None,
+        done=None,
+        bad=None,
+    ) -> dict:
+        """`keys` are places, or (from, to) for a key that walks there, clockwise. `arcs` are
+        stretches of the circle, (from, to, mark). `gone` are the servers that failed and `hidden`
+        those that are not there yet. `title` and `note` are written in the middle. The marks take
+        the id of a server, or a list of them."""
+        pairs = [key if isinstance(key, tuple) else (key, None) for key in keys]
+        return _picture(
+            "ring",
+            size=self.size,
+            nodes=copy.deepcopy(self.nodes),
+            keys=[{"at": at} | _full(to=to) for at, to in pairs],
+            arcs=[{"from": a, "to": b, "mark": mark} for a, b, mark in arcs],
+            marks=_marks(_key, now, open, done, bad),
+            gone=[text(id) for id in gone],
+            hidden=[text(id) for id in hidden],
+            title=title,
+            note=note,
+        )
+
+
+def ring(*nodes, size=100) -> Ring:
+    """A hash ring with room for `size` places, from 0 at the top, clockwise. A server is its name
+    and its place, `ring((1, 0), (2, 25))`, or (id, name, place) where one server has several."""
+    return Ring(size, [node if len(node) == 3 else (node[0], *node) for node in nodes])
 
 
 # ---------------------------------------------------------------- the code shown

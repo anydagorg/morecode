@@ -89,6 +89,7 @@ enum Picture {
     Scene(Box<ScenePicture>),
     Bars(BarsPicture),
     Records(RecordsPicture),
+    Ring(RingPicture),
 }
 
 /// `now` is worked on now, `open` is begun, `done` is finished or the answer, `bad` breaks the
@@ -356,6 +357,48 @@ struct RecordsPicture {
     notes: BTreeMap<String, String>,
 }
 
+/// Servers at their places on a hash ring, from 0 at the top to `size`, clockwise.
+#[derive(Serialize, ToSchema)]
+struct RingPicture {
+    size: u32,
+    nodes: Vec<RingNode>,
+    keys: Vec<RingKey>,
+    /// Stretches of the circle in the colour of a mark.
+    arcs: Vec<RingArc>,
+    /// By the `id` of a node.
+    marks: BTreeMap<String, Mark>,
+    /// The nodes that failed, crossed through.
+    gone: Vec<String>,
+    /// The nodes that are not there yet.
+    hidden: Vec<String>,
+    /// Written large in the middle, and `note` under it.
+    title: Option<String>,
+    note: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct RingNode {
+    id: String,
+    /// Written in its box.
+    name: String,
+    at: u32,
+}
+
+/// A key at its place. With `to` it first walks there, clockwise.
+#[derive(Serialize, ToSchema)]
+struct RingKey {
+    at: u32,
+    to: Option<u32>,
+}
+
+/// Clockwise, past the top where `to` is before `from`.
+#[derive(Serialize, ToSchema)]
+struct RingArc {
+    from: u32,
+    to: u32,
+    mark: Mark,
+}
+
 fn all<A, B: From<A>>(of: Vec<A>) -> Vec<B> {
     of.into_iter().map(Into::into).collect()
 }
@@ -483,6 +526,46 @@ impl From<pack::Picture> for Picture {
                 marks: marks(records.marks),
                 notes: records.notes,
             }),
+            pack::Picture::Ring(ring) => Self::Ring(RingPicture {
+                size: ring.size,
+                nodes: all(ring.nodes),
+                keys: all(ring.keys),
+                arcs: all(ring.arcs),
+                marks: marks(ring.marks),
+                gone: ring.gone,
+                hidden: ring.hidden,
+                title: ring.title,
+                note: ring.note,
+            }),
+        }
+    }
+}
+
+impl From<pack::RingNode> for RingNode {
+    fn from(of: pack::RingNode) -> Self {
+        Self {
+            id: of.id,
+            name: of.name,
+            at: of.at,
+        }
+    }
+}
+
+impl From<pack::RingKey> for RingKey {
+    fn from(of: pack::RingKey) -> Self {
+        Self {
+            at: of.at,
+            to: of.to,
+        }
+    }
+}
+
+impl From<pack::RingArc> for RingArc {
+    fn from(of: pack::RingArc) -> Self {
+        Self {
+            from: of.from,
+            to: of.to,
+            mark: of.mark.into(),
         }
     }
 }

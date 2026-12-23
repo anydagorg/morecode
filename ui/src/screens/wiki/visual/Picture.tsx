@@ -21,6 +21,7 @@ import {
   type Point,
   towards,
 } from "./geometry";
+import { RingView } from "./Ring";
 import { type Motion, SceneView } from "./SceneView";
 
 export type Picture = Schemas["Picture"];
@@ -100,6 +101,8 @@ function draw(
       return <BarsView picture={picture} />;
     case "records":
       return <RecordsView picture={picture} />;
+    case "ring":
+      return <RingView picture={picture} width={width} motion={motion} />;
   }
 }
 

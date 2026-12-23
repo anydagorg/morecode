@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"say": "Server 1 owns everything from 75 up to the top: a quarter of the ring.", "picture": {"kind": "ring", "size": 100, "nodes": [{"id": "1", "name": "1", "at": 0}, {"id": "2", "name": "2", "at": 25}, {"id": "3", "name": "3", "at": 50}, {"id": "4", "name": "4", "at": 75}, {"id": "5", "name": "5", "at": 90}], "arcs": [{"from": 75, "to": 0, "mark": "open"}], "marks": {"1": "open"}, "hidden": ["5"], "title": "25%", "note": "is server 1's"}},
+    {"say": "Server 5 joins at 90, in the middle of that.", "picture": {"kind": "ring", "size": 100, "nodes": [{"id": "1", "name": "1", "at": 0}, {"id": "2", "name": "2", "at": 25}, {"id": "3", "name": "3", "at": 50}, {"id": "4", "name": "4", "at": 75}, {"id": "5", "name": "5", "at": 90}], "arcs": [{"from": 75, "to": 0, "mark": "open"}], "marks": {"1": "open", "5": "now"}, "title": "server 5", "note": "joins at 90"}},
+    {"say": "Only the keys **from 75 to 90** change hands.", "picture": {"kind": "ring", "size": 100, "nodes": [{"id": "1", "name": "1", "at": 0}, {"id": "2", "name": "2", "at": 25}, {"id": "3", "name": "3", "at": 50}, {"id": "4", "name": "4", "at": 75}, {"id": "5", "name": "5", "at": 90}], "arcs": [{"from": 75, "to": 90, "mark": "now"}], "marks": {"5": "now"}, "title": "15%", "note": "of the keys move"}},
+    {"say": "That is 60% of what server 1 had. Servers 2, 3 and 4 do not notice.", "picture": {"kind": "ring", "size": 100, "nodes": [{"id": "1", "name": "1", "at": 0}, {"id": "2", "name": "2", "at": 25}, {"id": "3", "name": "3", "at": 50}, {"id": "4", "name": "4", "at": 75}, {"id": "5", "name": "5", "at": 90}], "arcs": [{"from": 75, "to": 90, "mark": "now"}], "marks": {"2": "done", "3": "done", "4": "done", "5": "now"}, "title": "85%", "note": "stay where they are"}}
+  ]
+}

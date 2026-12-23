@@ -8,7 +8,9 @@ import { Markdown } from "../../workspace/Markdown";
 import { graphPlayer, plainPlayer, player, still } from "./arbitrary";
 import { PictureView } from "./Picture";
 import { readMs, STEP_MS } from "./player";
+import { wayOf } from "./Ring";
 import { Visual } from "./Visual";
+import { pictureWords } from "./words";
 
 const consoleError = vi.spyOn(console, "error");
 
@@ -318,6 +320,50 @@ test("where the system asks for no movement, nothing plays or moves unless it is
   click("Next");
   expect(document.querySelector(".mc-travellers")).toBeNull();
   expect(document.querySelector(".mc-tag[data-mark='bad']")?.textContent).toBe("miss");
+});
+
+test("a key walks clockwise around a ring, and past the top, before its step is done", () => {
+  expect(wayOf(10, 25, 100)).toBeCloseTo(0.15);
+  expect(wayOf(90, 10, 100)).toBeCloseTo(0.2);
+  vi.useFakeTimers();
+  const see = viewer();
+  show(fixture("key-ring"));
+  // The server that has not joined yet is not drawn, and not said.
+  expect(document.querySelectorAll(".mc-ring-node")).toHaveLength(4);
+  const [first] = steps("key-ring");
+  expect(first && pictureWords(first.picture)).toBe(
+    "4 servers, 0 to 100; 1 at 0; 2 at 25; 3 at 50; 4 at 75",
+  );
+  see(true);
+  const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+  const key = () => document.querySelector(".mc-travellers g")?.getAttribute("transform");
+  wait(readMs(first?.say ?? ""));
+  expect(count()).toBe("Step 2 of 3");
+  wait(100);
+  const early = key();
+  wait(700);
+  const later = key();
+  expect(later).not.toBe(early);
+  wait(1500);
+  expect(key()).not.toBe(later);
+  const there = key();
+  wait(100);
+  expect(key()).toBe(there);
+  wait(20_000);
+  expect(count()).toBe("Step 3 of 3");
+  expect(document.querySelectorAll(".mc-ring-node")).toHaveLength(5);
+  expect(document.querySelector(".mc-ring-node[data-mark='now'] text")?.textContent).toBe("5");
+});
+
+test("two keys at one place of a ring, and two equal arcs, are all drawn", () => {
+  const [, second] = steps("key-ring");
+  if (second?.picture.kind !== "ring") throw new Error("the fixture has changed");
+  const { keys, arcs } = second.picture;
+  const twice = { ...second.picture, keys: [...keys, ...keys], arcs: [...arcs, ...arcs] };
+  const { container } = render(<PictureView picture={twice} all={[twice]} />);
+  expect(container.querySelectorAll(".mc-ring-start")).toHaveLength(2);
+  expect(container.querySelectorAll(".mc-ring-arc")).toHaveLength(2);
+  expect(consoleError).not.toHaveBeenCalled();
 });
 
 test("a drawing of a system says in words what it shows", () => {

@@ -3,6 +3,7 @@ import cacheMiss from "../../../crates/morecode-judge/tests/fixtures/example/wik
 import commonLetters from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/common-letters.json";
 import fewestCoins from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/fewest-coins.json";
 import fewestSteps from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/fewest-steps.json";
+import keyRing from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/key-ring.json";
 import longestWindow from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/longest-window.json";
 import readTimes from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/read-times.json";
 import repeatedCalls from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/repeated-calls.json";
@@ -23,6 +24,7 @@ const DEFAULTS: { [K in Flat]: Partial<Extract<Picture, { kind: K }>> } = {
   graph: { directed: false, marks: {}, labels: {} },
   bars: {},
   records: { marks: {}, notes: {} },
+  ring: { keys: [], arcs: [], marks: {}, gone: [], hidden: [], title: null, note: null },
 };
 
 type Scene = Schemas["ScenePicture"];
@@ -87,6 +89,7 @@ export const visuals: Record<string, Schemas["PageVisual"]> = Object.fromEntries
     "fewest-steps": fewestSteps,
     "reverse-list": reverseList,
     "cache-miss": cacheMiss,
+    "key-ring": keyRing,
     "read-times": readTimes,
   }).map(([name, file]) => [`visuals/${name}.json`, { visual: served(file) }]),
 );
