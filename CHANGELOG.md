@@ -2,6 +2,12 @@
 
 Generated from the commit subjects by `scripts/release.py` (see `docs/RELEASING.md`).
 
+## 0.9.2
+
+### Fixes
+
+- use the new GitHub address, timscave/morecode (#531)
+
 ## 0.9.1
 
 ### Fixes
