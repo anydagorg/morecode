@@ -1,0 +1,6 @@
+{
+  "caption": "About 40 of the 45 minutes. The rest is for the wrap-up.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "Requirements", "value": 5.0, "text": "5 min", "icon": "table"}, {"name": "Core entities", "value": 2.0, "text": "2 min", "icon": "file"}, {"name": "API contract", "value": 5.0, "text": "5 min", "icon": "browser"}, {"name": "Data flow, only for data processing", "value": 5.0, "text": "5 min", "icon": "queue"}, {"name": "High-level design", "value": 12.5, "text": "10 to 15 min", "icon": "server", "mark": "now"}, {"name": "Deep dives", "value": 10.0, "text": "10 min", "icon": "shield"}]}]}
+  ]
+}
