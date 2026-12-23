@@ -15,8 +15,12 @@ whether that has come by already.
 
 ![Finding two numbers that add up to 8, with a dictionary of the numbers seen](visuals/look-for-partner.json)
 
-Looking only back is enough. Of every pair, one comes second, and when it does, the first is already
-in the dictionary.
+## Why looking back is enough
+
+![The same pair in both orders: the second number finds the first](visuals/arrays-second-finds-first.json)
+
+Of every pair, one comes second, and by then the first is in the dictionary. So each number asks one
+question: **O(n) time**. The dictionary takes **O(n) space**.
 
 ## The example in code
 
@@ -38,12 +42,15 @@ pair_with_sum([4, 9, 1, 5, 3, 6], 8)  # (3, 4): 5 + 3
 
 - You are about to compare every item with every other one.
 - The question is about a repeat, or a pair with a given sum or difference.
-- You can say exactly what an item needs. "Something larger" is not exact: use
-  [binary search](wiki:find-a-boundary) in a sorted list.
+- You can say exactly what an item needs. "Something larger" is not exact.
 
-If you need to know how often something occurs, see
-[Counting and grouping](wiki:counting-and-grouping). For a pair in a sorted list, use
-[two pointers](wiki:from-both-ends).
+> **More detail.**
+>
+> For "something larger", use [binary search](wiki:find-a-boundary) in a sorted list.
+>
+> If you need to know how often something occurs, see
+> [Counting and grouping](wiki:counting-and-grouping). For a pair in a sorted list, use
+> [two pointers](wiki:from-both-ends).
 
 ## Template
 
@@ -74,18 +81,22 @@ def longest_run(nums: list[int]) -> int:
     return best
 ```
 
-For *Valid Sudoku*, give each digit three keys: `("row", r, digit)`, `("column", c, digit)` and
-`("box", r // 3, c // 3, digit)`. The board is valid when all the keys are different.
-
-## Cost
-
-**O(n) time, O(n) space.** This holds for `longest_run` too, although it has two loops. The inner
-one only runs from the start of a run, so each number is counted through once.
+> **More detail.**
+>
+> For *Valid Sudoku*, give each digit three keys: `("row", r, digit)`, `("column", c, digit)` and
+> `("box", r // 3, c // 3, digit)`. The board is valid when all the keys are different.
+>
+> `longest_run` has two loops and still takes O(n) time and O(n) space. The inner one only runs from
+> the start of a run, so each number is counted through once.
 
 ## Common mistakes
 
-- Keeping an item before looking for its partner. In the animation, `4` would find itself.
+![The dictionary when 4 looks for its partner: with 4 in it, and still empty](visuals/arrays-own-partner.json)
+
 - `x in some_list` inside the loop. It looks like one lookup, but makes the whole thing O(n²).
 - Counting a run from each of its numbers. Without the test for `x - 1`, one long run takes O(n²).
-- Going over `nums` and not over `values` in `longest_run`. If the start of a long run is repeated
-  many times, the run is counted each time.
+- Going over `nums` and not over `values` in `longest_run`.
+
+> **More detail.**
+>
+> If the start of a long run is repeated many times in `nums`, the run is counted each time.

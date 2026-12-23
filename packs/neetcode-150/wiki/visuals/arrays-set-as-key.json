@@ -1,0 +1,7 @@
+{
+  "caption": "Only `toot` and `otto` have the same letters, as many times each.",
+  "columns": [
+    {"title": "A set of the letters", "pictures": [{"kind": "row", "cells": ["ot", "ot", "ot", "ot"], "names": ["to", "too", "toot", "otto"], "top": "key", "below": "word", "marks": {"0": "bad", "1": "bad", "2": "bad", "3": "bad"}}], "note": "It forgets how many there are."},
+    {"title": "The letters sorted", "pictures": [{"kind": "row", "cells": ["ot", "oot", "oott", "oott"], "names": ["to", "too", "toot", "otto"], "top": "key", "below": "word", "marks": {"2": "done", "3": "done"}}], "note": "Two equal keys: the right group."}
+  ]
+}
