@@ -426,6 +426,21 @@ test("a button that has nothing to do says so and keeps the focus", () => {
   expect(count()).toBe(`Step ${last} of ${last}`);
 });
 
+test("three columns ask for less room than two, so that a wide page fits them side by side", () => {
+  const drawing = fixture("up-and-down").visual as Schemas["VisualStill"];
+  const room = (columns: number) => {
+    const { container, unmount } = show({
+      visual: { ...drawing, columns: Array(columns).fill(drawing.columns[0]) },
+    });
+    const style = container.querySelector<HTMLElement>(".mc-still-columns")?.style;
+    unmount();
+    return Number.parseInt(style?.getPropertyValue("--room") ?? "", 10);
+  };
+  // A lesson gives its drawings 692 px, with 16 px between two columns.
+  expect(3 * room(3) + 2 * 16).toBeLessThanOrEqual(692);
+  expect(room(2)).toBeGreaterThan(room(3));
+});
+
 test("a still drawing has its pictures and its caption, and nothing to press", () => {
   show(fixture("up-and-down"));
   const figure = screen.getByRole("figure");
