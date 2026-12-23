@@ -355,6 +355,17 @@ test("a key walks clockwise around a ring, and past the top, before its step is 
   expect(document.querySelector(".mc-ring-node[data-mark='now'] text")?.textContent).toBe("5");
 });
 
+test("two keys at one place of a ring, and two equal arcs, are all drawn", () => {
+  const [, second] = steps("key-ring");
+  if (second?.picture.kind !== "ring") throw new Error("the fixture has changed");
+  const { keys, arcs } = second.picture;
+  const twice = { ...second.picture, keys: [...keys, ...keys], arcs: [...arcs, ...arcs] };
+  const { container } = render(<PictureView picture={twice} all={[twice]} />);
+  expect(container.querySelectorAll(".mc-ring-start")).toHaveLength(2);
+  expect(container.querySelectorAll(".mc-ring-arc")).toHaveLength(2);
+  expect(consoleError).not.toHaveBeenCalled();
+});
+
 test("a drawing of a system says in words what it shows", () => {
   show(fixture("read-times"));
   const figure = screen.getByRole("figure");

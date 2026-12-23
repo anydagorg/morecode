@@ -62,9 +62,10 @@ export function RingView({
       aria-hidden="true"
     >
       <circle cx={middle.x} cy={middle.y} r={layout.radius} className="mc-ring-circle" />
-      {arcs.map(({ from, to, mark }) => (
+      {arcs.map(({ from, to, mark }, i) => (
         <path
-          key={`${from} ${to}`}
+          // biome-ignore lint/suspicious/noArrayIndexKey: two arcs may be the same.
+          key={i}
           d={arcPath(from, to, size, layout)}
           className="mc-ring-arc"
           data-mark={mark}
@@ -184,14 +185,15 @@ function Keys({
   return (
     <>
       {keys.map(
-        (key) =>
+        (key, i) =>
           key.to != null && (
-            <circle key={key.at} r={5} transform={spot(key, 0)} className="mc-ring-start" />
+            // biome-ignore lint/suspicious/noArrayIndexKey: two keys may be at one place.
+            <circle key={i} r={5} transform={spot(key, 0)} className="mc-ring-start" />
           ),
       )}
       <g ref={group} className="mc-travellers">
         {keys.map((key, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: a key is its place.
+          // biome-ignore lint/suspicious/noArrayIndexKey: as above.
           <g key={i} transform={spot(key, moves ? 0 : 1)}>
             <circle r={6.5} />
           </g>
