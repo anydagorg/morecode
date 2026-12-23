@@ -62,7 +62,7 @@ def arrives(nums, x, before, late, front):
             "window: its time is over, so it leaves."
         )
     if before == 0:
-        return f"`{x}` comes in and waits. What waits is blue. The window is not full yet."
+        return f"`{x}` comes in and waits. What waits is marked. The window is not full yet."
     return (
         f"`{x}` comes in. It is smaller than `{front}`, but it will stay longer, so it waits behind: "
         "its turn may come."

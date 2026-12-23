@@ -41,7 +41,7 @@ def k_largest(nums, k):
 def arrives(x, heap, k):
     if len(heap) == k:
         return f"`{x}` joins. The heap is full now, and `{heap[0]}` is on top."
-    return f"`{x}` joins. What is in the heap is blue. There is still room."
+    return f"`{x}` joins. What is in the heap is marked. There is still room."
 
 
 def leaves(out, x, k):

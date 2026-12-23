@@ -73,8 +73,9 @@ def best_trades(prices: list[int]) -> int:
 ```
 
 `longest_climb` fills the cells from low to high, not row by row: any order will do that has the
-cells you read ready. `best_trades` is a grid of three rows and a column for each day. Draw the
-states with an arrow for each move you may make, and each arrow becomes a term in the code.
+cells you read ready. `best_trades` is a grid of three rows and a column for each day.
+
+Draw the states with an arrow for each move you may make, and each arrow becomes a term in the code.
 
 ## Cost
 

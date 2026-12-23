@@ -81,8 +81,10 @@ longest_valid("abcbad", no_repeat)  # 4: cbad
 ```
 
 The two loops are mirrors. The **longest** shrinks while the window is invalid, and measures after
-the loop. The **shortest** shrinks while it is valid, and measures inside the loop. An empty window
-must pass the rule in the first and fail it in the second, or `left` runs past `right`.
+the loop. The **shortest** shrinks while it is valid, and measures inside the loop.
+
+An empty window must pass the rule in the first and fail it in the second, or `left` runs past
+`right`.
 
 In *Best Time to Buy and Sell Stock* the window jumps instead. On a day cheaper than the day at
 `left`, `left` moves straight to it: buying there beats every earlier day.

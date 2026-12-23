@@ -76,6 +76,7 @@ words_on(board, ["cat", "car", "cow", "cod", "rat"])
 
 From each square the walk goes at most as deep as the longest word, L letters. After the first step
 there are three ways on, as the fourth is the way back: **O(squares × 3ᴸ) time** in the worst case.
+
 The trie cuts most of that. The number of words is not in it: their letters only count for building
 the trie, and for its space.
 

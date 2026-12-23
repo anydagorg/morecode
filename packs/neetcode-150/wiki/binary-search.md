@@ -70,6 +70,7 @@ first_yes([1, 2, 3, 4, 5], lambda speed: hours(speed) <= 6)  # 3
 ## When it does not work
 
 It needs a question that is no up to some place and yes from there on. In a list without any order,
-a look at the middle says nothing about the two sides. Sorting only to search once costs O(n log n),
-more than going over the list. To ask many times whether a value is there, use a
-[set](wiki:look-up-what-you-need).
+a look at the middle says nothing about the two sides.
+
+Sorting only to search once costs O(n log n), more than going over the list. To ask many times
+whether a value is there, use a [set](wiki:look-up-what-you-need).

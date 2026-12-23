@@ -39,7 +39,7 @@ repeats = [
 letters, nodes = sum(map(len, words)), len(places) - 1
 assert letters - len(repeats) == nodes
 still(
-    f"The same four words twice. The blue letters repeat a beginning that an earlier word has: the "
+    f"The same four words twice. The marked letters repeat a beginning that an earlier word has: the "
     f"tree writes it once, so it needs {nodes} letters and not {letters}. A green letter ends a word.",
     column(
         table(

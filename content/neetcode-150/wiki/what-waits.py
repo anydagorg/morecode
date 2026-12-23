@@ -4,7 +4,7 @@ from visuals import array, column, still
 
 
 def waits(title, items, waiting):
-    """What was read, with the items that wait in blue, and the stack that holds just those."""
+    """What was read, with the items that wait marked, and the stack that holds just those."""
     stack = [items[i] for i in waiting]
     return column(
         array(items, open=waiting),
@@ -29,7 +29,7 @@ for i, x in enumerate(nums):
     larger.append(i)
 
 still(
-    "What was read so far, and below it the stack. Blue is what still waits: for its closing bracket, "
+    "What was read so far, and below it the stack. Marked is what still waits: for its closing bracket, "
     "for a larger number, or for an operator. The next one settled is always the top.",
     waits("Open brackets", brackets, opened),
     waits("No larger number yet", nums, larger),

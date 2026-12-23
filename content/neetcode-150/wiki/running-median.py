@@ -13,7 +13,7 @@ def medians(nums):
     low, high = [], []  # low holds negatives
     found = []
     show(
-        "Split the numbers into a smaller half, in the frame, and a larger half, in blue. The row is in "
+        "Split the numbers into a smaller half, in the frame, and a larger half, marked. The row is in "
         "order only for us to see: each heap just knows its top.",
         draw(low, high),
         **facts(low, high, found),

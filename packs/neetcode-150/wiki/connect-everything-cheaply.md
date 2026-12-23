@@ -50,10 +50,11 @@ animation, `a`-`c` is left out, though it is the cheapest way from `a` to `c`.
 
 ## Two ways to do it
 
-The example is *Kruskal's* algorithm. It suits a list of edges, with
-[union-find](wiki:union-find) for the groups. *Prim's* grows a single group from one node and always
-adds the nearest node outside it. It suits problems where any two nodes can be joined, as there is no
-list of edges to make or to sort.
+The example is *Kruskal's* algorithm. It suits a list of edges, with [union-find](wiki:union-find)
+for the groups.
+
+*Prim's* grows a single group from one node and always adds the nearest node outside it. It suits
+problems where any two nodes can be joined, as there is no list of edges to make or to sort.
 
 ## Template
 

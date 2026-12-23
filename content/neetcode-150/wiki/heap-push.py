@@ -31,7 +31,7 @@ def drawn(state, title):
 
 still(
     f"No parent in a heap is larger than its children. The new {new} joins at the end. While its "
-    "parent, in blue, is larger, the two swap. It takes at most one swap for each row, and now the "
+    "parent, marked, is larger, the two swap. It takes at most one swap for each row, and now the "
     "smallest is on top, in green.",
     drawn(states[0], f"Add {new} at the end"),
     drawn(states[1], "Swap with 4"),

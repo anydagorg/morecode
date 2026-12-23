@@ -15,7 +15,7 @@ def group(words):
         key = "".join(sorted(word))
         old = groups.get(key, [])  # hide
         say = (
-            f"That key is there, so `{word}` belongs with {some(old)}, in blue."
+            f"That key is there, so `{word}` belongs with {some(old)}, marked."
             if old
             else "No word had that key so far."
         )  # hide

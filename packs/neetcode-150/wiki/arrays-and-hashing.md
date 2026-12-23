@@ -52,8 +52,9 @@ first_repeat([7, 3, 9, 5, 3])  # 3
 
 `x in nums` goes over a list item by item, so it is O(n). A `set` and a `dict` work out from the key
 where it would be kept, and look only there. That takes O(1) on average, however many keys there
-are. One pass with a lookup for each item is then **O(n) time**. The price is memory: O(n) space for
-what you keep. See [Big-O at a glance](wiki:big-o#dict-and-set).
+are. One pass with a lookup for each item is then **O(n) time**.
+
+The price is memory: O(n) space for what you keep. See [Big-O at a glance](wiki:big-o#dict-and-set).
 
 ## What can be a key
 

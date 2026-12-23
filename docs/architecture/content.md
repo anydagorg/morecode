@@ -234,6 +234,7 @@ about one technique to its page, and drop nothing useful.
 
 **Words.** Plain words and short sentences, all our own: never copy or rephrase LeetCode, NeetCode or
 anyone else. Explain a term where it is first used. Say **why** a thing works, not only what it does.
+A paragraph has at most three lines (280 characters, which a test counts).
 A technique page has 400 to 650 words with its code, an overview 350 to 500.
 
 ##### The example as code
@@ -334,7 +335,8 @@ needed to solve the problem belongs on the page.
 - **A caption gives the reason**, not the assignment: "`2` is smaller and will leave sooner, so it can no
   longer become the largest", not "pop 2". It says in words what a colour shows, and never names the
   "left" or "right" column.
-- **Colours**: `now` is worked on, `open` waits, `done` is finished or the answer, `bad` breaks the rule.
+- **Colours**: `now` is worked on, `open` waits, `done` is finished or the answer and gets a tick,
+  `bad` breaks the rule.
 - **The code fits beside the picture** when its lines have at most 51 characters. Longer ones scroll.
 - **`assert` what a caption claims**, such as what a greedy choice gives, in the source itself.
 - A tree or a graph keeps its nodes in every step; only its edges may change, as the links of a list
@@ -1014,8 +1016,9 @@ some; a drawing has a `caption` and one to three `columns` of `pictures`, each c
   as code, and `**strong**` in bold. `lines` are the lines of `code` the step is about, from 1. `facts`, optional, are up to
   four values written under the picture.
 - **`marks`** gives a thing one of four states, the same in every kind: `now` (worked on now) and
-  `open` (begun, or waiting) in the accent, `done` (finished, or the answer) in green, `bad` (what
-  breaks the rule) in red.
+  `open` (begun, or waiting) in the primary colour picked in Settings, `done` (finished, or the
+  answer) in green with a tick, as the primary colour may be the same green, `bad` (what breaks the
+  rule) in red.
 - **An animation without `code`** has no `lines`. It plays once by itself when it comes into view, one
   of a page at a time, then waits on its last step; where the system asks for no movement it waits on
   its first. One with code plays only when it is asked to.
@@ -1032,7 +1035,7 @@ some; a drawing has a `caption` and one to three `columns` of `pictures`, each c
 | `bars` | numbers drawn to scale, which grow when they are reached: the longest in 2.5 seconds | `bars` `{name, icon, value, text, mark}` |
 | `records` | the rows of a table | `cols`; `rows`; `focus`, the index of the column looked at; `marks` and `notes` by row |
 
-The last three are about a system, not an algorithm, and `now` is the primary colour in them.
+The last three are about a system, not an algorithm.
 
 An arrow is `{from, to, label, mark}`, between keys of `marks`; `label` and `mark` are optional, and
 only a `row`'s have a label. What is empty may be left out. An unknown key or kind is an error.

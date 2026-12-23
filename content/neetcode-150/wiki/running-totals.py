@@ -11,7 +11,7 @@ stretch = sum(nums[first : last + 1])
 assert totals[last + 1] - totals[first] == stretch
 still(
     f"Each total is the sum of the numbers before that place. The stretch in the frame adds up to "
-    f"{totals[last + 1]}, in green, minus {totals[first]}, in blue: {stretch}. That is everything up to its end, "
+    f"{totals[last + 1]}, in green, minus {totals[first]}, marked: {stretch}. That is everything up to its end, "
     "without what came before it.",
     column(
         array(nums, (first, last)),

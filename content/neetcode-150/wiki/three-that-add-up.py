@@ -22,7 +22,7 @@ def triples(nums):
         left, right = i + 1, len(nums) - 1
         if left < right:  # hide
             show(
-                f"Hold `{x}`, in blue. Two numbers after it must add up to {-x}. Look for them from both ends.",
+                f"Hold `{x}`, marked. Two numbers after it must add up to {-x}. Look for them from both ends.",
                 draw(nums, i, left, right),
                 at=["for i", "left, right ="],
                 found=len(found),

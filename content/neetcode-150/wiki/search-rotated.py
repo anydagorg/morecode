@@ -24,11 +24,11 @@ def search(nums, target):
         if nums[low] <= nums[mid]:
             alone = low == mid  # hide
             show(
-                f"The middle is `{x}`, and it is the first too. One number by itself is also in order, in blue. "
+                f"The middle is `{x}`, and it is the first too. One number by itself is also in order, marked. "
                 "This is why the test is `<=` and not `<`."
                 if alone
                 else f"The middle is `{x}`. The first, `{a}`, is smaller, so the cut is not between them: "
-                f"{a} to {x}, in blue, is in order.",
+                f"{a} to {x}, marked, is in order.",
                 draw(nums, low, high, now=mid, open=range(low, mid)),
                 at=["mid =", "if nums[low] <= nums"],
             )
@@ -45,7 +45,7 @@ def search(nums, target):
         else:
             show(
                 f"The middle is `{x}`. The first, `{a}`, is larger, so the cut is between them. Then nothing is cut "
-                f"after the middle: {x} to {b}, in blue, is in order.",
+                f"after the middle: {x} to {b}, marked, is in order.",
                 draw(nums, low, high, now=mid, open=range(mid + 1, high + 1)),
                 at=["mid =", "if nums[low] <= nums"],
             )
