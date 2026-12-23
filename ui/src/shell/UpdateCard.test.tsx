@@ -250,7 +250,7 @@ describe("the card", () => {
   });
 
   test("an install error with a release page links it, outside the app", async () => {
-    const page = "https://github.com/anydagorg/morecode/releases/tag/v0.8.0";
+    const page = "https://github.com/timscave/morecode/releases/tag/v0.8.0";
     await show({
       kind: "error",
       ...found,

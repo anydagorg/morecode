@@ -427,7 +427,7 @@ class Publish(Repository):
         Manifests.check(self, directory, "0.2.0-rc.1")
         # A candidate has a Docker image of its version, and the install block says which.
         notes = Path(f"{self.gh_log}.notes").read_text()
-        self.assertIn("ghcr.io/anydagorg/morecode:0.2.0-rc.1\n", notes)
+        self.assertIn("ghcr.io/timscave/morecode:0.2.0-rc.1\n", notes)
 
     def test_refuses_a_missing_package_another_version_or_no_notes(self):
         directory = self.packages("0.1.0")
@@ -460,7 +460,7 @@ class InstallNotes(unittest.TestCase):
         for line in (
             "sudo apt install ./MoreCode-0.2.0-amd64.deb\n",
             "chmod +x MoreCode-0.2.0-x86_64.AppImage && ./MoreCode-0.2.0-x86_64.AppImage\n",
-            "docker run -d --name morecode -p 127.0.0.1:4400:4400 -v morecode:/data ghcr.io/anydagorg/morecode:0.2.0\n",
+            "docker run -d --name morecode -p 127.0.0.1:4400:4400 -v morecode:/data ghcr.io/timscave/morecode:0.2.0\n",
             "docker logs morecode",
             "**macOS and Windows**",
             "sha256sum -c SHA256SUMS --ignore-missing",
@@ -480,7 +480,7 @@ class InstallNotes(unittest.TestCase):
         self.assertNotIn("docker", self.text("0.2.0-nightly.20261211").lower())
 
     def test_links_the_readmes_install_section(self):
-        link = re.search(r"\]\((https://github\.com/anydagorg/morecode)#(\w+)\)", self.text("0.2.0"))
+        link = re.search(r"\]\((https://github\.com/timscave/morecode)#(\w+)\)", self.text("0.2.0"))
         self.assertTrue(link, "no link to the README")
         readme = (ROOT / "README.md").read_text()
         self.assertRegex(readme, rf"(?m)^## {link[2].title()}$")

@@ -131,7 +131,7 @@ describe("each state has its line", () => {
 });
 
 test("an install error with a release page links to it, and a download error does not", async () => {
-  const page = "https://github.com/anydagorg/morecode/releases/tag/v0.2.1";
+  const page = "https://github.com/timscave/morecode/releases/tag/v0.2.1";
   const install = fakeBridge({
     state: {
       kind: "error",

@@ -7,7 +7,7 @@ version = "0.9.1"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
-repository = "https://github.com/anydagorg/morecode"
+repository = "https://github.com/timscave/morecode"
 publish = false
 
 [workspace.dependencies]

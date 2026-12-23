@@ -1,6 +1,6 @@
 # The AppImage, the .deb and the Docker image, each built on the architecture it is for and then
 # used: on pull requests that touch packaging, on release and hotfix branches, and on release tags.
-# Only a tag `v*` pushes images to ghcr.io/anydagorg/morecode and creates the GitHub Release
+# Only a tag `v*` pushes images to ghcr.io/timscave/morecode and creates the GitHub Release
 # (docs/RELEASING.md). nightly-build.yml calls it for the packages of a nightly.
 #
 # Not a required check: its path filter would leave other pull requests waiting for it for ever.
@@ -208,7 +208,7 @@ jobs:
 
       - name: Push each architecture, then the tag that holds both
         env:
-          IMAGE: ghcr.io/anydagorg/morecode
+          IMAGE: ghcr.io/timscave/morecode
           TOKEN: ${{ github.token }}
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin

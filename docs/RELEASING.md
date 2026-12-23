@@ -66,7 +66,7 @@ desktop`, into `desktop/out/`):
 [`package.yml`](../.github/workflows/package.yml):
 
 1. builds and tries the AppImage and the .deb, and the Docker image, on x86_64 and aarch64;
-2. pushes `ghcr.io/anydagorg/morecode:X.Y.Z` (both architectures), and `latest`;
+2. pushes `ghcr.io/timscave/morecode:X.Y.Z` (both architectures), and `latest`;
 3. creates the GitHub Release: the two AppImages, the two .debs, `SHA256SUMS` (of those four) and
    the update manifests `latest-linux.yml` (x86_64) and `latest-linux-arm64.yml`, with the version's
    section of `CHANGELOG.md` as its notes, and under it an **Install** block: which file to take,
@@ -92,8 +92,8 @@ gh release view vX.Y.Z                      # seven files, and the notes
 dir="$(mktemp -d)"
 gh release download vX.Y.Z --dir "$dir"
 (cd "$dir" && sha256sum -c SHA256SUMS)
-docker pull ghcr.io/anydagorg/morecode:X.Y.Z
-docker run --rm -p 127.0.0.1:4400:4400 ghcr.io/anydagorg/morecode:X.Y.Z   # open the address it logs
+docker pull ghcr.io/timscave/morecode:X.Y.Z
+docker run --rm -p 127.0.0.1:4400:4400 ghcr.io/timscave/morecode:X.Y.Z   # open the address it logs
 ```
 
 Then run the AppImage from `$dir`. After the first release, check that `docker pull` also works
