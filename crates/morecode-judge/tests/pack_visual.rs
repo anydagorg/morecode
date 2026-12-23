@@ -53,6 +53,7 @@ fn kind(picture: &Picture) -> &'static str {
         Picture::Scene(_) => "scene",
         Picture::Bars(_) => "bars",
         Picture::Records(_) => "records",
+        Picture::Ring(_) => "ring",
     }
 }
 
@@ -90,7 +91,8 @@ fn the_example_pack_shows_one_of_each_kind() {
             "table",
             "graph",
             "graph with calls",
-            "scene"
+            "scene",
+            "ring"
         ])
     );
     assert_eq!(still, BTreeSet::from(["array", "graph", "bars", "records"]));
@@ -268,6 +270,45 @@ fn what_is_wrong_is_said_with_its_step() {
         .unwrap(),
         "step 1: the edge `A-D` runs over the node `B`; move one of them"
     );
+}
+
+#[test]
+fn what_is_wrong_in_a_ring_is_said() {
+    let ring =
+        |change: fn(&mut Json)| reasons("key-ring", |v| change(&mut v["steps"][1]["picture"]));
+    assert_eq!(ring(|_| ()), [""; 0]);
+    assert_eq!(
+        ring(|p| p["keys"][0]["to"] = json!(100)),
+        ["step 2: 100 is no place on the ring; they are 0 to 99"]
+    );
+    assert_eq!(
+        ring(|p| p["keys"][0]["to"] = json!(10)),
+        ["step 2: a key or an arc ends where it begins"]
+    );
+    assert_eq!(
+        ring(|p| p["gone"] = json!(["6"])),
+        ["step 2: gone names `6`, which is not in the picture"]
+    );
+    assert_eq!(
+        ring(|p| p["title"] = json!("the key number 10")),
+        ["step 2: title, `the key number 10`, is over 12 characters"]
+    );
+    assert_eq!(
+        ring(|p| p["size"] = json!(1))[0],
+        "step 2: size is 1, expected 2 to 1000000"
+    );
+    // The last server and the first are neighbours too.
+    let close = reasons("key-ring", |v| {
+        for step in v["steps"].as_array_mut().unwrap() {
+            step["picture"]["nodes"][4]["at"] = json!(97);
+        }
+    });
+    assert_eq!(
+        close[0],
+        "step 1: the nodes at 97 and 0 are drawn over each other; leave 6 between them"
+    );
+    // A server is where it was in the step before, or it would jump.
+    assert_eq!(ring(|p| p["nodes"][1]["at"] = json!(30)).len(), 1);
 }
 
 /// What is wrong with the scene of the example pack after `change` of its layout `name` in every
@@ -481,11 +522,12 @@ fn any_json() -> impl Strategy<Value = Json> {
         any::<bool>().prop_map(Json::from),
         (-2i64..20).prop_map(Json::from),
         Just(json!(1e300)),
-        "(now|done|0|1|0,1|a|a-b|array|row|table|graph|scene|bars|records|app|ask|cache|`|\\*\\*|é\n)".prop_map(Json::from),
+        "(now|done|0|1|0,1|a|a-b|array|row|table|graph|scene|bars|records|ring|app|ask|cache|`|\\*\\*|é\n)".prop_map(Json::from),
     ];
     let key = "(steps|columns|code|say|lines|facts|picture|pictures|kind|cells|window|first|last|\
                 pointers|marks|nodes|edges|id|text|x|y|from|to|rows|cols|names|0|a|\
-                parts|wires|wide|narrow|places|routes|points|moves|along|bars|focus|notes)";
+                parts|wires|wide|narrow|places|routes|points|moves|along|bars|focus|notes|\
+                size|at|keys|arcs|gone|hidden|title|note)";
     leaf.prop_recursive(5, 40, 5, move |inner| {
         prop_oneof![
             prop::collection::vec(inner.clone(), 0..5).prop_map(Json::from),

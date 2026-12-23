@@ -42,6 +42,8 @@ A cache is a hash map that many servers share.
 
 ![What a read costs, and which key goes](visuals/read-times.json)
 
+![Which server a key belongs to](visuals/key-ring.json)
+
 > **More detail.**
 >
 > - The same words are a plain quote to a reader that cannot fold them.

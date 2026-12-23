@@ -18,6 +18,7 @@ use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use serde::{Deserialize, Serialize};
 
 use super::image::{plain_path, read_bounded, regular_file};
+use super::ring::RingPicture;
 use super::scene::{BarsPicture, RecordsPicture, ScenePicture};
 
 /// The largest visual a pack may ship.
@@ -123,6 +124,7 @@ pub enum Picture {
     Scene(Box<ScenePicture>),
     Bars(BarsPicture),
     Records(RecordsPicture),
+    Ring(RingPicture),
 }
 
 /// What a cell, a node, an edge or an arrow is at this moment. Each has one colour everywhere.
@@ -377,6 +379,7 @@ impl Picture {
             Self::Scene(scene) => scene.check(found),
             Self::Bars(bars) => bars.check(found),
             Self::Records(records) => records.check(found),
+            Self::Ring(ring) => ring.check(found),
         }
     }
 
@@ -390,6 +393,7 @@ impl Picture {
             Self::Scene(_) => "kind, `wide`, `narrow`, `parts` and `wires`",
             Self::Bars(_) => "kind and names",
             Self::Records(_) => "kind, `cols` and number of rows",
+            Self::Ring(_) => "kind, `size` and `nodes`",
         }
     }
 
@@ -411,6 +415,7 @@ impl Picture {
             (Self::Scene(a), Self::Scene(b)) => a.same_shape(b),
             (Self::Bars(a), Self::Bars(b)) => a.same_shape(b),
             (Self::Records(a), Self::Records(b)) => a.same_shape(b),
+            (Self::Ring(a), Self::Ring(b)) => a.same_shape(b),
             _ => false,
         }
     }

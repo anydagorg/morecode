@@ -321,6 +321,16 @@ class Systems(unittest.TestCase):
             },
         )
 
+    def test_a_key_of_a_ring_belongs_to_the_first_server_clockwise(self):
+        servers = visuals.ring(("a1", "a", 10), ("b1", "b", 40), ("a2", "a", 80))
+        self.assertEqual([servers.owner(key) for key in (10, 11, 40, 81)], ["a1", "b1", "b1", "a1"])
+        self.assertEqual(servers.owner(11, without=["b1"]), "a2")
+        picture = servers.draw(keys=[5, (90, servers.at("a1"))], arcs=[(80, 10, "now")], now="a1")
+        self.assertEqual(picture["keys"], [{"at": 5}, {"at": 90, "to": 10}])
+        self.assertEqual(picture["arcs"], [{"from": 80, "to": 10, "mark": "now"}])
+        self.assertEqual(picture["marks"], {"a1": "now"})
+        self.assertNotIn("gone", picture)
+
 
 class Building(unittest.TestCase):
     def test_check_finds_what_is_stale_what_is_wrong_and_what_has_no_source(self):

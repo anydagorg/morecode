@@ -1034,8 +1034,9 @@ some; a drawing has a `caption` and one to three `columns` of `pictures`, each c
 | `scene` | parts of a system joined by wires | [below](#scenes) |
 | `bars` | numbers drawn to scale, which grow when they are reached: the longest in 2.5 seconds | `bars` `{name, icon, value, text, mark}` |
 | `records` | the rows of a table | `cols`; `rows`; `focus`, the index of the column looked at; `marks` and `notes` by row |
+| `ring` | servers on a hash ring, and keys that walk clockwise to them | `size`, how many places it has, from 0 at the top; `nodes` `{id, name, at}`; `keys` `{at, to}`, which walk when they have a `to`; `arcs` `{from, to, mark}`, stretches of the circle; `marks` by node id; `gone`, the nodes that failed, and `hidden`, those not there yet; `title` and `note`, written in the middle |
 
-The last three are about a system, not an algorithm.
+The last four are about a system, not an algorithm.
 
 An arrow is `{from, to, label, mark}`, between keys of `marks`; `label` and `mark` are optional, and
 only a `row`'s have a label. What is empty may be left out. An unknown key or kind is an error.
@@ -1062,16 +1063,17 @@ either layout: parts, their text, badges, values, labels and wires. Those sizes 
 
 #### Limits
 
-So that a visual reads well and fits a page 320 px wide: a file of 256 KiB
-(`MAX_VISUAL_BYTES`); 2 to 60 steps, 12 without code; 30 lines of code, 80 characters wide; captions of 240
-characters; 16 cells in a row and 9 × 12 in a table; 20 nodes and 30 edges, `x` from 0 to 7 and `y`
-from 0 to 5; 8 waiting calls. Texts in cells and nodes are short: the things in a row × (the longest
-text + 1) is at most 36 for `array` and `row`, 28 for `table` and 40 for `graph`. Nodes of one row
-are at least 1 apart, and an edge does not run over a node. Every step has the shape of the first:
-the same number of cells, the same names, the same nodes. The `edges` of a `graph` may change from
-step to step, as the links of a list do, and the drawing keeps still. In a `directed` graph two edges
-may go opposite ways, one that skips over nodes of its row is an arc around them, and one to another
-row does not leave its row so flat that it runs into the node beside it.
+So that a visual reads well and fits a page 320 px wide: a file of 256 KiB (`MAX_VISUAL_BYTES`); 2
+to 60 steps, 12 without code; 30 lines of code, 80 characters wide; captions of 240 characters; 16
+cells in a row and 9 × 12 in a table; 20 nodes and 30 edges, `x` from 0 to 7 and `y` from 0 to 5; 8
+waiting calls. Texts in cells and nodes are short: the things in a row × (the longest text + 1) is
+at most 36 for `array` and `row`, 28 for `table` and 40 for `graph`. Nodes of one row are at least 1
+apart, and an edge does not run over a node. A `ring` has up to 24 nodes, small ones past 8, with
+room for their boxes between them; 4 keys and 8 arcs. Every step has the shape of the first: the
+same number of cells, the same names, the same nodes. The `edges` of a `graph` may change from step
+to step, as the links of a list do, and the drawing keeps still. In a `directed` graph two edges may
+go opposite ways, one that skips over nodes of its row is an arc around them, and one to another row
+does not leave its row so flat that it runs into the node beside it.
 
 #### Recording a visual
 
@@ -1128,6 +1130,8 @@ cargo run -p morecode -- pack check <the pack's directory>
 
   A wire finds its own way between the sides that face each other; `shift` and `bend` move it, and
   `points` is the whole way. `bars(…)` and `records(…)` are pictures too.
+- **A hash ring** is `ring((1, 0), (2, 25))`, each server with its place. `.owner(key)` is the server
+  a key belongs to, so a caption need not guess it, and `.draw(keys=…, arcs=…)` is the picture.
 - The example pack's sources, [`content/example/wiki/`](../../content/example/wiki/), have one of
   each kind.
 - `--check`, part of `scripts/checks.sh`, fails when a file is not what its source gives now.

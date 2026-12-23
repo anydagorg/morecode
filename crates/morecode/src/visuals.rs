@@ -90,6 +90,13 @@ fn picture_words(picture: &Value) -> String {
             let rows = std::iter::once(&picture["cols"]).chain(items(&picture["rows"]));
             joined(rows.map(row), "; ")
         }
+        Some("ring") => {
+            let hidden: Vec<&Value> = items(&picture["hidden"]).collect();
+            let there = items(&picture["nodes"]).filter(|node| !hidden.contains(&&node["id"]));
+            let nodes = there.map(|node| format!("{} at {}", text(&node["name"]), node["at"]));
+            let middle = joined([text(&picture["title"]), text(&picture["note"])], ", ");
+            joined(std::iter::once(middle).chain(nodes), "; ")
+        }
         _ => String::new(),
     }
 }
@@ -131,6 +138,11 @@ mod tests {
                 {"title": "Two", "pictures": [
                     {"kind": "bars", "bars": [{"name": "Disk", "text": "9 ms"}]},
                     {"kind": "records", "cols": ["key", "read"], "rows": [["a", "1"], ["b", "1"]]},
+                    {"kind": "ring", "title": "key 10", "note": "goes to 2", "hidden": ["c"], "nodes": [
+                        {"id": "a", "name": "1", "at": 0},
+                        {"id": "b", "name": "2", "at": 25},
+                        {"id": "c", "name": "3", "at": 50},
+                    ]},
                 ]},
                 {"title": "Three", "pictures": [{"kind": "array", "cells": ["1"]}]},
             ]}}},
@@ -139,7 +151,8 @@ mod tests {
             page_markdown(&page),
             "**Two** (a drawing)\n\nLook.\n\n\
              - **One**. Cache: 1 ms; copy; read. It is **fast**.\n\
-             - **Two**. Disk: 9 ms; key, read; a, 1; b, 1"
+             - **Two**. Disk: 9 ms; key, read; a, 1; b, 1; key 10, goes to 2; 1 at 0; \
+             2 at 25"
         );
     }
 }

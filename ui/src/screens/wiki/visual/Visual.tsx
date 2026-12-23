@@ -264,7 +264,9 @@ function PlainPlayer({ label, steps }: { label: string; steps: Steps }) {
   const step = steps[at];
   if (!step) throw new Error("it has no steps");
   const { picture, say } = step;
-  const moves = picture.kind === "scene" && picture.moves.length > 0;
+  const moves =
+    (picture.kind === "scene" && picture.moves.length > 0) ||
+    (picture.kind === "ring" && picture.keys.some(({ to }) => to != null));
   const moving = !state.arrived && moves && !isStill();
   // `turn` is in the list, as it starts the clock again for each step.
   // biome-ignore lint/correctness/useExhaustiveDependencies: see above.
