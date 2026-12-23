@@ -1,0 +1,8 @@
+{
+  "caption": "Find the picture that looks like your question.",
+  "columns": [
+    {"title": "Fixed window", "pictures": [{"kind": "array", "cells": ["", "", "", "", "", ""], "window": {"first": 0, "last": 2}}, {"kind": "array", "cells": ["", "", "", "", "", ""], "window": {"first": 1, "last": 3}}, {"kind": "array", "cells": ["", "", "", "", "", ""], "window": {"first": 2, "last": 4}}], "note": "The width is given: every block of 3."},
+    {"title": "Variable window", "pictures": [{"kind": "array", "cells": ["", "", "", "", "", ""], "window": {"first": 0, "last": 1}}, {"kind": "array", "cells": ["", "", "", "", "", ""], "window": {"first": 0, "last": 2}}, {"kind": "array", "cells": ["", "", "", "", "", ""], "window": {"first": 3, "last": 5}}], "note": "The longest or shortest stretch that follows a rule."},
+    {"title": "Window with a deque", "pictures": [{"kind": "array", "cells": ["", "", "", "", "", ""], "window": {"first": 0, "last": 2}, "marks": {"2": "done"}}, {"kind": "array", "cells": ["", "", "", "", "", ""], "window": {"first": 1, "last": 3}, "marks": {"2": "done"}}, {"kind": "array", "cells": ["", "", "", "", "", ""], "window": {"first": 3, "last": 5}, "marks": {"4": "done"}}], "note": "The largest or smallest value in every window."}
+  ]
+}

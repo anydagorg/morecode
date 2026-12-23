@@ -83,10 +83,17 @@ function Caption({ text }: { text: string }) {
   );
 }
 
-/** The least a column takes of the row: a scene is legible in less than a tree or a table is. */
+/**
+ * The least a column takes of the row: a scene, and a window on cells with nothing in them, are
+ * legible in less than a tree or a table is.
+ */
 function columnRoom({ columns }: Schemas["VisualStill"]): number {
-  const scenes = columns.every((column) => column.pictures.every(({ kind }) => kind === "scene"));
-  if (!scenes) return 240;
+  const small = columns.every(({ pictures }) =>
+    pictures.every(
+      (one) => one.kind === "scene" || (one.kind === "array" && one.cells.every((c) => c === "")),
+    ),
+  );
+  if (!small) return 240;
   return columns.length > 2 ? 190 : 280;
 }
 

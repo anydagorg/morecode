@@ -5,12 +5,16 @@ order = 1
 problems = ["permutation-in-string", "sliding-window-maximum"]
 +++
 
-The window always holds `k` items. To move it one step, add the item that comes in and take away the
-one that goes out. The items between them stay, so there is no need to look at them again.
+The window always holds `k` items. One comes in, one goes out: the middle is not counted again.
 
 ![The largest sum of three neighbours, with one number in and one out at each step](visuals/block-sum.json)
 
-Negative numbers do no harm here. The width never depends on the sum, so there is nothing to decide.
+## Why the middle stays
+
+![Every block added up again, beside a window that adds one number and takes one away](visuals/window-one-in-one-out.json)
+
+The middle is in both blocks, so it is already counted. A step costs one addition and one
+subtraction, however wide the block is: **O(n) time**. The space is what you know about the window.
 
 ## The example in code
 
@@ -30,12 +34,19 @@ best_block([4, -1, 2, 6, -3, 5, 1], 3)  # 8: 6 - 3 + 5
 ## Use it when
 
 - The width is given: "every `k` days", "all blocks of `k`".
-- The width is hidden: "does the text contain some ordering of this word?" asks about every block as
-  long as the word.
-- You can undo an item. A sum or a count can be undone. A largest value can't, once it has left: use
-  a [window with a deque](wiki:window-with-a-deque).
+- The width is hidden: "does the text contain some ordering of this word?"
+- You can undo an item, as in a sum or a count.
 
-When the width is what you are looking for, use a [variable window](wiki:variable-window).
+> **More detail.**
+>
+> The question about the word asks about every block as long as the word.
+>
+> A largest value can't be undone once it has left: use a
+> [window with a deque](wiki:window-with-a-deque). When the width is what you are looking for, use a
+> [variable window](wiki:variable-window).
+>
+> Negative numbers do no harm here. The width never depends on the sum, so there is nothing to
+> decide.
 
 ## Template
 
@@ -60,18 +71,17 @@ def has_anagram(text: str, word: str) -> bool:
     return False
 ```
 
-A `Counter` treats a letter it has 0 of like a letter it has never seen, so the zeros left behind do
-not spoil the comparison. Two plain dictionaries would be different.
-
-## Cost
-
-**O(n) time**: one step for each item, whatever `k` is. Comparing the two counts takes a fixed time
-too, as there are only 26 letters. Space is what you know about the window: one number for a sum, or
-one count for each letter.
+> **More detail.**
+>
+> A `Counter` treats a letter it has 0 of like a letter it has never seen, so the zeros left behind
+> do not spoil the comparison. Two plain dictionaries would be different.
+>
+> Comparing the two counts takes a fixed time, as there are only 26 letters. The space is one count
+> for each letter here, and one number for a sum.
 
 ## Common mistakes
 
+![The number after the right one goes out, beside the right one](visuals/window-wrong-one-out.json)
+
 - Leaving the first block out. Check it before the loop starts.
-- Taking out the wrong item. When `right` comes in, `right - k` goes out, not `right - k + 1`.
-- Writing `sum(nums[right - k + 1:right + 1])` in the loop. It is correct, but it adds up the whole
-  block each time: O(n × k).
+- `sum(nums[right - k + 1:right + 1])` in the loop is right, but adds up the block each time: O(n × k).
