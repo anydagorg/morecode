@@ -1,0 +1,7 @@
+{
+  "caption": "Which node comes first in the answer? The marked ones are looked at.",
+  "columns": [
+    {"title": "Look at all of them", "pictures": [{"kind": "graph", "nodes": [{"id": "1", "text": "1", "x": 0, "y": 0}, {"id": "4", "text": "4", "x": 3, "y": 0}, {"id": "2", "text": "2", "x": 1, "y": 1}, {"id": "3", "text": "3", "x": 2, "y": 1}, {"id": "5", "text": "5", "x": 4, "y": 1}, {"id": "6", "text": "6", "x": 5, "y": 1}], "edges": [{"from": "1", "to": "4"}, {"from": "2", "to": "3"}, {"from": "3", "to": "5"}, {"from": "5", "to": "6"}], "directed": true, "marks": {"1": "now", "2": "now", "3": "now", "4": "now", "5": "now", "6": "now"}}], "note": "6 values for one node."},
+    {"title": "Look at the two fronts", "pictures": [{"kind": "graph", "nodes": [{"id": "1", "text": "1", "x": 0, "y": 0}, {"id": "4", "text": "4", "x": 3, "y": 0}, {"id": "2", "text": "2", "x": 1, "y": 1}, {"id": "3", "text": "3", "x": 2, "y": 1}, {"id": "5", "text": "5", "x": 4, "y": 1}, {"id": "6", "text": "6", "x": 5, "y": 1}], "edges": [{"from": "1", "to": "4"}, {"from": "2", "to": "3"}, {"from": "3", "to": "5"}, {"from": "5", "to": "6"}], "directed": true, "marks": {"1": "now", "2": "now"}}], "note": "2 values. The rest is larger."}
+  ]
+}
