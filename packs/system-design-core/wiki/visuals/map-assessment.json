@@ -1,0 +1,6 @@
+{
+  "caption": "The system has to work, and so does the way you explain it.",
+  "columns": [
+    {"pictures": [{"kind": "scene", "wide": {"width": 680, "height": 116, "places": {"g0": {"x": 86, "y": 40, "badge": {"x": 34, "y": -28}}, "g1": {"x": 255, "y": 40, "badge": {"x": 46, "y": -24}}, "g2": {"x": 424, "y": 40, "badge": {"x": 43, "y": -13}}, "g3": {"x": 593, "y": 40, "badge": {"x": 31, "y": -30}}}, "routes": {}}, "narrow": {"width": 340, "height": 238, "places": {"g0": {"x": 84, "y": 40, "badge": {"x": 34, "y": -28}}, "g1": {"x": 255, "y": 40, "badge": {"x": 46, "y": -24}}, "g2": {"x": 84, "y": 162, "badge": {"x": 43, "y": -13}}, "g3": {"x": 255, "y": 162, "badge": {"x": 31, "y": -30}}}, "routes": {}}, "parts": [{"id": "g0", "icon": "file", "name": "Problem navigation", "note": "a system that works"}, {"id": "g1", "icon": "table", "name": "Solution design", "note": "a reason for each part"}, {"id": "g2", "icon": "key", "name": "Technical excellence", "note": "the right tool"}, {"id": "g3", "icon": "person", "name": "Communication", "note": "clear and open"}]}]}
+  ]
+}
