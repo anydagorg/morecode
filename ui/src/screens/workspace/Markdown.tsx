@@ -4,10 +4,10 @@
  * `wiki:` link opens that page in the app, and a web link opens outside it. An image of a wiki page
  * that is one of its `visuals` is drawn where it stands. With `wikiHidden` a `wiki:` link, whose words
  * name a topic, is replaced by a note. A paragraph that starts with "**Key idea.**" is a callout, with
- * a lightbulb.
+ * a lightbulb, and a quote that starts with a paragraph of "**More detail.**" alone is folded.
  */
 import { Lightbulb } from "lucide-react";
-import { memo, useMemo } from "react";
+import { Children, isValidElement, memo, useMemo } from "react";
 import ReactMarkdown, {
   type Components,
   defaultUrlTransform,
@@ -30,6 +30,9 @@ const none = {};
 /** The words a paragraph starts with in bold that make it a callout. */
 export const KEY_IDEA = "Key idea.";
 
+/** The first line of a quote, in bold, that makes it a fold. */
+export const MORE_DETAIL = "More detail.";
+
 type Node = NonNullable<ExtraProps["node"]>["children"][number];
 
 const textOf = (node: Node): string =>
@@ -44,6 +47,20 @@ function isKeyIdea(paragraph: ExtraProps["node"]) {
   const [first] = paragraph?.children ?? [];
   return (
     first?.type === "element" && first.tagName === "strong" && textOf(first).trim() === KEY_IDEA
+  );
+}
+
+/** The quote starts with "**More detail.**" on a line of its own. */
+function isMoreDetail(quote: ExtraProps["node"]) {
+  const first = quote?.children.find((child) => child.type === "element");
+  const [words, ...others] = first?.type === "element" ? first.children : [];
+  return (
+    first?.type === "element" &&
+    first.tagName === "p" &&
+    others.length === 0 &&
+    words?.type === "element" &&
+    words.tagName === "strong" &&
+    textOf(words).trim() === MORE_DETAIL
   );
 }
 
@@ -68,6 +85,17 @@ const componentsFor = (images: Images, visuals: Visuals, wikiHidden: boolean): C
       </div>
     ) : (
       <p>{children}</p>
+    );
+  },
+  blockquote: ({ node, children }) => {
+    if (!isMoreDetail(node)) return <blockquote>{children}</blockquote>;
+    // Its first line is the summary, which the arrow beside it makes clear without the full stop.
+    const at = Children.toArray(children).findIndex((child) => isValidElement(child));
+    return (
+      <details className="mc-more">
+        <summary>{MORE_DETAIL.slice(0, -1)}</summary>
+        <div>{Children.toArray(children).slice(at + 1)}</div>
+      </details>
     );
   },
   a: ({ href, children }) => {

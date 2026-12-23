@@ -1575,7 +1575,8 @@ other part at its own (`partPath`). From the top:
 - **The page** (`LessonPart`): the part's Markdown (`GET /api/wiki/{slug}`), 15 px at a line of 1.7
   with 20 px headings, and the [visuals](#wiki-pages) where they stand. A paragraph that starts
   "**Key idea.**" is a callout with an amber lightbulb (`Markdown.tsx`, `.mc-key-idea`, on the
-  callout colours), in every Markdown the app draws. The page's title, problems, backlinks and
+  callout colours), in every Markdown the app draws, and a quote that starts with a paragraph of
+  "**More detail.**" alone is a closed `<details>` (`.mc-more`). The page's title, problems, backlinks and
   neighbours are not drawn: the lesson has its own. A `#section` in the address focuses and scrolls
   to that heading (`useSection`, the same as a page in the panel). A topic with no page says "This
   topic has no lesson to read yet."
@@ -1658,8 +1659,16 @@ problem](#a-problem) and a page in no lesson, all in `screens/wiki/`.
 - **Visuals** (`visual/`). `Markdown` draws an image that is one of the page's
   [`visuals`](content.md#visuals) where it stands. `Visual.tsx` is the player (the picture, its
   caption, Play, Back, Next and a slider, and the code with the step's lines marked) or a still
-  drawing; `Picture.tsx` draws the four kinds for both, and `visual.css` gives each mark its colour.
-  - Nothing plays by itself. Play goes to the next step at once, then every 1.7 s (`STEP_MS`); any
+  drawing; `Picture.tsx` draws every kind for both, and `visual.css` gives each mark its colour.
+  - The pictures of a system are `SceneView.tsx` (its parts are in `Part.tsx`) and `Figures.tsx`,
+    styled in `scene.css`: ink on paper with the primary colour picked in Settings, where the
+    pictures of an algorithm have the accent.
+  - **An animation without code plays once by itself** when it is in view. `stage.ts` gives the
+    animations of a page their turns, so one moves at a time; starting another stops it, and one moved by hand
+    does not start by itself again. With reduced motion none plays. A step first shows what travels
+    (`onTheWay`, `journeys` in `sceneGeometry.ts`), and the next one comes once that has arrived and
+    its caption can have been read (`readMs`).
+  - One with code plays only when asked to. Play goes to the next step at once, then every 1.7 s (`STEP_MS`); any
     other button, the slider and the arrow keys stop it. Left and Right step it from anywhere in it,
     but on the slider, which has its own keys, and in code too wide for its box, which they scroll.
   - **A step is drawn from its own data alone**, so Back undoes Next from any step; a property test

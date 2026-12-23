@@ -1,4 +1,5 @@
-//! A wiki page's visuals in words, for a terminal and for an agent: their captions.
+//! A wiki page's visuals in words, for a terminal and for an agent: their captions, and what is
+//! written in the drawings of a system.
 
 use std::fmt::Write;
 
@@ -6,7 +7,7 @@ use morecode_judge::pack;
 use serde_json::Value;
 
 /// The Markdown of `page`, an answer of `GET /api/wiki/{slug}`, with the captions of each visual in
-/// its place.
+/// its place, and the words of a drawing.
 pub fn page_markdown(page: &Value) -> String {
     let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
     pack::replace_visuals(&text(&page["markdown"]), |shown| {
@@ -19,11 +20,78 @@ pub fn page_markdown(page: &Value) -> String {
             }
         } else if let Some(caption) = of["visual"]["caption"].as_str() {
             let _ = write!(words, " (a drawing)\n\n{caption}");
+            let columns = of["visual"]["columns"].as_array();
+            let lines: Vec<String> = columns
+                .into_iter()
+                .flatten()
+                .map(column_words)
+                .filter(|line| !line.is_empty())
+                .collect();
+            if !lines.is_empty() {
+                let _ = write!(words, "\n\n- {}", lines.join("\n- "));
+            }
         } else {
             let _ = write!(words, " (cannot be shown: {})", text(&of["error"]));
         }
         words
     })
+}
+
+/// What is not empty of `all`, once each, with `between` two of them.
+fn joined(all: impl IntoIterator<Item = String>, between: &str) -> String {
+    let mut kept: Vec<String> = Vec::new();
+    for one in all {
+        if !one.is_empty() && !kept.contains(&one) {
+            kept.push(one);
+        }
+    }
+    kept.join(between)
+}
+
+/// A column of a drawing: its title, what its pictures say, and its note. Nothing when its pictures
+/// are of an algorithm, whose caption says what they show. `ui/src/screens/wiki/visual/words.ts`
+/// says the same to a screen reader.
+fn column_words(column: &Value) -> String {
+    let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+    let said = joined(items(&column["pictures"]).map(picture_words), "; ");
+    let note = text(&column["note"]);
+    if said.is_empty() && note.is_empty() {
+        return String::new();
+    }
+    let title = text(&column["title"]);
+    let title = if title.is_empty() {
+        title
+    } else {
+        format!("**{title}**")
+    };
+    joined([title, said, note], ". ")
+}
+
+fn items(of: &Value) -> impl Iterator<Item = &Value> {
+    of.as_array().into_iter().flatten()
+}
+
+fn picture_words(picture: &Value) -> String {
+    let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+    let pair =
+        |of: &Value, name: &str, value: &str| joined([text(&of[name]), text(&of[value])], ": ");
+    match picture["kind"].as_str() {
+        Some("scene") => {
+            let parts = items(&picture["parts"]).map(|part| pair(part, "name", "note"));
+            let wires = items(&picture["wires"]).map(|wire| text(&wire["label"]));
+            joined(parts.chain(wires), "; ")
+        }
+        Some("bars") => joined(
+            items(&picture["bars"]).map(|bar| pair(bar, "name", "text")),
+            "; ",
+        ),
+        Some("records") => {
+            let row = |row: &Value| items(row).map(text).collect::<Vec<_>>().join(", ");
+            let rows = std::iter::once(&picture["cols"]).chain(items(&picture["rows"]));
+            joined(rows.map(row), "; ")
+        }
+        _ => String::new(),
+    }
 }
 
 #[cfg(test)]
@@ -47,6 +115,31 @@ mod tests {
             "Before.\n\n**A walk** (an animation, 2 steps)\n\n1. Take `a`.\n2. Done.\n\n\
              **Two** (a drawing)\n\nLeft and right.\n\n**C** (cannot be shown: missing)\n\n\
              ![p](p.png)"
+        );
+    }
+
+    #[test]
+    fn what_is_written_in_a_drawing_of_a_system_is_said() {
+        let page = json!({
+            "markdown": "![Two](v/a.json)",
+            "visuals": {"v/a.json": {"visual": {"caption": "Look.", "columns": [
+                {"title": "One", "note": "It is **fast**.", "pictures": [{
+                    "kind": "scene",
+                    "parts": [{"name": "Cache", "note": "1 ms"}, {"note": "copy"}, {"note": "copy"}],
+                    "wires": [{"label": "read"}, {"label": null}],
+                }]},
+                {"title": "Two", "pictures": [
+                    {"kind": "bars", "bars": [{"name": "Disk", "text": "9 ms"}]},
+                    {"kind": "records", "cols": ["key", "read"], "rows": [["a", "1"], ["b", "1"]]},
+                ]},
+                {"title": "Three", "pictures": [{"kind": "array", "cells": ["1"]}]},
+            ]}}},
+        });
+        assert_eq!(
+            page_markdown(&page),
+            "**Two** (a drawing)\n\nLook.\n\n\
+             - **One**. Cache: 1 ms; copy; read. It is **fast**.\n\
+             - **Two**. Disk: 9 ms; key, read; a, 1; b, 1"
         );
     }
 }

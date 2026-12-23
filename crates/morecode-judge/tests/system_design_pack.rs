@@ -97,3 +97,37 @@ fn foundations_has_eleven_parts_a_deck_of_fifty_cards_and_ten_quizzes() {
         }
     }
 }
+
+/// About three lines of the lesson's column on a laptop, 760 px wide.
+const PARAGRAPH: usize = 280;
+
+/// A lesson in pictures (`docs/architecture/content.md`, "Writing a System design lesson"): what a
+/// reader sees before they unfold anything is short, and a picture comes first. The pages without a
+/// picture are not written so yet.
+#[test]
+fn a_lesson_in_pictures_opens_with_one_and_keeps_its_paragraphs_short() {
+    let pack = pack::load(&dir()).expect("the System design pack loads");
+    let mut drawn = 0;
+    for page in &pack.wiki {
+        let visuals = pack::visual_references(&page.body);
+        if visuals.is_empty() {
+            continue;
+        }
+        drawn += 1;
+        let blocks: Vec<&str> = page.body.split("\n\n").map(str::trim).collect();
+        assert!(
+            blocks[0].starts_with("!["),
+            "{}.md does not open with a picture",
+            page.slug
+        );
+        for block in blocks {
+            let text = !block.starts_with(['#', '>', '!', '-', '|', '`']);
+            assert!(
+                !text || block.chars().count() <= PARAGRAPH,
+                "{}.md: a paragraph is over {PARAGRAPH} characters: {block}",
+                page.slug
+            );
+        }
+    }
+    assert!(drawn >= 1);
+}

@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"say": "The cache is full and a new key needs a place. Which one goes?", "picture": {"kind": "records", "cols": ["key", "last read", "reads", "added"], "rows": [["feed", "2 min ago", "40", "1st"], ["user:7", "1 min ago", "3", "2nd"], ["cart:3", "30 min ago", "12", "3rd"], ["post:9", "5 min ago", "8", "4th"]]}},
+    {"say": "**LRU** drops the one nobody has read for longest: `cart:3`.", "picture": {"kind": "records", "cols": ["key", "last read", "reads", "added"], "rows": [["feed", "2 min ago", "40", "1st"], ["user:7", "1 min ago", "3", "2nd"], ["cart:3", "30 min ago", "12", "3rd"], ["post:9", "5 min ago", "8", "4th"]], "marks": {"2": "bad"}, "notes": {"2": "dropped"}, "focus": 1}},
+    {"say": "**LFU** drops the one read the fewest times: `user:7`.", "picture": {"kind": "records", "cols": ["key", "last read", "reads", "added"], "rows": [["feed", "2 min ago", "40", "1st"], ["user:7", "1 min ago", "3", "2nd"], ["cart:3", "30 min ago", "12", "3rd"], ["post:9", "5 min ago", "8", "4th"]], "marks": {"1": "bad"}, "notes": {"1": "dropped"}, "focus": 2}},
+    {"say": "**FIFO** drops the oldest: `feed`, the busiest key of all.", "picture": {"kind": "records", "cols": ["key", "last read", "reads", "added"], "rows": [["feed", "2 min ago", "40", "1st"], ["user:7", "1 min ago", "3", "2nd"], ["cart:3", "30 min ago", "12", "3rd"], ["post:9", "5 min ago", "8", "4th"]], "marks": {"0": "bad"}, "notes": {"0": "dropped"}, "focus": 3}}
+  ]
+}

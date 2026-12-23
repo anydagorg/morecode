@@ -41,6 +41,7 @@ mod manifest;
 mod meta;
 mod quiz;
 mod roadmap;
+mod scene;
 mod set;
 mod statement;
 mod types;
@@ -63,6 +64,10 @@ pub use manifest::{FORMAT, Manifest, Source, Subject, is_slug};
 pub use meta::{Checker, DEFAULT_TOLERANCE, Difficulty, Limits, Meta, Param, Signature};
 pub use quiz::{Choice, MAX_CHOICES, MIN_CHOICES, Question, Quiz, QuizFile};
 pub use roadmap::{Roadmap, RoadmapFile, RoadmapTopic};
+pub use scene::{
+    Bar, BarsPicture, Hop, Icon, Layout, Move, Place, RecordsPicture, Route, ScenePart,
+    ScenePicture, SceneWire, Spot, Tag,
+};
 pub use set::{ProblemSet, SetSection};
 pub use statement::{defines_expected, defines_method, parse_hints, statement_errors};
 pub use types::{ReturnType, UnknownType, ValueType};

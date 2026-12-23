@@ -218,6 +218,39 @@
   }
 }
 
+/* An animation without code: the picture has the whole width, in the primary colour. */
+.mc-player-plain {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto;
+}
+
+.mc-player-plain .mc-player-picture {
+  min-height: 0;
+  padding: 16px 16px 4px;
+}
+
+.mc-player-plain .mc-player-say {
+  min-height: 0;
+  padding: 6px 24px 14px;
+  font-size: calc(15px * var(--mc-text-scale));
+  text-align: center;
+}
+
+.mc-player-plain .mc-player-bar {
+  grid-column: 1;
+  grid-row: auto;
+}
+
+.mc-player-plain .mc-player-bar .mc-player-play {
+  border-color: var(--main);
+  background: var(--main);
+  color: var(--on-main);
+}
+
+.mc-player-plain .mc-player-bar input {
+  accent-color: var(--main);
+}
+
 /* ---------------------------------------------------------------- still drawings */
 
 .mc-still {
@@ -228,7 +261,7 @@
   display: grid;
   grid-template-columns: repeat(
       auto-fit,
-      minmax(min(calc(240px * var(--mc-text-scale)), 100%), 1fr)
+      minmax(min(calc(var(--room) * var(--mc-text-scale)), 100%), 1fr)
     );
   gap: var(--mc-ui-space-4);
 }
@@ -237,6 +270,13 @@
   margin-bottom: var(--mc-ui-space-2);
   font-size: var(--mc-ui-text-md);
   font-weight: var(--mc-ui-weight-strong);
+  text-align: center;
+}
+
+.mc-visual .mc-still-note {
+  max-width: 28ch;
+  margin: 6px auto 0;
+  color: var(--mc-color-slate);
   text-align: center;
 }
 

@@ -83,13 +83,62 @@ which are also their `topics`. `NOTICE` credits the sources with their licences.
   the sample pack already uses is changed here: the wiki pages `caching-basics` and
   `consistent-hashing-basics`, the roadmap id `system-design`, the quiz slugs `foundations-*` and
   the card ids `foundations-*`. Both packs load in a debug build without a diagnostic.
-- The lessons are prose for System design interviews, not code: the judge's Python-example, visual
-  and template tests in `content_packs` cover the algorithm packs only.
+- The lessons are for System design interviews, not code: the judge's Python-example, visual and
+  template tests in `content_packs` cover the algorithm packs only.
+- **The lessons are being redrawn as [lessons in pictures](#writing-a-system-design-lesson)**, one
+  page at a time. `caching-basics` is the first; a page without a picture is still in the old form.
+  The sources of the pictures are in `content/system-design-core/wiki/`.
 - The prose comes from the maintainer's own notes and supplementary notes; no third-party
   attribution is needed, and the pack has no `NOTICE`.
 - `crates/morecode-judge/tests/system_design_pack.rs` holds this shape: the pack validates, the
   eleven parts have one overview and orders 1 to 10, the deck has fifty cards grouped five per
   part, and the ten quizzes have five questions each with one right choice and a part.
+
+### Writing a System design lesson
+
+A reader should get the lesson from its pictures, and find the rest when they want it. Read
+`caching-basics` first, in the app and as files. Its look was approved in a mock (issue #534).
+
+**What is on the page**, for each section, in this order:
+
+1. **A picture**, right under the heading. It carries the idea of the section by itself, and the page
+   opens with one too. Something that happens over time is an animation; a comparison or a choice is
+   a still. A page has one for each idea, and not one for decoration.
+2. **A paragraph of one or two sentences**, never over three lines (280 characters, which a test
+   holds). It says what the picture means for a design, not what it shows.
+3. **Bullets**, three or four of one line each, with the term in bold first.
+4. **The rest, folded**: a quote that starts with a paragraph of `**More detail.**` alone.
+
+````markdown
+> **More detail.**
+>
+> - An external cache grows with the application.
+````
+
+The app shows that quote as a closed "More detail". Elsewhere it is a quote. Nothing in it is needed
+to follow the page. No heading and no picture goes in it.
+
+**Nothing is lost.** When an old page is redrawn, each fact of it is in a picture, in the text or
+folded. Compare the two before you finish, line by line: numbers, names in brackets, links and the
+other names of a thing go missing first.
+
+**The pictures:**
+
+- **One example runs through an animation**: `user 42`, `old.jpg`, the homepage feed at 12:01:00. Name
+  the real thing, not "a request" or "the data".
+- **4 to 6 steps** with captions of one line on a laptop. One thing happens in each: something travels,
+  and then the picture has changed. It plays by itself, so a caption has to be read in about 3 seconds.
+- **The one solid thing is the cache**, in the primary colour, and so is the wire of the moment. The
+  rest is ink and paper. `bad` is for what goes wrong. A badge has a sign, so nothing depends on
+  the colour, and the primary colour may itself be green or red.
+- **The numbers are the page's**, and what can be worked out is: `assert` it in the source.
+- **The caption of a still, the title and note of its columns and the words in it** are all that a
+  terminal, an agent and a screen reader get, so they have to make sense without the drawing.
+
+**To check a page:** `build_visuals.py system-design-core`, then
+`cargo run -p morecode -- pack check packs/system-design-core`, which finds what is drawn over something
+else. Then look at it in the app at 390, 1440 and 2560 px, light and dark, let every animation play,
+and look at the last step of each.
 
 ## The sample pack
 
@@ -935,7 +984,7 @@ has a topic with an overview and two pages.
 
 ### Visuals
 
-A wiki page can show an animation of an algorithm, stepped through beside its code, or a still
+A wiki page can show an animation, stepped through beside its code when it has some, or a still
 drawing. A visual is a JSON file of the pack, shown as an image is, by its path from `wiki/`:
 
 ```markdown
@@ -943,8 +992,9 @@ drawing. A visual is a JSON file of the pack, shown as an image is, by its path 
 ```
 
 The image is a paragraph of its own, and its text says what the visual shows. The file is **data:
-there is no code in it that a pack could run**. An animation has `code` and `steps`; a drawing has a
-`caption` and one to three `columns` of `pictures`, each column with an optional `title`:
+there is no code in it that a pack could run**. An animation has `steps`, and `code` when it is about
+some; a drawing has a `caption` and one to three `columns` of `pictures`, each column with an optional
+`title` and `note`:
 
 ```json
 {
@@ -961,11 +1011,14 @@ there is no code in it that a pack could run**. An animation has `code` and `ste
 - **Each step holds its whole picture**, not what changed since the one before, so any step can be
   drawn without the others.
 - `say` is the step's caption and must say in words what the colours show; `` `code` `` in it is set
-  as code. `lines` are the lines of `code` the step is about, from 1. `facts`, optional, are up to
+  as code, and `**strong**` in bold. `lines` are the lines of `code` the step is about, from 1. `facts`, optional, are up to
   four values written under the picture.
 - **`marks`** gives a thing one of four states, the same in every kind: `now` (worked on now) and
   `open` (begun, or waiting) in the accent, `done` (finished, or the answer) in green, `bad` (what
   breaks the rule) in red.
+- **An animation without `code`** has no `lines`. It plays once by itself when it comes into view, one
+  of a page at a time, then waits on its last step; where the system asks for no movement it waits on
+  its first. One with code plays only when it is asked to.
 - Columns are side by side on a wide page and one under the other on a narrow one, so a caption
   names a column by its title, never as "left" or "right".
 
@@ -975,12 +1028,39 @@ there is no code in it that a pack could run**. An animation has `code` and `ste
 | `row` | a table of one row | `cells` (`null`: not filled in yet) over `names`; `top` and `below` say what each is; `arrows`; `marks` by index |
 | `table` | a table of two sides | `rows` and `cols`, the names, `""` for a base case; `cells` by row; `arrows`; `marks` by `"row,column"` |
 | `graph` | a tree or a graph | `nodes` `{id, text, x, y}`, with `y` the row from the top; `edges` `{from, to}`; `directed`; `labels` and `marks` by node id or `"from-to"`; `calls`, those that wait, the first one first |
+| `scene` | parts of a system joined by wires | [below](#scenes) |
+| `bars` | numbers drawn to scale, which grow when they are reached: the longest in 2.5 seconds | `bars` `{name, icon, value, text, mark}` |
+| `records` | the rows of a table | `cols`; `rows`; `focus`, the index of the column looked at; `marks` and `notes` by row |
+
+The last three are about a system, not an algorithm, and `now` is the primary colour in them.
 
 An arrow is `{from, to, label, mark}`, between keys of `marks`; `label` and `mark` are optional, and
 only a `row`'s have a label. What is empty may be left out. An unknown key or kind is an error.
 
-**Limits**, so that a visual reads well and fits a page 320 px wide: a file of 256 KiB
-(`MAX_VISUAL_BYTES`); 2 to 60 steps; 30 lines of code, 80 characters wide; captions of 240
+#### Scenes
+
+| Key | What |
+|---|---|
+| `parts` | up to 16 `{id, icon, name, note, number, big, caches}`. `icon` is `server`, `database`, `cache`, `browser`, `phone`, `balancer`, `queue`, `person`, `file`, `table`, `clock`, `shield`, `cdn`, `key`, `block` (a box of any size) or `none` (words alone). `big` draws the name as a figure, `caches` puts a small cache at its corner |
+| `wires` | up to 24 `{id, label, number, width, plain, through}`. `width` says how much goes through it, `plain` leaves out the arrow head, `through` names the parts it goes behind |
+| `wide`, `narrow` | where everything is, in pixels: `{width, height, places, routes}`. A place is `{x, y, scale, size, beside, badge, value}`, by part, and a route `{points, label}`, by wire. `narrow` is for a page under 520 px; without one the wide layout is for every width |
+| `marks` | by part or wire. A `bad` wire is dashed, and so is an `open` one, which waits |
+| `filled` | by part: how many of a cache's three slots hold something, or 1 for a full `block` |
+| `badges`, `values` | by part, `{text, mark}`: what just happened there, and what it holds |
+| `back`, `hidden` | the wires whose arrow points the other way now, and those that are not there |
+| `moves` | what travels, all at once: `{along: [{wire, back}], tag, round, ms}` |
+
+**A step begins with its `moves`, and is as it says once they have arrived**: a cache fills, and a
+badge appears, when what was on its way is there.
+
+`pack check` knows the size of every part and text, and reports what is drawn over something else in
+either layout: parts, their text, badges, values, labels and wires. Those sizes are in
+`pack/scene.rs` and in `sceneGeometry.ts`, and have to be the same.
+
+#### Limits
+
+So that a visual reads well and fits a page 320 px wide: a file of 256 KiB
+(`MAX_VISUAL_BYTES`); 2 to 60 steps, 12 without code; 30 lines of code, 80 characters wide; captions of 240
 characters; 16 cells in a row and 9 × 12 in a table; 20 nodes and 30 edges, `x` from 0 to 7 and `y`
 from 0 to 5; 8 waiting calls. Texts in cells and nodes are short: the things in a row × (the longest
 text + 1) is at most 36 for `array` and `row`, 28 for `table` and 40 for `graph`. Nodes of one row
@@ -1032,6 +1112,19 @@ cargo run -p morecode -- pack check <the pack's directory>
   names beside their nodes. `waiting()` gives the calls that have not returned. `still(caption,
   column(…), …)` is a drawing. Each is documented in
   [`visuals.py`](../../scripts/content/visuals.py).
+- **A picture of a system** has no function to run. Its source places the parts once, and then says
+  its steps with `step(say, picture)`, or gives its picture to `still(…)`:
+
+  ```py
+  s = scene(wide=(680, 160), narrow=(340, 240))
+  s.part("app", "server", (120, 60), (60, 60), name="Server")
+  s.part("db", "database", (560, 60), (280, 160), name="Database")
+  s.wire("read", "app", "db")
+  step("It reads the **database**.", s.draw(now="read", moves=[go("read", tag="row?")]))
+  ```
+
+  A wire finds its own way between the sides that face each other; `shift` and `bend` move it, and
+  `points` is the whole way. `bars(…)` and `records(…)` are pictures too.
 - The example pack's sources, [`content/example/wiki/`](../../content/example/wiki/), have one of
   each kind.
 - `--check`, part of `scripts/checks.sh`, fails when a file is not what its source gives now.

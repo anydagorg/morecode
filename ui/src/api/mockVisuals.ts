@@ -1,8 +1,10 @@
 /* The visuals of the fixture pack, as the server gives them. */
+import cacheMiss from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/cache-miss.json";
 import commonLetters from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/common-letters.json";
 import fewestCoins from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/fewest-coins.json";
 import fewestSteps from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/fewest-steps.json";
 import longestWindow from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/longest-window.json";
+import readTimes from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/read-times.json";
 import repeatedCalls from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/repeated-calls.json";
 import reverseList from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/reverse-list.json";
 import treeHeight from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/tree-height.json";
@@ -13,26 +15,57 @@ import type { Schemas } from "./client";
 type Picture = Schemas["Picture"];
 
 /** What a pack may leave out, and the server puts in. */
-const DEFAULTS: { [K in Picture["kind"]]: Partial<Extract<Picture, { kind: K }>> } = {
+type Flat = Exclude<Picture["kind"], "scene">;
+const DEFAULTS: { [K in Flat]: Partial<Extract<Picture, { kind: K }>> } = {
   array: { pointers: {}, marks: {} },
   row: { marks: {}, arrows: [] },
   table: { marks: {}, arrows: [] },
   graph: { directed: false, marks: {}, labels: {} },
+  bars: {},
+  records: { marks: {}, notes: {} },
 };
+
+type Scene = Schemas["ScenePicture"];
+const each = <T extends object>(of: Record<string, object> | undefined, defaults: Partial<T>) =>
+  Object.fromEntries(Object.entries(of ?? {}).map(([key, one]) => [key, { ...defaults, ...one }]));
+const layout = (one: Scene["wide"]) => ({
+  ...one,
+  places: each<Schemas["ScenePlace"]>(one.places, { scale: 1, beside: false }),
+  routes: one.routes ?? {},
+});
+/** As `DEFAULTS`, for what a scene has in it too. */
+const scene = (one: Scene): object => ({
+  ...{ marks: {}, filled: {}, badges: {}, values: {}, back: [], hidden: [] },
+  ...one,
+  wide: layout(one.wide),
+  narrow: one.narrow ? layout(one.narrow) : null,
+  parts: one.parts.map((part) => ({ ...{ caches: false, big: false }, ...part })),
+  wires: (one.wires ?? []).map((wire) => ({ ...{ plain: false }, ...wire })),
+  moves: (one.moves ?? []).map((move) => ({
+    ...{ round: false },
+    ...move,
+    along: move.along.map((hop) => ({ ...{ back: false }, ...hop })),
+  })),
+});
 
 interface Written {
   steps?: { picture: { kind: string } }[];
   columns?: { pictures: { kind: string }[] }[];
 }
 
-const picture = (one: { kind: string }) => ({ ...DEFAULTS[one.kind as Picture["kind"]], ...one });
+const picture = (one: { kind: string }) =>
+  one.kind === "scene" ? scene(one as unknown as Scene) : { ...DEFAULTS[one.kind as Flat], ...one };
 
 /** A visual of a pack's file as the server gives it. */
 export const served = (file: Written) =>
   (file.steps
     ? {
         ...file,
-        steps: file.steps.map((step) => ({ facts: [], ...step, picture: picture(step.picture) })),
+        steps: file.steps.map((step) => ({
+          ...{ facts: [], lines: [] },
+          ...step,
+          picture: picture(step.picture),
+        })),
       }
     : {
         ...file,
@@ -53,5 +86,7 @@ export const visuals: Record<string, Schemas["PageVisual"]> = Object.fromEntries
     "common-letters": commonLetters,
     "fewest-steps": fewestSteps,
     "reverse-list": reverseList,
+    "cache-miss": cacheMiss,
+    "read-times": readTimes,
   }).map(([name, file]) => [`visuals/${name}.json`, { visual: served(file) }]),
 );
