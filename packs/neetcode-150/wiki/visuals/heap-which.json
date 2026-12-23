@@ -1,0 +1,8 @@
+{
+  "caption": "Find the picture that looks like your question. Each row is a moment later, with the largest last.",
+  "columns": [
+    {"title": "Top k", "pictures": [{"kind": "array", "cells": ["", "", ""], "marks": {"1": "done", "2": "done"}}, {"kind": "array", "cells": ["", "", "", ""], "marks": {"2": "done", "3": "done"}}, {"kind": "array", "cells": ["", "", "", "", ""], "marks": {"3": "done", "4": "done"}}], "note": "The largest few of all so far."},
+    {"title": "Two heaps", "pictures": [{"kind": "array", "cells": [""], "marks": {"0": "done"}}, {"kind": "array", "cells": ["", "", ""], "marks": {"1": "done"}}, {"kind": "array", "cells": ["", "", "", "", ""], "marks": {"2": "done"}}], "note": "The middle of all so far."},
+    {"title": "Scheduling", "pictures": [{"kind": "array", "cells": ["", "", "", "", ""], "marks": {"4": "done"}}, {"kind": "array", "cells": ["", "", "", "", ""], "marks": {"1": "open", "4": "done"}}, {"kind": "array", "cells": ["", "", "", "", ""], "marks": {"2": "open", "4": "done"}}], "note": "The largest, again and again. What is left of it goes back."}
+  ]
+}

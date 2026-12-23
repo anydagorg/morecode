@@ -10,25 +10,17 @@ next best, though the items change all the time.
 
 ![Six tasks in a row, where two of the same kind need a rest between them](visuals/rest-between.json)
 
-Sorting once would not do. After each step something new is in the running, and the order may be
-different.
+## Why sorting once is not enough
 
-## Use it when
+![What goes back is in front of a list sorted once, and in its place when the largest is always first](visuals/heap-order-is-old.json)
 
-- You take the largest or the smallest again and again, and something goes **back**: what is left of
-  it, or the one that follows.
-- Several sorted lists become one. The next item is always the first of one of them.
-- Things happen in time, and the next to be ready has to go first.
+After each step something new is in the running, and the order may be different. A heap of k items
+finds its place in **O(log k) time**, for each item that goes in or out.
 
-If nothing comes back, sort once and walk through.
+## The example in code
 
-## Two kinds of waiting
-
-In the animation, a task that rests is not in the heap: it is not ready, however much of it is left.
-It waits in a queue, and the one that went in first is ready first. Keep the two apart, and ask the
-queue before each step who has come back.
-
-Here `ready` is the heap, and `resting` is the queue:
+A task that rests is not ready, however much of it is left. So it is not in the heap `ready`: it
+waits in the queue `resting`, where the one that went in first is ready first.
 
 ```python example
 from collections import Counter, deque
@@ -57,7 +49,25 @@ def schedule(tasks: str, rest: int) -> str:
 schedule("AAABBC", 2)  # "ABCAB-A"
 ```
 
+> **More detail.**
+>
+> Keep the two kinds of waiting apart, and ask the queue before each step who has come back.
+
+## Use it when
+
+- You take the best again and again, and something goes **back**: what is left, or the one that follows.
+- Several sorted lists become one. The next item is always the first of one of them.
+- Things happen in time, and the next to be ready has to go first.
+
+> **More detail.**
+>
+> The best is the largest or the smallest. What is left is what remains of the item you took.
+>
+> If nothing comes back, sort once and walk through.
+
 ## Template
+
+`last_one` puts back what is left. `merged` puts in the one that follows.
 
 ```python
 import heapq
@@ -92,18 +102,27 @@ def merged(sources):
         put_next(i)  # the one behind it takes its place
 ```
 
-`merged` holds one item of each source, never more. So it can stop after ten items without having
-looked at the rest, which is all that a news feed needs. Python has it as `heapq.merge`.
+The four sizes of the drawing above:
 
-## Cost
+```python example
+last_one([9, 6, 5, 4])  # 2: 9 - 6 = 3, 5 - 4 = 1, 3 - 1 = 2
+```
 
-Each item that goes in or out costs **O(log k)** for a heap of k items. Merging n items from k lists
-takes O(n log k) time and O(k) space.
+> **More detail.**
+>
+> `merged` holds one item of each source, never more. So it can stop after ten items without having
+> looked at the rest, which is all that a news feed needs. Python has it as `heapq.merge`.
+>
+> Merging n items from k lists takes O(n log k) time and O(k) space.
 
 ## Common mistakes
 
+![The rarest task first takes nine slots, and the one with the most remaining first takes seven](visuals/heap-rarest-first.json)
+
 - Putting everything in the heap at once when only the first of each list can be next.
 - Pushing back something that is used up: a count of 0, or the end of a list.
-- Giving the task scheduler the rarest task first. The last line of the animation says what it costs.
-- Equal items, whose tuples then compare what comes next in them. In `merged` that is `i`, which is
-  never in the heap twice.
+- Equal items, whose tuples then compare what comes next in them.
+
+> **More detail.**
+>
+> In `merged`, what comes next in the tuple is `i`, which is never in the heap twice.

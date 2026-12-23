@@ -1,0 +1,7 @@
+{
+  "caption": "The two largest meet, and the difference goes back: `9 - 6 = 3`. Which two are next?",
+  "columns": [
+    {"title": "Sorted once", "pictures": [{"kind": "array", "cells": ["9", "6", "5", "4"], "marks": {"0": "now", "1": "now"}}, {"kind": "array", "cells": ["3", "5", "4", "·"], "marks": {"0": "bad"}}], "note": "`3` is in front, but too small."},
+    {"title": "The largest first, every time", "pictures": [{"kind": "array", "cells": ["9", "6", "5", "4"], "marks": {"0": "now", "1": "now"}}, {"kind": "array", "cells": ["5", "4", "3", "·"], "marks": {"0": "done", "1": "done"}}], "note": "`5` and `4` are next. `3` waits."}
+  ]
+}

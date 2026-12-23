@@ -1,0 +1,7 @@
+{
+  "caption": "`AAABBC`, with 2 slots between two of the same. An empty slot is red.",
+  "columns": [
+    {"title": "The rarest first", "pictures": [{"kind": "array", "cells": ["C", "B", "A", "–", "B", "A", "–", "–", "A"], "marks": {"3": "bad", "6": "bad", "7": "bad"}}], "note": "9 slots. `A` waits for itself."},
+    {"title": "The most remaining first", "pictures": [{"kind": "array", "cells": ["A", "B", "C", "A", "B", "–", "A"], "marks": {"0": "done", "1": "done", "2": "done", "3": "done", "4": "done", "5": "bad", "6": "done"}}], "note": "7 slots. `B` and `C` fill the rests of `A`."}
+  ]
+}
