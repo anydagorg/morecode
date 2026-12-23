@@ -1,0 +1,6 @@
+{
+  "caption": "User 42, `Ada` from `London`, in both formats.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "JSON: spells out every field name", "value": 40, "text": "40 bytes", "icon": "file"}, {"name": "protobuf: the schema knows the names", "value": 15, "text": "15 bytes", "icon": "file", "mark": "now"}]}]}
+  ]
+}
