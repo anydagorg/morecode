@@ -1,0 +1,8 @@
+{
+  "caption": "What one machine holds today. Check it before you split anything.",
+  "columns": [
+    {"title": "General purpose", "pictures": [{"kind": "scene", "wide": {"width": 240, "height": 170, "places": {"h0": {"x": 44, "y": 42, "beside": true, "badge": {"x": 44, "y": -30}}, "h1": {"x": 44, "y": 128, "beside": true, "badge": {"x": 40, "y": -32}}}, "routes": {}}, "parts": [{"id": "h0", "icon": "cache", "name": "512 GiB", "note": "RAM", "big": true}, {"id": "h1", "icon": "server", "name": "128", "note": "vCPUs", "big": true}], "filled": {"h0": 1}}], "note": "An M6i.32xlarge."},
+    {"title": "Most memory", "pictures": [{"kind": "scene", "wide": {"width": 240, "height": 170, "places": {"h0": {"x": 44, "y": 42, "beside": true, "badge": {"x": 44, "y": -30}}, "h1": {"x": 44, "y": 128, "beside": true, "badge": {"x": 44, "y": -30}}}, "routes": {}}, "parts": [{"id": "h0", "icon": "cache", "name": "4 TB", "note": "RAM, X1e.32xlarge", "big": true}, {"id": "h1", "icon": "cache", "name": "24 TB", "note": "RAM, U-24tb1.metal", "big": true}], "filled": {"h0": 3, "h1": 3}}], "note": "A few TB of busy data fit in one machine's memory."},
+    {"title": "Most disk", "pictures": [{"kind": "scene", "wide": {"width": 240, "height": 170, "places": {"h0": {"x": 44, "y": 42, "beside": true, "badge": {"x": 40, "y": -31}}, "h1": {"x": 44, "y": 128, "beside": true, "badge": {"x": 40, "y": -31}}}, "routes": {}}, "parts": [{"id": "h0", "icon": "database", "name": "60 TB", "note": "SSD, i3en.24xlarge", "big": true}, {"id": "h1", "icon": "database", "name": "336 TB", "note": "HDD, D3en.12xlarge", "big": true}]}], "note": "A large database fits on one machine's own SSDs."}
+  ]
+}
