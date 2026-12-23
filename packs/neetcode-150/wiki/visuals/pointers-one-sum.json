@@ -1,0 +1,7 @@
+{
+  "caption": "Two numbers have to add up to 10. One sum is enough to rule out `11` for good.",
+  "columns": [
+    {"title": "11 with the smallest: 12", "pictures": [{"kind": "array", "cells": ["1", "3", "4", "6", "8", "11"], "marks": {"0": "now", "5": "bad"}}], "note": "Over 10 with its best partner."},
+    {"title": "11 with any partner: too large", "pictures": [{"kind": "row", "cells": ["12", "14", "15", "17", "19"], "names": ["1", "3", "4", "6", "8"], "top": "sum with 11", "below": "partner", "marks": {"0": "bad", "1": "bad", "2": "bad", "3": "bad", "4": "bad"}}], "note": "One sum rules out all 5 pairs."}
+  ]
+}
