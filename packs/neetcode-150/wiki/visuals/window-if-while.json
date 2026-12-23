@@ -1,0 +1,7 @@
+{
+  "caption": "The second `b` came in. One letter leaving is not enough.",
+  "columns": [
+    {"title": "With if: one leaves", "pictures": [{"kind": "array", "cells": ["a", "b", "c", "b", "a", "d"], "window": {"first": 1, "last": 3, "broken": true}, "marks": {"1": "bad", "3": "bad"}}], "note": "Two `b` are still inside."},
+    {"title": "With while: until it holds", "pictures": [{"kind": "array", "cells": ["a", "b", "c", "b", "a", "d"], "window": {"first": 2, "last": 3}, "marks": {"2": "done", "3": "done"}}], "note": "`a` and `b` left. The rule holds."}
+  ]
+}

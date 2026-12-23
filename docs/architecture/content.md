@@ -224,6 +224,8 @@ problem](#a-page-of-a-technique).
 
 How to turn a topic's single page into an overview and its techniques. Read the pages of Sliding
 Window first, in the app and as files: they are short, and show the tone better than rules do.
+**Only Sliding Window has the shape below so far** (issue #538). The other topics have more prose and
+fewer pictures, and follow later.
 
 **Plan.** The names and the order of the pages are in the approved mock (issue #250). Give each bundled
 problem of the topic to the page whose technique solves it; a problem may be on two pages. A page with
@@ -234,8 +236,20 @@ about one technique to its page, and drop nothing useful.
 
 **Words.** Plain words and short sentences, all our own: never copy or rephrase LeetCode, NeetCode or
 anyone else. Explain a term where it is first used. Say **why** a thing works, not only what it does.
-A paragraph has at most three lines (280 characters, which a test counts).
-A technique page has 400 to 650 words with its code, an overview 350 to 500.
+
+A reader should get the page from its pictures, and find the rest when they want it:
+
+- **A paragraph** has one to three short sentences, at most 280 characters, which a
+  test counts.
+- **A bullet** is one line, at most 110 characters.
+- **What is not needed to follow the page is folded**, in a quote that starts with a paragraph of
+  `**More detail.**` alone, as in [a System design lesson](#writing-a-system-design-lesson). Here a
+  fold may hold code, such as a second template. The tests run it too.
+- Without its code, a technique page has 200 to 320 words in the open, an overview about 150.
+
+**Nothing is lost.** When an old page is redrawn, each fact of it is in a picture, in the text or in a
+fold. Compare the two before you finish, sentence by sentence. The conditions go missing first: "as long
+as each update is cheap", "no number is negative".
 
 ##### The example as code
 
@@ -278,12 +292,14 @@ odd_one_out([6, 3, 6, 5, 3])  # 5
 Front matter: `overview`, one line for the wiki's home, and no `order`. Then:
 
 1. The idea in one or two sentences, with no heading.
-2. A visual, usually a still that shows how the techniques differ, or what goes wrong without them.
-3. `## What does your problem ask?`: a list with a line for each technique. It names what the problem
-   looks like, not the technique, and then links the page: `The longest or the shortest stretch that
-   follows a rule: [Variable window](wiki:variable-window)`.
-4. What holds for the whole topic: its cost, when it does not work and what to use then, a method that
-   every technique shares. Two or three short sections.
+2. `## What does your problem ask?`, with a still right under it: a column for each technique, its name
+   as the title and what the problem asks as the note. A still has at most three columns, so a topic
+   with more techniques shows what tells them apart. `which-window.py` is the model.
+3. Under the still, a list with a line for each technique. It names what the problem looks like, not
+   the technique, and then links the page: `The longest or the shortest stretch that follows a rule:
+   [Variable window](wiki:variable-window)`.
+4. What holds for the whole topic: why it is fast, when it does not work and what to use then, a
+   method that every technique shares. Two or three short sections, of a paragraph or three bullets.
 5. In one of those, or under `## In the code`, [the example as code](#the-example-as-code). It shows the
    idea that all the techniques share, or what the drawing shows, and does not copy a template of their
    pages.
@@ -293,16 +309,18 @@ Front matter: `overview`, one line for the wiki's home, and no `order`. Then:
 Front matter: `order`, from 1, and `problems`, easiest first. Then:
 
 1. The idea in one or two sentences, with no heading, and the step-through visual right after it.
-2. A short paragraph on why it works, where the idea does not say it.
+2. **Why it works**, under a heading that says it: `## Why it never steps back`. A still, and then one
+   short paragraph with what follows from it: the time and the space, in bold where it matters. There
+   is no section for the cost.
 3. `## The example in code`: [the example as code](#the-example-as-code), when the template does not
    answer the same question.
-4. `## Use it when`: the signs in a problem's text. Say when **not** to, with a link to what to use.
+4. `## Use it when`: the signs in a problem's text, as three bullets. When **not** to use it, with a
+   link to what to use, goes in the fold under them.
 5. `## Template`: Python to copy, with type hints where they help and a comment on the lines people get
    wrong. Let it add something to the example: the general form, a second question the technique
    answers, or the shorter way to write it. If it can answer the example too, call it with the picture's
-   data in a `python example` block after it.
-6. `## Cost`: time and space, in bold where it matters, and the reason.
-7. `## Common mistakes`: three to five. Point at the animation when it shows one.
+   data in a `python example` block after it. A second template goes in the fold.
+6. `## Common mistakes`: a still of the most common one, and then two to four others as bullets.
 
 The app adds the problems and the links to the pages before and after. Do not write them.
 
@@ -323,8 +341,15 @@ needed to solve the problem belongs on the page.
 
 ##### A good visual
 
-- **An algorithm is an animation, an idea is a still.** Each page has one or two visuals. How to record
-  one, and the limits, are under [Visuals](#visuals).
+- **An algorithm is an animation, an idea is a still.** A technique page has three visuals: the
+  animation, why it works, and its most common mistake. An overview has one. How to record one, and the
+  limits, are under [Visuals](#visuals).
+- **A still says one thing, in two columns.** Each has a title, plain text with no backticks, and
+  mostly a note of one line. Why it works: what a slower or a wrong way does, beside what this one does
+  (`window-never-back.py`, `window-one-in-one-out.py`). The mistake: wrong beside right, on the same
+  input at the same moment (`window-if-while.py`). Take the animation's input where it shows the case.
+- **The rows of two columns line up** when both have the same pictures: a pointer in one of them moves
+  its rows down. Say it in the note then.
 - **Choose the input first.** It is small, 5 to 8 items or nodes, shows the case that makes the technique
   interesting (the window that shrinks twice, the greedy choice that fails, the node that is fine beside
   its parent but not its ancestor), and ends in an answer a reader can check by eye. Avoid ties and
