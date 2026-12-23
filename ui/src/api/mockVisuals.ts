@@ -5,6 +5,7 @@ import fewestCoins from "../../../crates/morecode-judge/tests/fixtures/example/w
 import fewestSteps from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/fewest-steps.json";
 import keyRing from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/key-ring.json";
 import longestWindow from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/longest-window.json";
+import pairsOrLookups from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/pairs-or-lookups.json";
 import readTimes from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/read-times.json";
 import repeatedCalls from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/repeated-calls.json";
 import reverseList from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/reverse-list.json";
@@ -24,6 +25,7 @@ const DEFAULTS: { [K in Flat]: Partial<Extract<Picture, { kind: K }>> } = {
   graph: { directed: false, marks: {}, labels: {} },
   bars: {},
   records: { marks: {}, notes: {} },
+  curves: {},
   ring: { keys: [], arcs: [], marks: {}, gone: [], hidden: [], title: null, note: null },
 };
 
@@ -90,6 +92,7 @@ export const visuals: Record<string, Schemas["PageVisual"]> = Object.fromEntries
     "reverse-list": reverseList,
     "cache-miss": cacheMiss,
     "key-ring": keyRing,
+    "pairs-or-lookups": pairsOrLookups,
     "read-times": readTimes,
   }).map(([name, file]) => [`visuals/${name}.json`, { visual: served(file) }]),
 );

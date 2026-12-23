@@ -6,6 +6,7 @@ import type { Schemas } from "../../../api/client";
 import { visuals } from "../../../api/mockVisuals";
 import { Markdown } from "../../workspace/Markdown";
 import { graphPlayer, plainPlayer, player, still } from "./arbitrary";
+import { namesAt } from "./Curves";
 import { PictureView } from "./Picture";
 import { readMs, STEP_MS } from "./player";
 import { wayOf } from "./Ring";
@@ -364,6 +365,25 @@ test("two keys at one place of a ring, and two equal arcs, are all drawn", () =>
   expect(container.querySelectorAll(".mc-ring-start")).toHaveLength(2);
   expect(container.querySelectorAll(".mc-ring-arc")).toHaveLength(2);
   expect(consoleError).not.toHaveBeenCalled();
+});
+
+test("curves are named where they end, and no name is over another", () => {
+  show(fixture("pairs-or-lookups"));
+  const figure = screen.getByRole("figure");
+  expect(figure.querySelector(".mc-sr-only")?.textContent).toBe(
+    "O(n²): 100 steps at 10 items; O(n): 20 steps at 20 items",
+  );
+  expect(figure.querySelector(".mc-curves-top")?.textContent).toBe("O(n²)");
+  // The lowest keeps its place, and those over it make room.
+  expect(namesAt([100, 98, 40, 99], 200)).toEqual([100, 66, 40, 83]);
+  fc.assert(
+    fc.property(fc.array(fc.integer({ min: 46, max: 254 }), { maxLength: 6 }), (ends) => {
+      const names = namesAt(ends, 254).sort((a, b) => a - b);
+      for (const [i, name] of names.entries()) {
+        if (i > 0) expect(name - (names[i - 1] ?? 0)).toBeGreaterThanOrEqual(17);
+      }
+    }),
+  );
 });
 
 test("a drawing of a system says in words what it shows", () => {

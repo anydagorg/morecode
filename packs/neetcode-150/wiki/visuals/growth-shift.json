@@ -1,0 +1,7 @@
+{
+  "caption": "`9` is added. The other three keep their places, or each has to move one on.",
+  "columns": [
+    {"title": "a.append(9)", "pictures": [{"kind": "array", "cells": ["3", "1", "4", ""]}, {"kind": "array", "cells": ["3", "1", "4", "9"], "marks": {"3": "done"}}], "note": "One step, however long the list is."},
+    {"title": "a.insert(0, 9)", "pictures": [{"kind": "array", "cells": ["3", "1", "4", ""]}, {"kind": "array", "cells": ["9", "3", "1", "4"], "marks": {"0": "done", "1": "bad", "2": "bad", "3": "bad"}}], "note": "A step for each item: O(n)."}
+  ]
+}

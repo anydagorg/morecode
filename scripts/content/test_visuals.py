@@ -331,6 +331,15 @@ class Systems(unittest.TestCase):
         self.assertEqual(picture["marks"], {"a1": "now"})
         self.assertNotIn("gone", picture)
 
+    def test_a_curve_is_cut_where_it_leaves_at_the_top(self):
+        picture = visuals.curves(
+            ("items", 20), ("steps", 100), {"n²": lambda n: n * n, "n": lambda n: n}, bad="n²"
+        )
+        steep, straight = picture["lines"]
+        self.assertEqual(steep["points"][-1], {"x": 10, "y": 100})
+        self.assertEqual((steep["mark"], len(steep["points"])), ("bad", 41))
+        self.assertEqual(straight, {"name": "n", "points": [{"x": 0, "y": 0}, {"x": 20, "y": 20}]})
+
 
 class Building(unittest.TestCase):
     def test_check_finds_what_is_stale_what_is_wrong_and_what_has_no_source(self):

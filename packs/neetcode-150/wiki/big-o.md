@@ -4,9 +4,13 @@ topics = ["Big-O"]
 overview = "What the everyday operations cost"
 +++
 
+![How fast the everyday costs grow with the number of items](visuals/growth-curves.json)
+
 What the everyday Python operations cost, for lists of `n` items. Averages for `dict` and `set`.
 
 ## What the letters mean
+
+![What ten times as many items do to each cost](visuals/growth-ten-times.json)
 
 Count the steps, then see what becomes of them when `n` is ten times as large.
 
@@ -50,6 +54,8 @@ simple steps a second.
 | more | O(log n) or O(1) |
 
 ## list
+
+![Adding at the end of a list, and at its front](visuals/growth-shift.json)
 
 | Operation | Cost |
 |---|---|

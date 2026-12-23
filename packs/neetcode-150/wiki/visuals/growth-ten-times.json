@@ -1,0 +1,6 @@
+{
+  "caption": "1,000 items in place of 100. O(2ⁿ) is not here: 100 items are already too many for it.",
+  "columns": [
+    {"title": "Ten times the items, how many times the steps?", "pictures": [{"kind": "bars", "bars": [{"name": "O(1)", "value": 1.0, "text": "× 1", "mark": "done"}, {"name": "O(log n)", "value": 1.5, "text": "× 1.5", "mark": "done"}, {"name": "O(n)", "value": 10.0, "text": "× 10"}, {"name": "O(n log n)", "value": 15.0, "text": "× 15"}, {"name": "O(n²)", "value": 100.0, "text": "× 100", "mark": "bad"}]}]}
+  ]
+}

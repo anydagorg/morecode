@@ -237,6 +237,10 @@ svg.mc-scene text {
   gap: 16px;
 }
 
+.mc-scale[data-plain] > .mc-scale-row {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .mc-scale-row > svg {
   width: 44px;
   height: 44px;
@@ -468,5 +472,55 @@ svg.mc-scene text {
 @media (prefers-reduced-motion: reduce) {
   .mc-scale[data-reached] .mc-scale-fill {
     animation: none;
+  }
+}
+
+/* ---------------------------------------------------------------- curves */
+
+.mc-curves-axes {
+  fill: none;
+  stroke: var(--mc-color-ink);
+  stroke-width: 1.4;
+}
+
+.mc-scene .mc-curves-last {
+  text-anchor: end;
+}
+
+.mc-curve > path {
+  fill: none;
+  stroke: var(--mc-color-slate);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+
+.mc-curve[data-mark] > path {
+  stroke: var(--mark);
+}
+
+.mc-scene .mc-curve > text {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.mc-scene .mc-curve[data-mark] > text {
+  fill: var(--mark);
+}
+
+.mc-scene .mc-curve > .mc-curves-top {
+  text-anchor: middle;
+}
+
+.mc-curves[data-reached] .mc-curve > path {
+  stroke-dasharray: 1;
+  animation: mc-curve-draw 2.5s linear both;
+}
+
+@keyframes mc-curve-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
   }
 }

@@ -8,26 +8,40 @@ import "./scene.css";
 /** How long the longest bar takes to grow; the others take as much less as they are shorter. */
 const GROW_SECONDS = 2.5;
 
-/** The bars grow once, when they are reached. */
-export function BarsView({ picture: { bars } }: { picture: Schemas["BarsPicture"] }) {
-  const box = useRef<HTMLDivElement>(null);
+/** Whether the reader has got to it: what moves once waits for that. */
+export function useReached<T extends Element>() {
+  const box = useRef<T>(null);
   const [reached, setReached] = useState(false);
   useEffect(() => {
     const element = box.current;
     if (!element || reached || isStill()) return;
     return watch(element, (seen) => seen && setReached(true));
   }, [reached]);
+  return [box, reached] as const;
+}
+
+/** The bars grow once, when they are reached. */
+export function BarsView({ picture: { bars } }: { picture: Schemas["BarsPicture"] }) {
+  const [box, reached] = useReached<HTMLDivElement>();
   const most = Math.max(...bars.map((bar) => bar.value)) || 1;
+  const icons = bars.some(({ icon }) => icon);
   return (
-    <div ref={box} className="mc-scale" data-reached={reached || undefined}>
+    <div
+      ref={box}
+      className="mc-scale"
+      data-reached={reached || undefined}
+      data-plain={!icons || undefined}
+    >
       {bars.map(({ name, icon, value, text, mark }) => {
         const share = value / most;
         const style = { "--share": share, "--grow": `${share * GROW_SECONDS}s` } as CSSProperties;
         return (
           <div key={name} className="mc-scale-row" data-mark={mark ?? undefined} style={style}>
-            <svg viewBox="-36 -34 72 68" aria-hidden="true">
-              {icon && <Part icon={icon} filled={2} />}
-            </svg>
+            {icons && (
+              <svg viewBox="-36 -34 72 68" aria-hidden="true">
+                {icon && <Part icon={icon} filled={2} />}
+              </svg>
+            )}
             <div>
               <div className="mc-scale-track" data-inside={share > 0.4 || undefined}>
                 <span className="mc-scale-room">
