@@ -11,7 +11,7 @@ def rows(title, *places):
 
 still(
     "From both ends, the pointers close in. Read and write start together, and the reader runs ahead. "
-    "In the third, one place, in blue, is held while two pointers close in on the rest.",
+    "In the third, one place, marked, is held while two pointers close in on the rest.",
     rows(
         "From both ends",
         *(dict(left=left, right=right) for left, right in [(0, 5), (1, 5), (1, 4)]),

@@ -57,9 +57,10 @@ last_up_to(nums, 6)  # 6: the last of them
 ```
 
 The last yes is always the place before the first no. So one loop answers both questions, and there
-is only one to get right. In Python, [`bisect`](wiki:python-for-interviews#heapq-and-bisect) has it
-built in: `bisect_left` is the first place that is at least `x`, `bisect_right` the first that is
-larger.
+is only one to get right.
+
+In Python, [`bisect`](wiki:python-for-interviews#heapq-and-bisect) has it built in: `bisect_left` is
+the first place that is at least `x`, `bisect_right` the first that is larger.
 
 A table whose rows follow on from each other is one long list. Place `i` is in row `i // columns`,
 at column `i % columns`.

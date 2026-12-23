@@ -19,7 +19,7 @@ def evaluate(tokens):
             stack.append(int(token))
             waits.append(i)  # hide
             show(
-                f"`{token}` is a number, so it waits, in blue.",
+                f"`{token}` is a number, so it waits, marked.",
                 array(cells, open=list(waits), now=i),
                 at=["for token", "if token", "stack.append(int"],
                 **facts(stack),

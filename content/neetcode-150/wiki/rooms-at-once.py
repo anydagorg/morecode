@@ -37,11 +37,11 @@ def happens(meetings, hour, change, in_use, record):
     if change == -1:
         why = " An end comes before a start at the same hour, so the room is free again in time." if again else ""
         return f"At {hour}, {start}-{end} ends{' and turns green' if again else ''}: {rooms}.{why}"
-    return f"At {hour}, {start}-{end} starts{', in blue' if hour == 1 else ''}: {rooms}{', the most so far' if record else ''}."
+    return f"At {hour}, {start}-{end} starts{', and is marked' if hour == 1 else ''}: {rooms}{', the most so far' if record else ''}."
 
 
 def draw(meetings, hour, change):
-    """Those that run now are blue, from their start to their end; those that are over are green."""
+    """Those that run now are marked, from their start to their end; those that are over are green."""
     running, over = [], []
     for i, (start, end) in enumerate(meetings):
         cells = [(i, at) for at, h in enumerate(HOURS) if start <= h < end]

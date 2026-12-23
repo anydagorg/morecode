@@ -16,7 +16,7 @@ def in_order(nodes, edges):
     order = [n for n in nodes if waits[n] == 0]
     show(
         "An arrow goes from what comes first. The number says how many arrows still come in. `a` and `b` "
-        "wait for nothing, so they are ready, in blue.",
+        "wait for nothing, so they are ready, marked.",
         draw(order, 0, waits),
         at=["waits[then] += 1", "order = ["],
         **facts(order, 0),
@@ -57,7 +57,7 @@ def takes(node, after, ready, waits):
 
 
 def draw(order, done, waits, node=None):
-    """What is taken is green, with the arrows that no longer count; what is ready is blue."""
+    """What is taken is green, with the arrows that no longer count; what is ready is marked."""
     taken = order[:done]
     gone = [(a, b) for a, b in edges if a in taken]
     return g.draw(

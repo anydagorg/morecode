@@ -232,6 +232,34 @@ fn algorithm_wiki_pages() -> Vec<WikiPage> {
     pages
 }
 
+/// About three lines of the lesson's column on a laptop, 760 px wide.
+const PARAGRAPH: usize = 280;
+
+#[test]
+fn every_paragraph_of_an_algorithm_page_is_short() {
+    for page in algorithm_wiki_pages() {
+        let mut code = false;
+        let mut paragraph = String::new();
+        for line in page.body.lines().chain([""]) {
+            let fence = line.starts_with("```");
+            code ^= fence;
+            if !code && !fence && !line.is_empty() {
+                paragraph.push_str(line);
+                paragraph.push('\n');
+                continue;
+            }
+            let list = paragraph.trim_start_matches(|c: char| c.is_ascii_digit());
+            let text = !paragraph.starts_with(['#', '>', '!', '-', '|']) && !list.starts_with(". ");
+            assert!(
+                !text || paragraph.trim_end().chars().count() <= PARAGRAPH,
+                "{}.md: a paragraph is over {PARAGRAPH} characters: {paragraph}",
+                page.slug
+            );
+            paragraph.clear();
+        }
+    }
+}
+
 /// A code block fenced as `python`, or as `python example`: a page's example, with its results.
 #[derive(serde::Serialize)]
 struct Block {

@@ -37,7 +37,7 @@ def drawn(walk, title):
 
 still(
     "One tree, walked in three orders. The number in a node is its turn, and the first three turns "
-    "are blue. Depth-first finishes one side before the other, level by level goes down row by row, "
+    "are marked. Depth-first finishes one side before the other, level by level goes down row by row, "
     "and in order takes left, node, right.",
     drawn(depth_first, "Depth-first"),
     drawn(by_level, "Level by level"),

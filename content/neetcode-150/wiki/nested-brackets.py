@@ -19,7 +19,7 @@ def balanced(text):
             stack.append(c)
             waits.append(i)  # hide
             show(
-                f"`{c}` opens. It waits on the stack, in blue, until it is closed.",
+                f"`{c}` opens. It waits on the stack, marked, until it is closed.",
                 draw(text),
                 **facts(stack),
             )

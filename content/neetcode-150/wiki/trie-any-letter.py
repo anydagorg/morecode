@@ -40,8 +40,8 @@ for wanted in pattern:
 found = [word for word in words if word in reached]
 assert found == ["cat", "cot"] and "cu" in entered
 still(
-    "Looking for `c.t`, where the dot is any letter. The dot goes down to every letter under `c`, in "
-    "blue. After it only a `t` will do: two words, in green. No search starts again from the root.",
+    "Looking for `c.t`, where the dot is any letter. The dot goes down to every letter under `c`, "
+    "marked. After it only a `t` will do: two words, in green. No search starts again from the root.",
     column(
         trie.draw(
             open=[*entered, *((name(p[:-1]), p) for p in entered)],

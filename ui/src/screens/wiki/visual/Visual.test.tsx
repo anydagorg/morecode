@@ -6,6 +6,7 @@ import type { Schemas } from "../../../api/client";
 import { visuals } from "../../../api/mockVisuals";
 import { Markdown } from "../../workspace/Markdown";
 import { graphPlayer, plainPlayer, player, still } from "./arbitrary";
+import { PictureView } from "./Picture";
 import { readMs, STEP_MS } from "./player";
 import { Visual } from "./Visual";
 
@@ -46,6 +47,32 @@ test("an animation shows a step's picture, its caption and its lines of the code
       expect(figure.querySelector(".mc-pic-array-window")?.getAttribute("data-mark")).toBe("bad");
     }
     click("Next");
+  }
+});
+
+test("what is done has a tick in every picture of an algorithm, and nothing else has one", () => {
+  const marks: Record<string, Schemas["Mark"]> = { "0": "done", "1": "now" };
+  const nodes = [
+    { id: "0", text: "A", x: 0, y: 0 },
+    { id: "1", text: "B", x: 1, y: 0 },
+  ];
+  const pictures = [
+    { kind: "array", cells: ["3", "1"], pointers: {}, marks },
+    { kind: "row", cells: ["3", "1"], names: ["a", "b"], arrows: [], marks },
+    {
+      kind: "table",
+      rows: ["a"],
+      cols: ["b", "c"],
+      cells: [["3", "1"]],
+      arrows: [],
+      marks: { "0,0": "done" },
+    },
+    { kind: "graph", nodes, edges: [], labels: {}, calls: [], marks },
+  ] as unknown as Schemas["Picture"][];
+  for (const picture of pictures) {
+    const { container, unmount } = render(<PictureView picture={picture} all={[picture]} />);
+    expect(container.querySelectorAll(".mc-pic-tick"), picture.kind).toHaveLength(1);
+    unmount();
   }
 });
 

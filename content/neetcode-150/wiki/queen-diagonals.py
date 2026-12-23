@@ -26,7 +26,7 @@ for square in squares:
     (r, c), (qr, qc) = square, queen
     assert attacks(square, queen) == (r + c == qr + qc or r - c == qr - qc)
 still(
-    f"A queen in row {queen[0]}, column {queen[1]}, and the squares on its diagonals, in blue. On one "
+    f"A queen in row {queen[0]}, column {queen[1]}, and the squares on its diagonals, marked. On one "
     f"of them row + column is always {sum(queen)}, on the other row - column is always "
     f"{queen[0] - queen[1]}. So two numbers say which diagonals are taken.",
     drawn(lambda r, c: r + c, "row + column"),

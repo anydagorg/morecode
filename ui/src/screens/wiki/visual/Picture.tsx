@@ -1,8 +1,8 @@
 /*
  * One moment of a visual, drawn for the width there is: an array with its window, a table of one
  * row or of two sides, a tree or a graph, and the pictures of a system (SceneView.tsx, Figures.tsx).
- * A mark (`now`, `open`, `done`, `bad`) has one colour in
- * all of them, in visual.css.
+ * A mark (`now`, `open`, `done`, `bad`) has one colour in all of them, in visual.css, and what is
+ * `done` a tick too: the primary colour, which `now` has, may be the same green.
  */
 import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { Schemas } from "../../../api/client";
@@ -138,6 +138,11 @@ function ArrayView({ picture, all, width }: ViewProps<"array">) {
           data-outside={small || (window && i >= window.first && i <= window.last) ? undefined : ""}
         >
           {text}
+          {marks[i] === "done" && (
+            <svg className="mc-pic-array-tick" viewBox="-7 -7 14 14" aria-hidden="true">
+              <Tick x={0} y={0} r={7} />
+            </svg>
+          )}
         </span>
       ))}
       {window && (
@@ -165,6 +170,16 @@ function ArrayView({ picture, all, width }: ViewProps<"array">) {
         );
       })}
     </div>
+  );
+}
+
+/** The sign of what is finished, in a corner of it. Its middle is at `x`, `y`, and `r` its half. */
+function Tick({ x, y, r }: { x: number; y: number; r: number }) {
+  return (
+    <g className="mc-pic-tick" transform={`translate(${x} ${y}) scale(${r / 7})`}>
+      <circle r={7} />
+      <path d="M-3.2 0.2L-1 2.6L3.4 -2.4" />
+    </g>
   );
 }
 
@@ -235,6 +250,7 @@ function RowView({ picture, all, width }: ViewProps<"row">) {
             >
               {cell ?? "?"}
             </text>
+            {marks[i] === "done" && <Tick x={(i + 1) * pitch - gap / 2 - 6} y={top + 5} r={6} />}
             <text
               className="mc-pic-axis"
               x={middle(i)}
@@ -271,6 +287,7 @@ function TableView({ picture, all, width }: ViewProps<"table">) {
     17,
   );
   const scale = size / 40;
+  const tick = Math.min(5.5, size * 0.13);
   const left = (j: number) => side + 1 + j * size;
   const topOf = (i: number) => head + i * size;
   const middle = (key: string): Point => {
@@ -339,6 +356,9 @@ function TableView({ picture, all, width }: ViewProps<"table">) {
               >
                 {text}
               </text>
+              {marks[key] === "done" && (
+                <Tick x={left(j + 1) - tick - 3} y={topOf(i) + tick + 3} r={tick} />
+              )}
             </g>
           );
         }),
@@ -418,6 +438,13 @@ function GraphView({ picture, all, width }: ViewProps<"graph">) {
               <text className="mc-pic-mono" x={x} y={y + font * 0.34} fontSize={font}>
                 {text}
               </text>
+              {marks[id] === "done" && (
+                <Tick
+                  x={x + halfWidth * (box ? 1 : Math.SQRT1_2)}
+                  y={y - halfHeight * (box ? 1 : Math.SQRT1_2)}
+                  r={6.5}
+                />
+              )}
             </g>
           );
         })}

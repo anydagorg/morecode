@@ -61,8 +61,10 @@ cheapest_within(flights, "a", 3)["e"]  # 8: by c and d
 ```
 
 At most `k` stops are `k + 1` flights. With n places and no limit, n − 1 rounds are enough, as a
-cheapest way never visits a place twice. That is the *Bellman-Ford* algorithm. If a round after those
-still finds something cheaper, there is a circle whose costs add up to less than 0.
+cheapest way never visits a place twice. That is the *Bellman-Ford* algorithm.
+
+If a round after those n − 1 still finds something cheaper, there is a circle whose costs add up to
+less than 0.
 
 ## Cost
 

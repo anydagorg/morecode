@@ -58,8 +58,9 @@ in_order("ab", [("a", "b"), ("b", "a")])  # []: a circle
 
 A list of words sorted by an unknown alphabet tells you about pairs of letters. Compare each word
 with the next one. Only the **first** place where they differ says something: there, the letter of
-the first word comes before that of the second. Each pair is an edge, and the order of the letters is
-the alphabet.
+the first word comes before that of the second.
+
+Each pair is an edge, and the order of the letters is the alphabet.
 
 If there is no such place, the shorter word has to come first. When it does not, the list is wrong.
 

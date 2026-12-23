@@ -82,8 +82,10 @@ the end `tail` needs no care here: the last node taken is the last of its own li
 ## Cost
 
 Two lists take **O(n) time, O(1) space**. Merging k lists with n nodes in all takes O(n log k) time,
-as the heap holds at most k fronts. Merging them one after the other goes over the first nodes again
-and again, O(n × k). Merging them in pairs, and then the results in pairs, is O(n log k) too.
+as the heap holds at most k fronts.
+
+Merging them one after the other goes over the first nodes again and again, O(n × k). Merging them
+in pairs, and then the results in pairs, is O(n log k) too.
 
 ## Common mistakes
 

@@ -7,7 +7,7 @@ def days_until_warmer(temps):
     days = [0] * len(temps)
     waiting = []
     show(
-        "For each day: how many days until a warmer one? A day that has no answer yet waits on a stack, in blue.",
+        "For each day: how many days until a warmer one? A day that has no answer yet waits on a stack, marked.",
         array(temps),
         **facts(temps, waiting, []),
     )
@@ -61,7 +61,7 @@ assert days == [
 left = [i for i, d in enumerate(days) if not d]
 show(
     f"The answers are {', '.join(map(str, days[:-1]))} and {days[-1]}. {temps[left[0]]} and {temps[left[1]]} still "
-    "wait, in blue: no warmer day came, so they keep 0. Each day went on once and came off at most once.",
+    "wait, marked: no warmer day came, so they keep 0. Each day went on once and came off at most once.",
     array(temps, open=left, done=[i for i, d in enumerate(days) if d]),
     days=" ".join(map(str, days)),
 )

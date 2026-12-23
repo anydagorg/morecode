@@ -45,7 +45,7 @@ def within(nodes):
 
 assert all(turns[a] < turns[b] for a, b in edges) and others == ["e", "f"]
 still(
-    "One graph, three questions. What is connected: two groups, blue and green. How many steps from a: "
+    "One graph, three questions. What is connected: two groups, one marked and one with ticks. How many steps from a: "
     "the number beside each node it can reach. What comes first, if an arrow means before: the place of "
     "each node in the order.",
     column(plain.draw(open=within(group), done=within(others)), title="Connected?"),

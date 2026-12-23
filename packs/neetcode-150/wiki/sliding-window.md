@@ -54,5 +54,7 @@ longest_within([1, 2, 1, 2, 3, 4, 1, 1], 6)  # 4: 1 + 2 + 1 + 2
 
 The longest and shortest kind needs a rule with a direction: adding an item only ever pushes the
 window one way, and removing one pushes it back. "No letter twice" is such a rule, as another letter
-can only break it. Sums with negative numbers are not: the next number may make the sum larger or
-smaller. Use [prefix sums](wiki:prefix-sums) there.
+can only break it.
+
+Sums with negative numbers have no such rule: the next number may make the sum larger or smaller. Use [prefix
+sums](wiki:prefix-sums) there.
