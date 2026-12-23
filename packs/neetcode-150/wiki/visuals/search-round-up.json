@@ -1,0 +1,7 @@
+{
+  "caption": "A pile of 5 at speed 3. Each banana shows the hour in which it is eaten.",
+  "columns": [
+    {"title": "Rounded down: 1 hour", "pictures": [{"kind": "array", "cells": ["1", "1", "1", "?", "?"], "marks": {"3": "bad", "4": "bad"}}], "note": "`5 // 3 = 1`. Two are left over."},
+    {"title": "Rounded up: 2 hours", "pictures": [{"kind": "array", "cells": ["1", "1", "1", "2", "2"], "marks": {"0": "done", "1": "done", "2": "done", "3": "done", "4": "done"}}], "note": "`(5 + 3 - 1) // 3 = 2`. All are eaten."}
+  ]
+}

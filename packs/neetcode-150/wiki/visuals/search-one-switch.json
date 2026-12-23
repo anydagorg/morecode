@@ -1,0 +1,7 @@
+{
+  "caption": "Halving needs answers that switch once. Then one guess tells you about a whole side.",
+  "columns": [
+    {"title": "Eat faster: it can only help", "pictures": [{"kind": "row", "cells": ["no", "no", "yes", "yes", "yes"], "names": ["1", "2", "3", "4", "5"], "top": "6 hours enough?", "below": "speed", "marks": {"0": "bad", "1": "bad", "2": "done", "3": "done", "4": "done"}}], "note": "A no at 2 is a no for 1 as well."},
+    {"title": "8 people in larger groups: it may not", "pictures": [{"kind": "row", "cells": ["yes", "yes", "no", "yes", "no"], "names": ["1", "2", "3", "4", "5"], "top": "nobody left over?", "below": "group size", "marks": {"0": "done", "1": "done", "2": "bad", "3": "done", "4": "bad"}}], "note": "A no at 3 says nothing about 2 or 4."}
+  ]
+}
