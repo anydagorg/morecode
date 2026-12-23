@@ -2476,6 +2476,21 @@
           }
         }
       },
+      "BarsPicture": {
+        "type": "object",
+        "description": "Numbers to compare, drawn to scale.",
+        "required": [
+          "bars"
+        ],
+        "properties": {
+          "bars": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PictureBar"
+            }
+          }
+        }
+      },
       "Card": {
         "type": "object",
         "description": "A flashcard, and where it stands. Days are calendar days where the user is.",
@@ -3605,6 +3620,28 @@
           }
         }
       },
+      "Icon": {
+        "type": "string",
+        "description": "`block` is a box of the size its place gives, and `none` is words alone.",
+        "enum": [
+          "server",
+          "database",
+          "cache",
+          "browser",
+          "phone",
+          "balancer",
+          "queue",
+          "person",
+          "file",
+          "table",
+          "clock",
+          "shield",
+          "cdn",
+          "key",
+          "block",
+          "none"
+        ]
+      },
       "IfPassed": {
         "oneOf": [
           {
@@ -4586,6 +4623,69 @@
                 }
               }
             ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ScenePicture"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "scene"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BarsPicture"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "bars"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RecordsPicture"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "records"
+                    ]
+                  }
+                }
+              }
+            ]
           }
         ]
       },
@@ -4619,6 +4719,47 @@
           },
           "to": {
             "type": "string"
+          }
+        }
+      },
+      "PictureBar": {
+        "type": "object",
+        "required": [
+          "name",
+          "value",
+          "text"
+        ],
+        "properties": {
+          "icon": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Icon"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mark": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Mark"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string",
+            "description": "The value as it is written."
+          },
+          "value": {
+            "type": "number",
+            "format": "double"
           }
         }
       },
@@ -5220,6 +5361,62 @@
           }
         }
       },
+      "RecordsPicture": {
+        "type": "object",
+        "description": "The rows of a table, with one column looked at.",
+        "required": [
+          "cols",
+          "rows",
+          "marks",
+          "notes"
+        ],
+        "properties": {
+          "cols": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "focus": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The index of the column looked at.",
+            "minimum": 0
+          },
+          "marks": {
+            "type": "object",
+            "description": "By the index of a row.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Mark"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "notes": {
+            "type": "object",
+            "description": "By the index of a row: what happened to it.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
       "ResetAnswer": {
         "type": "object",
         "description": "What a reset did.",
@@ -5738,6 +5935,396 @@
           "degraded"
         ]
       },
+      "SceneHop": {
+        "type": "object",
+        "required": [
+          "wire",
+          "back"
+        ],
+        "properties": {
+          "back": {
+            "type": "boolean",
+            "description": "Whether it goes from the end of the wire to its start."
+          },
+          "wire": {
+            "type": "string"
+          }
+        }
+      },
+      "SceneLayout": {
+        "type": "object",
+        "description": "Where everything is, in pixels from the top left.",
+        "required": [
+          "width",
+          "height",
+          "places",
+          "routes"
+        ],
+        "properties": {
+          "height": {
+            "type": "number",
+            "format": "double"
+          },
+          "places": {
+            "type": "object",
+            "description": "By part: all of them.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ScenePlace"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "routes": {
+            "type": "object",
+            "description": "By wire. One that is left out is not drawn in this layout.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SceneRoute"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "width": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "SceneMove": {
+        "type": "object",
+        "description": "Something that travels along wires, one after the other.",
+        "required": [
+          "along",
+          "round"
+        ],
+        "properties": {
+          "along": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SceneHop"
+            }
+          },
+          "ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Milliseconds, when the length of the way does not say them.",
+            "minimum": 0
+          },
+          "round": {
+            "type": "boolean",
+            "description": "Whether it comes back the same way."
+          },
+          "tag": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ScenePart": {
+        "type": "object",
+        "required": [
+          "id",
+          "icon",
+          "caches",
+          "big"
+        ],
+        "properties": {
+          "big": {
+            "type": "boolean",
+            "description": "Whether the name is a figure, drawn large."
+          },
+          "caches": {
+            "type": "boolean",
+            "description": "Whether it has a small cache of its own at its corner."
+          },
+          "icon": {
+            "$ref": "#/components/schemas/Icon"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "ScenePicture": {
+        "type": "object",
+        "description": "Flat parts joined by wires, in a wide layout and a narrow one.",
+        "required": [
+          "wide",
+          "parts",
+          "wires",
+          "marks",
+          "filled",
+          "badges",
+          "values",
+          "back",
+          "hidden",
+          "moves"
+        ],
+        "properties": {
+          "back": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The wires whose arrow points from their end to their start."
+          },
+          "badges": {
+            "type": "object",
+            "description": "By part: what just happened there.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SceneTag"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "filled": {
+            "type": "object",
+            "description": "By part: how many of a cache's three slots hold something, or whether a block is full.",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "hidden": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The wires that are not there at this moment."
+          },
+          "marks": {
+            "type": "object",
+            "description": "By part or wire `id`.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Mark"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "moves": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SceneMove"
+            },
+            "description": "What travels, all at once, before the picture is as it says."
+          },
+          "narrow": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SceneLayout",
+                "description": "`null` when the wide one is for every width."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScenePart"
+            }
+          },
+          "values": {
+            "type": "object",
+            "description": "By part: what it holds.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SceneTag"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "wide": {
+            "$ref": "#/components/schemas/SceneLayout"
+          },
+          "wires": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SceneWire"
+            }
+          }
+        }
+      },
+      "ScenePlace": {
+        "type": "object",
+        "required": [
+          "x",
+          "y",
+          "scale",
+          "beside"
+        ],
+        "properties": {
+          "badge": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Spot",
+                "description": "The middle of its badge, from its own."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "beside": {
+            "type": "boolean",
+            "description": "Whether its words are beside it, rather than under it."
+          },
+          "scale": {
+            "type": "number",
+            "format": "double"
+          },
+          "size": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Spot",
+                "description": "Of a block: its width and height."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "value": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Spot",
+                "description": "The middle of its value, from its own."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "x": {
+            "type": "number",
+            "format": "double",
+            "description": "Of its middle."
+          },
+          "y": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "SceneRoute": {
+        "type": "object",
+        "required": [
+          "points"
+        ],
+        "properties": {
+          "label": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Spot",
+                "description": "Where its label starts, on the label's base line."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Spot"
+            },
+            "description": "From its start to its end, with the corners between."
+          }
+        }
+      },
+      "SceneTag": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "mark": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Mark"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "SceneWire": {
+        "type": "object",
+        "required": [
+          "id",
+          "plain"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "plain": {
+            "type": "boolean",
+            "description": "Whether it has no arrow head."
+          },
+          "width": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Set when its width says how much goes through it.",
+            "minimum": 0
+          }
+        }
+      },
       "Score": {
         "type": "object",
         "description": "An attempt's score.",
@@ -6174,6 +6761,23 @@
           "to": {
             "type": "integer",
             "minimum": 0
+          }
+        }
+      },
+      "Spot": {
+        "type": "object",
+        "required": [
+          "x",
+          "y"
+        ],
+        "properties": {
+          "x": {
+            "type": "number",
+            "format": "double"
+          },
+          "y": {
+            "type": "number",
+            "format": "double"
           }
         }
       },
@@ -6923,6 +7527,13 @@
           "pictures"
         ],
         "properties": {
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Under the pictures, as a caption is written."
+          },
           "pictures": {
             "type": "array",
             "items": {
@@ -6955,14 +7566,17 @@
       },
       "VisualPlayer": {
         "type": "object",
-        "description": "An animation to step through, beside the code it explains.",
+        "description": "An animation to step through, beside the code it explains when there is some.",
         "required": [
-          "code",
           "steps"
         ],
         "properties": {
           "code": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` when it is not about code: it then plays by itself once, when it is reached."
           },
           "steps": {
             "type": "array",
@@ -6996,14 +7610,14 @@
               "format": "int32",
               "minimum": 0
             },
-            "description": "The lines of the code it is about, from 1."
+            "description": "The lines of the code it is about, from 1; none without code."
           },
           "picture": {
             "$ref": "#/components/schemas/Picture"
           },
           "say": {
             "type": "string",
-            "description": "The caption: text with `` `code` `` in it."
+            "description": "The caption: text with `` `code` `` and `**strong**` in it."
           }
         }
       },

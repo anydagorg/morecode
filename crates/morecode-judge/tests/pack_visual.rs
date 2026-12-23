@@ -50,6 +50,9 @@ fn kind(picture: &Picture) -> &'static str {
         Picture::Table(_) => "table",
         Picture::Graph(graph) if graph.calls.is_some() => "graph with calls",
         Picture::Graph(_) => "graph",
+        Picture::Scene(_) => "scene",
+        Picture::Bars(_) => "bars",
+        Picture::Records(_) => "records",
     }
 }
 
@@ -81,9 +84,16 @@ fn the_example_pack_shows_one_of_each_kind() {
     }
     assert_eq!(
         animated,
-        BTreeSet::from(["array", "row", "table", "graph", "graph with calls"])
+        BTreeSet::from([
+            "array",
+            "row",
+            "table",
+            "graph",
+            "graph with calls",
+            "scene"
+        ])
     );
-    assert_eq!(still, BTreeSet::from(["array", "graph"]));
+    assert_eq!(still, BTreeSet::from(["array", "graph", "bars", "records"]));
     // No fixture is left out of the pages.
     assert_eq!(shown.len(), fixtures().len());
 }
@@ -260,6 +270,118 @@ fn what_is_wrong_is_said_with_its_step() {
     );
 }
 
+/// What is wrong with the scene of the example pack after `change` of its layout `name` in every
+/// step, so that the steps keep one shape.
+fn scene(name: &str, change: impl Fn(&mut Json)) -> Vec<String> {
+    let mut found = reasons("cache-miss", |v| {
+        for step in v["steps"].as_array_mut().unwrap() {
+            change(&mut step["picture"][name]);
+        }
+    });
+    // One step says it as well as another.
+    found.retain(|reason| reason.starts_with("step 2: "));
+    found
+}
+
+#[test]
+fn an_animation_without_code_has_no_lines_and_few_steps() {
+    let miss = |change: fn(&mut Json)| reasons("cache-miss", change);
+    assert_eq!(miss(|_| ()), [""; 0]);
+    assert_eq!(
+        miss(|v| v["steps"][0]["lines"] = json!([1])),
+        ["step 1: lines has 1, and there is no code"]
+    );
+    assert_eq!(
+        miss(|v| {
+            let step = v["steps"][0].clone();
+            v["steps"] = json!(vec![step; 13]);
+        }),
+        ["steps: 13 steps, expected 2 to 12"]
+    );
+    assert_eq!(
+        miss(|v| v["steps"][0]["say"] = json!("A **miss")),
+        ["step 1: say has a ** that is not closed"]
+    );
+    // Two stars in code are a power.
+    assert_eq!(miss(|v| v["steps"][0]["say"] = json!("`2 ** 3`")), [""; 0]);
+}
+
+#[test]
+fn what_a_scene_draws_over_something_else_is_found_in_each_layout() {
+    assert_eq!(
+        scene("wide", |l| l["places"]["cache"]["y"] = json!(150)),
+        [
+            "step 2: wide: the drawing of `db` is over the drawing of `cache`",
+            "step 2: wide: the drawing of `db` is over the text of `cache`",
+            "step 2: wide: the text of `db` is over the text of `cache`",
+        ]
+    );
+    assert_eq!(
+        scene("narrow", |l| l["places"]["app"]["x"] = json!(10)),
+        [
+            "step 2: narrow: the drawing of `app` leaves the scene",
+            "step 2: narrow: the text of `app` leaves the scene",
+        ]
+    );
+    assert_eq!(
+        scene("wide", |l| l["routes"]["ask"]["points"] =
+            json!([{"x": 10, "y": 120}, {"x": 300, "y": 120}])),
+        ["step 2: wide: the wire `ask` runs over the drawing of `app`"]
+    );
+    assert_eq!(
+        scene("wide", |l| l["routes"]["ask"] = l["routes"]["read"].clone()),
+        ["step 2: wide: the wires `ask` and `read` run on top of each other"]
+    );
+    assert_eq!(
+        scene("narrow", |l| l["width"] = json!(700)),
+        [
+            "step 2: narrow: is 700 × 330; the width goes from 160 to 360 and the height from 40 to 480"
+        ]
+    );
+    assert_eq!(
+        scene("wide", |l| {
+            l["places"].as_object_mut().unwrap().remove("db");
+        }),
+        ["step 2: wide: `db` has no place"]
+    );
+}
+
+#[test]
+fn what_a_scene_names_is_there() {
+    let picture =
+        |change: fn(&mut Json)| reasons("cache-miss", |v| change(&mut v["steps"][1]["picture"]));
+    assert_eq!(
+        picture(|p| p["marks"] = json!({"asks": "now"})),
+        ["step 2: marks names `asks`, which is not in the picture"]
+    );
+    assert_eq!(
+        picture(|p| p["hidden"] = json!(["ask"])),
+        ["step 2: a move goes along `ask`, which is hidden"]
+    );
+    assert_eq!(
+        picture(|p| p["filled"] = json!({"cache": 4})),
+        ["step 2: `cache` has 4 slots filled of 3"]
+    );
+    assert!(picture(|p| p["parts"][0]["icon"] = json!("robot"))[0].contains("unknown variant"));
+    let times = |c: usize, change: fn(&mut Json)| {
+        reasons("read-times", |v| {
+            change(&mut v["columns"][c]["pictures"][0])
+        })
+    };
+    assert_eq!(
+        times(0, |p| p["bars"][1]["value"] = json!(-1)),
+        ["column 1, picture 1: the bar `Cache` is below 0"]
+    );
+    assert_eq!(
+        times(1, |p| p["rows"][0] = json!(["feed"])),
+        ["column 2, picture 1: a row has not 2 cells, as `cols` has"]
+    );
+    assert_eq!(
+        times(1, |p| p["focus"] = json!(2)),
+        ["column 2, picture 1: focus is no column"]
+    );
+}
+
 /// What is wrong with the list being reversed when its step `step`, from 0, has these edges.
 fn linked(step: usize, edges: &[(&str, &str)]) -> Vec<String> {
     reasons("reverse-list", |v| {
@@ -359,10 +481,11 @@ fn any_json() -> impl Strategy<Value = Json> {
         any::<bool>().prop_map(Json::from),
         (-2i64..20).prop_map(Json::from),
         Just(json!(1e300)),
-        "(now|done|0|1|0,1|a|a-b|array|row|table|graph|`|é\n)".prop_map(Json::from),
+        "(now|done|0|1|0,1|a|a-b|array|row|table|graph|scene|bars|records|app|ask|cache|`|\\*\\*|é\n)".prop_map(Json::from),
     ];
     let key = "(steps|columns|code|say|lines|facts|picture|pictures|kind|cells|window|first|last|\
-                pointers|marks|nodes|edges|id|text|x|y|from|to|rows|cols|names|0|a)";
+                pointers|marks|nodes|edges|id|text|x|y|from|to|rows|cols|names|0|a|\
+                parts|wires|wide|narrow|places|routes|points|moves|along|bars|focus|notes)";
     leaf.prop_recursive(5, 40, 5, move |inner| {
         prop_oneof![
             prop::collection::vec(inner.clone(), 0..5).prop_map(Json::from),

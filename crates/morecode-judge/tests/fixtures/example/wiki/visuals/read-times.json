@@ -1,0 +1,7 @@
+{
+  "caption": "A cache is fast because it is small, so it has to choose what to keep.",
+  "columns": [
+    {"title": "One read", "pictures": [{"kind": "bars", "bars": [{"name": "Database", "value": 50, "text": "50 ms", "icon": "database"}, {"name": "Cache", "value": 1, "text": "1 ms", "icon": "cache", "mark": "now"}]}], "note": "The same row, **50 times** faster."},
+    {"title": "A full cache", "pictures": [{"kind": "records", "cols": ["key", "last read"], "rows": [["feed", "2 min"], ["cart", "30 min"]], "marks": {"1": "bad"}, "notes": {"1": "dropped"}, "focus": 1}]}
+  ]
+}

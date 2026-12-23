@@ -33,3 +33,15 @@ for i, x in enumerate(nums):
 ![The calls made by ways(5)](visuals/repeated-calls.json)
 
 ![Filling a table for the longest common subsequence of ace and abcde](visuals/common-letters.json)
+
+## Remembering for others
+
+A cache is a hash map that many servers share.
+
+![A read that misses the cache](visuals/cache-miss.json)
+
+![What a read costs, and which key goes](visuals/read-times.json)
+
+> **More detail.**
+>
+> - The same words are a plain quote to a reader that cannot fold them.

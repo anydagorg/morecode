@@ -1,11 +1,13 @@
 /*
  * One moment of a visual, drawn for the width there is: an array with its window, a table of one
- * row or of two sides, a tree or a graph. A mark (`now`, `open`, `done`, `bad`) has one colour in
+ * row or of two sides, a tree or a graph, and the pictures of a system (SceneView.tsx, Figures.tsx).
+ * A mark (`now`, `open`, `done`, `bad`) has one colour in
  * all of them, in visual.css.
  */
 import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { Schemas } from "../../../api/client";
 import { useTextScale } from "../../../theme/ThemeProvider";
+import { BarsView, RecordsView } from "./Figures";
 import {
   ARC_TOP,
   arcHeight,
@@ -19,6 +21,7 @@ import {
   type Point,
   towards,
 } from "./geometry";
+import { type Motion, SceneView } from "./SceneView";
 
 export type Picture = Schemas["Picture"];
 type Kind<K extends Picture["kind"]> = Extract<Picture, { kind: K }>;
@@ -46,8 +49,19 @@ function useWidth() {
   return [ref, width] as const;
 }
 
-/** Draws `picture`. `all` are the pictures it takes turns with, whose size it shares. */
-export function PictureView({ picture, all }: { picture: Picture; all: readonly Picture[] }) {
+/**
+ * Draws `picture`. `all` are the pictures it takes turns with, whose size it shares. With `motion` a
+ * scene first shows what travels in it.
+ */
+export function PictureView({
+  picture,
+  all,
+  motion,
+}: {
+  picture: Picture;
+  all: readonly Picture[];
+  motion?: Motion | undefined;
+}) {
   const [ref, width] = useWidth();
   // The drawing grows with the app's text (visual.css), so it has that much less room.
   const scale = useTextScale();
@@ -58,12 +72,17 @@ export function PictureView({ picture, all }: { picture: Picture; all: readonly 
       style={{ marginInline: -GUTTER, paddingInline: GUTTER }}
       aria-hidden="true"
     >
-      {draw(picture, all, width / scale)}
+      {draw(picture, all, width / scale, motion)}
     </div>
   );
 }
 
-function draw(picture: Picture, all: readonly Picture[], width: number): ReactNode {
+function draw(
+  picture: Picture,
+  all: readonly Picture[],
+  width: number,
+  motion: Motion | undefined,
+): ReactNode {
   const alike = <K extends Picture["kind"]>(kind: K) =>
     all.filter((one): one is Kind<K> => one.kind === kind);
   switch (picture.kind) {
@@ -75,6 +94,12 @@ function draw(picture: Picture, all: readonly Picture[], width: number): ReactNo
       return <TableView picture={picture} all={alike("table")} width={width} />;
     case "graph":
       return <GraphView picture={picture} all={alike("graph")} width={width} />;
+    case "scene":
+      return <SceneView picture={picture} width={width} motion={motion} />;
+    case "bars":
+      return <BarsView picture={picture} />;
+    case "records":
+      return <RecordsView picture={picture} />;
   }
 }
 

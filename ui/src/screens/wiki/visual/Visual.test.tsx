@@ -5,8 +5,8 @@ import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest"
 import type { Schemas } from "../../../api/client";
 import { visuals } from "../../../api/mockVisuals";
 import { Markdown } from "../../workspace/Markdown";
-import { graphPlayer, player, still } from "./arbitrary";
-import { STEP_MS } from "./player";
+import { graphPlayer, plainPlayer, player, still } from "./arbitrary";
+import { readMs, STEP_MS } from "./player";
 import { Visual } from "./Visual";
 
 const consoleError = vi.spyOn(console, "error");
@@ -27,7 +27,7 @@ const click = (name: string) => fireEvent.click(button(name));
 const slider = () => screen.getByRole<HTMLInputElement>("slider", { name: "Step" });
 const said = () => document.querySelector("[aria-live]")?.textContent;
 const count = () => screen.getByText(/^Step \d+ of \d+$/).textContent;
-const plain = (text?: string) => text?.replaceAll("`", "");
+const plain = (text?: string) => text?.replaceAll("`", "").replaceAll("**", "");
 
 test("an animation shows a step's picture, its caption and its lines of the code", () => {
   show(fixture("longest-window"), "The longest window");
@@ -218,6 +218,107 @@ test("plays only when asked to, stops at the end, and plays again from the start
   expect(count()).toBe("Step 2 of 12");
 });
 
+/** Lets the test say what is in view, and the system whether things may move. */
+function viewer({ still = false } = {}) {
+  const watched: { element: Element; say: (seen: boolean) => void }[] = [];
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(private readonly tell: (entries: unknown[]) => void) {}
+      observe(element: Element) {
+        const say = (seen: boolean) =>
+          this.tell([
+            {
+              rootBounds: { height: 900 },
+              intersectionRect: { height: 200 },
+              intersectionRatio: seen ? 1 : 0,
+            },
+          ]);
+        watched.push({ element, say });
+      }
+      disconnect() {
+        watched.splice(0, watched.length, ...watched.filter((one) => one.element.isConnected));
+      }
+    },
+  );
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: still && query.includes("reduced-motion"),
+  }));
+  onTestFinished(() => void vi.unstubAllGlobals());
+  return (seen: boolean) => act(() => watched.at(-1)?.say(seen));
+}
+
+test("an animation without code plays by itself once it is in view, and then waits", () => {
+  vi.useFakeTimers();
+  const see = viewer();
+  show(fixture("cache-miss"));
+  const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+  wait(60_000);
+  expect(count()).toBe("Step 1 of 3");
+  expect(button("Play")).toBeTruthy();
+  see(true);
+  expect(button("Pause")).toBeTruthy();
+  // Nothing moves in the first step: it stays for the time to read it.
+  const [first] = steps("cache-miss");
+  wait(readMs(first?.say ?? "") - 1);
+  expect(count()).toBe("Step 1 of 3");
+  wait(1);
+  expect(count()).toBe("Step 2 of 3");
+  // On its way, and not there yet.
+  wait(100);
+  expect(document.querySelectorAll(".mc-travellers circle")).toHaveLength(1);
+  expect(document.querySelector(".mc-tag[data-mark='bad']")).toBeNull();
+  wait(2500);
+  expect(document.querySelector(".mc-travellers")).toBeNull();
+  expect(document.querySelector(".mc-tag[data-mark='bad']")?.textContent).toBe("miss");
+  wait(20_000);
+  wait(20_000);
+  expect(count()).toBe("Step 3 of 3");
+  expect(button("Again")).toBeTruthy();
+  see(false);
+  see(true);
+  wait(60_000);
+  expect(count()).toBe("Step 3 of 3");
+});
+
+test("where the system asks for no movement, nothing plays or moves unless it is asked to", () => {
+  vi.useFakeTimers();
+  const see = viewer({ still: true });
+  show(fixture("cache-miss"));
+  see(true);
+  act(() => void vi.advanceTimersByTime(60_000));
+  expect(count()).toBe("Step 1 of 3");
+  click("Next");
+  expect(document.querySelector(".mc-travellers")).toBeNull();
+  expect(document.querySelector(".mc-tag[data-mark='bad']")?.textContent).toBe("miss");
+});
+
+test("a drawing of a system says in words what it shows", () => {
+  show(fixture("read-times"));
+  const figure = screen.getByRole("figure");
+  const words = [...figure.querySelectorAll(".mc-sr-only")].map((one) => one.textContent);
+  expect(words).toEqual([
+    "Database: 50 ms; Cache: 1 ms",
+    "key, last read; feed, 2 min; cart, 30 min",
+  ]);
+  expect(figure.querySelector(".mc-still-note b")?.textContent).toBe("50 times");
+});
+
+test("a quote that starts with More detail is a fold, and any other is a quote", () => {
+  const text =
+    "> **More detail.**\n>\n> - One\n> - Two\n\n> **More detail.** In a sentence.\n\n> Said.";
+  const { container } = render(<Markdown text={text} />);
+  const fold = container.querySelector("details");
+  expect(fold?.open).toBe(false);
+  expect(fold?.querySelector("summary")?.textContent).toBe("More detail");
+  expect([...(fold?.querySelectorAll("li") ?? [])].map((li) => li.textContent)).toEqual([
+    "One",
+    "Two",
+  ]);
+  expect(fold?.textContent).not.toContain("More detail.");
+  expect(container.querySelectorAll("blockquote")).toHaveLength(2);
+});
+
 test("the arrow keys step it, from the figure and from its buttons", () => {
   show(fixture("fewest-coins"));
   const figure = screen.getByRole("figure");
@@ -264,7 +365,7 @@ test("a still drawing has its pictures and its caption, and nothing to press", (
 
 test("any valid data draws, at every step", () => {
   fc.assert(
-    fc.property(fc.oneof(player, still), (visual) => {
+    fc.property(fc.oneof(player, plainPlayer, still), (visual) => {
       const { container } = show({ visual });
       expect(container.querySelector(".mc-visual-broken")).toBeNull();
       if ("steps" in visual) {
@@ -306,7 +407,7 @@ test("data that is wrong never blanks the page around it", () => {
   const wrong = fc.oneof(
     anything,
     fc
-      .tuple(fc.oneof(player, still), fc.nat(), anything)
+      .tuple(fc.oneof(player, plainPlayer, still), fc.nat(), anything)
       .map(([visual, at, by]) => spoilt(visual, at, by)),
   );
   fc.assert(

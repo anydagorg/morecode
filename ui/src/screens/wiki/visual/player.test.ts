@@ -1,6 +1,15 @@
 import fc from "fast-check";
 import { expect, test } from "vitest";
-import { advance, type PlayerAction, type PlayerState, START } from "./player";
+import {
+  advance,
+  advancePlain,
+  PLAIN_START,
+  type PlainAction,
+  type PlainState,
+  type PlayerAction,
+  type PlayerState,
+  START,
+} from "./player";
 
 const steps = fc.integer({ min: 2, max: 60 });
 const action = (count: number): fc.Arbitrary<PlayerAction> =>
@@ -60,6 +69,53 @@ test("playing goes through every step once, and Again from the first", () => {
       expect(shown).toEqual(Array.from({ length: count }, (_, i) => i));
       expect(advance(state, { type: "play" }, count)).toEqual({ at: 0, playing: true });
       expect(advance(state, { type: "tick" }, count)).toBe(state);
+    }),
+  );
+});
+
+const usedPlain = steps.chain((count) =>
+  fc.record({
+    count: fc.constant(count),
+    state: fc
+      .array(fc.oneof(action(count), fc.constant<PlainAction>({ type: "arrive" })), {
+        maxLength: 80,
+      })
+      .map((actions) =>
+        actions.reduce((state: PlainState, one) => advancePlain(state, one, count), PLAIN_START),
+      ),
+  }),
+);
+
+test("without code, playing begins with what moves in the first step, and goes through all", () => {
+  fc.assert(
+    fc.property(steps, (count) => {
+      let state = advancePlain(PLAIN_START, { type: "play" }, count);
+      const shown = [state.at];
+      while (state.playing) {
+        expect(state.arrived).toBe(false);
+        state = advancePlain(state, { type: "arrive" }, count);
+        state = advancePlain(state, { type: "tick" }, count);
+        shown.push(state.at);
+      }
+      expect(shown).toEqual(Array.from({ length: count }, (_, i) => i));
+      expect(state.turn).toBe(count);
+    }),
+  );
+});
+
+test("a step begins again only when another one is shown, and stopping it settles it", () => {
+  fc.assert(
+    fc.property(usedPlain, ({ count, state }) => {
+      for (const type of ["back", "next"] as const) {
+        const next = advancePlain(state, { type }, count);
+        expect(next.playing).toBe(false);
+        expect(next.turn).toBe(next.at === state.at ? state.turn : state.turn + 1);
+        expect(next.arrived).toBe(next.at === state.at);
+      }
+      if (state.playing) {
+        const paused = advancePlain(state, { type: "play" }, count);
+        expect(paused).toEqual({ ...state, playing: false, arrived: true });
+      }
     }),
   );
 });
