@@ -10,14 +10,24 @@ problems = [
 +++
 
 In a binary search tree, **everything** on the left of a node is smaller than it, and everything on
-the right is larger. Not only its two children: the whole of each side.
+the right is larger. That holds for the whole of each side, beyond the two children.
 
 ![Checking each node of a tree against the limits its ancestors set](visuals/search-tree-limits.json)
 
-That one rule gives you two tools:
+## Why a whole side can go
 
-- **Search.** Compare with the node, and one whole side is out of the question. Go down the other.
-- **Sorted order.** Walk left side, node, right side, and the values come from smallest to largest.
+![Looking for 7 in a tree with no order and in a search tree](visuals/trees-one-side-left.json)
+
+**Search.** Compare with the node, and one whole side is out of the question. Go down the other. It
+takes **O(h) time** for height h: O(log n) in a balanced tree, but O(n) in a chain.
+
+**Sorted order.** The same rule gives a second tool. Walk left side, node, right side, and the
+values come from smallest to largest.
+
+> **More detail.**
+>
+> The sorted walk takes O(n) for all values, or O(h + k) for the first `k`. It keeps at most O(h)
+> nodes waiting.
 
 ## The example in code
 
@@ -43,15 +53,21 @@ is_search_tree(TreeNode(5, left, right))  # False: 4 is on the right of 5
 
 ## Use it when
 
-- The problem says "binary search tree" or "BST". If your solution never uses the order, look again:
-  there is usually a faster one.
-- You need the `k`-th smallest, the next larger value, or everything between two values.
+- The problem says "binary search tree" or "BST".
+- You need the `k`-th smallest or the next larger value.
+- You need everything between two values.
 
-In a tree without that order you can't leave a side out: use a plain
-[depth-first](wiki:trees-depth-first) walk. For a sorted list, use
-[binary search](wiki:binary-search).
+> **More detail.**
+>
+> If your solution never uses the order, look again: there is usually a faster one.
+>
+> In a tree without that order you can't leave a side out: use a plain
+> [depth-first](wiki:trees-depth-first) walk. For a sorted list, use
+> [binary search](wiki:binary-search).
 
 ## Template
+
+`where_they_part` is a search for two values at once. `in_order` is the sorted walk.
 
 ```python
 def where_they_part(root, low, high):
@@ -81,17 +97,10 @@ def in_order(root):
 `in_order` gives one value at a time, so the `k`-th smallest can stop after `k`. It also checks a
 search tree in another way: each value must be larger than the one before.
 
-## Cost
-
-A search takes **O(h) time** for height h: O(log n) in a balanced tree, but O(n) in a chain. The
-sorted walk takes O(n) for all values, or O(h + k) for the first `k`. It keeps at most O(h) nodes
-waiting.
-
 ## Common mistakes
 
-- Comparing each node with its children only. In the animation, `4` is fine below `8` but not below
-  `5`.
+![A node compared with its parent only, and with every limit from above](visuals/trees-parent-or-limits.json)
+
 - Accepting equal values. In these problems all values are different, so use `<`, not `<=`.
-- Starting with limits such as 0 or 10,000, which a value may reach. Use `float("-inf")` and
-  `float("inf")`.
+- Starting with limits a value may reach, such as 0 or 10,000. Use `float("-inf")` and `float("inf")`.
 - Taking O(log n) for granted. Nothing promises that the tree is balanced.

@@ -14,17 +14,31 @@ When a row starts, the queue holds exactly that row, so its length says how many
 
 ![Collecting the rows of a tree with a queue](visuals/tree-levels.json)
 
-This is also called breadth-first search. Nearer nodes always come before deeper ones, so the first
-match you meet is the nearest to the root.
+## Why the first match is the nearest
+
+![The first leaf met depth-first, and the first one met level by level](visuals/trees-nearest-first.json)
+
+Nearer nodes always come before deeper ones, so you can stop at the first match. Every node is
+visited once at most: **O(n) time**. The space is the widest row.
+
+> **More detail.**
+>
+> This walk is also called **breadth-first search**.
+>
+> In a full tree the widest row is the last one, with about half of all the nodes.
 
 ## Use it when
 
-- The question says "level", "row", "depth by depth" or "seen from the side".
-- You want the nearest something, such as the leaf closest to the root. Stop at the first one.
+- The question says "level", "row" or "depth by depth".
+- It asks what is "seen from the side".
+- You want the nearest something, such as the leaf closest to the root.
 
-When a node's answer needs the answers of its children, go [depth-first](wiki:trees-depth-first).
-For the fewest steps in a graph, do the same walk with a set of visited nodes: see
-[Fewest steps](wiki:fewest-steps).
+> **More detail.**
+>
+> When a node's answer needs the answers of its children, go [depth-first](wiki:trees-depth-first).
+>
+> For the fewest steps in a graph, do the same walk with a set of visited nodes: see
+> [Fewest steps](wiki:fewest-steps).
 
 ## Template
 
@@ -55,16 +69,13 @@ root = TreeNode(1, left, TreeNode(3))
 Most questions are then one line about a row: all its values, its last node, its largest value, or
 how many rows there are.
 
-## Cost
-
-**O(n) time**, every node once. Space is the widest row. In a full tree that is the last one, with
-about half of all the nodes.
-
 ## Common mistakes
+
+![The view from the right side, by right children only and by the last node of each row](visuals/trees-right-side-view.json)
+
+`4` and `5` are in the left half of the tree, and are seen all the same.
 
 - Forgetting that the root may be `None`. The queue must then start empty.
 - Adding children without asking whether they are there.
-- Following only right children to find the view from the right. In the animation, `4` and `5` are
-  in the left half and are seen all the same.
-- `queue.pop(0)` on a list. It moves every other item, so it is O(n) each time. Use a
+- `queue.pop(0)` on a list moves every other item: O(n) each time. Use a
   [deque](wiki:python-for-interviews#collections) and `popleft()`.

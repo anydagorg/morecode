@@ -8,18 +8,30 @@ problems = [
 ]
 +++
 
-Build the root first, then its two sides in the same way. The only hard question is which values belong to the left side and which to the right.
+Build the root first, then its two sides in the same way. The only hard question is which values
+belong to the left side and which to the right.
 
-## From two lists
+![Building a tree from its preorder and in-order lists](visuals/tree-build.json)
+
+## Why it takes two lists
+
+![Two trees with the same preorder list and different in-order lists](visuals/trees-where-left-ends.json)
 
 **Preorder** lists the root, then the left side, then the right side. **In order** lists the left
 side, the root, the right side. Together they show where each side ends.
 
-![Where the left side of the root is in each of the two lists](visuals/tree-split.json)
+Each side is again a smaller tree with its own two lists, so the same step works all the way down:
+**O(n) time and space**.
 
-Each side is again a smaller tree with its own two lists, so the same step works all the way down.
+> **More detail.**
+>
+> Find the root, the first of the preorder list, in the in-order list. If two values are before it
+> there, the next two of the preorder list are its left side.
+>
+> Building from two lists stays O(n) only with a dictionary of places. From text and to text is O(n)
+> time and space too.
 
-![Building a tree from its preorder and in-order lists](visuals/tree-build.json)
+## The example in code
 
 `place` says where a root is in the second list, and so where its two sides end:
 
@@ -46,10 +58,24 @@ root = build([3, 9, 4, 20, 15, 7], [4, 9, 3, 15, 20, 7])
 root.val, root.left.val, root.right.val  # (3, 9, 20)
 ```
 
-## From text
+## Use it when
+
+- You get two walks of one tree and have to give back the tree.
+- You store or send a tree.
+- You compare whole trees as text.
+
+> **More detail.**
+>
+> One walk is not enough when it leaves out the missing children: `1 2` does not say whether 2 is the
+> left or the right child. Two walks are enough when one of them is the in-order one and all values
+> are different.
+>
+> To read a tree that is already built, see [Depth-first](wiki:trees-depth-first).
+
+## Template
 
 To *serialize* a tree is to write it as text from which it can be built again. One list is enough
-when it also says where there is **no** child. With the gaps written down, the reader always knows
+when it also says where there is **no** child. With these gaps written down, the reader always knows
 when a side is complete.
 
 ```python
@@ -87,27 +113,11 @@ to_text(TreeNode(1, TreeNode(2), TreeNode(3)))  # "1 2 # # 3 # #"
 to_text(from_text("1 2 # # 3 # #"))  # "1 2 # # 3 # #"
 ```
 
-`read` takes the words in the
-same order as `write` wrote them. That is the whole trick.
-
-## Use it when
-
-- You get two walks of one tree and have to give back the tree.
-- You store or send a tree, or compare whole trees as text.
-
-One walk without the gaps is not enough: `1 2` does not say whether 2 is the left or the right
-child. Two walks are enough when one of them is the in-order one and all values are different. To
-read a tree that is already built, see [Depth-first](wiki:trees-depth-first).
-
-## Cost
-
-**O(n) time and space** for both. Building from two lists stays O(n) only with a dictionary of
-places.
+`read` takes the words in the same order as `write` wrote them. That is the whole trick.
 
 ## Common mistakes
 
-- Searching for the root with `inorder.index(...)` or cutting new lists for each part. Both are O(n)
-  at each node, O(n²) in a chain.
-- Building the right side first. The next value in the preorder list belongs to the left side.
-- Writing the values with nothing between them: `12` is not `1` and `2`. Negative numbers need the
-  space too.
+![The next value given to the right side, and to the left side](visuals/trees-right-side-first.json)
+
+- `inorder.index(...)` or new lists for each part: O(n) at each node, O(n²) in a chain.
+- Nothing between the values: `12` is not `1` and `2`. Negative numbers need the space too.
