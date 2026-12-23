@@ -55,7 +55,7 @@ const LIST_TIMEOUT_MS = 30_000;
 /** `updates.log` starts again past this size. */
 const LOG_LIMIT = 256 * 1024;
 
-const OWNER_REPO = "anydagorg/morecode";
+const OWNER_REPO = "timscave/morecode";
 
 /** Where the release list and the files come from. */
 export interface Feed {

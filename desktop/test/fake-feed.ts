@@ -96,7 +96,7 @@ export async function fakeFeed(dir: string): Promise<FakeFeed> {
   const server = createServer((req, res) => {
     const { pathname: path, search } = new URL(req.url ?? "/", "http://feed");
     requests.push(path);
-    const old = movedTo && /^\/(?:repos\/)?anydagorg\/morecode\/releases(.*)$/.exec(path);
+    const old = movedTo && /^\/(?:repos\/)?timscave\/morecode\/releases(.*)$/.exec(path);
     if (old) {
       // GitHub sends the list to the repository's id, and a file to the new owner's address.
       const to = path.startsWith("/repos/") ? MOVED_LIST : `/${movedTo}/morecode/releases${old[1]}`;
@@ -104,7 +104,7 @@ export async function fakeFeed(dir: string): Promise<FakeFeed> {
       res.end();
       return;
     }
-    if (path === (movedTo ? MOVED_LIST : "/repos/anydagorg/morecode/releases")) {
+    if (path === (movedTo ? MOVED_LIST : "/repos/timscave/morecode/releases")) {
       if (listStatus !== null) {
         res.writeHead(listStatus, { "content-type": "application/json" });
         res.end('{"message":"no"}');

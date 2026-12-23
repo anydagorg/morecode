@@ -186,7 +186,7 @@ describe("installing a .deb", () => {
     expect(await installDeb(downloaded(), stand.options)).toEqual({
       outcome: "failed",
       message: "Could not get permission to install",
-      releasePage: "https://github.com/anydagorg/morecode/releases/tag/v0.2.1",
+      releasePage: "https://github.com/timscave/morecode/releases/tag/v0.2.1",
     });
     expect(stand.pkexecCalls()).toHaveLength(1);
     expect(stand.aptGetCalls()).toEqual([]);
@@ -305,7 +305,7 @@ describe("the helpers", () => {
     expect(lastLine("a\nb\n \n")).toBe("b");
     expect(lastLine("\n\n")).toBeNull();
     expect(releasePage("0.3.0-nightly.20261220")).toBe(
-      "https://github.com/anydagorg/morecode/releases/tag/0.3.0-nightly.20261220",
+      "https://github.com/timscave/morecode/releases/tag/0.3.0-nightly.20261220",
     );
   });
 
@@ -402,7 +402,7 @@ describe("a .deb update, through the updater", () => {
     const file = join(cache, CACHE_NAME, "pending", `MoreCode-0.2.1-${deb}.deb`);
     expect(existsSync(file)).toBe(true);
     expect(feed.requests.at(-1)).toBe(
-      `/anydagorg/morecode/releases/download/v0.2.1/MoreCode-0.2.1-${deb}.deb`,
+      `/timscave/morecode/releases/download/v0.2.1/MoreCode-0.2.1-${deb}.deb`,
     );
 
     expect(await updater.restart()).toEqual({ ok: true });

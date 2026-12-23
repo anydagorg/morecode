@@ -237,7 +237,7 @@ const INSTALL = `## Install
 sudo apt install ./MoreCode-0.8.0-amd64.deb
 \`\`\`
 
-[Install guide: the \`morecode\` command, no FUSE and updates](https://github.com/anydagorg/morecode#install)
+[Install guide: the \`morecode\` command, no FUSE and updates](https://github.com/timscave/morecode#install)
 `;
 
 describe("the release notes", () => {

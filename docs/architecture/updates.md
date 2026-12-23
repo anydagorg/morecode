@@ -84,7 +84,7 @@ of the file>`, and runs `AppRun` from there. It sets `$APPIMAGE` and `$APPDIR` a
 sets no `APPIMAGE_EXTRACT_AND_RUN` for the argument: the app cannot read how it was started from
 its own arguments or from that variable.
 
-Tried on Ubuntu 24.04 with no `fusermount3` ([#242](https://github.com/anydagorg/morecode/issues/242)),
+Tried on Ubuntu 24.04 with no `fusermount3` ([#242](https://github.com/timscave/morecode/issues/242)),
 the update was downloaded and installed, the app quit, and **nothing came back**: the new file
 replaced `$APPIMAGE`, but it was started with neither the argument nor the variable, so it tried to
 mount itself, found no `fusermount3`, and the runtime exited with 127, with no one to hear it. The
@@ -140,10 +140,13 @@ Not in the server's store, because:
 A channel is a rule over the list of releases, not a file of its own. The shell asks for the list
 and picks the version. electron-updater then reads that release's manifest and downloads its file.
 
-1. `GET https://api.github.com/repos/anydagorg/morecode/releases?per_page=50`, with no token. This
+1. `GET https://api.github.com/repos/timscave/morecode/releases?per_page=50`, with no token. This
    is one request per check, and the limit for an address with no token is 60 an hour. Redirects are
    followed: GitHub answers 301 at a repository's old address once it, or its organization, is renamed,
-   and an installed app only knows the address it was built with.
+   and an installed app only knows the address it was built with. This happened on 2026-12-23, when
+   `anydagorg` became `timscave`: 0.9.1 and its nightlies know only the old address and get here
+   through the redirect, and 0.9.0 and older refuse it, so they are updated by hand once. The
+   redirect lasts only while nobody makes a `morecode` repository under the old name.
 2. Keep each release whose tag, without a leading `v`, is semver, that is not a draft, and whose
    assets include this architecture's manifest. 0.1.x has none, so it is never offered.
 3. **Stable** keeps those with `prerelease: false` and no `-` in the version. **Nightly** keeps them
@@ -151,7 +154,7 @@ and picks the version. electron-updater then reads that release's manifest and d
 4. The newest by semver precedence, if it is **strictly above** the running version, is the update.
    Otherwise there is none.
 5. electron-updater gets the generic provider at
-   `https://github.com/anydagorg/morecode/releases/download/<tag>/`, `autoDownload` off,
+   `https://github.com/timscave/morecode/releases/download/<tag>/`, `autoDownload` off,
    `autoInstallOnAppQuit` off, `allowDowngrade` off and `disableDifferentialDownload` on. Its
    `channel` is never set, as setting it turns `allowDowngrade` on. A manifest whose version is not
    its tag's is a failed check. Nothing downloads until the user's **Download**: the shell then calls
@@ -263,7 +266,7 @@ transition that leaves a release keeps it; one that enters a release takes what 
 ### Starting the new version
 
 Not with Electron's `app.relaunch`, which the packaged apps showed to be wrong
-([#237](https://github.com/anydagorg/morecode/issues/237)): on Linux its relauncher process sets
+([#237](https://github.com/timscave/morecode/issues/237)): on Linux its relauncher process sets
 `no_new_privs`, and the new app inherits it. A setuid program then gets nothing from its bit, so
 the new AppImage could not mount itself (the setuid `fusermount`) and the app closed for good, and a
 new .deb app could not ask for its next update (the setuid `pkexec`).
@@ -575,8 +578,8 @@ file names and the manifests keep the `-`.
 
 ## Security
 
-- **HTTPS, GitHub only.** The release list comes from `https://api.github.com/repos/anydagorg/morecode`
-  and the files from `https://github.com/anydagorg/morecode/releases/download/`. Both are fixed in the
+- **HTTPS, GitHub only.** The release list comes from `https://api.github.com/repos/timscave/morecode`
+  and the files from `https://github.com/timscave/morecode/releases/download/`. Both are fixed in the
   code, and redirects are followed to `https` only. The one override, `MORECODE_UPDATE_FEED`, is
   accepted only as an `http://127.0.0.1:<port>` or `http://[::1]:<port>` address, for the tests.
 - **sha512.** Each file must match the manifest's sha512 before it is `ready`, and a .deb is checked
@@ -619,7 +622,7 @@ CI job that talks to GitHub for updates.
   - The which-kind table, and the classifier of silent errors.
 - **A fake feed** (`desktop/test/fake-feed.ts`): an HTTP server on 127.0.0.1 that answers the release
   list and serves a release's files and manifests, at GitHub's own paths
-  (`/repos/anydagorg/morecode/releases`, `/anydagorg/morecode/releases/download/<tag>/<file>`).
+  (`/repos/timscave/morecode/releases`, `/timscave/morecode/releases/download/<tag>/<file>`).
   The manifests are written by `release.py manifest`, the same code as a release. Through
   `MORECODE_UPDATE_FEED`, the real electron-updater checks from it in Node, with a
   fake app adapter: an update is found and nothing downloads until Download; then it is downloaded

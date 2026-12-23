@@ -28,7 +28,7 @@ const STDERR_LIMIT = 64 * 1024;
 
 /** The release's page on GitHub, where the .deb can be downloaded by hand. */
 export const releasePage = (tag: string): string =>
-  `https://github.com/anydagorg/morecode/releases/tag/${encodeURIComponent(tag)}`;
+  `https://github.com/timscave/morecode/releases/tag/${encodeURIComponent(tag)}`;
 
 export interface DebOptions {
   /** `process.getuid()`: who may own the file and its folders. */
