@@ -1,0 +1,7 @@
+{
+  "caption": "`abc` is found. Then `c` and `b` are taken back, to put another letter second.",
+  "columns": [
+    {"title": "Only chosen is undone", "pictures": [{"kind": "row", "cells": ["a", null, null], "names": ["1", "2", "3"], "top": "chosen", "below": "place"}, {"kind": "row", "cells": ["used", "used", "used"], "names": ["a", "b", "c"], "top": "state", "below": "letter", "marks": {"1": "bad", "2": "bad"}}], "note": "Stuck: `abc` stays the only order."},
+    {"title": "Both are undone", "pictures": [{"kind": "row", "cells": ["a", null, null], "names": ["1", "2", "3"], "top": "chosen", "below": "place"}, {"kind": "row", "cells": ["used", "free", "free"], "names": ["a", "b", "c"], "top": "state", "below": "letter", "marks": {"1": "done", "2": "done"}}], "note": "`c` can come second."}
+  ]
+}
