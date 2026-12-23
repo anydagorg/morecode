@@ -10,9 +10,21 @@ settles every smaller item on the top, and then waits itself.
 
 ![Finding how many days each day waits for a warmer one](visuals/next-warmer.json)
 
-What waits never rises: a larger item would have settled the smaller ones below it. *Monotonic*
-means just that, always going one way. So as soon as the top is not smaller than the new item,
-nothing below it is either, and you can stop looking.
+## Why it never looks at a day again
+
+![Each new day checked against every earlier day, and against the top of the stack only](visuals/stack-never-again.json)
+
+A settled day is off the stack for good. What waits never rises, so when the top is not smaller than
+the new item, nothing below it is either. Each day goes on once and comes off at most once:
+**O(n) time**.
+
+> **More detail.**
+>
+> What waits never rises because a larger item would have settled the smaller ones below it.
+> *Monotonic* means just that, always going one way.
+>
+> One item may settle many, and the time is still O(n). The space is O(n), when nothing is settled
+> until the end.
 
 ## The example in code
 
@@ -34,11 +46,18 @@ days_until_warmer([22, 19, 15, 20, 17, 25, 24])  # [5, 2, 1, 2, 1, 0, 0]
 
 ## Use it when
 
-- For every item you need the **next** larger or smaller one, or the one before.
+- For every item you need the **next** larger or smaller one.
+- For every item you need the larger or smaller one **before** it.
 - You ask how far something reaches until a lower or a higher one stops it.
 
-For the largest value in every window of `k`, use a
-[window with a deque](wiki:window-with-a-deque). For only the largest value of all, `max` is enough.
+> **More detail.**
+>
+> For the largest value in every window of `k`, use a
+> [window with a deque](wiki:window-with-a-deque). For only the largest value of all, `max` is enough.
+>
+> In *Car Fleet*, go from the car nearest the finish to the last. A car that alone would need no more
+> time than the fleet ahead catches up with it. Only a car that needs **more** starts a new fleet, so
+> the times you keep always rise, and their number is the answer.
 
 ## How far does a bar reach?
 
@@ -75,22 +94,15 @@ The bars of the drawing:
 largest_rectangle([1, 5, 4, 7, 6, 2])  # 16: four bars, 4 tall
 ```
 
-With `>=`, the first of two equal bars stops at the second and comes out too narrow. The last of
-them still gets the full width, so the largest rectangle is right.
-
-In *Car Fleet*, go from the car nearest the finish to the last. A car that alone would need no more
-time than the fleet ahead catches up with it. Only a car that needs **more** starts a new fleet, so
-the times you keep always rise, and their number is the answer.
-
-## Cost
-
-**O(n) time.** One item may settle many, but each goes on the stack once and comes off at most once.
-O(n) space, when nothing is settled until the end.
+> **More detail.**
+>
+> With `>=`, the first of two equal bars stops at the second and comes out too narrow. The last of
+> them still gets the full width, so the largest rectangle is right.
 
 ## Common mistakes
 
+![One colder day settled by a warm one, and both of them](visuals/stack-if-while.json)
+
 - Keeping values when you need distances. Keep places: the value is `nums[i]`.
 - Forgetting what still waits at the end. In the animation, two days keep their 0.
-- `<` in place of `<=`, or the other way round. Decide what an equal value does: an equally warm
-  day is not warmer.
-- `if` where you need `while`. One warm day can settle many.
+- Mixing up `<` and `<=`. Decide what an equal value does: an equally warm day is not warmer.
