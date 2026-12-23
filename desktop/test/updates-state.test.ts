@@ -13,7 +13,7 @@ const found: UpdateRelease = {
   notes: "- Lessons in parts",
   publishedAt: "2026-12-10T09:00:00Z",
   size: 91_000_000,
-  page: "https://github.com/anydagorg/morecode/releases/tag/v0.2.1",
+  page: "https://github.com/timscave/morecode/releases/tag/v0.2.1",
 };
 
 const STATES: Record<UpdateState["kind"], UpdateState> = {
@@ -193,7 +193,7 @@ describe("each row of the design's table", () => {
   });
 
   it("installing: a release page is carried to the error, and dropped by Retry", () => {
-    const page = "https://github.com/anydagorg/morecode/releases/tag/v0.2.1";
+    const page = "https://github.com/timscave/morecode/releases/tag/v0.2.1";
     const error = reached(STATES.installing, {
       type: "install-failed",
       message: "Could not get permission to install",

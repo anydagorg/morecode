@@ -5,7 +5,7 @@
   "private": true,
   "version": "0.9.1",
   "description": "The Electron shell of MoreCode",
-  "homepage": "https://github.com/anydagorg/morecode",
+  "homepage": "https://github.com/timscave/morecode",
   "author": "AnyDag",
   "license": "MIT",
   "type": "module",

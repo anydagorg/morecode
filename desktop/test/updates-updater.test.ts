@@ -150,7 +150,7 @@ const about = (tag: string): UpdateRelease => {
     notes: `### Features\n\n- the notes of ${version}`,
     publishedAt: PUBLISHED_AT,
     size: readFileSync(file).length,
-    page: `https://github.com/anydagorg/morecode/releases/tag/${encodeURIComponent(tag)}`,
+    page: `https://github.com/timscave/morecode/releases/tag/${encodeURIComponent(tag)}`,
   };
 };
 const arch = process.arch === "arm64" ? "arm64" : "x86_64";
@@ -216,9 +216,9 @@ describe("an update", () => {
     // The list, the chosen release's manifest and its file: nothing else.
     const manifest = process.arch === "arm64" ? "latest-linux-arm64.yml" : "latest-linux.yml";
     expect(feed.requests).toEqual([
-      "/repos/anydagorg/morecode/releases",
-      `/anydagorg/morecode/releases/download/v0.2.1/${manifest}`,
-      `/anydagorg/morecode/releases/download/v0.2.1/${served.appImage.split("/").at(-1)}`,
+      "/repos/timscave/morecode/releases",
+      `/timscave/morecode/releases/download/v0.2.1/${manifest}`,
+      `/timscave/morecode/releases/download/v0.2.1/${served.appImage.split("/").at(-1)}`,
     ]);
   });
 
@@ -233,10 +233,10 @@ describe("an update", () => {
     const manifest = process.arch === "arm64" ? "latest-linux-arm64.yml" : "latest-linux.yml";
     const files = [manifest, served.appImage.split("/").at(-1)];
     expect(feed.requests).toEqual([
-      "/repos/anydagorg/morecode/releases",
+      "/repos/timscave/morecode/releases",
       MOVED_LIST,
       ...files.flatMap((name) => [
-        `/anydagorg/morecode/releases/download/v0.2.1/${name}`,
+        `/timscave/morecode/releases/download/v0.2.1/${name}`,
         `/renamed/morecode/releases/download/v0.2.1/${name}`,
       ]),
     ]);
@@ -250,7 +250,7 @@ describe("an update", () => {
     expect(await updater.state()).toEqual({ kind: "available", ...about("v0.2.1") });
     expect(kinds(states)).toEqual(["checking", "available"]);
     expect(pending(cache)).toEqual([]);
-    const file = `/anydagorg/morecode/releases/download/v0.2.1/${served.appImage.split("/").at(-1)}`;
+    const file = `/timscave/morecode/releases/download/v0.2.1/${served.appImage.split("/").at(-1)}`;
     expect(feed.requests).not.toContain(file);
     // Nor does another check, or Retry, which has nothing to retry.
     expect(await updater.check()).toEqual({ ok: true, state: await updater.state() });
@@ -340,7 +340,7 @@ describe("an update", () => {
     const served = feed.publish("v0.2.1");
     const first = rig("0.2.0");
     await downloaded(first.updater);
-    const file = `/anydagorg/morecode/releases/download/v0.2.1/${served.appImage.split("/").at(-1)}`;
+    const file = `/timscave/morecode/releases/download/v0.2.1/${served.appImage.split("/").at(-1)}`;
     expect(feed.requests.filter((path) => path === file)).toHaveLength(1);
 
     // With no Download: the cache has the file, whose sha512 electron-updater checks again.
@@ -378,7 +378,7 @@ describe("an update", () => {
     const answer = await updater.check();
     expect(answer).toEqual({ ok: true, state: { kind: "idle", checkedAt: expect.any(String) } });
     expect(kinds(states)).toEqual(["checking", "idle"]);
-    expect(feed.requests).toEqual(["/repos/anydagorg/morecode/releases"]);
+    expect(feed.requests).toEqual(["/repos/timscave/morecode/releases"]);
   });
 });
 
@@ -439,7 +439,7 @@ describe("with updates off", () => {
     const before = feed.requests.length;
     await updater.setSettings({ enabled: true });
     await until(updater, "available");
-    expect(feed.requests[before]).toBe("/repos/anydagorg/morecode/releases");
+    expect(feed.requests[before]).toBe("/repos/timscave/morecode/releases");
   });
 });
 
@@ -458,7 +458,7 @@ describe("a check", () => {
     await vi.advanceTimersByTimeAsync(FIRST_CHECK_MS - 1);
     expect(asked).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(1);
-    expect(asked).toEqual([`${feed.url}/repos/anydagorg/morecode/releases?per_page=50`]);
+    expect(asked).toEqual([`${feed.url}/repos/timscave/morecode/releases?per_page=50`]);
     // Just checked: resuming does not ask again.
     updater.resumed();
     await vi.advanceTimersByTimeAsync(0);
@@ -644,11 +644,11 @@ describe("the feed", () => {
   });
 
   it("lets a request, or a redirect, go to https or to the test feed only", () => {
-    expect(allowedUrl("https://api.github.com/repos/anydagorg/morecode/releases", GITHUB)).toBe(
+    expect(allowedUrl("https://api.github.com/repos/timscave/morecode/releases", GITHUB)).toBe(
       true,
     );
     expect(allowedUrl("https://release-assets.githubusercontent.com/x", GITHUB)).toBe(true);
-    expect(allowedUrl("http://github.com/anydagorg/morecode/releases", GITHUB)).toBe(false);
+    expect(allowedUrl("http://github.com/timscave/morecode/releases", GITHUB)).toBe(false);
     expect(allowedUrl("http://127.0.0.1:4321/x", GITHUB)).toBe(false);
     const test = feedFrom({ MORECODE_UPDATE_FEED: "http://127.0.0.1:4321" });
     expect(allowedUrl("http://127.0.0.1:4321/x", test)).toBe(true);

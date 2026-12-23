@@ -228,7 +228,7 @@ test.each(["download", "install"] as const)(
 );
 
 test("an install error with a release page offers it as a link outside the app", async () => {
-  const page = "https://github.com/anydagorg/morecode/releases/tag/v0.8.0";
+  const page = "https://github.com/timscave/morecode/releases/tag/v0.8.0";
   const { updates, tell, container } = await show({
     kind: "error",
     ...found,

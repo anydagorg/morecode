@@ -570,7 +570,7 @@ that can and cannot do:
   reason it can throttle a cgroup above its scope (`app.slice`, or the server's own), which the
   server does not lift: the killed processes then outlive the 10 s the server waits, and the run is
   an `Err`. If the server dies, it can keep the keeper's helper from cleaning up, and its processes
-  then survive ([#143](https://github.com/anydagorg/morecode/issues/143); see "When the run ends, or
+  then survive ([#143](https://github.com/timscave/morecode/issues/143); see "When the run ends, or
   the server dies"). Only bubblewrap closes these.
 
 In a container with a separate uid, the container is what stands between the payload and the host,
@@ -712,7 +712,7 @@ environment into the payload's arguments.
 
 | Mode | After the run | If the server dies |
 |---|---|---|
-| cgroup (with or without bubblewrap) | `cgroup.kill` on the scope, then `SIGKILL` to every process and thread still listed in it, and the server waits for it to empty: nothing in the scope survives, or the run is an `Err` (without bubblewrap, a payload that throttled a cgroup above its scope) | fd 5 closes and the keeper's helper kills `run`, then starts the reaper, which from a scope of its own writes `cgroup.kill` on the scope and lets systemd remove it. With bubblewrap nothing survives. Without bubblewrap the payload can stop this, and what it left in the scope (outside `run`, or everything) survives the server: it can kill the keeper's helper, hold fd 5 open through `/proc`, throttle its scope, which starves the helper (it runs in the same scope; nothing was killed four minutes later), or set the scope's `pids.max` so low (1) that the helper cannot fork `systemd-run` and the reaper never starts. Only a reaper started outside the scope before `go` would close this; [#143](https://github.com/anydagorg/morecode/issues/143) tracks it |
+| cgroup (with or without bubblewrap) | `cgroup.kill` on the scope, then `SIGKILL` to every process and thread still listed in it, and the server waits for it to empty: nothing in the scope survives, or the run is an `Err` (without bubblewrap, a payload that throttled a cgroup above its scope) | fd 5 closes and the keeper's helper kills `run`, then starts the reaper, which from a scope of its own writes `cgroup.kill` on the scope and lets systemd remove it. With bubblewrap nothing survives. Without bubblewrap the payload can stop this, and what it left in the scope (outside `run`, or everything) survives the server: it can kill the keeper's helper, hold fd 5 open through `/proc`, throttle its scope, which starves the helper (it runs in the same scope; nothing was killed four minutes later), or set the scope's `pids.max` so low (1) that the helper cannot fork `systemd-run` and the reaper never starts. Only a reaper started outside the scope before `go` would close this; [#143](https://github.com/timscave/morecode/issues/143) tracks it |
 | bubblewrap alone | the PID namespace ends with its first process, bubblewrap's child, which a stop or a limit kills [whenever it comes](#killing-bubblewraps-child): nothing survives | the death signal reaches [bubblewrap's guard](#bubblewraps-guard), which kills bubblewrap, then bubblewrap's child, whenever the server dies: nothing survives |
 | separate uid | every process of the uid is killed | the payload's first process gets `SIGKILL`; a process it moved out of its session lives on until that uid is next taken |
 | rlimits alone | its process group is killed; a process that left the session survives | the payload's first process gets `SIGKILL`; nothing else does |
@@ -737,7 +737,7 @@ The server's death signal cannot end bubblewrap's child either, for the same rea
 bubblewrap alone, and a child that has not yet asked to die with bubblewrap runs on, the payload
 with it. A held child is no safer, since bubblewrap reads the end of the block pipe as "go on".
 Killed at points across a run's first 8 ms, a server left the payload running from about 1.8 ms
-to 3.2 ms after it started the run, every time ([#321](https://github.com/anydagorg/morecode/issues/321)).
+to 3.2 ms after it started the run, every time ([#321](https://github.com/timscave/morecode/issues/321)).
 
 So without the cgroup layer, the process the server starts is not bubblewrap but its guard
 (`child::guard`, named `morecode-guard`): the server's child, after `fork`, makes a new session,

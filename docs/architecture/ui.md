@@ -139,7 +139,7 @@ only (`.mc-sr-only`) is `position: absolute`, and a box that is not positioned n
 scrolls it: it is placed against the document, as deep as it is in the box, and the document grows past
 the window to hold it. The window then has a scroll of its own, which takes the sidebar's top out of view,
 leaves the space under the app empty, and stays when the window is enlarged
-([#306](https://github.com/anydagorg/morecode/issues/306)). Do not hide that with `overflow: hidden` on
+([#306](https://github.com/timscave/morecode/issues/306)). Do not hide that with `overflow: hidden` on
 the document: `scrollIntoView` scrolls such a box all the same.
 
 `desktop/e2e/layout.mjs` holds this in Chrome and in the desktop app
@@ -359,7 +359,7 @@ What #391 to #402 build on, with its rules in one place. Each has a test beside 
   filled with the action colour and a tick, in progress a ring of the action colour, not started a thin ring of
   `--mc-color-externalBorder`). Topics have no number (B13), so it is the same dot on every screen,
   [Learn](#learn) included: it had a 22 px form with the topic's number in it
-  ([#399](https://github.com/anydagorg/morecode/issues/399)), which is gone. It is a `role="img"`
+  ([#399](https://github.com/timscave/morecode/issues/399)), which is gone. It is a `role="img"`
   named by its state ("Done", "In progress", "Not started", in `STATUS_NAMES`), so it never relies
   on colour.
 - **The review step** (`components/ReviewStep.tsx`): a review's place in the four days of
@@ -389,7 +389,7 @@ What #391 to #402 build on, with its rules in one place. Each has a test beside 
 ### Lists
 
 Review's three tabs, Problems, Cards & quizzes and Today's due list are one kind of table, with
-one stylesheet, `components/list.css` (C1, [#495](https://github.com/anydagorg/morecode/issues/495)).
+one stylesheet, `components/list.css` (C1, [#495](https://github.com/timscave/morecode/issues/495)).
 **The name is the last thing to shrink**: it is never cut, other columns leave before it is narrow,
 and it wraps. A list is a `<div class="mc-list">`, a size container named `mc-list`, around a
 `<table class="mc-list-table">`; so the form follows the list's own width, whatever the sidebar or
@@ -439,7 +439,7 @@ reader has in two lines.
 ### A row that is a link
 
 A row that opens something is its own link, with a chevron and no button (C3,
-[#497](https://github.com/anydagorg/morecode/issues/497)): every row of Cards & quizzes, of Today's
+[#497](https://github.com/timscave/morecode/issues/497)): every row of Cards & quizzes, of Today's
 due list, of Review's three tabs and of a lesson's practice. `components/RowLink.tsx` has the two
 parts, and `components/rowLink.css` their one style, for a `<tr>` of a [list](#lists) and for an
 `<li>` alike:
@@ -653,7 +653,7 @@ failing),
 
 ## Problems
 
-`#/problems`, the list of problems as the design draws it ([#398](https://github.com/anydagorg/morecode/issues/398);
+`#/problems`, the list of problems as the design draws it ([#398](https://github.com/timscave/morecode/issues/398);
 `docs/design/mvp.md`, "Problems"): `screens/Problems.tsx`, with its parts in `screens/problems/` and
 its addresses, place and way up in `screens/practice/`. It was **Practice** until #390, with a
 List | Roadmap switch, and its own-lists menu, set sections, Pick one, "To review" status, Open mark

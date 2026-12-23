@@ -64,14 +64,14 @@ If you hit a problem that deserves its own issue (a bug outside your scope, a mi
 issue should have covered, a design question), **file it, do not fix it in passing**:
 
 ```
-gh issue create --repo anydagorg/morecode --title "<what>" --milestone "Wave 3 · Update" \
+gh issue create --repo timscave/morecode --title "<what>" --milestone "Wave 3 · Update" \
   --label "type: bug|type: feature" --label "area: <area>" --label "size: S|M|L" \
   --label "agent: light|standard|deep" --label "status: ready|status: triage" --body-file <file>
 ```
 
 Give it Why, Scope, Out of scope and Acceptance criteria. If it blocks your issue, record the
-relationship (`gh api -X POST repos/anydagorg/morecode/issues/<yours>/dependencies/blocked_by -F issue_id=<its database id>`)
-and stop. Add it to the project: `gh project item-add 2 --owner anydagorg --url <issue url>`. **Name every issue you filed in your final report**;
+relationship (`gh api -X POST repos/timscave/morecode/issues/<yours>/dependencies/blocked_by -F issue_id=<its database id>`)
+and stop. Add it to the project: `gh project item-add 2 --owner timscave --url <issue url>`. **Name every issue you filed in your final report**;
 the orchestrator adds it to the tracker and the queue.
 
 ## Your final report

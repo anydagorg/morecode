@@ -19,7 +19,7 @@ export function release(version: string, extra: Partial<UpdateRelease> = {}): Up
     notes: NOTES,
     publishedAt: "2026-12-19T03:43:00Z",
     size: 91_000_000,
-    page: `https://github.com/anydagorg/morecode/releases/tag/v${version}`,
+    page: `https://github.com/timscave/morecode/releases/tag/v${version}`,
     ...extra,
   };
 }

@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/anydagorg/morecode/releases/latest">Download</a> ·
+  <a href="https://github.com/timscave/morecode/releases/latest">Download</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#what-it-does">What it does</a> ·
   <a href="#install">Install</a> ·
@@ -49,7 +49,7 @@ leaderboard, and no sync between machines.
 ## Quick start
 
 **1. Install it.** Download the file for your system from the
-[releases page](https://github.com/anydagorg/morecode/releases/latest). On Ubuntu or Debian:
+[releases page](https://github.com/timscave/morecode/releases/latest). On Ubuntu or Debian:
 
 ```sh
 sudo apt install ./MoreCode-*-amd64.deb
@@ -251,7 +251,7 @@ The .deb puts `morecode` on your `PATH`. With the AppImage, [link it once](#the-
 
 ## Install
 
-Download from the [releases page](https://github.com/anydagorg/morecode/releases/latest). Each
+Download from the [releases page](https://github.com/timscave/morecode/releases/latest). Each
 release has the same files for x86_64 (`amd64` for the .deb) and for arm64:
 
 | Your system | Take |
@@ -341,7 +341,7 @@ Desktop, but not yet on a Mac. Native apps for macOS and Windows may come later.
 2. In a terminal (Terminal on macOS, PowerShell on Windows), start MoreCode:
 
    ```sh
-   docker run -d --name morecode -p 127.0.0.1:4400:4400 -v morecode:/data ghcr.io/anydagorg/morecode:latest
+   docker run -d --name morecode -p 127.0.0.1:4400:4400 -v morecode:/data ghcr.io/timscave/morecode:latest
    ```
 
 3. Get its address:
@@ -363,7 +363,7 @@ other shell.
 |---|---|
 | Stop it | `docker stop morecode` |
 | Start it again | `docker start morecode`, then `docker logs morecode` for the new address |
-| Update it, keeping your data | `docker pull ghcr.io/anydagorg/morecode:latest`, then `docker rm -f morecode`, then the `docker run` line of step 2 again |
+| Update it, keeping your data | `docker pull ghcr.io/timscave/morecode:latest`, then `docker rm -f morecode`, then the `docker run` line of step 2 again |
 | Use the CLI | `docker exec morecode morecode problems`, and any other `morecode` command |
 | Back up your data to `morecode-backup.db` here | `docker exec morecode morecode backup /data/backup.db --force`, then `docker cp morecode:/data/backup.db morecode-backup.db` |
 | Restore it | `docker cp morecode-backup.db morecode:/data/backup.db`, then `docker exec -u root morecode chown morecode: /data/backup.db`, then `docker exec morecode morecode restore /data/backup.db --yes` |

@@ -340,7 +340,7 @@ Electron binary, and becomes either `resources/morecode` or that binary. No Elec
 command, so it needs no display, and standard input, output and the exit code are the binary's own.
 The server that a command starts goes on after it, as with any install, and keeps the image mounted
 until it stops. A server left by a killed app loses the image instead
-([#150](https://github.com/anydagorg/morecode/issues/150)).
+([#150](https://github.com/timscave/morecode/issues/150)).
 
 **Without FUSE** (no `fusermount3`), the AppImage does not start: it prints `Cannot mount AppImage,
 please check your FUSE setup` and exits 127, and does not say what works. `fuse3` is the package
@@ -393,7 +393,7 @@ debugging port: Playwright's launcher would not survive the app's restart.
 | Case | Runs as | Checks |
 |---|---|---|
 | `appimage` | the user | with `MORECODE_UPDATES=off` the feed sees no request. Then the AppImage, mounted through FUSE, solves Two Sum, finds the update and waits: no package is downloaded until **Download** (pressed through the bridge). On **Restart to update**: the old file is gone, the new one has another inode, the name of `99.0.0` and the served bytes, `~/.local/bin/morecode` points at it, and the app comes back on `99.0.0` with a new server from the new image |
-| `appimage-extracted` | the user | the same on a machine with no `fusermount3` (removed from the container; the plain AppImage exits 127), run with `--appimage-extract-and-run` ([#242](https://github.com/anydagorg/morecode/issues/242)): the server runs from `/tmp/appimage_extracted_<md5>`, and after the click the new AppImage replaces the old, **comes back unpacked** (`APPIMAGE_EXTRACT_AND_RUN=1`, the new file's own folder, nothing mounted), and the `morecode` link works as README's has it |
+| `appimage-extracted` | the user | the same on a machine with no `fusermount3` (removed from the container; the plain AppImage exits 127), run with `--appimage-extract-and-run` ([#242](https://github.com/timscave/morecode/issues/242)): the server runs from `/tmp/appimage_extracted_<md5>`, and after the click the new AppImage replaces the old, **comes back unpacked** (`APPIMAGE_EXTRACT_AND_RUN=1`, the new file's own folder, nothing mounted), and the `morecode` link works as README's has it |
 | `deb` | the user, with a stand-in `pkexec` | off, as above. A dismissed dialog (exit 126): one `pkexec` call with the `apt-get` command, the app and its server still running, `dpkg-query` unchanged, **Restart to update** still there. Then a granted one, which runs the command through `sudo -n` (allowed only for `/usr/bin/apt-get`): installed, and the app comes back on `99.0.0` |
 | `deb-root` | root | `apt-get` runs with no `pkexec` (the stand-in is never called), installed, back on `99.0.0` |
 
@@ -406,7 +406,7 @@ The `appimage` case is **mounted**, as on a user's machine, so the container get
 `SYS_ADMIN`; the script stops without `/dev/fuse`. `appimage-extracted` runs after it, once the
 script has deleted `fusermount3` from the container (nothing after it needs FUSE). `pkexec` is a script of the
 container's, since a container has no polkit and no password dialog, which is what this cannot try
-(the dialog is tried by hand on a desktop, [the .deb issue](https://github.com/anydagorg/morecode/issues/219)).
+(the dialog is tried by hand on a desktop, [the .deb issue](https://github.com/timscave/morecode/issues/219)).
 Like the others, it needs packages built on the oldest distribution they are for (Ubuntu 22.04
 runs them in CI).
 
@@ -421,7 +421,7 @@ docker build -t morecode:dev .      # from the root of the checkout
 docker run -p 127.0.0.1:4400:4400 -v morecode:/data morecode:dev
 ```
 
-A release pushes the same image as `ghcr.io/anydagorg/morecode:<version>`. The server listens on port
+A release pushes the same image as `ghcr.io/timscave/morecode:<version>`. The server listens on port
 **4400** in the container. The log has the address to open, with its token (`docker logs`), which is
 new at each start; a script reads it from `/data/server.json` (`docker exec <container> cat …`). Inside,
 `docker exec <container> morecode …` is the CLI. `-p 4400:4400` also works, and then other machines
@@ -481,6 +481,6 @@ the sandbox, on `release/*` and `hotfix/*`, and on `v*` tags; it is not a requir
 and aarch64 it builds and tries both packages, and [updates them](#trying-the-updates) (kept as
 artifacts for 14 days), tries the .deb on an Ubuntu 24.04 runner with AppArmor's restriction on
 ([`apparmor-smoke.sh`](#trying-them)), and builds the image. Only a
-`v*` tag pushes images: `ghcr.io/anydagorg/morecode:<version>` for both architectures, and `latest`
+`v*` tag pushes images: `ghcr.io/timscave/morecode:<version>` for both architectures, and `latest`
 unless the version is a pre-release. The tag then creates the GitHub Release with the packages and
 their checksums ([releasing](../RELEASING.md)).

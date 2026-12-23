@@ -62,7 +62,7 @@ COPY --chmod=0644 LICENSE /opt/morecode/LICENSE
 
 LABEL org.opencontainers.image.title="MoreCode" \
     org.opencontainers.image.description="Practise coding interview problems offline" \
-    org.opencontainers.image.source="https://github.com/anydagorg/morecode" \
+    org.opencontainers.image.source="https://github.com/timscave/morecode" \
     org.opencontainers.image.licenses="MIT"
 
 ENV MORECODE_HOME=/data

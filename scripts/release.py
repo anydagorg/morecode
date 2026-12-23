@@ -305,8 +305,8 @@ def write_manifests(version: str, directory: Path) -> list[Path]:
 
 # The GitHub Release
 
-INSTALL_GUIDE = "https://github.com/anydagorg/morecode#install"
-IMAGE = "ghcr.io/anydagorg/morecode"
+INSTALL_GUIDE = "https://github.com/timscave/morecode#install"
+IMAGE = "ghcr.io/timscave/morecode"
 
 
 def install_notes(version: str) -> str:
