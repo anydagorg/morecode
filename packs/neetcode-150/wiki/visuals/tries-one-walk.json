@@ -1,0 +1,7 @@
+{
+  "caption": "Looking for `cat` and `car`. They begin alike, so one walk can look for both.",
+  "columns": [
+    {"title": "A walk for each word", "pictures": [{"kind": "table", "rows": ["0", "1", "2"], "cols": ["0", "1", "2"], "cells": [["c", "a", "r"], ["o", "t", "e"], ["w", "s", "n"]], "marks": {"0,0": "open", "0,1": "open", "1,1": "done"}}, {"kind": "table", "rows": ["0", "1", "2"], "cols": ["0", "1", "2"], "cells": [["c", "a", "r"], ["o", "t", "e"], ["w", "s", "n"]], "marks": {"0,0": "open", "0,1": "open", "0,2": "done"}}], "note": "`c` and `a` are walked twice."},
+    {"title": "One walk with a trie", "pictures": [{"kind": "table", "rows": ["0", "1", "2"], "cols": ["0", "1", "2"], "cells": [["c", "a", "r"], ["o", "t", "e"], ["w", "s", "n"]], "marks": {"0,0": "open", "0,1": "open", "0,2": "done", "1,1": "done"}}, {"kind": "graph", "nodes": [{"id": "root", "text": "•", "x": 0.5, "y": 0}, {"id": "c", "text": "c", "x": 0.5, "y": 1}, {"id": "ca", "text": "a", "x": 0.5, "y": 2}, {"id": "car", "text": "r", "x": 0, "y": 3}, {"id": "cat", "text": "t", "x": 1, "y": 3}], "edges": [{"from": "root", "to": "c"}, {"from": "c", "to": "ca"}, {"from": "ca", "to": "car"}, {"from": "ca", "to": "cat"}], "marks": {"c": "open", "ca": "open", "car": "done", "cat": "done"}}], "note": "`c` and `a` once, then `r` or `t`."}
+  ]
+}
