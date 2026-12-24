@@ -33,7 +33,7 @@ step(
 )
 step(
     "Ines presses Book twice. Two requests leave with **the same key**.",
-    s.draw(now=["one", "two"], values=key | {"table": "no booking yet"}, moves=[go("one", tag=KEY, ms=1500), go("two", tag=KEY, ms=1500)]),
+    s.draw(now=["one", "two"], values=key | {"table": "no booking yet"}, moves=[go("one", tag=f"{KEY}, twice", ms=1500), go("two", ms=1500)]),
 )
 assert insert(KEY, NUMBER)
 step(

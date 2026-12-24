@@ -34,7 +34,7 @@ step(
     "Friday has one garden double left. Both servers read it: **1 left, version 7**.",
     s.draw(
         now=["a", "b"], back=["a", "b"], values={"row": row(), "ines": saw, "viktor": saw},
-        moves=[go("-a", tag="1 left, v7", ms=1700), go("-b", tag="1 left, v7", ms=1700)],
+        moves=[go("-a", tag="1 left, v7", ms=1700), go("-b", ms=1700)],
     ),
 )
 old = row()
