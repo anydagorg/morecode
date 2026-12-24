@@ -90,6 +90,9 @@ which are also their `topics`. `NOTICE` credits the sources with their licences.
 | 7 | `design-hotel-reservation` | Design a hotel reservation service |
 | 8 | `design-online-judge` | Design an online judge |
 | 9 | `design-gaming-leaderboard` | Design a gaming leaderboard |
+| 15 | `design-ride-hailing` | Design a ride hailing service |
+| 16 | `design-web-crawler` | Design a web crawler |
+| 17 | `design-ad-click-counter` | Design an ad click counter |
 
 - `cards/foundations.toml` is the deck of 50 cards, five for each of the ten ordered parts, each
   naming its part.

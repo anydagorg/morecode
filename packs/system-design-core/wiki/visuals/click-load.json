@@ -1,0 +1,6 @@
+{
+  "caption": "260M clicks a day on 20,000 ads. The peak is five times the average.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "Clicks", "value": 3000, "text": "3,000 a second", "icon": "phone"}, {"name": "Clicks at the peak", "value": 15000, "text": "15,000 a second", "icon": "phone", "mark": "now"}, {"name": "New counts, at most", "value": 333.3333333333333, "text": "333 a second", "icon": "table"}]}]}
+  ]
+}

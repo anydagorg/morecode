@@ -1,0 +1,6 @@
+{
+  "caption": "The deadline is day 14. More machines help the crawl, but not the big site.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "10 machines", "value": 13.88888888888889, "text": "13.9 days", "icon": "server"}, {"name": "15 machines", "value": 9.25925925925926, "text": "9.3 days", "icon": "server", "mark": "now"}, {"name": "A site of 1M pages", "value": 57.870370370370374, "text": "58 days", "icon": "browser", "mark": "bad"}]}]}
+  ]
+}

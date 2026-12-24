@@ -269,3 +269,93 @@ id = "case-leader-lost"
 part = "design-gaming-leaderboard"
 question = "The node with the leaderboard dies and its copy misses the last moment. How do you repair the list?"
 answer = "The database has every total, so send those of the last minutes again. A total that is not higher changes nothing, so sending too many is safe. If the copy is lost too, send them all."
+
+[[cards]]
+id = "case-ride-positions"
+part = "design-ride-hailing"
+question = "Why keep the positions of drivers in memory, when a crash would lose them?"
+answer = "Each position is replaced 4 seconds later, so there is little to lose. After a crash, the phones send again and the map fills up within seconds. A database would work hard to save 500,000 of them a second for good."
+
+[[cards]]
+id = "case-ride-cells"
+part = "design-ride-hailing"
+question = "A map is cut into cells. Which cells does a search for near drivers read, and why?"
+answer = "The rider's own cell and the eight around it. A driver just over the edge is in another cell and can still be the closest. Then drop those outside the circle, and sort the rest by driving time."
+
+[[cards]]
+id = "case-ride-hold"
+part = "design-ride-hailing"
+question = "Two matchers want to offer a ride to the same driver. What stops the second one?"
+answer = "A hold: one command that writes an entry for the driver only if there is none, and that ends by itself after 10 seconds. The last guard is a unique index in the database that allows one open ride for each driver."
+
+[[cards]]
+id = "case-ride-timer"
+part = "design-ride-hailing"
+question = "A server offers a ride for 10 seconds and crashes. How does the ride reach the next driver?"
+answer = "Before the offer, the server left a note in a queue, due in 10 seconds. Any other server gets the note, reads the ride in the database, and makes the next offer if nobody has accepted."
+
+[[cards]]
+id = "case-ride-split"
+part = "design-ride-hailing"
+question = "Why split the positions of drivers by city instead of by driver?"
+answer = "A search is about one place, so by city it asks one node. By driver it would ask all 20. The load is uneven, but the biggest city, with 100,000 drivers, sends 25,000 positions a second, which one node can take."
+
+[[cards]]
+id = "case-crawl-queues"
+part = "design-web-crawler"
+question = "Why does a web crawler need a queue for each site instead of one long queue?"
+answer = "Most links of a page lead to its own site, so one queue sends them all there together. With a queue and a time for each site, a fetcher takes a site that has rested and stays busy while the others wait."
+
+[[cards]]
+id = "case-crawl-owner"
+part = "design-web-crawler"
+question = "15 machines crawl together. How do they keep one site to a page every 5 seconds without a shared lock?"
+answer = "Each site belongs to one machine, picked by a hash of its name. That machine holds the site's queue, rules and clock, so nobody else fetches there."
+
+[[cards]]
+id = "case-crawl-robots"
+part = "design-web-crawler"
+question = "What may you fetch when `/robots.txt` answers `404`, and what when it answers `503`?"
+answer = "After a `404`, everything: the site has made no rules. After a `503`, nothing: there may be rules that you can't read, so ask again later."
+
+[[cards]]
+id = "case-crawl-machines"
+part = "design-web-crawler"
+question = "How long does a site of a million pages take at one page every 5 seconds, and what follows from it?"
+answer = "58 days, however many machines you have. So limit the pages of each site: 200,000 take 11.6 days and fit in a crawl of 14. The same limit also ends traps."
+
+[[cards]]
+id = "case-crawl-crash"
+part = "design-web-crawler"
+question = "A crawler machine crashes in the middle of a page. Why is the page not lost?"
+answer = "Its link is marked done only after the page is stored. The machine's lease ends after 30 seconds, another machine takes over its sites, finds the link started but not done, and fetches it again."
+
+[[cards]]
+id = "case-click-log"
+part = "design-ad-click-counter"
+question = "Why write an ad click into a log before you redirect, and count it later?"
+answer = "Saving to a log takes a few milliseconds, so the visitor hardly waits. Once the click is in the log it isn't lost, and the counting behind it can be slow, crash or have a bug and still start again."
+
+[[cards]]
+id = "case-click-view"
+part = "design-ad-click-counter"
+question = "How do you tell a click that was sent twice from a second, real click?"
+answer = "Give each showing of an ad its own view id, and put it in the link. Two clicks with one view id count once. When the ad is shown again it has a new id, so a click on it counts."
+
+[[cards]]
+id = "case-click-crash"
+part = "design-ad-click-counter"
+question = "Which two habits make a crash of the click counter harmless?"
+answer = "It saves its counts together with its place in the log, so a new counter goes on from there. And it writes the whole count, never \"add 8\", so writing it a second time changes nothing."
+
+[[cards]]
+id = "case-click-busy"
+part = "design-ad-click-counter"
+question = "One ad gets 4,000 clicks a second and a part of the log takes 1,000. How do you spread it, and why that way?"
+answer = "Pick the part by the view id, for busy ads only. A random part would spread it as well, but a repeated click could then reach a counter that hasn't seen the first one."
+
+[[cards]]
+id = "case-click-recount"
+part = "design-ad-click-counter"
+question = "Why count yesterday's clicks again every night when you already have a count?"
+answer = "The quick count misses clicks that came very late and repeats that came hours later. The recount reads all of the day's clicks, replaces the numbers that differ, and is what the bill uses."

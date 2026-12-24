@@ -1,0 +1,57 @@
+title = "Design a web crawler"
+topic = "Case studies"
+
+[[questions]]
+question = "15 machines crawl 6 billion pages in 9.3 days. One site has a million pages and gets a request every 5 seconds. What finishes that site sooner?"
+choices = [
+  { text = "Only a shorter pause or fewer of its pages", right = true },
+  { text = "Twice as many machines, because the work is shared out" },
+  { text = "More readers, so that its new links are found earlier" },
+  { text = "A faster network between the fetchers and the storage" },
+]
+why = "The pause sets the time: a million pages at 5 seconds each are 58 days on any number of machines. That is why the crawl takes at most 200,000 pages from a site."
+part = "design-web-crawler#how-many-machines-finish-in-time"
+
+[[questions]]
+question = "A site answers `503` when you ask for its `/robots.txt`. What may you fetch from it now?"
+choices = [
+  { text = "Everything, because no rule forbids it" },
+  { text = "Only the home page, at a slower pace than usual" },
+  { text = "Nothing", right = true },
+  { text = "The pages that other sites link to, but no others" },
+]
+why = "The site may have rules, and you can't read them now. RFC 9309 says to assume that everything is forbidden. A `404` is the opposite: there are no rules."
+part = "design-web-crawler#ask-for-the-rules-first"
+
+[[questions]]
+question = "You give each site to one machine by a hash of its name. What does that save?"
+choices = [
+  { text = "Asking for `/robots.txt`, since the machine can guess the rules" },
+  { text = "Leases, since the machine of a site never changes" },
+  { text = "The pause, since only one machine sends requests" },
+  { text = "A shared lock or count before each fetch", right = true },
+]
+why = "The machine knows when it last asked the site, and nobody else asks. The pause and the rules are still needed, and a lease lets another machine take over after a crash."
+part = "design-web-crawler#how-do-many-machines-stay-polite-together"
+
+[[questions]]
+question = "When should a link be marked as done?"
+choices = [
+  { text = "When a fetcher takes it, so that no other machine fetches the same page" },
+  { text = "When its page is stored", right = true },
+  { text = "When the site has answered with a `200`" },
+  { text = "When all the links on its page have been fetched too" },
+]
+why = "Marked any earlier, a crash before the page is stored loses it for good. Marked after, the worst case is a second fetch, which harms nobody."
+part = "design-web-crawler#what-if-a-page-or-a-machine-fails"
+
+[[questions]]
+question = "A calendar has a link to the next month on every page. Why don't the checks for known pages stop the crawler?"
+choices = [
+  { text = "They run after the fetch, when it is too late" },
+  { text = "A Bloom filter sometimes forgets a link that it has seen" },
+  { text = "Calendars are not covered by `robots.txt`" },
+  { text = "Each month has a new address and a new text", right = true },
+]
+why = "Nothing is repeated, so there is nothing to recognize. Only a limit ends it: 20 links from the start, and 200,000 pages for each site."
+part = "design-web-crawler#what-about-a-site-that-never-ends"

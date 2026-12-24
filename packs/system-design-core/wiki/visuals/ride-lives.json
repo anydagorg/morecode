@@ -1,0 +1,6 @@
+{
+  "caption": "The sooner a thing is out of date, the less it matters to lose it.",
+  "columns": [
+    {"pictures": [{"kind": "records", "cols": ["What", "Matters for", "Kept in"], "rows": [["Position", "4 seconds", "memory"], ["Offer", "10 seconds", "memory"], ["Quote", "5 minutes", "database"], ["Ride", "years", "database"]], "marks": {"0": "now", "1": "now"}, "focus": 1}]}
+  ]
+}

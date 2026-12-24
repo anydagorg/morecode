@@ -1,0 +1,57 @@
+title = "Design an ad click counter"
+topic = "Case studies"
+
+[[questions]]
+question = "Someone taps an ad twice in one second, and sees and taps the same ad again the next day. How many clicks do you count?"
+choices = [
+  { text = "One, because it is the same person and the same ad" },
+  { text = "Three, because each tap was a request to our servers" },
+  { text = "Two, one for each view of the ad", right = true },
+  { text = "Two, because clicks in different minutes always count" },
+]
+why = "Each showing has its own view id. The two taps carry the same one and count once. The next day's showing has a new id. The minute doesn't matter: a double tap may cross into the next minute and is still one click."
+part = "design-ad-click-counter#what-if-a-click-is-sent-twice"
+
+[[questions]]
+question = "A counter writes a count of 39, and crashes before it saves its place in the log. The next one reads the last 8 clicks again. What keeps the count right?"
+choices = [
+  { text = "It writes the whole count, so 39 replaces 39", right = true },
+  { text = "The log deletes a click as soon as it has been read once" },
+  { text = "It subtracts 8 from the table before it begins to read" },
+  { text = "The clicks are counted twice, and the chart shows 47 until morning" },
+]
+why = "The new counter starts from the saved copy, a count of 31, and reads the same 8 clicks. It gets 39 again and writes it over the old one. With \"add 8\" the table would say 47."
+part = "design-ad-click-counter#what-if-a-counter-crashes"
+
+[[questions]]
+question = "A click at 14:05:58 reaches the counter at 14:06:20. What should the counter do?"
+choices = [
+  { text = "Add it to 14:06, because that is the minute it is counting" },
+  { text = "Add it to 14:05, which is still open", right = true },
+  { text = "Drop it, because the minute 14:05 has already ended" },
+  { text = "Add it to both minutes and let the nightly recount decide" },
+]
+why = "The time in the click decides, not the time of reading. A minute stays open for two more minutes after its end. Only what comes even later is left to the recount."
+part = "design-ad-click-counter#what-if-a-click-arrives-late"
+
+[[questions]]
+question = "One ad gets 4,000 clicks a second, and one part of the log takes 1,000. What do you change?"
+choices = [
+  { text = "Run more counters, so that several of them read that part" },
+  { text = "Send each of its clicks to a part picked at random" },
+  { text = "Keep only one click in four, and multiply the count by four" },
+  { text = "Pick the part by the view id for this ad", right = true },
+]
+why = "The limit is the part itself, so more counters don't help. A random part spreads the load, but a repeated click could then reach a counter that doesn't know the first one. With the view id, both go to the same part."
+part = "design-ad-click-counter#what-if-one-ad-gets-most-of-the-clicks"
+
+[[questions]]
+question = "The chart of one day opens at once, and the chart of a year takes many seconds. Both read counts by the minute. What is the best fix?"
+choices = [
+  { text = "Read the year from the raw clicks, which hold every detail" },
+  { text = "Keep the last year of minutes in the memory of the chart servers" },
+  { text = "Store counts by the day as well, and read those", right = true },
+  { text = "Split the year over 365 servers so that each one reads a day" },
+]
+why = "A year by the minute is 525,600 rows, and by the day it is 365. No screen can show more points than that anyway. The raw clicks would be 4.7 million rows for an average ad."
+part = "design-ad-click-counter#how-is-a-years-chart-as-quick-as-a-days"
