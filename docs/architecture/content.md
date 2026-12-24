@@ -93,6 +93,8 @@ which are also their `topics`. `NOTICE` credits the sources with their licences.
 | 10 | `design-news-feed` | Design a news feed |
 | 11 | `design-dating-app` | Design a dating app |
 | 12 | `design-chat` | Design a chat service |
+| 13 | `design-live-comments` | Design live comments |
+| 14 | `design-video` | Design a video service |
 | 15 | `design-ride-hailing` | Design a ride hailing service |
 | 16 | `design-web-crawler` | Design a web crawler |
 | 17 | `design-ad-click-counter` | Design an ad click counter |

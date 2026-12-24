@@ -31,6 +31,8 @@ Each case study is one interview question, answered from start to finish. They a
 - [Design a news feed](wiki:design-news-feed): posts copied to each follower, and the few accounts too big for that.
 - [Design a dating app](wiki:design-dating-app): two swipes that make one match, and nobody shown twice.
 - [Design a chat service](wiki:design-chat): millions of open connections, and no message lost.
+- [Design live comments](wiki:design-live-comments): one comment, a million screens, and no gap after a reconnect.
+- [Design a video service](wiki:design-video): one upload cut into many small files, and played from nearby.
 - [Design a ride hailing service](wiki:design-ride-hailing): cars that keep moving, and one driver offered to one rider.
 - [Design a web crawler](wiki:design-web-crawler): fast over the whole web, and slow on each single site.
 - [Design an ad click counter](wiki:design-ad-click-counter): quick counts now, and right ones for the bill.

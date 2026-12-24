@@ -1,0 +1,6 @@
+{
+  "caption": "What it takes to send every comment to everyone who watches its video.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "Comments written", "value": 2000, "text": "2,000 a second", "icon": "file"}, {"name": "Sent, small videos", "value": 225000.0, "text": "225,000 a second", "icon": "phone"}, {"name": "Sent, Comet Night", "value": 500000000, "text": "500M a second", "icon": "phone", "mark": "now"}]}]}
+  ]
+}

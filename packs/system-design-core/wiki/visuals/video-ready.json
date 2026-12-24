@@ -1,0 +1,6 @@
+{
+  "caption": "From the end of the upload to the first view, for a film of 10 minutes.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "1 worker, all sizes", "value": 1200, "text": "20 minutes", "icon": "server"}, {"name": "20 workers, all sizes", "value": 60.0, "text": "1 minute", "icon": "server"}, {"name": "20 workers, 360p first", "value": 5.0, "text": "5 seconds", "icon": "server", "mark": "now"}]}]}
+  ]
+}

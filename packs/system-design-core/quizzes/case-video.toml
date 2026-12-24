@@ -1,0 +1,57 @@
+title = "Design a video service"
+topic = "Case studies"
+
+[[questions]]
+question = "One machine needs 20 minutes for the three sizes of a 10-minute film. How do you get it done in one?"
+choices = [
+  { text = "Give the film to 20 workers and keep the result of the fastest one" },
+  { text = "Cut it first, then share out the segments", right = true },
+  { text = "Make the sizes one after the other, starting with the largest" },
+  { text = "Let the first viewer's phone make the smaller sizes from the original" },
+]
+why = "A segment can be worked on without the others, so 20 workers take 60 seconds for the 1,200 seconds of work. The machine time, and with it the bill, stays the same."
+part = "design-video#how-do-you-make-300-files-in-a-minute"
+
+[[questions]]
+question = "A worker was slow, so the queue gave its job to a second one. Now both have made segment 42 in 1080p. What goes wrong?"
+choices = [
+  { text = "Nothing: both save the same file under the same name", right = true },
+  { text = "The film shows the same 6 seconds twice, one after the other" },
+  { text = "The list has two rows for segment 42, and the player has to choose" },
+  { text = "The whole film has to be cut again, because its jobs no longer match" },
+]
+why = "The name comes from the job, so the second file replaces an equal one. For the same reason, mark each segment as done: a plain count would count this one twice."
+part = "design-video#what-if-a-worker-dies"
+
+[[questions]]
+question = "On a busy day the queue is an hour long. Which rule gets new films to viewers soonest?"
+choices = [
+  { text = "Finish all sizes of one film before the next film starts" },
+  { text = "Publish each film at once, and let the player wait for missing segments" },
+  { text = "Make 1080p first, because the smaller sizes can be made from it" },
+  { text = "Do the 360p jobs of every film first", right = true },
+]
+why = "360p is 1 of the 12 seconds of work for each segment. Done first, it lets every film be watched early, and only the larger sizes wait in the queue."
+part = "design-video#when-can-people-watch-it"
+
+[[questions]]
+question = "A line falls from 10 to 1 Mb/s, and 12 seconds of film are ready. The next 6 seconds are 30 megabits in 1080p and 3 in 360p. What should the player do?"
+choices = [
+  { text = "Stay with 1080p, since a film should not change its size halfway" },
+  { text = "Take the next segment in 360p", right = true },
+  { text = "Stop the film until the line is back at 10 Mb/s" },
+  { text = "Ask the server to send the same 1080p segment more slowly" },
+]
+why = "In 1080p the segment takes 30 seconds, and the film stops after 12. In 360p it takes 3 seconds, so the time that is ready grows again. At the next cut the player can go back up."
+part = "design-video#how-does-the-player-pick-a-size"
+
+[[questions]]
+question = "You send 1,000 TB a day through a CDN, and most of the bill is those bytes. Which change lowers it the most?"
+choices = [
+  { text = "Fewer workers, so that new films take longer to be ready" },
+  { text = "A copy of every video in every region before anyone asks for it" },
+  { text = "A newer format for the popular videos", right = true },
+  { text = "Dropping the 1080p files of videos that nobody has watched for a year" },
+]
+why = "The popular videos make most of the traffic, and a newer format needs fewer bytes for each view. Dropping old files saves storage, but nobody was watching them, so the CDN sends just as much."
+part = "design-video#what-does-the-cdn-keep-and-what-does-it-cost"
