@@ -1,0 +1,7 @@
+{
+  "caption": "The group of `d` joins the group of `a`. Arrows lead to the leader, and the marked ones are new.",
+  "columns": [
+    {"title": "Tell every node", "pictures": [{"kind": "graph", "nodes": [{"id": "a", "text": "a", "x": 1.5, "y": 0}, {"id": "b", "text": "b", "x": 0, "y": 1}, {"id": "c", "text": "c", "x": 1, "y": 1}, {"id": "d", "text": "d", "x": 3.5, "y": 1}, {"id": "e", "text": "e", "x": 2, "y": 2}, {"id": "f", "text": "f", "x": 3, "y": 2}], "edges": [{"from": "b", "to": "a"}, {"from": "c", "to": "a"}, {"from": "e", "to": "a"}, {"from": "f", "to": "a"}, {"from": "d", "to": "a"}], "directed": true, "marks": {"d-a": "now", "e-a": "now", "f-a": "now"}}], "note": "Three new arrows for three nodes."},
+    {"title": "Tell the leader", "pictures": [{"kind": "graph", "nodes": [{"id": "a", "text": "a", "x": 1.5, "y": 0}, {"id": "b", "text": "b", "x": 0, "y": 1}, {"id": "c", "text": "c", "x": 1, "y": 1}, {"id": "d", "text": "d", "x": 3.5, "y": 1}, {"id": "e", "text": "e", "x": 2, "y": 2}, {"id": "f", "text": "f", "x": 3, "y": 2}], "edges": [{"from": "b", "to": "a"}, {"from": "c", "to": "a"}, {"from": "e", "to": "d"}, {"from": "f", "to": "d"}, {"from": "d", "to": "a"}], "directed": true, "marks": {"d-a": "now"}}], "note": "One new arrow. `e` goes by `d` to `a`."}
+  ]
+}

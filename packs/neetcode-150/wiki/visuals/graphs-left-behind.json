@@ -1,0 +1,7 @@
+{
+  "caption": "`a` leads `b`, and `c` leads `d`. Now an edge connects `b` and `d`.",
+  "columns": [
+    {"title": "d follows b", "pictures": [{"kind": "graph", "nodes": [{"id": "a", "text": "a", "x": 0, "y": 0}, {"id": "b", "text": "b", "x": 0, "y": 1}, {"id": "c", "text": "c", "x": 2, "y": 0}, {"id": "d", "text": "d", "x": 2, "y": 1}], "edges": [{"from": "b", "to": "a"}, {"from": "d", "to": "b"}], "directed": true, "marks": {"c": "bad", "d-b": "now"}}], "note": "`c` is left behind, alone."},
+    {"title": "The leader c follows the leader a", "pictures": [{"kind": "graph", "nodes": [{"id": "a", "text": "a", "x": 0, "y": 0}, {"id": "b", "text": "b", "x": 0, "y": 1}, {"id": "c", "text": "c", "x": 2, "y": 0}, {"id": "d", "text": "d", "x": 2, "y": 1}], "edges": [{"from": "b", "to": "a"}, {"from": "d", "to": "c"}, {"from": "c", "to": "a"}], "directed": true, "marks": {"a": "done", "b": "done", "c": "done", "c-a": "now", "d": "done"}}], "note": "All four are in one group."}
+  ]
+}

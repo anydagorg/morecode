@@ -19,26 +19,28 @@ problems = [
 ]
 +++
 
-A graph is a set of things, the nodes, and the links between them, the edges. Unlike in a tree,
-there may be several ways to a node, loops, or no way at all.
-
-![One graph, asked what is connected, how far each node is and what comes first](visuals/three-questions.json)
+A graph is a set of things, the **nodes**, and the links between them, the **edges**. There may be
+several ways to a node, loops, or no way at all.
 
 ## What does your problem ask?
 
+![One graph, asked where you can get from a node and what comes first](visuals/graphs-which-question.json)
+
 - What can be reached, or the size and number of areas: [Grids and flood fill](wiki:grids-and-flood-fill)
 - The fewest steps, when every step costs the same: [Fewest steps](wiki:fewest-steps)
-- An order in which some things must come before others:
-  [Topological order](wiki:topological-order)
+- An order in which some things must come before others: [Topological order](wiki:topological-order)
 - Whether two things are connected, while links are added one by one: [Union-find](wiki:union-find)
 
-When the links have different costs, see [Advanced graphs](wiki:advanced-graphs).
+> **More detail.**
+>
+> A tree is a graph with exactly one way to each node, and no loops.
+>
+> When the links have different costs, see [Advanced graphs](wiki:advanced-graphs).
 
 ## Find the graph first
 
-Often the problem does not say "graph". Ask two questions: what is a node, and what are its
-neighbours? A node can be a square of a grid, a course, or a word, with the words one letter away as
-its neighbours.
+Often the problem does not say "graph". Ask what a node is, and what its neighbours are. A node can
+be a square of a grid, a course, or a word, with the words one letter away as its neighbours.
 
 A list of edges is slow to search. Turn it into lists of neighbours once:
 
@@ -56,8 +58,8 @@ def neighbours_of(edges: list) -> dict:
 
 ## Remember where you have been
 
-Loops would keep a walk busy for ever. So every walk has a set of nodes it has seen. Add a node when
-you **find** it, not when you come to it, or it can be waiting twice.
+Loops would keep a walk busy for ever, so every walk has a set of nodes it has seen. Add a node when
+you **find** it. If you wait until you come to it, it can be in line twice.
 
 Here is everything that is connected to `a` in the drawing:
 
@@ -79,7 +81,9 @@ edges = [("a", "b"), ("a", "c"), ("b", "d"), ("c", "d"), ("e", "f")]
 connected_to("a", neighbours_of(edges))  # {"a", "b", "c", "d"}
 ```
 
-## Cost
+A walk takes **O(V + E) time**, with V nodes and E edges.
 
-With V nodes and E edges, a walk takes **O(V + E) time**: it enters each node once and looks along
-each edge at most twice. A grid has about two edges for each square, so that is O(rows × columns).
+> **More detail.**
+>
+> A walk enters each node once and looks along each edge at most twice. A grid has about two edges
+> for each square, so that is O(rows × columns).

@@ -1,0 +1,7 @@
+{
+  "caption": "The pairs are `[1, 0]` and `[2, 1]`. In Course Schedule, `[a, b]` means that `b` comes first.",
+  "columns": [
+    {"title": "Read as 1 before 0", "pictures": [{"kind": "graph", "nodes": [{"id": "0", "text": "0", "x": 0, "y": 0}, {"id": "1", "text": "1", "x": 1, "y": 0}, {"id": "2", "text": "2", "x": 2, "y": 0}], "edges": [{"from": "1", "to": "0"}, {"from": "2", "to": "1"}], "directed": true, "marks": {"1-0": "bad", "2-1": "bad"}}, {"kind": "array", "cells": ["2", "1", "0"], "marks": {"0": "bad", "1": "bad", "2": "bad"}}], "note": "2 comes before what it needs."},
+    {"title": "Read as 0 before 1", "pictures": [{"kind": "graph", "nodes": [{"id": "0", "text": "0", "x": 0, "y": 0}, {"id": "1", "text": "1", "x": 1, "y": 0}, {"id": "2", "text": "2", "x": 2, "y": 0}], "edges": [{"from": "0", "to": "1"}, {"from": "1", "to": "2"}], "directed": true, "marks": {"0-1": "done", "1-2": "done"}}, {"kind": "array", "cells": ["0", "1", "2"], "marks": {"0": "done", "1": "done", "2": "done"}}], "note": "Each comes after what it needs."}
+  ]
+}

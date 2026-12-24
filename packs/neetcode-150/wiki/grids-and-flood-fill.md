@@ -12,22 +12,33 @@ problems = [
 +++
 
 Start on one square and spread to every neighbour of the same kind, until there is nothing new. What
-you have then is the whole area, and no square was counted twice.
+you have then is the whole area.
 
 ![Measuring the two islands of a grid](visuals/flood-fill.json)
 
+## Why no square is counted twice
+
+![Every square of land starting a flood, beside one flood for each island](visuals/graphs-one-set.json)
+
 The walk through the grid and the flood share one set of seen squares. So an island starts a flood
-only once, at the first square of it that you meet.
+only once, at its first square: **O(rows × columns) time and space**.
+
+> **More detail.**
+>
+> Each square is added once, and looked at from at most four sides.
 
 ## Use it when
 
 - You count areas, or need the size of one.
 - You ask what can be reached from somewhere, in a grid or in any other graph.
-- You have to visit a whole graph once, for instance to copy it. Use a dictionary from each node to
-  its copy in place of the set.
+- You have to visit a whole graph once, for instance to copy it.
 
-This says whether you can get there, not how fast. For the shortest way, see
-[Fewest steps](wiki:fewest-steps).
+> **More detail.**
+>
+> To copy a graph, use a dictionary from each node to its copy in place of the set.
+>
+> A flood says whether you can get there, and nothing about how fast. For the shortest way, see
+> [Fewest steps](wiki:fewest-steps).
 
 ## Start from the other end
 
@@ -39,6 +50,8 @@ answer is known.
 It works for water that runs down to the sea as well: start at the sea and go **up**.
 
 ## Template
+
+`neighbours` is the rule of your problem, such as the sides that are land.
 
 ```python
 def sides(grid: list[list], r: int, c: int):
@@ -59,9 +72,6 @@ def flood(starts, neighbours) -> set:
                 waiting.append(other)
     return seen
 ```
-
-`neighbours` is the rule of your problem: the sides that are land, the sides that are not lower, or
-the nodes in a list. With several starts, the result is all that any of them reaches.
 
 The two islands of the animation, one flood for each:
 
@@ -85,15 +95,21 @@ def islands(grid: list[list[int]]) -> list[int]:
 islands([[1, 1, 1, 0, 1], [0, 1, 0, 0, 1], [1, 1, 0, 0, 0]])  # [6, 2]
 ```
 
-## Cost
-
-**O(rows × columns) time and space**: each square is added once, and looked at from at most four
-sides.
+> **More detail.**
+>
+> `neighbours` can also give the sides that are not lower, or the nodes in a list. With several
+> starts, the result is all that any of them reaches.
 
 ## Common mistakes
 
-- Marking a square when it is taken out, not when it is put in. Two neighbours may both add it.
+![A square that waits twice, beside one that was marked when it was put in](visuals/graphs-marked-late.json)
+
 - A negative index. `grid[-1]` is no error in Python: it is the last row.
-- Recursion on a large grid. An island of 300 × 300 squares can be 90,000 calls deep, far more than
-  Python allows. A list of waiting squares has no such limit.
+- Recursion on a large grid goes too deep for Python. A list of waiting squares has no such limit.
 - Joining squares that only touch at a corner, when the problem counts four sides.
+
+> **More detail.**
+>
+> In the picture `a` and `d` are both neighbours of `c`. Marked too late, it is added by each of them.
+>
+> An island of 300 × 300 squares can be 90,000 calls deep, far more than Python allows.
