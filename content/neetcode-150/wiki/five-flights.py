@@ -17,15 +17,15 @@ g = graph(places, list(costs), directed=True)
 
 def drawn(route, title):
     ways = list(zip(route, route[1:]))
-    return column(g.draw(done=[*route, *ways], labels=costs), title=title), sum(map(costs.get, ways))
+    total = sum(map(costs.get, ways))
+    note = f"`{' + '.join(str(costs[way]) for way in ways)} = {total}`"
+    return column(g.draw(done=[*route, *ways], labels=costs), title=title, note=note), total
 
 
 (two, two_cost), (three, three_cost) = drawn("ace", "Two flights"), drawn("acde", "Three flights")
 assert (two_cost, three_cost) == (9, 8)
 still(
-    f"The flights of the animation, with two ways from a to e in green. Two flights cost {two_cost}, "
-    f"three flights {three_cost}. Keeping only the cheapest cost of each place ends at {three_cost}, "
-    "which is one stop too many.",
+    "Two ways from `a` to `e`. With one stop at most, the dearer one is the answer.",
     two,
     three,
 )

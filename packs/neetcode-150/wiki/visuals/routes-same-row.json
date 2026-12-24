@@ -1,0 +1,7 @@
+{
+  "caption": "Row 2 allows two flights to `e`.",
+  "columns": [
+    {"title": "From the row being filled", "pictures": [{"kind": "table", "rows": ["1", "2"], "cols": ["a", "b", "c", "d", "e"], "cells": [["0", "2", "3", "∞", "∞"], ["0", "2", "3", "7", "8"]], "marks": {"1,4": "bad"}, "arrows": [{"from": "1,3", "to": "1,4"}]}], "note": "`7 + 1 = 8`, but that is three flights."},
+    {"title": "From the row above", "pictures": [{"kind": "table", "rows": ["1", "2"], "cols": ["a", "b", "c", "d", "e"], "cells": [["0", "2", "3", "∞", "∞"], ["0", "2", "3", "7", "9"]], "marks": {"1,4": "done"}, "arrows": [{"from": "0,2", "to": "1,4"}]}], "note": "`3 + 6 = 9`, with two flights."}
+  ]
+}

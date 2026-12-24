@@ -1,0 +1,7 @@
+{
+  "caption": "`a` is finished, `b` and `c` wait. Any other way to `b` has to pass `c` first.",
+  "columns": [
+    {"title": "Straight to b", "pictures": [{"kind": "graph", "nodes": [{"id": "a", "text": "a", "x": 0, "y": 1}, {"id": "b", "text": "b", "x": 1, "y": 0}, {"id": "c", "text": "c", "x": 1, "y": 2}, {"id": "d", "text": "d", "x": 2, "y": 1}, {"id": "e", "text": "e", "x": 3, "y": 2}], "edges": [{"from": "a", "to": "b"}, {"from": "a", "to": "c"}, {"from": "b", "to": "c"}, {"from": "b", "to": "d"}, {"from": "c", "to": "d"}, {"from": "c", "to": "e"}, {"from": "d", "to": "e"}], "marks": {"a": "done", "a-b": "done", "b": "done", "c": "open"}, "labels": {"a": "0", "b": "2", "c": "3"}}], "note": "`b` has the lowest cost that waits: 2."},
+    {"title": "Round by c", "pictures": [{"kind": "graph", "nodes": [{"id": "a", "text": "a", "x": 0, "y": 1}, {"id": "b", "text": "b", "x": 1, "y": 0}, {"id": "c", "text": "c", "x": 1, "y": 2}, {"id": "d", "text": "d", "x": 2, "y": 1}, {"id": "e", "text": "e", "x": 3, "y": 2}], "edges": [{"from": "a", "to": "b"}, {"from": "a", "to": "c"}, {"from": "b", "to": "c"}, {"from": "b", "to": "d"}, {"from": "c", "to": "d"}, {"from": "c", "to": "e"}, {"from": "d", "to": "e"}], "marks": {"a": "done", "a-c": "bad", "b": "bad", "b-c": "bad", "c": "open"}, "labels": {"a": "0", "c": "3", "b": "5", "b-c": "+2"}}], "note": "Already 3 at `c`, then 2 more."}
+  ]
+}
