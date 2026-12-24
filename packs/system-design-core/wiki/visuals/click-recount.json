@@ -1,0 +1,6 @@
+{
+  "caption": "The bike shop's ad on 4 March. The recount replaces the first count.",
+  "columns": [
+    {"pictures": [{"kind": "records", "cols": ["Clicks of one day", "Count"], "rows": [["First count (chart)", "12,972"], ["Repeats, hours later", "−14"], ["Came after closing", "+2"], ["Recount (bill)", "12,960"]], "marks": {"3": "done"}, "notes": {"3": "right"}}]}
+  ]
+}
