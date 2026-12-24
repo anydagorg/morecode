@@ -15,19 +15,26 @@ yet, so start with a node that does not count: a **dummy**.
 
 ![Merging two sorted lists behind a dummy node](visuals/merge-lists.json)
 
-Both lists are sorted, so the smallest value left is at one of the two fronts. That is why you never
-have to look further than that.
+## Why two fronts are enough
+
+![Looking at every value that is left, beside looking at the two fronts](visuals/list-two-fronts.json)
+
+Both lists are sorted, so the smallest value left is at one of the two fronts. Each step takes one
+node for good: **O(n) time, O(1) space**.
 
 ## Use it when
 
 - You build a list one node at a time, from other lists or from new values.
 - The first node may change or go away. With a dummy before it, it is a node like any other.
+- You have many sorted lists. A [heap](wiki:heap-scheduling) says which front is the smallest.
 
-When the nodes stay in one list and only turn around, see [Reversing](wiki:linked-list-reversing).
+> **More detail.**
+>
+> When the nodes stay in one list and only turn around, see [Reversing](wiki:linked-list-reversing).
 
 ## Template
 
-With many lists, a [heap](wiki:heap-scheduling) says which front is the smallest.
+`merge_all` merges any number of lists. `add` builds a list from new values.
 
 ```python
 from heapq import heapify, heappop, heappush
@@ -76,20 +83,20 @@ other = ListNode(2, ListNode(3, ListNode(5, ListNode(6))))
 values(merge_all([one, other]))  # [1, 2, 3, 4, 5, 6]
 ```
 
-The `i` beside each value breaks ties. Without it, Python would compare two nodes, and it can't. At
-the end `tail` needs no care here: the last node taken is the last of its own list.
-
-## Cost
-
-Two lists take **O(n) time, O(1) space**. Merging k lists with n nodes in all takes O(n log k) time,
-as the heap holds at most k fronts.
-
-Merging them one after the other goes over the first nodes again and again, O(n × k). Merging them
-in pairs, and then the results in pairs, is O(n log k) too.
+> **More detail.**
+>
+> The `i` beside each value breaks ties. Without it, Python would compare two nodes, and it can't. At
+> the end `tail` needs no care here: the last node taken is the last of its own list.
+>
+> Merging k lists with n nodes in all takes O(n log k) time, as the heap holds at most k fronts.
+>
+> Merging them one after the other goes over the first nodes again and again, O(n × k). Merging them
+> in pairs, and then the results in pairs, is O(n log k) too.
 
 ## Common mistakes
 
+![The dummy node walking along, and tail walking while the dummy stays](visuals/list-dummy-walks.json)
+
 - Returning `dummy`. The answer starts at `dummy.next`.
-- Walking with `dummy` itself. Then nothing remembers where the list starts. Walk with `tail`.
 - Leaving out what remains when one list is empty. One link is enough, not a loop.
 - Forgetting the last carry: 5 + 5 has two digits.

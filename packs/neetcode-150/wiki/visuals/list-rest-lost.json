@@ -1,0 +1,7 @@
+{
+  "caption": "`2` was just pointed back at `1`. That cut its link to `3`.",
+  "columns": [
+    {"title": "Turned at once", "pictures": [{"kind": "graph", "nodes": [{"id": "1", "text": "1", "x": 0, "y": 0}, {"id": "2", "text": "2", "x": 1, "y": 0}, {"id": "3", "text": "3", "x": 2, "y": 0}, {"id": "4", "text": "4", "x": 3, "y": 0}], "edges": [{"from": "2", "to": "1"}, {"from": "3", "to": "4"}], "directed": true, "marks": {"3": "bad", "4": "bad"}, "labels": {"1": "prev", "2": "curr"}}], "note": "Nothing leads to `3` any more."},
+    {"title": "Next node kept first", "pictures": [{"kind": "graph", "nodes": [{"id": "1", "text": "1", "x": 0, "y": 0}, {"id": "2", "text": "2", "x": 1, "y": 0}, {"id": "3", "text": "3", "x": 2, "y": 0}, {"id": "4", "text": "4", "x": 3, "y": 0}], "edges": [{"from": "2", "to": "1"}, {"from": "3", "to": "4"}], "directed": true, "marks": {"3": "open"}, "labels": {"1": "prev", "2": "curr", "3": "nxt"}}], "note": "`nxt` leads to the rest."}
+  ]
+}

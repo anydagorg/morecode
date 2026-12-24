@@ -10,23 +10,33 @@ before, the node you are at, and the one after.
 
 ![Turning a list of four nodes around, one link at a time](visuals/reverse-list.json)
 
-A node does not know who points to it. So you have to carry `prev` with you. And once a link is
-turned, the way forward is gone, so you have to keep `nxt` before that.
+## Why one walk is enough
+
+![A new walk from the front for each node, beside one walk that turns every link](visuals/list-one-walk-back.json)
+
+Links lead only forward, and a node does not know who points to it. So you carry `prev` with you, and
+turn each link once: **O(n) time, O(1) space**.
 
 ## Use it when
 
 - The list, or a part of it, has to be turned around.
-- You need the nodes from the **last** to the first, but links lead only forward. *Reorder List*
-  takes one from the front and one from the back in turn. Cut the list in the
-  [middle](wiki:linked-list-fast-and-slow), reverse the second half, and take from the two fronts.
+- You need the nodes from the **last** to the first.
+- You take one from the front and one from the back in turn, as in *Reorder List*.
 
-If you only need the values backwards, put them in a Python list. It takes O(n) space, but is harder
-to get wrong.
+> **More detail.**
+>
+> For *Reorder List*, cut the list in the [middle](wiki:linked-list-fast-and-slow), reverse the second
+> half, and take from the two fronts.
+>
+> If you only need the values backwards, put them in a Python list. It takes O(n) space, but is
+> harder to get wrong.
+>
+> Reversing with recursion also works, but every node waits for the next one: O(n) space.
 
 ## Template
 
-`reverse` is the animation in one line, with one thing more: it can stop before a node, and then
-joins the part it turned to it.
+`reverse` is the animation in one line. It can also stop before a node, and then joins the part it
+turned to that node. `reverse_groups` uses this to turn every `k` nodes.
 
 ```python
 def reverse(head, stop=None):
@@ -51,9 +61,6 @@ def reverse_groups(head, k: int):
         before = first
 ```
 
-Python reads all of the right side before it writes anything. That is why the line in `reverse`
-needs no `nxt`. On the left, `head` must come last: what stands before it still means the old node.
-
 The four nodes of the animation, and the same turned around in groups of three:
 
 ```python example
@@ -70,18 +77,18 @@ values(reverse(four()))  # [4, 3, 2, 1]
 values(reverse_groups(four(), 3))  # [3, 2, 1, 4]
 ```
 
-In `reverse_groups`, `before` is the last node of the part that is done. A
-[dummy node](wiki:merging-with-a-dummy-node) plays that role for the first group.
-
-## Cost
-
-**O(n) time, O(1) space.** Reversing with recursion also works, but every node waits for the next
-one: O(n) space.
+> **More detail.**
+>
+> Python reads all of the right side before it writes anything. That is why the line in `reverse`
+> needs no `nxt`. On the left, `head` must come last: what stands before it still means the old node.
+>
+> In `reverse_groups`, `before` is the last node of the part that is done. A
+> [dummy node](wiki:merging-with-a-dummy-node) plays that role for the first group.
 
 ## Common mistakes
 
-- Turning the link before keeping the next node. The rest of the list is lost.
+![A link turned at once, and a link turned after the next node was kept](visuals/list-rest-lost.json)
+
 - Returning `head`. It ran past the end and is `None`. The new first node is `prev`.
-- Leaving the old first node pointing forward. Two nodes then point at each other, and a walk never
-  ends.
+- Leaving the old first node pointing forward. Two nodes then make a loop, and a walk never ends.
 - Reversing a group before knowing that it is full.

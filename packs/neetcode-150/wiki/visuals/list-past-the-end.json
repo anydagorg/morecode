@@ -1,0 +1,7 @@
+{
+  "caption": "`fast` took its second step of two, from `3` past `4`. Now the loop asks whether to go on.",
+  "columns": [
+    {"title": "while fast.next", "pictures": [{"kind": "graph", "nodes": [{"id": "1", "text": "1", "x": 0, "y": 0}, {"id": "2", "text": "2", "x": 1, "y": 0}, {"id": "3", "text": "3", "x": 2, "y": 0}, {"id": "4", "text": "4", "x": 3, "y": 0}, {"id": "None", "text": "None", "x": 4, "y": 0}], "edges": [{"from": "1", "to": "2"}, {"from": "2", "to": "3"}, {"from": "3", "to": "4"}, {"from": "4", "to": "None"}], "directed": true, "marks": {"None": "bad"}, "labels": {"3": "slow", "None": "fast"}}], "note": "`None` has no `next`: an error."},
+    {"title": "while fast and fast.next", "pictures": [{"kind": "graph", "nodes": [{"id": "1", "text": "1", "x": 0, "y": 0}, {"id": "2", "text": "2", "x": 1, "y": 0}, {"id": "3", "text": "3", "x": 2, "y": 0}, {"id": "4", "text": "4", "x": 3, "y": 0}, {"id": "None", "text": "None", "x": 4, "y": 0}], "edges": [{"from": "1", "to": "2"}, {"from": "2", "to": "3"}, {"from": "3", "to": "4"}, {"from": "4", "to": "None"}], "directed": true, "marks": {"3": "done"}, "labels": {"3": "slow", "None": "fast"}}], "note": "It stops, with `slow` in the middle."}
+  ]
+}

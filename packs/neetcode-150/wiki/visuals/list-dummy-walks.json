@@ -1,0 +1,7 @@
+{
+  "caption": "`1 4` and `2 3` are merged behind the `0`. The answer is `dummy.next`.",
+  "columns": [
+    {"title": "dummy walked along", "pictures": [{"kind": "graph", "nodes": [{"id": "0", "text": "0", "x": 0, "y": 0}, {"id": "1", "text": "1", "x": 1, "y": 0}, {"id": "2", "text": "2", "x": 2, "y": 0}, {"id": "3", "text": "3", "x": 3, "y": 0}, {"id": "4", "text": "4", "x": 4, "y": 0}], "edges": [{"from": "0", "to": "1"}, {"from": "1", "to": "2"}, {"from": "2", "to": "3"}, {"from": "3", "to": "4"}], "directed": true, "marks": {"1": "bad", "2": "bad", "3": "bad"}, "labels": {"3": "dummy"}}], "note": "`dummy.next` is `4`. The rest is lost."},
+    {"title": "tail walked, dummy stayed", "pictures": [{"kind": "graph", "nodes": [{"id": "0", "text": "0", "x": 0, "y": 0}, {"id": "1", "text": "1", "x": 1, "y": 0}, {"id": "2", "text": "2", "x": 2, "y": 0}, {"id": "3", "text": "3", "x": 3, "y": 0}, {"id": "4", "text": "4", "x": 4, "y": 0}], "edges": [{"from": "0", "to": "1"}, {"from": "1", "to": "2"}, {"from": "2", "to": "3"}, {"from": "3", "to": "4"}], "directed": true, "marks": {"1": "done", "2": "done", "3": "done", "4": "done"}, "labels": {"0": "dummy", "3": "tail"}}], "note": "`dummy.next` is `1`, the first node."}
+  ]
+}
