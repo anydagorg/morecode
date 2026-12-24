@@ -1,0 +1,7 @@
+{
+  "caption": "`1-4` ends at 4, and `4-7` starts at 4. One room is enough for both.",
+  "columns": [
+    {"title": "At 4, the start first", "pictures": [{"kind": "table", "rows": ["±1", "sum"], "cols": ["1", "4", "4", "7"], "cells": [["+1", "+1", "-1", "-1"], ["1", "2", "1", "0"]], "marks": {"1,1": "bad"}}], "note": "Two rooms: the first is not free yet."},
+    {"title": "At 4, the end first", "pictures": [{"kind": "table", "rows": ["±1", "sum"], "cols": ["1", "4", "4", "7"], "cells": [["+1", "-1", "+1", "-1"], ["1", "0", "1", "0"]], "marks": {"1,2": "done"}}], "note": "One room: it is free again in time."}
+  ]
+}

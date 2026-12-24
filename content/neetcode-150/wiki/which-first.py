@@ -39,9 +39,8 @@ most = max(
 )
 assert (len(by_start), len(by_length), len(by_end), most) == (1, 1, 2, 2)
 still(
-    "Keep as many meetings as you can. In green, what each order keeps. The one that starts first may last all day, and the "
-    "shortest may stand in the way of two. The one that ends first leaves the most time.",
-    column(drawing(by_start), title="Earliest start first: 1"),
-    column(drawing(by_length), title="Shortest first: 1"),
-    column(drawing(by_end), title="Earliest end first: 2"),
+    "Keep as many meetings as you can. In green, what each order keeps.",
+    column(drawing(by_start), title="Earliest start first: 1", note="It may last all day."),
+    column(drawing(by_length), title="Shortest first: 1", note="It may stand in the way of two."),
+    column(drawing(by_end), title="Earliest end first: 2", note="It leaves the most time."),
 )

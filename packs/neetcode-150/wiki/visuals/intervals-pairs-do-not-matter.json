@@ -1,0 +1,7 @@
+{
+  "caption": "The same starts and the same ends, in other pairs. The last row does not change.",
+  "columns": [
+    {"title": "The meetings", "pictures": [{"kind": "table", "rows": ["1-4", "2-6", "4-7", "5-8", "sum"], "cols": ["1", "2", "3", "4", "5", "6", "7"], "cells": [["•", "•", "•", null, null, null, null], [null, "•", "•", "•", "•", null, null], [null, null, null, "•", "•", "•", null], [null, null, null, null, "•", "•", "•"], ["1", "2", "2", "2", "3", "2", "1"]], "marks": {"4,4": "done"}}], "note": "Starts 1, 2, 4, 5. Ends 4, 6, 7, 8."},
+    {"title": "Other pairs", "pictures": [{"kind": "table", "rows": ["1-8", "2-4", "4-7", "5-6", "sum"], "cols": ["1", "2", "3", "4", "5", "6", "7"], "cells": [["•", "•", "•", "•", "•", "•", "•"], [null, "•", "•", null, null, null, null], [null, null, null, "•", "•", "•", null], [null, null, null, null, "•", null, null], ["1", "2", "2", "2", "3", "2", "1"]], "marks": {"4,4": "done"}}], "note": "Starts 1, 2, 4, 5. Ends 4, 6, 7, 8."}
+  ]
+}

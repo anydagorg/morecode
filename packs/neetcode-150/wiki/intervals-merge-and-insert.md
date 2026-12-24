@@ -5,13 +5,18 @@ order = 1
 problems = ["meeting-rooms", "merge-intervals", "insert-interval"]
 +++
 
-Sort by start and keep one block open. The next interval either overlaps the block and makes it
-longer, or it starts after the block's end. Then the block is finished.
+Sort by start and keep one block open. The next interval overlaps the block and joins it, or starts
+after its end. Then the block is finished.
 
 ![Merging four intervals of days into two blocks](visuals/merge-days.json)
 
-Sorting is what makes one look enough. Every interval still to come starts later than this one. So
-when this one leaves a gap after the block, all the others do too.
+## Why one look is enough
+
+![A gap that a later interval closes, and a gap that stays when the intervals are sorted](visuals/intervals-gap-is-final.json)
+
+After sorting, every interval still to come starts later than this one. When this one leaves a gap,
+all the others do too. The sort takes **O(n log n) time**, the walk O(n). The result takes O(n)
+space.
 
 ## The example in code
 
@@ -37,10 +42,15 @@ merge([[5, 6], [1, 5], [8, 9], [2, 3]])  # [[1, 6], [8, 9]]
 - You look for the gaps: they are between one finished block and the next.
 - You ask whether any two clash. After sorting, two neighbours do if any do.
 
-To know **how many** run at once, blocks are not enough: [count
-overlaps](wiki:intervals-count-overlaps).
+> **More detail.**
+>
+> To know **how many** run at once, blocks are not enough: [count
+> overlaps](wiki:intervals-count-overlaps).
 
 ## Template
+
+`insert` adds one interval to a sorted list. Each of the others comes before the new one, or after
+it, or melts into it.
 
 ```python
 def insert(intervals: list[list[int]], new: list[int]) -> list[list[int]]:
@@ -63,20 +73,22 @@ def any_clash(meetings: list[list[int]]) -> bool:
     return any(a[1] > b[0] for a, b in zip(meetings, meetings[1:]))
 ```
 
-In `insert` the list is sorted already, so nothing has to be sorted again. Each interval comes
-before the new one, or after it, or melts into it.
-
-## Cost
-
-Merging is **O(n log n) time** for the sort, and O(n) for the walk. `insert` is O(n), as its list
-comes sorted. Both use O(n) space for the result.
+> **More detail.**
+>
+> In `insert` the list is sorted already, so nothing has to be sorted again. It is O(n) time, and
+> O(n) space for the result.
 
 ## Common mistakes
 
-- Taking the new end without `max`. In the animation, 2-3 lies inside 1-5 and would cut the block
-  back to day 3.
-- Sorting by the end. A long interval that starts early then comes late, and several finished blocks
-  would have to be joined again.
+![The block cut back to day 3, and the block that keeps its end](visuals/intervals-end-without-max.json)
+
+- Sorting by the end. A long interval that starts early then comes late.
 - `<` in place of `<=`, when intervals that only touch should join.
-- Adding the new interval at the end of the list and sorting it all. It works, but a sorted list was
-  given to you so that O(n) is enough.
+- Adding the new interval at the end of a sorted list and sorting it all. O(n) is enough.
+
+> **More detail.**
+>
+> Sorted by the end, a long interval that comes late may join several finished blocks again.
+>
+> Sorting everything again gives the right answer. But the list was given to you sorted, so that
+> O(n) is enough.
