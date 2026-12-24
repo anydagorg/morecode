@@ -361,6 +361,66 @@ question = "A chat design has a number for each message in a chat and a number f
 answer = "The chat's number gives the order on screen, the same for everyone. The inbox line says what a device still misses: each device remembers its last line and asks for everything after it."
 
 [[cards]]
+id = "case-live-sse"
+part = "design-live-comments"
+question = "Why server-sent events for live comments, and not WebSocket or asking every 2 seconds?"
+answer = "Viewers mostly listen, and an ordinary `POST` sends the few comments they write. SSE is plain HTTP and the browser reconnects by itself. Asking costs 2M requests a second for 4M viewers, and most bring nothing on a small video."
+
+[[cards]]
+id = "case-live-channels"
+part = "design-live-comments"
+question = "How does one comment reach a million viewers on 20 servers?"
+answer = "It is published once, on the channel of its video. The 20 servers that have viewers of that video follow the channel, and each sends the comment to its own 50,000 connections."
+
+[[cards]]
+id = "case-live-group"
+part = "design-live-comments"
+question = "Why send all viewers of a small video to the same server?"
+answer = "Spread by chance, 150 viewers are on 78 of 100 servers, and every comment makes 78 trips. On one server it makes one. The balancer hashes the video's name, and moves on to another server when one is full."
+
+[[cards]]
+id = "case-live-numbers"
+part = "design-live-comments"
+question = "What do numbers without holes (88, 89, 90) give a live comment stream?"
+answer = "A viewer who comes back asks for what came after 88, so nothing is missed or repeated. A server that gets 90 right after 88 sees that 89 was lost, and reads it from the database."
+
+[[cards]]
+id = "case-live-pick"
+part = "design-live-comments"
+question = "A video gets 500 comments a second. What do you send to its million viewers?"
+answer = "About 5 a second, in one message: every 100th number and what the host writes. All servers follow the same rule, so everyone sees the same ones. That is 1M messages a second and not 500M. All 500 are still stored."
+
+[[cards]]
+id = "case-video-segments"
+part = "design-video"
+question = "Why cut an uploaded video into segments of 6 seconds, each in several sizes?"
+answer = "The film starts after one segment, a jump loads only that minute, and the player can change the size at every cut. It also turns one long piece of work into many small jobs that run side by side."
+
+[[cards]]
+id = "case-video-retry"
+part = "design-video"
+question = "A worker crashes while it makes segment 42 in 1080p. What brings the segment back?"
+answer = "The queue only hid the job. After 30 seconds without a \"done\", it shows the job again and another worker takes it. The file has the same name each time, so doing the work twice is harmless."
+
+[[cards]]
+id = "case-video-ready"
+part = "design-video"
+question = "When may an uploaded video be watched?"
+answer = "As soon as its smallest size is complete. With 20 workers, a film of 10 minutes is there in 360p after 5 seconds and in all sizes after a minute. The first viewers get a softer picture."
+
+[[cards]]
+id = "case-video-player"
+part = "design-video"
+question = "Who picks the size of each segment, and by what rule?"
+answer = "The player. It measures how fast the last segments came and takes the largest size that fits with some room. At 1 Mb/s, a segment takes 30 seconds in 1080p and 3 in 360p, so it takes 360p."
+
+[[cards]]
+id = "case-video-cost"
+part = "design-video"
+question = "What costs the most in a video service, and how do you spend less?"
+answer = "The bytes the CDN sends: 1,000 TB a day at $0.02 a GB is $20,000. Make popular videos again in a newer format that needs fewer bytes. For old ones, store fewer sizes and keep the original in a cheap class."
+
+[[cards]]
 id = "case-ride-positions"
 part = "design-ride-hailing"
 question = "Why keep the positions of drivers in memory, when a crash would lose them?"

@@ -1,0 +1,7 @@
+{
+  "caption": "Two small text files are enough to play the film in one size.",
+  "columns": [
+    {"title": "First: which sizes are there?", "pictures": [{"kind": "records", "cols": ["size", "speed", "its list"], "rows": [["360p", "0.5 Mb/s", "360p.m3u8"], ["720p", "2.5 Mb/s", "720p.m3u8"], ["1080p", "5 Mb/s", "1080p.m3u8"]], "marks": {"2": "now"}, "focus": 1}], "note": "What the line has to give, in megabits (Mb) a second."},
+    {"title": "Then: the segments of 1080p", "pictures": [{"kind": "records", "cols": ["starts at", "segment"], "rows": [["0:00", "1080p/001"], ["0:06", "1080p/002"], ["0:12", "1080p/003"], ["0:18", "1080p/004"], ["…", "…"], ["9:54", "1080p/100"]], "focus": 1}], "note": "100 rows. A jump to 0:18 starts with segment 004."}
+  ]
+}

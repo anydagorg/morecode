@@ -1,0 +1,57 @@
+title = "Design live comments"
+topic = "Case studies"
+
+[[questions]]
+question = "4M people watch live videos, and each writes about one comment in half an hour. How should new comments get to their phones?"
+choices = [
+  { text = "Each phone asks for new comments every 2 seconds" },
+  { text = "A WebSocket for each viewer, because a viewer can also write comments" },
+  { text = "Server-sent events, with a `POST` for writing", right = true },
+  { text = "A push notification for each comment, sent through the phone's system" },
+]
+why = "Nearly everything flows from the server to the phone, so one direction is enough, and it stays plain HTTP. Asking every 2 seconds would make 2M requests a second."
+part = "design-live-comments#get-new-comments"
+
+[[questions]]
+question = "Viewers of a video are spread over 20 of your 100 live servers. How does a new comment find those 20?"
+choices = [
+  { text = "They follow the video's channel, and the comment is published there", right = true },
+  { text = "The comment server keeps a list of all viewers and calls each one's server" },
+  { text = "It is sent to all 100 servers, and 80 of them throw it away" },
+  { text = "Each live server reads the comments table again every second" },
+]
+why = "A server follows a channel while it has viewers of that video. The sender only needs the name of the channel, and the other 80 servers never hear of the comment."
+part = "design-live-comments#how-does-a-comment-reach-the-right-servers"
+
+[[questions]]
+question = "Any viewer may land on any of 100 servers. A video with 150 viewers gets a comment. What is wasteful about that?"
+choices = [
+  { text = "The 150 phones each open a second connection for the comment" },
+  { text = "It goes to about 78 servers, for a viewer or two on each", right = true },
+  { text = "The database has to store the comment once for each server" },
+  { text = "The balancer has to hash the video's name again for every comment" },
+]
+why = "By chance, 150 viewers are spread over about 78 servers, so all of those follow the video. Grouped by video, they are on one server and the comment makes one trip."
+part = "design-live-comments#which-server-should-a-viewer-connect-to"
+
+[[questions]]
+question = "A live server has sent comment 88, and the next one it receives is 90. What should it do?"
+choices = [
+  { text = "Send 90 at once, since a late comment is worse than a lost one" },
+  { text = "Close its connections, so that all the phones ask again" },
+  { text = "Renumber 90 as 89, so that the viewers see no hole" },
+  { text = "Hold 90 back and read 89 from the database", right = true },
+]
+why = "Each comment is stored before it is published, so the database has what the channel lost. If 89 isn't there after a second, its number was never used, and the server goes on."
+part = "design-live-comments#what-if-a-server-misses-a-comment"
+
+[[questions]]
+question = "A video gets 500 comments a second and each server shows only 5 of them. Why pick them by a rule on the number, and not at random?"
+choices = [
+  { text = "All servers then pick the same ones", right = true },
+  { text = "A random choice would need a second database for the comments left out" },
+  { text = "The rule finds the most interesting comments of each second" },
+  { text = "The comments that are left out then never have to be stored" },
+]
+why = "With a rule such as every 100th number, servers agree without talking to each other. Everyone sees the same comments, also after reconnecting to another server. All 500 are still stored."
+part = "design-live-comments#what-if-comments-come-faster-than-people-can-read"

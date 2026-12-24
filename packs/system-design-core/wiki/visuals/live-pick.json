@@ -1,0 +1,7 @@
+{
+  "caption": "Comet Night at its peak: 500 comments a second, and room for 5.",
+  "columns": [
+    {"title": "Every 100th, and the host", "pictures": [{"kind": "records", "cols": ["comment", "from", "shown"], "rows": [["48,198", "Bo", "no"], ["48,199", "Lin", "no"], ["48,200", "Mina", "yes"], ["48,201", "Ada", "no"], ["48,202", "the host", "yes"]], "marks": {"2": "now", "4": "now"}}], "note": "All servers follow the same rule, so all viewers see the same comments."},
+    {"title": "Messages to 1M viewers", "pictures": [{"kind": "bars", "bars": [{"name": "All 500", "value": 500000000, "text": "500M a second"}, {"name": "Only 5", "value": 5000000, "text": "5M a second"}, {"name": "5 in one message", "value": 1000000, "text": "1M a second", "mark": "now"}]}], "note": "One message a second to each viewer is 50,000 a second for a server."}
+  ]
+}
