@@ -1,0 +1,57 @@
+title = "Design a gaming leaderboard"
+topic = "Case studies"
+
+[[questions]]
+question = "A table of 30 million totals has an index on points. Which question is still slow?"
+choices = [
+  { text = "Who are the ten players with the most points?" },
+  { text = "How many points does player `p4471` have, by the primary key?" },
+  { text = "What is the place of a player in the middle?", right = true },
+  { text = "Which players have exactly 12,500 points, with the index?" },
+]
+why = "The index finds the player's points at once, but the place is the number of entries ahead of them, and the database has to count those: 3.6 million for Kofi. The other three read only the rows they return."
+part = "design-gaming-leaderboard#why-not-ask-the-database"
+
+[[questions]]
+question = "The board service sends a result to the list, gets no answer and sends it again. What keeps the points right?"
+choices = [
+  { text = "`ZINCRBY` with 100, because Redis runs one command at a time" },
+  { text = "A second list that is compared with the first one every night" },
+  { text = "A longer wait before the second try, so that the first has ended" },
+  { text = "Sending the total, 12,500", right = true },
+]
+why = "Writing 12,500 twice leaves 12,500. `ZINCRBY` is a single step, but each call adds again, so a repeat gives 100 points too many. Waiting longer doesn't tell you whether the first call worked."
+part = "design-gaming-leaderboard#add-a-result"
+
+[[questions]]
+question = "A race ends at 23:59 on 31 March, and its result arrives at 00:02. Which season gets the points?"
+choices = [
+  { text = "March, by the time the race ended", right = true },
+  { text = "April, because the March list closed at 00:00" },
+  { text = "Both, and a job removes one of them later" },
+  { text = "None, since a result has to arrive before midnight to count" },
+]
+why = "The time the race ended picks the list, so a slow network costs nobody their points. That is why March stays open for ten more minutes before the final places are copied."
+part = "design-gaming-leaderboard#what-happens-at-midnight"
+
+[[questions]]
+question = "300 million players are split over four nodes by player id. What does it take to find one exact place?"
+choices = [
+  { text = "Only the player's own node, because it holds their points" },
+  { text = "A count from all four nodes, added up", right = true },
+  { text = "The node with the highest points, and then the player's node" },
+  { text = "Moving the player to the first node and asking for the place there" },
+]
+why = "Players who are ahead can be on any node, so each one has to say how many it has. One node alone is a fair sample, which is enough for \"top 12%\" but not for an exact place."
+part = "design-gaming-leaderboard#what-if-one-node-is-not-enough"
+
+[[questions]]
+question = "The node with the sorted list dies and its copy takes over. Some of the newest points are missing. Why, and what helps?"
+choices = [
+  { text = "The skip list was rebuilt at random, so ask for each place twice" },
+  { text = "Equal points changed their order, so add the time to the score" },
+  { text = "The copy only keeps the top players, so load the others from a file" },
+  { text = "The copy runs a moment behind, so send the recent totals again", right = true },
+]
+why = "Redis doesn't wait for its replicas, so the last writes may never have reached the copy. The database stored each result first, so it has the right totals, and sending too many of them is harmless."
+part = "design-gaming-leaderboard#what-if-the-node-with-the-list-is-lost"

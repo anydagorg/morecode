@@ -1,0 +1,6 @@
+{
+  "caption": "Submissions a second. The Harbour Cup runs from 18:00 to 20:00.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "A quiet day", "value": 1.0416666666666667, "text": "1", "icon": "person"}, {"name": "The contest", "value": 33.333333333333336, "text": "33", "icon": "person"}, {"name": "Its last 10 minutes", "value": 100.0, "text": "100", "icon": "person", "mark": "now"}]}]}
+  ]
+}
