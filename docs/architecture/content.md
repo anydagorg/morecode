@@ -107,9 +107,10 @@ which are also their `topics`. `NOTICE` credits the sources with their licences.
 - The prose comes from the maintainer's own notes and supplementary notes; no third-party
   attribution is needed, and the pack has no `NOTICE`.
 - `crates/morecode-judge/tests/system_design_pack.rs` holds this shape: the pack validates; a topic
-  has one overview, parts in order, one deck with five cards per part, and a quiz per part of five
-  questions, each with one right choice and a part; Foundations has ten parts after its overview;
-  and a case study has its six headings and is listed in `case-studies.md`.
+  has one overview, parts that each have an `order` of their own, one deck with five cards per part,
+  and a quiz per part of five questions, each with one right choice and a part; Foundations has ten
+  parts after its overview; and a case study has its six headings and is listed in
+  `case-studies.md`.
 
 ### Writing a System design lesson
 
