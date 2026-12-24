@@ -1,0 +1,57 @@
+title = "Design a top K videos service"
+topic = "Case studies"
+
+[[questions]]
+question = "A video has 900k views in the last hour. The new minute brings 10k, and the minute that is now too old had 210k. What does the counter do?"
+choices = [
+  { text = "It adds up the 60 minutes of the new window again" },
+  { text = "It adds 10k and subtracts 210k, which gives 700k", right = true },
+  { text = "It adds 10k and keeps the 210k until the next full hour" },
+  { text = "It takes 1/60 off the total and then adds the 10k" },
+]
+why = "One minute comes in and one goes out, and the other 59 stay as they are. Adding up all sixty gives the same number for 30 times the work. Taking off 1/60 is a guess that misses a big minute such as this one."
+part = "design-top-videos#slide-the-window"
+
+[[questions]]
+question = "Each video has one of 20 counters. How many videos must each counter send, so that the merged top 100 is always right?"
+choices = [
+  { text = "5, since 20 counters with 5 videos each make 100" },
+  { text = "10, which leaves room for counters that have more of the popular videos" },
+  { text = "All of them, because only the merger can compare two counters" },
+  { text = "100", right = true },
+]
+why = "One counter may hold all 100 winners, so fewer isn't safe. More isn't needed: a video below place 100 on its own counter already has 100 videos above it."
+part = "design-top-videos#merge-once-read-often"
+
+[[questions]]
+question = "A counter keeps one heap of 100 for the last hour and updates it in place. After some minutes a video is missing that belongs in the top 100. Why?"
+choices = [
+  { text = "A video in the heap lost views, and the heap knows nothing about those outside", right = true },
+  { text = "Two videos had the same total, and a heap can hold each number only once" },
+  { text = "The heap was full, so it had to turn away a video with more views than its smallest" },
+  { text = "The merger removed the video when it put the lists of the 20 counters together" },
+]
+why = "Old views leave the window, so counts can fall. The next best video was turned away earlier and is forgotten. Reading all totals into a new heap each minute puts it right."
+part = "design-top-videos#what-if-a-top-video-falls"
+
+[[questions]]
+question = "To slide the last month, a team keeps 43,200 boxes, one for each minute. The disks fill up. What do you change?"
+choices = [
+  { text = "Keep the boxes in memory, where reading and deleting them is quicker" },
+  { text = "Delete the boxes after a day and let the month's totals run on" },
+  { text = "Keep one box for each day, and move the month once a day", right = true },
+  { text = "Keep only the top 100 of each minute and add those up for the month" },
+]
+why = "Thirty boxes of a day do the job: 144 GB in place of 1,400. Without the old boxes you can't subtract what leaves. And the top 100 of each minute misses a video that is watched steadily and never leads."
+part = "design-top-videos#how-do-you-remember-a-whole-month"
+
+[[questions]]
+question = "A site wants a \"trending\" row that fits in a few megabytes, and small mistakes are fine. You offer a count-min sketch with a heap. What must you say about its counts?"
+choices = [
+  { text = "They can be too high, but never too low", right = true },
+  { text = "They can be too low when two videos share a box" },
+  { text = "They are exact for the top videos and missing for all others" },
+  { text = "They are right on average, as errors up and down cancel out" },
+]
+why = "Videos share boxes, so a box may hold other videos' views as well, and never fewer than its own. The smallest box of a video is the closest. The error is small beside a top video and large beside a rare one."
+part = "design-top-videos#can-you-do-it-with-less-memory"
