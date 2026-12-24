@@ -119,3 +119,33 @@ id = "case-limiter-busy-key"
 part = "design-rate-limiter"
 question = "One client far over its limit floods the store node that holds its bucket. What helps?"
 answer = "Each gateway remembers the refusal until the next token is due, and refuses without asking the store. Adding nodes doesn't help, because one client's bucket is on one node."
+
+[[cards]]
+id = "case-ride-positions"
+part = "design-ride-hailing"
+question = "Why keep the positions of drivers in memory, when a crash would lose them?"
+answer = "Each position is replaced 4 seconds later, so there is little to lose. After a crash, the phones send again and the map fills up within seconds. A database would work hard to save 500,000 of them a second for good."
+
+[[cards]]
+id = "case-ride-cells"
+part = "design-ride-hailing"
+question = "A map is cut into cells. Which cells does a search for near drivers read, and why?"
+answer = "The rider's own cell and the eight around it. A driver just over the edge is in another cell and can still be the closest. Then drop those outside the circle, and sort the rest by driving time."
+
+[[cards]]
+id = "case-ride-hold"
+part = "design-ride-hailing"
+question = "Two matchers want to offer a ride to the same driver. What stops the second one?"
+answer = "A hold: one command that writes an entry for the driver only if there is none, and that ends by itself after 10 seconds. The last guard is a unique index in the database that allows one open ride for each driver."
+
+[[cards]]
+id = "case-ride-timer"
+part = "design-ride-hailing"
+question = "A server offers a ride for 10 seconds and crashes. How does the ride reach the next driver?"
+answer = "Before the offer, the server left a note in a queue, due in 10 seconds. Any other server gets the note, reads the ride in the database, and makes the next offer if nobody has accepted."
+
+[[cards]]
+id = "case-ride-split"
+part = "design-ride-hailing"
+question = "Why split the positions of drivers by city instead of by driver?"
+answer = "A search is about one place, so by city it asks one node. By driver it would ask all 20. The load is uneven, but the biggest city, with 100,000 drivers, sends 25,000 positions a second, which one node can take."

@@ -1,0 +1,6 @@
+{
+  "caption": "The evening peak: 2M drivers are online, and each sends a position every 4 s.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "Positions", "value": 500000, "text": "500,000 a second", "icon": "phone", "mark": "now"}, {"name": "What we plan for one memory node", "value": 50000, "text": "50,000 a second", "icon": "cache"}, {"name": "People asking for a ride", "value": 1000, "text": "1,000 a second", "icon": "person"}]}]}
+  ]
+}
