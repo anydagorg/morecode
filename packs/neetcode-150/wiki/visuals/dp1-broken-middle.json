@@ -1,0 +1,7 @@
+{
+  "caption": "A wider piece keeps its middle. When the middle is wrong, no wider piece can be right.",
+  "columns": [
+    {"title": "The middle differs: stop", "pictures": [{"kind": "array", "cells": ["a", "b", "b", "a", "c"], "window": {"first": 2, "last": 3, "broken": true}, "marks": {"2": "bad", "3": "bad"}}, {"kind": "array", "cells": ["a", "b", "b", "a", "c"], "window": {"first": 1, "last": 4, "broken": true}, "marks": {"2": "bad", "3": "bad"}}], "note": "`b a` is wrong, so `b b a c` is too."},
+    {"title": "The middle is right: go on", "pictures": [{"kind": "array", "cells": ["a", "b", "b", "a", "c"], "window": {"first": 1, "last": 2}}, {"kind": "array", "cells": ["a", "b", "b", "a", "c"], "window": {"first": 0, "last": 3}, "marks": {"0": "done", "1": "done", "2": "done", "3": "done"}}], "note": "Only the two `a` are left to check."}
+  ]
+}

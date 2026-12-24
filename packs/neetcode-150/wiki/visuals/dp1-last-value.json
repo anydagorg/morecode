@@ -1,0 +1,7 @@
+{
+  "caption": "There are only two cases for the `9`. Each leaves the same question about a shorter row.",
+  "columns": [
+    {"title": "Skip the 9: five are left", "pictures": [{"kind": "array", "cells": ["6", "7", "6", "1", "2", "9"], "window": {"first": 0, "last": 4}}], "note": "Their best: `14`."},
+    {"title": "Take the 9: its neighbour is out", "pictures": [{"kind": "array", "cells": ["6", "7", "6", "1", "2", "9"], "window": {"first": 0, "last": 3}, "marks": {"4": "bad", "5": "done"}}], "note": "The best of four, + 9: `21`."}
+  ]
+}

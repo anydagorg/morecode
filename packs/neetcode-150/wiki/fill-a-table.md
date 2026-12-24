@@ -15,9 +15,17 @@ Work out the answer for 0, then 1, then 2. Each cell looks back at cells that ar
 
 ![Filling a table with the fewest coins for each amount from 0 to 6](visuals/fewest-coins.json)
 
-Think about the **last** choice. Whatever the best way to make 6 is, it ends with some coin, and
-what comes before that coin must be the best way to make what is left. So trying each last coin is
-enough.
+## Why the last choice is enough
+
+![Two ways to make 6 with a 3 as the last coin, of which only the one with the best rest can win](visuals/dp1-best-rest.json)
+
+Every way to make 6 ends with **some** coin, and the best way has the best rest before it. So try each
+last coin. The cost is **cells × choices per cell**: here O(amount × coins) time and O(amount) space.
+
+> **More detail.**
+>
+> When a cell only looks back a fixed number of cells, as with stairs, keep those few and the space
+> is O(1).
 
 ## The example in code
 
@@ -42,7 +50,11 @@ fewest_coins(6, [1, 3, 4])  # 2: 3 + 3
 
 - The question asks for the fewest, the most, how many ways, or whether it can be done.
 - The last choice leaves the same question with a smaller amount, or a shorter text.
-- A choice can be used again. If each item counts only once, see [Take or skip](wiki:take-or-skip).
+- A choice can be used again.
+
+> **More detail.**
+>
+> If each item counts only once, see [Take or skip](wiki:take-or-skip).
 
 ## Template
 
@@ -66,15 +78,10 @@ def can_split(text: str, words: list[str]) -> bool:
     return can[len(text)]
 ```
 
-## Cost
-
-**Cells × choices per cell.** The coins take O(amount × coins) time and O(amount) space. When a cell
-only looks back a fixed number of cells, as with stairs, keep those few and the space is O(1).
-
 ## Common mistakes
 
-- Always taking the biggest coin. It fails here: 4 + 1 + 1 uses three coins, 3 + 3 uses two.
+![Counting the ways to climb five stairs from a first cell of 0, and from one of 1](visuals/dp1-first-cell.json)
+
+- Always taking the biggest coin. For 6 that is 4 + 1 + 1, three coins, but 3 + 3 is two.
 - Using 0 or −1 for "impossible" inside the table. Use infinity, and change it at the end.
 - A table of `n` cells. With the one for 0 it needs `n + 1`.
-- Putting 0 ways in the first cell. There is **one** way to reach nothing, and every other count is
-  built on it.
