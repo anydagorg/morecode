@@ -119,3 +119,33 @@ id = "case-limiter-busy-key"
 part = "design-rate-limiter"
 question = "One client far over its limit floods the store node that holds its bucket. What helps?"
 answer = "Each gateway remembers the refusal until the next token is due, and refuses without asking the store. Adding nodes doesn't help, because one client's bucket is on one node."
+
+[[cards]]
+id = "case-feed-early"
+part = "design-news-feed"
+question = "Why copy a post into its followers' feeds when it is written, and not collect it when a feed is read?"
+answer = "A hundred pages are read for each post. Copying costs 200 small writes for a post, and then a page is one read. Collecting late costs 200 reads for every page: 1.4M a second against 14,000 copies."
+
+[[cards]]
+id = "case-feed-huge"
+part = "design-news-feed"
+question = "An account has 8 million followers. How do its posts get into their feeds?"
+answer = "They are not copied. The post is stored once, in the account's own list. When a follower opens the app, the server reads that list too and merges it with the stored feed."
+
+[[cards]]
+id = "case-feed-numbers"
+part = "design-news-feed"
+question = "What does a stored feed hold, and how much of it do you keep?"
+answer = "Post numbers, and only the newest 500: about 8 KB a reader. The posts stay in one place, so a deleted post is just skipped. Older pages are built from the posts themselves when somebody asks."
+
+[[cards]]
+id = "case-feed-cursor"
+part = "design-news-feed"
+question = "New posts arrive while someone scrolls. How do you avoid showing a post twice?"
+answer = "The phone names the last post it got, and asks for those before it. That place stays the same when new posts arrive at the top. A page number would count from the top again and repeat a post."
+
+[[cards]]
+id = "case-feed-hot"
+part = "design-news-feed"
+question = "50,000 pages a second need the same post, which is on one cache node. What helps?"
+answer = "Each feed server keeps the post in its own memory for 10 seconds. With 40 servers, the node gets about 4 reads a second. More nodes don't help, as the post is on only one of them."

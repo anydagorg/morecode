@@ -1,0 +1,7 @@
+{
+  "caption": "The same follows, sorted in two ways, so each answer is one run of rows.",
+  "columns": [
+    {"title": "Whom does Noor follow?", "pictures": [{"kind": "records", "cols": ["reader", "account"], "rows": [["Ivy", "Lena"], ["Ivy", "Owl Cam"], ["Noor", "Lena"], ["Noor", "Marco"], ["Noor", "Owl Cam"], ["Sam", "Lena"]], "marks": {"2": "now", "3": "now", "4": "now"}, "focus": 0}], "note": "Sorted by reader. Asked when a feed is built from nothing."},
+    {"title": "Who follows Lena?", "pictures": [{"kind": "records", "cols": ["account", "reader"], "rows": [["Lena", "Ivy"], ["Lena", "Noor"], ["Lena", "Sam"], ["Marco", "Noor"], ["Owl Cam", "Ivy"], ["Owl Cam", "Noor"]], "marks": {"0": "now", "1": "now", "2": "now"}, "focus": 0}], "note": "Sorted by account. Asked each time Lena publishes a post."}
+  ]
+}
