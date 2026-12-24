@@ -1,0 +1,7 @@
+{
+  "caption": "No path gets past the wall in the first row.",
+  "columns": [
+    {"title": "The first row is all 1", "pictures": [{"kind": "table", "rows": ["0", "1", "2"], "cols": ["0", "1", "2", "3"], "cells": [["1", "1", "#", "1"], ["1", "2", "2", "3"], ["1", "#", "2", "5"]], "marks": {"0,3": "bad", "2,3": "bad"}}], "note": "One path too many: 5."},
+    {"title": "Behind the wall it is 0", "pictures": [{"kind": "table", "rows": ["0", "1", "2"], "cols": ["0", "1", "2", "3"], "cells": [["1", "1", "#", "0"], ["1", "2", "2", "2"], ["1", "#", "2", "4"]], "marks": {"0,3": "done", "2,3": "done"}}], "note": "The answer is 4."}
+  ]
+}

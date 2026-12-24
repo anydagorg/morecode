@@ -1,0 +1,8 @@
+{
+  "caption": "Find the picture that looks like your problem. Two numbers say where you are in it.",
+  "columns": [
+    {"title": "Grid paths, two strings", "pictures": [{"kind": "table", "rows": ["l", "a", "n"], "cols": ["p", "l", "a", "n"], "cells": [[null, null, null, null], [null, null, null, null], [null, null, null, null]], "marks": {"0,0": "now", "0,1": "now", "1,2": "now", "2,3": "now"}}], "note": "How far along each side."},
+    {"title": "Knapsack", "pictures": [{"kind": "table", "rows": ["2", "3", "4"], "cols": ["1", "2", "3", "4"], "cells": [[null, null, null, null], [null, null, null, null], [null, null, null, null]], "marks": {"2,3": "now"}}], "note": "An item, and an amount."},
+    {"title": "Ranges", "pictures": [{"kind": "array", "cells": ["", "", "", "", ""], "window": {"first": 0, "last": 4}}, {"kind": "array", "cells": ["", "", "", "", ""], "window": {"first": 0, "last": 2}}, {"kind": "array", "cells": ["", "", "", "", ""], "window": {"first": 1, "last": 2}}], "note": "Where a piece starts and ends."}
+  ]
+}
