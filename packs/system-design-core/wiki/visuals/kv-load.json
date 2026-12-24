@@ -1,0 +1,6 @@
+{
+  "caption": "5 billion keys of about 2 KB. With three copies of each, that fills 20 machines.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "One machine", "value": 1.5, "text": "1.5 TB", "icon": "server"}, {"name": "All the data", "value": 10.0, "text": "10 TB", "icon": "database"}, {"name": "With three copies", "value": 30.0, "text": "30 TB", "icon": "database", "mark": "now"}]}]}
+  ]
+}

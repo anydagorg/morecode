@@ -1,0 +1,57 @@
+title = "Design a hotel reservation service"
+topic = "Case studies"
+
+[[questions]]
+question = "A chain of 1,200 hotels takes 54,000 bookings a day. What does that say about the database?"
+choices = [
+  { text = "Split it by hotel from the first day, because writes will be the limit" },
+  { text = "Put a queue in front of it, so that bookings wait their turn" },
+  { text = "Keep the counts in a cache and write them to the database once a minute" },
+  { text = "One main database is enough, with a copy ready to take over", right = true },
+]
+why = "54,000 a day is 0.6 a second, and about 6 at the peak. The counts for a year of nights take 350 MB. The effort belongs in being exact."
+part = "design-hotel-reservation#non-functional-requirements"
+
+[[questions]]
+question = "Two garden doubles are each free on some nights, and every night has one free. A guest wants all three nights and is refused. What went wrong?"
+choices = [
+  { text = "Room numbers were given out at booking", right = true },
+  { text = "The count of one night was read from an old copy" },
+  { text = "The three nights were booked in more than one transaction" },
+  { text = "The hotel sold more rooms than it has on one of the nights" },
+]
+why = "With fixed numbers, no single room is free for all three nights. A count for each night would accept the stay, and the desk finds a room for everyone as they arrive."
+part = "design-hotel-reservation#core-entities"
+
+[[questions]]
+question = "Your `UPDATE ... WHERE version = 7` changes 0 rows. What should the server do?"
+choices = [
+  { text = "Send the same statement again until it changes a row" },
+  { text = "Go on with the other nights and correct this one later" },
+  { text = "Roll back, read the nights again and decide anew", right = true },
+  { text = "Tell the guest that the hotel is full on that night, and stop there" },
+]
+why = "Somebody changed the row since it was read. There may still be rooms left, so a new read decides. The same statement would look for version 7 for ever."
+part = "design-hotel-reservation#how-do-you-stop-two-guests-taking-the-last-room"
+
+[[questions]]
+question = "On New Year's Eve, hundreds of guests want the same kind of room in one hotel at once. Many rooms are left, but bookings keep failing and trying again. What helps most for that night?"
+choices = [
+  { text = "Raising the number of tries, so that each booking gets through in the end" },
+  { text = "Locking the row first, so that bookings take turns", right = true },
+  { text = "A `CHECK` rule that keeps the count from going below 0" },
+  { text = "Splitting the database by hotel" },
+]
+why = "With versions, each commit makes all the others start again. In a line, every booking succeeds on its first turn. The row is on one machine however you split."
+part = "design-hotel-reservation#a-version-a-lock-or-a-rule"
+
+[[questions]]
+question = "The app makes a new idempotency key each time Book is pressed. A guest presses twice. What happens?"
+choices = [
+  { text = "There may be two bookings, because the keys differ", right = true },
+  { text = "The database sees the same guest and dates, and refuses the second" },
+  { text = "The second request waits for the first and returns the same booking" },
+  { text = "Both requests fail, because a guest can hold only one key at a time" },
+]
+why = "The key is what tells a repeat from a new booking. Made when the review page opens, it is the same for both presses, and the database refuses it the second time."
+part = "design-hotel-reservation#what-if-ines-presses-book-twice"

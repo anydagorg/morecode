@@ -76,7 +76,7 @@ Holding and paying are two calls. In between, the visitor has a hold, `h7`, and 
 >
 > - Search is `GET /v1/shows?q=paper+moons&from=2027-06-01`, a page at a time.
 > - The card number goes from the app straight to the payment service. We only see `p5`.
-> - A repeated `pay` finds the seat sold to the same hold, and gives the same answer.
+> - A repeated `pay` finds the seat sold to the same hold, and gives the same answer. For the general case, see [the double press](wiki:design-hotel-reservation#what-if-ines-presses-book-twice).
 
 ## High-level design
 
