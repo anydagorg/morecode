@@ -38,7 +38,7 @@ https://claude.ai/artifact/Fn2NMLU4RdqKLJ4i5Rwn6i.
 | M4 | Reviews come back on day 1, 3, 7 and 30, then the problem is mastered. A miss (today's struggle rule) starts it again at day 1. |
 | M5 | Your own problem lists are cut, with their routes, commands and tools. Blind 75 and NeetCode 150 stay, as a Set filter on Problems. |
 | M6 | The Progress tab is removed; solved per topic and the streak are on Today and Learn. The stats route stays for the CLI and MCP. |
-| M7 | Today shows this week's seven days and the best streak, in place of the 16-week heat map. |
+| M7 | Today shows the last year as an activity map, a square a day, with the best streak. (Changed 2026-12-24, #623: 0.5.0 had this week's seven days in place of the first 16-week heat map, which was missed.) |
 | M8 | A topic's lesson is the wiki's topic page, with its pattern pages as parts; no content is rewritten. |
 | M9 | The learning path is in seven groups, written in the pack: Foundations, Core patterns, Data structures, Search and graphs, Ranges and choices, Dynamic programming, Extras. The pack's order of topics is the path; the Roadmap graph is removed. |
 | M10 | A topic is Done when its lesson is read and every problem is solved, In progress as soon as either has started. |
@@ -51,7 +51,7 @@ https://claude.ai/artifact/Fn2NMLU4RdqKLJ4i5Rwn6i.
 | M17 | The redesign lands on `develop` one PR at a time and is released whole as 0.5.0. |
 
 Stars (favorites) are kept. Out of the MVP: your own lists, the Roadmap graph, the full Settings
-page, the heat map and charts, email or push reminders.
+page, charts, email or push reminders.
 
 ## The UI baseline (agreed 2026-12-18)
 

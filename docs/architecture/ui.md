@@ -563,7 +563,7 @@ announces a change.
 | `GET /api/path` | Pick up and Start here (the `current` topic, its group and read time) |
 | `GET /api/path?subject=system-design` | with a System design pack installed, its Pick up card (S13) |
 | `GET /api/problems/<slug>`, `GET /api/drafts/<slug>` | Pick up's problem [left half done](#problems), when there is one |
-| `GET /api/activity?weeks=1` | the seven days of This week, and the streak (`current`, `longest`, `today_done`) |
+| `GET /api/activity?weeks=53` | the year of the activity map, and the streak (`current`, `longest`, `today_done`) |
 | `GET /api/today` | the solved and total counts and the cards known (summed over its areas, one per subject) and the time estimate of the review step |
 
 From the top:
@@ -582,6 +582,18 @@ From the top:
   flashcards "**32** of 160 cards known" (`cards_known` and `cards` of `GET /api/today`'s areas; S13).
   What is in review and what is mastered are not here: they are the counts on Review's tabs (C12). While
   any of the three routes loads, or after one fails, the line says so in its place.
+- **Activity** (`today/ActivityMap.tsx`; M7), the last year as a map, and "Best streak: 11 days" at the
+  right of its heading (the streak's `longest`, which the server counts over every day, and left out
+  at 0). A column is a week with Monday at the top, the newest at the right, with the month's name over
+  the first week that begins in it and Mon, Wed and Fri beside their rows. A day is as strong as what was
+  done in it, in five steps of `--mc-color-action-fill` over the quiet square, the steps of
+  `morecode activity` (`levelOf`: nothing, 1, 2, 3 or 4, 5 or more), with a key under the map. Today
+  has a frame, and is white until something is done. A day's tooltip is its sums ("Monday 21
+  December: 2 solved, 1 reviewed"), and the map is one picture to a screen reader, with the year's sums.
+  Days before the first and after today are blank places. `weeksOf` makes the columns.
+  - **It never scrolls.** A day is sized so that the year fills the line, between 11 and 16 px (times the
+    text scale). Where 11 px do not fit, the oldest weeks drop, whole: the weeks are in the page newest
+    first, in a `row-reverse` that wraps, as high as one row.
 - **Due for review** (`today/DueTable.tsx`), a heading with no count and no link beside it (C12), over
   one row for each row of `queue` (S11). The rows are in Review's groups, `DueGroups` with
   `heading="h3"` and `labels="several-due"`: a label per subject when two have something due, and none
@@ -634,19 +646,13 @@ From the top:
   - **One primary button** on the page: Start review while something is due. `Today` passes
     `primary={false}` to the card then, so its Solve or Continue is an ordinary button; with
     nothing due the card's one main button (Read, Solve, Continue, Browse problems) is the primary.
-- **This week** and "Best: 11 days" (the streak's `longest`, which the server counts over every day,
-  and left out at 0): seven 24 px squares, Monday to Sunday, labelled with the day's letter. A day
-  with anything done is the action colour; today is white with a dashed border and "Today" in bold,
-  and the action colour once something is done; a day missed, or still to come, is quiet. The list
-  is named "This week, day by day" and each day says its state to a screen reader ("Monday: done",
-  "Thursday, today: nothing yet", "Friday: to come").
 - **Small windows.** The due list has [two lines](#lists) to a row, with the Topic or a deck's cards due
   under the name.
   Under 900 px the sidebar is the rail ([the sidebar](#the-sidebar)).
 
-The 16-week heat map, the area cards and Progress by topic are gone, with their tests: the learning
+The area cards and Progress by topic are gone, with their tests: the learning
 path is on Learn. `screens/Today.test.tsx` holds the states (reviews due, nothing
-due, a first start, Pick up, one primary button in each state, the tile's drawing, the week, a part
+due, a first start, Pick up, one primary button in each state, the tile's drawing, the map, a part
 failing),
 `screens/today/model.test.ts` the rules. `npm run dev:mock` shows it with the mock's routes
 (`api/mockHome.ts` serves activity, whose `longest` counts every day, and `GET /api/today`).

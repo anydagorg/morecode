@@ -9,10 +9,11 @@ import { useSubjects } from "../shell/subjects";
 import { useLoad } from "../shell/useLoad";
 import { readPath } from "./learn/path";
 import { StartReview } from "./review/StartReview";
+import { ActivityMap } from "./today/ActivityMap";
 import { DueForReview } from "./today/DueTable";
+import { YEAR } from "./today/model";
 import { Numbers } from "./today/Numbers";
 import { PickUp } from "./today/PickUp";
-import { ThisWeek } from "./today/ThisWeek";
 import { todayHeading } from "./today/words";
 import "./today/today.css";
 
@@ -33,8 +34,8 @@ function Waiting({
 
 /**
  * `#/today`, where the app opens (docs/design/mvp.md, "Today"): the date, Today and Start review;
- * one line of numbers; what is due, in a group per subject; where the learning path stands (or
- * Start here, on a first start); and this week. How many are due is in the line of numbers and on
+ * one line of numbers; the last year's activity; what is due, in a group per subject; and where the
+ * learning path stands (or Start here, on a first start). How many are due is in the line of numbers and on
  * the button, and nowhere else (C12). The one primary button is Start review while something is due,
  * else Pick up's. The reviews, the path, the activity and the totals load apart, so one failing still
  * shows the rest; all are read each time the screen opens, and the reviews again when the topics are
@@ -54,10 +55,9 @@ export function Today() {
     async (signal: AbortSignal) => unwrap(await api.client.GET("/api/path", { signal })),
     [api],
   );
-  // Monday to today is at most seven days.
   const loadActivity = useCallback(
     async (signal: AbortSignal) =>
-      unwrap(await api.client.GET("/api/activity", { params: { query: { weeks: 1 } }, signal })),
+      unwrap(await api.client.GET("/api/activity", { params: { query: { weeks: YEAR } }, signal })),
     [api],
   );
   const loadTotals = useCallback(
@@ -126,6 +126,12 @@ export function Today() {
           )}
         </div>
 
+        {activity.status === "ready" ? (
+          <ActivityMap days={activity.data.days} streak={activity.data.streak} />
+        ) : (
+          <Waiting what="your activity" load={activity} />
+        )}
+
         {reviews.status === "ready" ? (
           <DueForReview due={due} />
         ) : (
@@ -140,12 +146,6 @@ export function Today() {
           />
         ) : (
           <Waiting what="your path" load={path} />
-        )}
-
-        {activity.status === "ready" ? (
-          <ThisWeek days={activity.data.days} streak={activity.data.streak} />
-        ) : (
-          <Waiting what="this week" load={activity} />
         )}
       </div>
     </div>

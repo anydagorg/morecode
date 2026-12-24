@@ -134,7 +134,7 @@ const totals = (over: Partial<Schemas["Area"]> = {}, steps: Schemas["Step"][] = 
     ],
   }) satisfies Schemas["Today"];
 
-/** The week's activity: `week` has one count for each day from Monday. */
+/** The last seven days' activity: `week` has one count for each day from Monday. */
 function activity(
   week: number[],
   streak: Schemas["Streak"] = { current: 0, longest: 0, today_done: false },
@@ -579,40 +579,38 @@ test("a topic whose problems are all solved has no Solve button, and a path that
   expect(await screen.findByText("Every topic on the path is done.")).toBeTruthy();
 });
 
-test("This week: seven days, Monday to today, and the best streak", async () => {
+test("Activity: the last year with the sums, today framed, and the best streak", async () => {
+  const asked: string[] = [];
   const mock = serve(createMockApi(), {
     reviews: reviews([]),
-    activity: activity([2, 0, 1, 0], { current: 0, longest: 11, today_done: false }),
     today: totals(),
     path: path([topic(1, "Arrays")]),
   });
+  mock.on("GET /api/activity", (request) => {
+    asked.push(new URL(request.url).search);
+    return json(activity([2, 0, 6, 0], { current: 0, longest: 11, today_done: false }));
+  });
   show(mock);
   await ready();
+  expect(asked).toEqual(["?weeks=53"]);
   const section = main()
-    .getByRole("heading", { level: 2, name: "This week" })
+    .getByRole("heading", { level: 2, name: "Activity" })
     .closest("section") as HTMLElement;
-  expect(within(section).getByText("Best: 11 days")).toBeTruthy();
-  const days = within(
-    within(section).getByRole("list", { name: "This week, day by day" }),
-  ).getAllByRole("listitem");
-  expect(days.map((one) => one.textContent)).toEqual([
-    "Monday: doneM",
-    "Tuesday: nothingT",
-    "Wednesday: doneW",
-    "Thursday, today: nothing yetToday",
-    "Friday: to comeF",
-    "Saturday: to comeS",
-    "Sunday: to comeS",
+  expect(within(section).getByText("Best streak: 11 days")).toBeTruthy();
+  const map = within(section).getByRole("img", {
+    name: "The last year: 8 solved, 0 reviewed, 0 read",
+  });
+  // The newest week is the first in the page, so that a narrow window keeps it.
+  const week = map.querySelector(".mc-map-week") as HTMLElement;
+  const days = [...week.querySelectorAll<HTMLElement>(".mc-map-day")];
+  expect(days.map((day) => [day.title, day.dataset.level])).toEqual([
+    ["Monday 14 December: 2 solved", "2"],
+    ["Tuesday 15 December: nothing", "0"],
+    ["Wednesday 16 December: 6 solved", "4"],
+    ["Today: nothing yet", "0"],
   ]);
-  expect(days.map((one) => one.getAttribute("data-state"))).toEqual([
-    "done",
-    "missed",
-    "done",
-    "today",
-    "ahead",
-    "ahead",
-    "ahead",
-  ]);
+  expect(map.querySelectorAll("[data-today]")).toHaveLength(1);
+  expect(days[3]?.dataset.today).toBe("true");
 });
 
 test("a part that fails says so with Try again, and the rest still shows", async () => {
@@ -656,7 +654,7 @@ test("the reviews failing leaves the numbers and the table saying so, and the ot
     "Could not load the problems due",
   );
   expect(screen.queryByRole("link", { name: /^Start review/ })).toBeNull();
-  expect(await screen.findByRole("heading", { name: "This week" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "Activity" })).toBeTruthy();
 });
 
 test("the page has no colour of its own: the shell's main column paints it, with the theme's page colour", async () => {

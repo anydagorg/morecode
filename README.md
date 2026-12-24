@@ -81,14 +81,14 @@ Stuck? Open a hint, one at a time, or the solution.
 ### Start from today
 
 The app opens on Today: one line with your streak and your numbers (due and the time it takes,
-solved, cards known), the problems and decks due for review, the topic to pick up in each subject,
-and this week's seven days with your best streak. No daily goal: a day counts when you
+solved, cards known), your last year of activity as a map with your best streak, the problems and
+decks due for review, and the topic to pick up in each subject. No daily goal: a day counts when you
 solve a problem, do a review, answer a card or read a lesson.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/home-dark.png">
-    <img src="docs/assets/home.png" alt="Today: a streak and one line of numbers that counts the cards known too, problems and a System design deck due for review with their topics, the two topics to pick up, and this week's seven days">
+    <img src="docs/assets/home.png" alt="Today: a streak and one line of numbers that counts the cards known too, the last year's activity as a map, and problems and a System design deck due for review with their topics">
   </picture>
 </p>
 
