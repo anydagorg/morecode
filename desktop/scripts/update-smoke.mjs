@@ -435,7 +435,9 @@ async function deb(feed) {
   pkexecAnswers("cancel");
   const before = await ready(DEB_APP, feed);
   await before.button.click();
-  await before.page.getByText("Update cancelled").waitFor();
+  // In the button's popover, as a person sees it: a screen reader's line has the same words.
+  const popover = before.page.getByRole("region", { name: /^What's new in/ });
+  await popover.getByText("Update cancelled").waitFor();
   await sleep(3000);
   assert.equal(pkexec().length, 1, `pkexec ran ${pkexec().length} times`);
   assert.match(pkexec()[0], ASKED);

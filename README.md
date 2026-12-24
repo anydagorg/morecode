@@ -377,14 +377,15 @@ More on what each package needs, and on how the image keeps submitted code apart
 
 ### Updates
 
-The desktop app updates itself. The sidebar shows a dot when a newer version exists and downloads it
-in the background, and a **Restart to update** button once it is ready. For an AppImage the new file
+The desktop app updates itself. When a newer version exists, a round button appears beside Settings at
+the foot of the sidebar: click it to download, and click it again to restart on the new version. Hover
+it to read what changed. For an AppImage the new file
 replaces the old one, and the `morecode` link keeps working (one run with `--appimage-extract-and-run`
 comes back the same way, unpacked, and leaves another ~590 MB in `/tmp`). For a .deb, the system's
 password dialog asks to install it. While a run is going, the button waits for it to end.
 
 In **Settings** you choose the channel: **Stable** gets releases only, **Nightly** gets a build of
-`develop` each night too (it can break), and you can turn **Check for updates** off, after which
+`develop` each night too (it can break), and you can turn **Look for updates** off, after which
 MoreCode never goes online. `MORECODE_UPDATES=off` in the environment turns it off whatever the
 Settings say. Without a network the app says nothing. More in
 [`docs/architecture/updates.md`](docs/architecture/updates.md).

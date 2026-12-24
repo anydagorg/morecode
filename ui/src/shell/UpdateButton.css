@@ -1,207 +1,65 @@
 /*
- * The update: its card and line at the foot of the sidebar, its button in the rail and at the right
- * end of a problem's bar, and the popover with the release's notes. Colours from the theme only.
+ * The update's round button, beside Settings at the foot of the sidebar and at the right end of a
+ * problem's bar, and its popover. Colours from the theme only.
  */
 
-.mc-update-icon .lucide,
-.mc-update-line .lucide,
-.mc-update-action .lucide,
-.mc-update-note .lucide,
-.mc-update-release .lucide,
-.mc-update-button .lucide {
+.mc-update {
+  display: flex;
   flex: none;
-  width: calc(15px * var(--mc-text-scale));
-  height: calc(15px * var(--mc-text-scale));
+}
+
+.mc-update-button {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: calc(32px * var(--mc-text-scale));
+  height: calc(32px * var(--mc-text-scale));
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--mc-color-paper200);
+  color: var(--mc-color-ink);
+  cursor: pointer;
+}
+
+.mc-update-button:hover {
+  background: var(--mc-color-mutedBorder);
+}
+
+.mc-update-button[aria-disabled="true"] {
+  background: var(--mc-color-paper200);
+  cursor: default;
+}
+
+.mc-update-button > .lucide {
+  width: calc(16px * var(--mc-text-scale));
+  height: calc(16px * var(--mc-text-scale));
 }
 
 .mc-update-danger {
   color: var(--mc-color-dangerText);
 }
 
-/* A button that reads as a link: Check, What's new. */
-.mc-update-link {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--mc-color-accent);
-  font: inherit;
-  cursor: pointer;
-}
-
-.mc-update-card .mc-update-link {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.mc-update-link:hover {
-  text-decoration: underline;
-}
-
-/* The line over Settings while there is nothing to download. */
-.mc-update-line {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: calc(24px * var(--mc-text-scale));
-  margin: 0;
-  padding: 0 8px;
-  color: var(--mc-color-muted);
-  font-size: var(--mc-ui-text-md);
-  line-height: var(--mc-ui-leading-md);
-}
-
-.mc-update-line > span:first-of-type {
-  min-width: 0;
-}
-
-.mc-update-line-failed {
-  color: var(--mc-color-dangerText);
-}
-
-/* The card, from the moment an update is found. */
-.mc-update-card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  margin: var(--mc-ui-space-1) 0;
-  padding: 10px var(--mc-ui-space-3) var(--mc-ui-space-3);
-  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
-  border-radius: var(--mc-ui-radius-surface);
-  background: var(--mc-color-card);
-}
-
-.mc-update-card-head {
-  align-self: stretch;
-}
-
-.mc-update-card-title {
-  margin: 0;
-  color: var(--mc-color-ink);
-  font-size: var(--mc-ui-text-lg);
-  font-weight: 700;
-  line-height: var(--mc-ui-leading-lg);
-}
-
-.mc-update-card-line {
-  margin: 2px 0 0;
-  color: var(--mc-color-muted);
-  font-size: var(--mc-ui-text-md);
-  line-height: var(--mc-ui-leading-md);
-}
-
-.mc-update-card-error {
-  color: var(--mc-color-dangerText);
-}
-
-.mc-update-bar {
-  height: 5px;
-  margin: var(--mc-ui-space-2) 0 6px;
-  overflow: hidden;
-  border-radius: var(--mc-ui-radius-pill);
-  background: var(--mc-color-paper200);
-}
-
-.mc-update-bar-fill {
-  height: 100%;
-  background: var(--mc-color-action-fill);
-  transition: width var(--mc-ui-motion-base) var(--mc-ui-motion-ease);
-}
-
-.mc-update-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 10px;
-  white-space: nowrap;
-}
-
-.mc-update-action:disabled {
-  cursor: default;
-  color: var(--mc-color-muted);
-}
-
-.mc-update-card-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--mc-ui-space-3);
-  font-size: var(--mc-ui-text-md);
-}
-
-.mc-button.mc-update-retry {
-  border-color: var(--mc-color-danger);
-  color: var(--mc-color-dangerText);
-}
-
-.mc-button.mc-update-retry:hover {
-  background: var(--mc-color-dangerSoft);
-}
-
-.mc-update-card-note {
-  margin: 0;
-  color: var(--mc-color-slate);
-  font-size: var(--mc-ui-text-sm);
-  line-height: var(--mc-ui-leading-sm);
-}
-
-.mc-update-card-note:not(:empty) {
-  margin-top: 6px;
-}
-
-/*
- * A short window: the line over Settings goes (Settings' Check now is still there), and the card
- * keeps its title and its button, so that the sidebar does not scroll and Settings stays in view.
- */
-@media (max-height: 560px) {
-  .mc-update-line {
-    display: none;
-  }
-
-  .mc-update-card {
-    padding-block: 6px var(--mc-ui-space-2);
-  }
-
-  .mc-update-card-head .mc-update-card-line:not(.mc-update-card-error) {
-    display: none;
-  }
-
-  .mc-update-card[data-state="available"] .mc-update-card-head .mc-update-card-line {
-    display: block;
-  }
-
-  .mc-update-action {
-    margin-top: 6px;
-  }
-}
-
-/* The icon of the rail's button and of the bar's in a narrow window: a dot, or a filling ring. */
-.mc-update-icon {
-  position: relative;
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: calc(20px * var(--mc-text-scale));
-  height: calc(20px * var(--mc-text-scale));
-}
-
-.mc-update-icon .lucide {
-  width: calc(12px * var(--mc-text-scale));
-  height: calc(12px * var(--mc-text-scale));
-}
-
-.mc-update-dot {
+/* Downloaded: a tick on the restart icon. */
+.mc-update-badge {
   position: absolute;
-  top: 0;
-  right: 0;
-  width: calc(9px * var(--mc-text-scale));
-  height: calc(9px * var(--mc-text-scale));
-  border: 2px solid var(--mc-color-paper100);
+  right: calc(5px * var(--mc-text-scale));
+  bottom: calc(5px * var(--mc-text-scale));
+  display: grid;
+  place-items: center;
+  width: calc(11px * var(--mc-text-scale));
+  height: calc(11px * var(--mc-text-scale));
   border-radius: 50%;
-  background: var(--mc-color-accent);
+  background: var(--mc-color-action-fill);
+  color: var(--mc-color-action-text);
 }
 
-.mc-update-button .mc-update-dot {
-  border-color: var(--mc-color-card);
+.mc-update-badge .lucide {
+  width: calc(8px * var(--mc-text-scale));
+  height: calc(8px * var(--mc-text-scale));
+  stroke-width: 4;
 }
 
 .mc-update-ring {
@@ -218,248 +76,76 @@
 }
 
 .mc-update-ring-fill {
-  stroke: var(--mc-color-accent);
+  stroke: var(--mc-color-action-fill);
+  stroke-linecap: round;
+  transition: stroke-dashoffset var(--mc-ui-motion-base) var(--mc-ui-motion-ease);
 }
 
-/* The rail's one button, over Settings. */
-.mc-update-rail {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.mc-update-rail-button {
-  justify-content: center;
-}
-
-.mc-update-rail-button[aria-disabled="true"] {
-  cursor: default;
-}
-
-.mc-update-rail-button .mc-update-icon .lucide {
-  width: calc(14px * var(--mc-text-scale));
-  height: calc(14px * var(--mc-text-scale));
-}
-
-/* A refused restart, beside the rail's foot, over the screen: the rail clips what overflows it. */
-.mc-update-rail-note {
-  margin: 0;
-}
-
-.mc-update-rail-note:not(:empty) {
-  position: fixed;
-  bottom: var(--mc-ui-space-2);
-  left: calc(56px + var(--mc-ui-space-2));
-  z-index: var(--mc-ui-layer-popover);
-  padding: var(--mc-ui-space-1) var(--mc-ui-space-2);
-  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
-  border-radius: var(--mc-ui-radius-control);
-  background: var(--mc-color-card);
-  box-shadow: var(--mc-ui-elevation-overlay);
-  color: var(--mc-color-slate);
-  font-size: var(--mc-ui-text-sm);
-  white-space: nowrap;
-}
-
-/* The bar's button, at the right end of a problem's bar. */
-.mc-update {
-  position: relative;
-  display: flex;
-  flex: 0 1 auto;
-  height: var(--mc-ui-control-md);
-  min-width: 0;
-  align-items: center;
-  justify-content: flex-end;
-}
-
-.mc-update-anchor {
-  display: flex;
-  flex: none;
-}
-
-.mc-update-note {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  color: var(--mc-color-slate);
-  font-size: var(--mc-ui-text-sm);
-  line-height: var(--mc-ui-leading-sm);
-  text-align: right;
-}
-
-.mc-update-note:not(:empty) {
-  margin-right: var(--mc-ui-space-2);
-}
-
-.mc-update[data-state="error"] .mc-update-note {
-  color: var(--mc-color-dangerText);
-}
-
-.mc-update[data-state="error"] .mc-update-note > span {
-  min-width: 0;
-  max-width: 36ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Kept outside the note the message is cut in, so that the page stays one click away. */
-.mc-update-release {
-  flex: none;
-  margin-right: var(--mc-ui-space-2);
-  padding: 0 var(--mc-ui-space-1);
-  color: var(--mc-color-dangerText);
-  font-size: var(--mc-ui-text-sm);
-  line-height: var(--mc-ui-leading-sm);
-  text-decoration: underline;
-  white-space: nowrap;
-}
-
-.mc-update-button {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-width: var(--mc-ui-control-md);
-  padding: var(--mc-ui-space-1) var(--mc-ui-space-2);
-  white-space: nowrap;
-}
-
-.mc-update-button[aria-disabled="true"],
-.mc-update-button:disabled {
-  cursor: default;
-}
-
-.mc-update-button:disabled:hover {
-  background: var(--mc-color-card);
-}
-
-/* The percentage over a background that fills as the download does. */
-.mc-button.mc-update-filling,
-.mc-button.mc-update-filling:hover {
-  position: relative;
-  min-width: calc(52px * var(--mc-text-scale));
-  background: var(--mc-color-card);
-  font-variant-numeric: tabular-nums;
-}
-
-.mc-update-fill {
-  position: absolute;
-  inset: var(--mc-metric-line-hair) auto var(--mc-metric-line-hair) var(--mc-metric-line-hair);
-  border-radius: var(--mc-ui-radius-control);
-  background: var(--mc-color-accentSoft);
-  transition: width var(--mc-ui-motion-base) var(--mc-ui-motion-ease);
-}
-
-/* The icon and the number, over the fill. */
-.mc-button.mc-update-filling > .mc-update-icon,
-.mc-button.mc-update-filling > .mc-update-text {
-  position: relative;
-}
-
-.mc-update-ready {
-  border-color: var(--mc-color-accent);
-  background: var(--mc-color-accentSoft);
-}
-
-.mc-update-ready:hover {
-  background: var(--mc-color-card);
-}
-
-.mc-update-narrow-icon {
-  display: none;
-}
-
-/* A narrow window, down to the app's smallest (800 px): icons only, their text in the tooltips. */
-@media (max-width: 900px) {
-  .mc-update {
-    min-width: var(--mc-ui-control-md);
-  }
-
-  .mc-update-text,
-  .mc-update[data-state="error"] .mc-update-note {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .mc-update-button .mc-update-narrow-icon,
-  .mc-update-release .mc-update-narrow-icon {
-    display: grid;
-  }
-
-  .mc-button.mc-update-filling,
-  .mc-button.mc-update-filling:hover {
-    min-width: var(--mc-ui-control-md);
-    background: var(--mc-color-card);
-  }
-
-  .mc-update-release {
-    display: inline-grid;
-    place-items: center;
-    min-width: var(--mc-ui-control-md);
-    min-height: var(--mc-ui-control-md);
-    padding: 0;
-  }
-
-  /* Why a restart was refused has no icon to stand for it: it shows under the button. */
-  .mc-update[data-state="ready"] .mc-update-note:not(:empty) {
-    position: absolute;
-    top: calc(100% + var(--mc-ui-space-1));
-    right: 0;
-    z-index: var(--mc-ui-layer-popover);
-    margin: 0;
-    padding: var(--mc-ui-space-1) var(--mc-ui-space-2);
-    border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
-    border-radius: var(--mc-ui-radius-control);
-    background: var(--mc-color-card);
-    box-shadow: var(--mc-ui-elevation-overlay);
-    white-space: nowrap;
+@media (prefers-reduced-motion: reduce) {
+  .mc-update-ring-fill {
+    transition: none;
   }
 }
 
-/* What's new: fixed, as the sidebar clips what overflows it; placed by `UpdateNotes`. */
+/*
+ * The popover, in the browser's top layer; placed by `UpdateNotes`. Its head and its link stay, and
+ * the notes between them scroll.
+ */
 .mc-update-notes {
   position: fixed;
-  z-index: var(--mc-ui-layer-popover);
+  inset: auto;
+  display: flex;
+  flex-direction: column;
   box-sizing: border-box;
-  width: min(calc(300px * var(--mc-text-scale)), calc(100vw - 2 * var(--mc-ui-space-2)));
-  padding: var(--mc-ui-space-3) var(--mc-ui-space-4) 14px;
-  overflow: auto;
+  width: min(calc(360px * var(--mc-text-scale)), calc(100vw - 2 * var(--mc-ui-space-2)));
+  margin: 0;
+  padding: var(--mc-ui-space-3) var(--mc-ui-space-4);
+  overflow: hidden;
   border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
   border-radius: var(--mc-ui-radius-surface);
   background: var(--mc-color-card);
   box-shadow: var(--mc-ui-elevation-modal);
   color: var(--mc-color-ink);
-  font-size: var(--mc-ui-text-lg);
-  line-height: var(--mc-ui-leading-lg);
+  font-size: var(--mc-ui-text-md);
+  line-height: var(--mc-ui-leading-md);
   text-align: left;
-  white-space: normal;
-  cursor: auto;
+}
+
+.mc-update-notes > * {
+  flex: none;
 }
 
 .mc-update-notes-title {
   margin: 0;
-  font-size: var(--mc-ui-text-xl);
-  font-weight: 700;
-  line-height: var(--mc-ui-leading-xl);
+  font-size: var(--mc-ui-text-lg);
+  font-weight: 600;
+  line-height: var(--mc-ui-leading-lg);
 }
 
 .mc-update-notes-facts {
   margin: 2px 0 0;
   color: var(--mc-color-muted);
-  font-size: var(--mc-ui-text-md);
-  line-height: var(--mc-ui-leading-md);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
-.mc-update-notes-body {
+.mc-update-notes-wrong {
+  margin: var(--mc-ui-space-1) 0 0;
+  color: var(--mc-color-dangerText);
+  overflow-wrap: anywhere;
+}
+
+.mc-update-notes > .mc-update-notes-body {
+  flex: 0 1 auto;
+  min-height: 0;
   margin-top: var(--mc-ui-space-2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.mc-update-notes-body .mc-md {
+  font-size: inherit;
+  line-height: inherit;
 }
 
 .mc-update-notes-body .mc-md > :last-child {
@@ -497,10 +183,9 @@
 }
 
 .mc-update-notes-page {
-  display: inline-block;
-  margin-top: var(--mc-ui-space-3);
+  align-self: flex-start;
+  margin-top: var(--mc-ui-space-2);
   color: var(--mc-color-accent);
-  font-size: var(--mc-ui-text-md);
   text-decoration: underline;
   text-underline-offset: 2px;
 }

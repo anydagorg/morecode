@@ -9,6 +9,8 @@ export interface Machine {
   readonly state: UpdateState;
   /** The time of the last answered check, which `idle` shows; kept while it is not `idle`. */
   readonly checkedAt: string | null;
+  /** While `checking` after a failed download: its release, which a failed check comes back to. */
+  readonly failed?: UpdateRelease;
 }
 
 export type Event =
@@ -19,7 +21,7 @@ export type Event =
   /** GitHub answered: `found` is the update, or null for none. */
   | { readonly type: "checked"; readonly at: string; readonly found: UpdateRelease | null }
   /** The check did not get an answer: no network, a timeout, the rate limit, a 5xx… */
-  | { readonly type: "check-failed" }
+  | { readonly type: "check-failed"; readonly message: string }
   /** Download, from the UI; or the shell's own, for a download it already has or a Retry. */
   | { readonly type: "download" }
   | {
@@ -97,7 +99,12 @@ export function apply(machine: Machine, event: Event): Machine {
     case "idle":
       return event.type === "check" ? to({ kind: "checking" }) : machine;
     case "checking":
-      if (event.type === "check-failed") return idle(checkedAt);
+      if (event.type === "check-failed") {
+        // The update that did not download is still there to retry: it must not vanish.
+        return machine.failed === undefined
+          ? idle(checkedAt)
+          : to({ kind: "error", ...machine.failed, stage: "download", message: event.message });
+      }
       if (event.type === "checked") {
         return event.found === null
           ? idle(event.at)
@@ -148,7 +155,7 @@ export function apply(machine: Machine, event: Event): Machine {
       return machine;
     case "error":
       if (state.stage === "download" && (event.type === "retry" || event.type === "check")) {
-        return to({ kind: "checking" });
+        return { ...to({ kind: "checking" }), failed: release(state) };
       }
       if (state.stage === "install" && event.type === "retry") {
         return to({ kind: "ready", ...release(state) });

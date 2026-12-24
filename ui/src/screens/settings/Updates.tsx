@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Channel, DesktopBridge, UpdateSettings, UpdateState } from "../../shell/desktop";
+import { shownPercent, useUpdateActions } from "../../shell/updates";
 import { Row, Section } from "./parts";
 
 const CHANNELS: readonly {
@@ -37,9 +38,9 @@ export function stateLine(state: UpdateState): string {
     case "available":
       return `MoreCode ${state.version} is available.`;
     case "downloading":
-      return `Downloading MoreCode ${state.version}: ${Math.round(state.percent)}%.`;
+      return `Downloading MoreCode ${state.version}: ${shownPercent(state.percent)}%.`;
     case "ready":
-      return `MoreCode ${state.version} is downloaded. Use Restart to update in the sidebar.`;
+      return `MoreCode ${state.version} is downloaded.`;
     case "installing":
       return `Installing MoreCode ${state.version}…`;
     case "error":
@@ -49,10 +50,43 @@ export function stateLine(state: UpdateState): string {
   }
 }
 
+/** The section's one button does the next thing there is to do; disabled while the shell is at it. */
+function NextButton({
+  state,
+  checking,
+  check,
+  actions,
+}: {
+  state: UpdateState;
+  checking: boolean;
+  check: () => void;
+  actions: ReturnType<typeof useUpdateActions>;
+}) {
+  const [words, act]: [string, (() => void)?] =
+    checking || state.kind === "checking"
+      ? ["Checking…"]
+      : state.kind === "available"
+        ? ["Download", actions.download]
+        : state.kind === "downloading"
+          ? [`Downloading ${shownPercent(state.percent)}%`]
+          : state.kind === "ready"
+            ? ["Restart to update", actions.restart]
+            : state.kind === "installing"
+              ? ["Installing…"]
+              : state.kind === "error"
+                ? ["Retry", actions.retry]
+                : ["Check now", state.kind === "idle" ? check : undefined];
+  return (
+    <button type="button" className="mc-button" disabled={act === undefined} onClick={act}>
+      {words}
+    </button>
+  );
+}
+
 /**
  * The Updates section of the Settings screen. Shown only with the shell's bridge: the toggle, the
- * channel, the version running, and Check now. Every change goes to the shell, which answers with
- * the settings or the state it now has.
+ * channel, the version running, and Check now, then Download and Restart to update. Every change
+ * goes to the shell, which answers with the settings or the state it now has.
  */
 export function Updates({ bridge }: { bridge: DesktopBridge }) {
   const [settings, setSettings] = useState<UpdateSettings | null>(null);
@@ -62,6 +96,7 @@ export function Updates({ bridge }: { bridge: DesktopBridge }) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [checkError, setCheckError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
+  const actions = useUpdateActions(bridge);
 
   const show = useCallback((next: UpdateState) => {
     setState(next);
@@ -138,12 +173,10 @@ export function Updates({ bridge }: { bridge: DesktopBridge }) {
 
   // A forced-off toggle reads off, whatever the file says: nothing goes online.
   const enabled = settings.enabled && !settings.forcedOff;
-  // Check now asks GitHub only where the design allows a check: idle, or a download that failed.
-  const canCheck =
-    enabled &&
-    !checking &&
-    (state.kind === "idle" || (state.kind === "error" && state.stage === "download"));
-  const line = checkError === null ? stateLine(state) : `The check failed: ${checkError}`;
+  const line =
+    checkError !== null
+      ? `The check failed: ${checkError}`
+      : ((state.kind === "ready" ? actions.note : null) ?? stateLine(state));
   const releasePage = checkError === null && state.kind === "error" ? state.releasePage : undefined;
 
   return (
@@ -211,19 +244,19 @@ export function Updates({ bridge }: { bridge: DesktopBridge }) {
             title="MoreCode up to date?"
             note={
               <>
-                Version {bridge.appVersion}. Last checked{" "}
-                {checkedAt === null ? "not yet" : when(checkedAt)}.
+                Version {bridge.appVersion}.
+                {/* Only `idle` says when: with an update found, "not yet" would be wrong. */}
+                {(checkedAt !== null || state?.kind === "idle") &&
+                  ` Last checked ${checkedAt === null ? "not yet" : when(checkedAt)}.`}
               </>
             }
           >
-            <button
-              type="button"
-              className="mc-button"
-              disabled={!canCheck}
-              onClick={() => void check()}
-            >
-              {checking ? "Checking…" : "Check now"}
-            </button>
+            <NextButton
+              state={state}
+              checking={checking}
+              check={() => void check()}
+              actions={actions}
+            />
           </Row>
         </>
       )}

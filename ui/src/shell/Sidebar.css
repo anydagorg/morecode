@@ -113,17 +113,26 @@
   line-height: var(--mc-ui-leading-sm);
 }
 
-/* It sticks: were the rest ever higher than the window, Settings would still be in view (B12). */
+/*
+ * Settings, and the update's button at its right (over it in the rail). It sticks: were the rest ever higher than the window, Settings
+ * would still be in view (B12).
+ */
 .mc-side-foot {
   position: sticky;
   bottom: 0;
   display: flex;
   flex: none;
-  flex-direction: column;
-  gap: 1px;
+  align-items: center;
+  gap: var(--mc-ui-space-1);
   margin-top: auto;
   padding-top: var(--mc-ui-space-3);
   background: var(--mc-color-paper100);
+}
+
+.mc-side-foot > .mc-side-item {
+  flex: 1;
+  width: auto;
+  min-width: 0;
 }
 
 /* Under 900 px of window: a 56 px rail of icons, their names kept for tooltips and screen readers. */
@@ -183,7 +192,12 @@
   }
 
   .mc-side-foot {
-    align-items: center;
+    flex-direction: column-reverse;
+  }
+
+  .mc-side-foot > .mc-side-item {
+    flex: none;
+    width: 40px;
   }
 }
 

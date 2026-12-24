@@ -397,7 +397,8 @@ title and a 13px Muted line at the left, the control at the right.
   progress** ("Clears every solution, streak and review. A backup is taken first.", a **Reset
   progress** button in Hard text with its border, and a confirmation where the word RESET is typed).
 - **Updates** (D13): **Look for updates**, a switch, "Asks GitHub for a newer version. Off,
-  MoreCode never goes online." The channel goes under it when on.
+  MoreCode never goes online." The channel goes under it when on. An update itself is one round
+  32px button at the foot of the sidebar, at the right of Settings (P6).
 - **Advanced**, folded: the agents (MCP) set-up, this machine, open where you left off, **Start the
   timer when I type** (on; "The first change to the code starts it. The play button still starts it,
   and a timer you paused stays paused."), the other text sizes.
