@@ -84,17 +84,18 @@ function Caption({ text }: { text: string }) {
 }
 
 /**
- * The least a column takes of the row: a scene, and a window on cells with nothing in them, are
- * legible in less than a tree or a table is.
+ * The least a column takes of the row. Three always fit side by side on a wide page, so that they can
+ * be compared. Of two, a scene and a window on cells with nothing in them keep more room than a tree
+ * or a table, as they are wider than they are high.
  */
 function columnRoom({ columns }: Schemas["VisualStill"]): number {
-  const small = columns.every(({ pictures }) =>
+  if (columns.length > 2) return 190;
+  const wide = columns.every(({ pictures }) =>
     pictures.every(
       (one) => one.kind === "scene" || (one.kind === "array" && one.cells.every((c) => c === "")),
     ),
   );
-  if (!small) return 240;
-  return columns.length > 2 ? 190 : 280;
+  return wide ? 280 : 240;
 }
 
 function Still({ label, of }: { label: string; of: Schemas["VisualStill"] }) {
