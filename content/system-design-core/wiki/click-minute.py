@@ -38,6 +38,6 @@ for i, (time, _) in enumerate(CLICKS):
 values = {f"c{i}": f"view {view}" for i, (_, view) in enumerate(CLICKS)}
 values |= {f"m{name[-1]}": f"{n} clicks" for name, n in counts.items()}
 still(
-    "Five clicks on one ad. One was sent twice, so four count, two in each minute.",
+    "Five of an ad's clicks. One was sent twice, so four count, two in each minute.",
     column(s.draw(now=["w0", "w2", "w3", "w4"], bad="c1", filled={"m5": 1, "m6": 1}, values=values, badges={"c1": ("sent twice", "bad")})),
 )

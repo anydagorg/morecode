@@ -209,7 +209,7 @@ This is a **trap**, often built by accident. Every page looks new, so only a lim
 
 ![The final design: links go to fetchers, pages to storage, and readers send new links back](visuals/crawl-design.json)
 
-One machine sets the pace of each site, and any reader can do the rest. If you remember one drawing of this page, take this one.
+One machine sets the pace of each site, and any reader can do the rest.
 
 > **More detail.**
 >

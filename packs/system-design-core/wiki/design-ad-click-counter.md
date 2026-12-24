@@ -190,7 +190,7 @@ Count again. The clicks are also copied into files. Every night a simple job cou
 
 Keep three sizes of count: by minute, hour and day. A chart asks for the size it can show, and no screen has room for 525,600 points.
 
-- **A day by the minute** is 1,440 rows, and a year by the day 365.
+- **A day by the minute** is 1,440 rows, which is still quick.
 - **Sort the rows** by ad, then time, so a chart reads one stretch of the disk.
 - **The recount writes hours and days**. For today, add up the minutes.
 
@@ -204,7 +204,7 @@ Keep three sizes of count: by minute, hour and day. A chart asks for the size it
 
 ![The final design: clicks, log, counters and counts, with a nightly recount beside them](visuals/click-design.json)
 
-Everything after the log can fail and start again. If you remember one drawing of this page, take this one.
+Everything after the log can fail and start again.
 
 > **More detail.**
 >
