@@ -1,0 +1,7 @@
+{
+  "caption": "The line is sorted by distance. So the first number a word gets is its smallest.",
+  "columns": [
+    {"title": "Steps in line after cat, cut, cot", "pictures": [{"kind": "array", "cells": ["1", "1", ""], "marks": {"0": "now", "1": "now"}}, {"kind": "array", "cells": ["1", "2", ""], "marks": {"1": "now"}}, {"kind": "array", "cells": ["2", "2", "2"], "marks": {"1": "now", "2": "now"}}], "note": "What is new, marked, joins the back."},
+    {"title": "A later way to cot", "pictures": [{"kind": "graph", "nodes": [{"id": "cat", "text": "cat", "x": 0, "y": 1}, {"id": "cut", "text": "cut", "x": 1, "y": 0}, {"id": "cot", "text": "cot", "x": 1, "y": 2}, {"id": "hut", "text": "hut", "x": 2, "y": 0}, {"id": "dot", "text": "dot", "x": 2, "y": 1}, {"id": "cog", "text": "cog", "x": 2, "y": 3}, {"id": "dog", "text": "dog", "x": 3, "y": 2}], "edges": [{"from": "cat", "to": "cut"}, {"from": "cat", "to": "cot"}, {"from": "cut", "to": "cot"}, {"from": "cut", "to": "hut"}, {"from": "cot", "to": "dot"}, {"from": "cot", "to": "cog"}, {"from": "dot", "to": "dog"}, {"from": "cog", "to": "dog"}], "marks": {"cot": "done", "cut": "now", "cut-cot": "now"}, "labels": {"cat": "0", "cut": "1", "cot": "1", "hut": "2"}}], "note": "By `cut` it would be 2 steps, not 1."}
+  ]
+}

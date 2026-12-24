@@ -1,0 +1,7 @@
+{
+  "caption": "Two islands of ones. Each marked square starts a flood.",
+  "columns": [
+    {"title": "Nothing remembered", "pictures": [{"kind": "table", "rows": ["0", "1", "2"], "cols": ["0", "1", "2", "3", "4"], "cells": [["1", "1", "1", "0", "1"], ["0", "1", "0", "0", "1"], ["1", "1", "0", "0", "0"]], "marks": {"0,0": "now", "0,1": "now", "0,2": "now", "0,4": "now", "1,1": "now", "1,4": "now", "2,0": "now", "2,1": "now"}}], "note": "8 floods count 40 squares."},
+    {"title": "One set of seen squares", "pictures": [{"kind": "table", "rows": ["0", "1", "2"], "cols": ["0", "1", "2", "3", "4"], "cells": [["1", "1", "1", "0", "1"], ["0", "1", "0", "0", "1"], ["1", "1", "0", "0", "0"]], "marks": {"0,0": "now", "0,4": "now"}}], "note": "2 floods count 8 squares."}
+  ]
+}

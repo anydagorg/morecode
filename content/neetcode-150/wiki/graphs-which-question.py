@@ -1,4 +1,4 @@
-"""A still drawing: one graph, and the three questions that are asked of it."""
+"""A still drawing: one graph, asked where you can get and what comes first."""
 
 from collections import deque
 
@@ -35,20 +35,20 @@ def in_order():
 
 plain, arrows = graph(places, edges), graph(places, edges, directed=True)
 steps, turns = steps_from("a"), in_order()
-group = list(steps)
-others = [node for node in places if node not in group]
+reached = [*steps, *((a, b) for a, b in edges if a in steps)]
+assert all(turns[a] < turns[b] for a, b in edges)
+assert [node for node in places if node not in steps] == ["e", "f"]
 
-
-def within(nodes):
-    return [*nodes, *((a, b) for a, b in edges if a in nodes)]
-
-
-assert all(turns[a] < turns[b] for a, b in edges) and others == ["e", "f"]
 still(
-    "One graph, three questions. What is connected: two groups, one marked and one with ticks. How many steps from a: "
-    "the number beside each node it can reach. What comes first, if an arrow means before: the place of "
-    "each node in the order.",
-    column(plain.draw(open=within(group), done=within(others)), title="Connected?"),
-    column(plain.draw(now="a", open=group[1:], labels=steps), title="How far from a?"),
-    column(arrows.draw(labels={n: f"{turn}." for n, turn in turns.items()}), title="In what order?"),
+    "No way leads from `a` to `e` or `f`, so they have no number at first. An arrow means before.",
+    column(
+        plain.draw(open=reached, now="a", labels=steps),
+        title="Where can you get from a?",
+        note="The number is the fewest steps.",
+    ),
+    column(
+        arrows.draw(labels={n: f"{turn}." for n, turn in turns.items()}),
+        title="What comes first?",
+        note="The number is the place in the order.",
+    ),
 )
