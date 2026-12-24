@@ -1,0 +1,22 @@
++++
+title = "Case studies"
+topics = ["Case studies"]
+overview = "Whole designs, worked through the way an interview goes"
++++
+
+![The six steps of a case study, from the features to the deep dives](visuals/case-steps.json)
+
+Each case study is one interview question, answered from start to finish. They all follow the same six steps, so after a few you only have to learn what is new in each.
+
+- **Try it first.** Take 45 minutes and a blank page before you read on.
+- **Compare the choices.** Your design can differ from ours and still be right.
+- **Look for the hard part.** Each question has one or two, and the deep dives are about them.
+
+> **More detail.**
+>
+> - The steps are those of the [interview guide](wiki:interview-guide), which gives a time for each.
+> - The case studies use what [Foundations](wiki:foundations) teaches and link back to it.
+
+## The designs
+
+- [Design a URL shortener](wiki:design-url-shortener): unique codes, and far more clicks than new links.

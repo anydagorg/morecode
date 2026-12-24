@@ -1,0 +1,31 @@
+# Case studies deck: 5 cards per design, in learning-path order.
+
+[[cards]]
+id = "case-shortener-ratio"
+part = "design-url-shortener"
+question = "Which number shapes the design of a URL shortener, and what follows from it?"
+answer = "Clicks against new links: about a thousand to one. Make the redirect cheap with a cache and read copies, and keep the write path simple, because it handles only about 12 links a second."
+
+[[cards]]
+id = "case-shortener-codes"
+part = "design-url-shortener"
+question = "Why make short codes from a counter instead of a hash of the link?"
+answer = "Each number is used once, so a code never repeats and needs no check. A hash cut to six characters sometimes hits a code that is taken, and then you have to try again."
+
+[[cards]]
+id = "case-shortener-ranges"
+part = "design-url-shortener"
+question = "How do several servers share one counter without asking it for every link?"
+answer = "Each server takes a range, such as 1,000 numbers, and uses it alone. If the server crashes, the rest of its range is lost, which is harmless: codes must be unique, and gaps don't matter."
+
+[[cards]]
+id = "case-shortener-redirect"
+part = "design-url-shortener"
+question = "What do you gain with a `302` redirect over a `301`, and what does it cost?"
+answer = "The browser asks you on every click, so you can count clicks and end a link. The cost is that every click reaches your servers. A browser may remember a `301` and skip you."
+
+[[cards]]
+id = "case-shortener-expiry"
+part = "design-url-shortener"
+question = "A cached link ends in two hours and copies are normally kept for 24. How long do you keep this one?"
+answer = "Two hours. Take the shorter of the usual time and what the link has left, or the cache keeps sending people to a link that is over."

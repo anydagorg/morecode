@@ -1,0 +1,57 @@
+title = "Design a URL shortener"
+topic = "Case studies"
+
+[[questions]]
+question = "A shortener gets 1M new links and 1B clicks a day. Where does the design effort go?"
+choices = [
+  { text = "Sharding the database, so that it can take in the new links" },
+  { text = "The redirect path", right = true },
+  { text = "A queue that spreads the new links over the day" },
+  { text = "Compressing the long links before they are stored" },
+]
+why = "There are a thousand clicks for each new link: about 12,000 a second against 12. Five years of links take about 0.9 TB, so storage and writes fit on one database server."
+part = "design-url-shortener#non-functional-requirements"
+
+[[questions]]
+question = "You take the first six characters of a hash as the code. What do you still have to do?"
+choices = [
+  { text = "Check whether the code is taken, and try again if it is", right = true },
+  { text = "Nothing, because two different links never have the same hash" },
+  { text = "Ask a counter for a number and add it to the end of the code" },
+  { text = "Store the full hash next to the code so the link can be computed back" },
+]
+why = "Six characters give 56.8 billion codes. With 1.8 billion of them in use, about 1 new code in 31 is already taken. A hash also can't be turned back into the link."
+part = "design-url-shortener#how-do-you-make-codes-that-never-repeat"
+
+[[questions]]
+question = "A server took numbers 5,000 to 5,999, used 40 of them and crashed. What should happen to the rest?"
+choices = [
+  { text = "The counter goes back to 5,040 so that no number is wasted" },
+  { text = "Another server scans the links table and picks up where it stopped" },
+  { text = "They are lost", right = true },
+  { text = "All servers pause until the crashed one is back with its range" },
+]
+why = "Codes have to be unique, and gaps do no harm. Moving the counter back is the dangerous choice: another server may already hold the next range, so numbers would be given out twice."
+part = "design-url-shortener#how-do-many-servers-share-one-counter"
+
+[[questions]]
+question = "The product team wants to count every click. Which answer should the redirect give?"
+choices = [
+  { text = "`301`, because a permanent redirect is recorded by the browser" },
+  { text = "`200` with the long link in the body" },
+  { text = "`410`, so that the browser has to come back" },
+  { text = "`302`, because the browser asks the shortener again on each click", right = true },
+]
+why = "A browser may store a `301` and go straight to the page the next time, so you never see that click. A `302` isn't stored unless you ask for it."
+part = "design-url-shortener#301-or-302"
+
+[[questions]]
+question = "A link ended at 18:00, but at 18:30 some people still reach the page. The row in the database is right. What is the likely cause?"
+choices = [
+  { text = "The counter gave the same code to a second link" },
+  { text = "A cached copy was kept for longer than the link had left", right = true },
+  { text = "The nightly job has not deleted the old row yet" },
+  { text = "The load balancer sends some clicks to the servers that make links" },
+]
+why = "The cache answers without asking the database, so it keeps a copy until its own time is up. Keep each copy for the shorter of the usual time and the time the link has left."
+part = "design-url-shortener#what-happens-when-a-link-ends"
