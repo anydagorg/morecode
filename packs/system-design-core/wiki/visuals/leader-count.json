@@ -1,0 +1,6 @@
+{
+  "caption": "One question: what is Kofi's place? The bars are to scale.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "Database", "value": 3600000, "text": "3.6M entries", "icon": "database", "mark": "bad"}, {"name": "Sorted set", "value": 50, "text": "about 50 steps", "icon": "cache", "mark": "now"}]}]}
+  ]
+}

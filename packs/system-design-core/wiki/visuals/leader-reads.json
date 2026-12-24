@@ -1,0 +1,7 @@
+{
+  "caption": "The list is always in order, so each answer is one short read.",
+  "columns": [
+    {"title": "The top 10", "pictures": [{"kind": "records", "cols": ["Place", "Player", "Points"], "rows": [["1", "Lucia", "88,400"], ["2", "Ravi", "87,950"], ["3", "Mei", "86,100"], ["…", "…", "…"], ["10", "Tomás", "81,700"]]}], "note": "Read ten entries from the top."},
+    {"title": "My place, and who is near me", "pictures": [{"kind": "records", "cols": ["Place", "Player", "Points"], "rows": [["3,599,998", "Amara", "12,500"], ["3,599,999", "Nils", "12,500"], ["3,600,000", "Kofi", "12,500"], ["3,600,001", "Lars", "12,499"], ["3,600,002", "Mina", "12,499"]], "marks": {"2": "now"}}], "note": "Ask for Kofi's place first. Then read from two above it to two below."}
+  ]
+}
