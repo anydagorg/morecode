@@ -34,6 +34,7 @@
 
 mod cards;
 mod case;
+mod curves;
 mod design;
 mod image;
 mod load;
@@ -52,6 +53,7 @@ mod wiki;
 
 pub use cards::{Card, Deck, DeckFile, topic_slug};
 pub use case::{Case, CaseInput, TypedCase};
+pub use curves::{Axis, Curve, CurvesPicture};
 pub use design::{
     CALLS, CALLS_TYPE, CONSTRUCTOR, Call, Design, Method, RoundTrip, describe_call, encode_calls,
     encode_results,

@@ -17,6 +17,7 @@ use std::path::Path;
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use serde::{Deserialize, Serialize};
 
+use super::curves::CurvesPicture;
 use super::image::{plain_path, read_bounded, regular_file};
 use super::ring::RingPicture;
 use super::scene::{BarsPicture, RecordsPicture, ScenePicture};
@@ -125,6 +126,7 @@ pub enum Picture {
     Bars(BarsPicture),
     Records(RecordsPicture),
     Ring(RingPicture),
+    Curves(CurvesPicture),
 }
 
 /// What a cell, a node, an edge or an arrow is at this moment. Each has one colour everywhere.
@@ -380,6 +382,7 @@ impl Picture {
             Self::Bars(bars) => bars.check(found),
             Self::Records(records) => records.check(found),
             Self::Ring(ring) => ring.check(found),
+            Self::Curves(curves) => curves.check(found),
         }
     }
 
@@ -394,6 +397,7 @@ impl Picture {
             Self::Bars(_) => "kind and names",
             Self::Records(_) => "kind, `cols` and number of rows",
             Self::Ring(_) => "kind, `size` and `nodes`",
+            Self::Curves(_) => "kind, axes and names",
         }
     }
 
@@ -416,6 +420,7 @@ impl Picture {
             (Self::Bars(a), Self::Bars(b)) => a.same_shape(b),
             (Self::Records(a), Self::Records(b)) => a.same_shape(b),
             (Self::Ring(a), Self::Ring(b)) => a.same_shape(b),
+            (Self::Curves(a), Self::Curves(b)) => a.same_shape(b),
             _ => false,
         }
     }

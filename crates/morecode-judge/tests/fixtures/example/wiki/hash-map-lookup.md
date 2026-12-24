@@ -10,6 +10,8 @@ Remember what you have seen in a `dict`, and each question about the past takes 
 You compare every element with the ones before it. When the input is sorted,
 [two pointers](wiki:two-pointers) need no extra memory.
 
+![Comparing every pair, and looking each number up](visuals/pairs-or-lookups.json)
+
 ## Template
 
 ```python

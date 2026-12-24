@@ -90,6 +90,18 @@ fn picture_words(picture: &Value) -> String {
             let rows = std::iter::once(&picture["cols"]).chain(items(&picture["rows"]));
             joined(rows.map(row), "; ")
         }
+        Some("curves") => {
+            let number = |value: &Value| value.as_f64().unwrap_or_default();
+            let line = |line: &Value| {
+                let end = items(&line["points"]).last().unwrap_or(&Value::Null);
+                let along = |axis: &str, at: &str| {
+                    format!("{} {}", number(&end[at]), text(&picture[axis]["name"]))
+                };
+                let (up, across) = (along("up", "y"), along("across", "x"));
+                format!("{}: {up} at {across}", text(&line["name"]))
+            };
+            joined(items(&picture["lines"]).map(line), "; ")
+        }
         Some("ring") => {
             let hidden: Vec<&Value> = items(&picture["hidden"]).collect();
             let there = items(&picture["nodes"]).filter(|node| !hidden.contains(&&node["id"]));
@@ -144,6 +156,15 @@ mod tests {
                         {"id": "c", "name": "3", "at": 50},
                     ]},
                 ]},
+                {"title": "Costs", "pictures": [{
+                    "kind": "curves",
+                    "across": {"name": "items", "most": 20.0},
+                    "up": {"name": "steps", "most": 100.0},
+                    "lines": [
+                        {"name": "O(n²)", "points": [{"x": 0.0, "y": 0.0}, {"x": 10.0, "y": 100.0}]},
+                        {"name": "O(n)", "points": [{"x": 0.0, "y": 0.0}, {"x": 20.0, "y": 20.0}]},
+                    ],
+                }]},
                 {"title": "Three", "pictures": [{"kind": "array", "cells": ["1"]}]},
             ]}}},
         });
@@ -152,7 +173,8 @@ mod tests {
             "**Two** (a drawing)\n\nLook.\n\n\
              - **One**. Cache: 1 ms; copy; read. It is **fast**.\n\
              - **Two**. Disk: 9 ms; key, read; a, 1; b, 1; key 10, goes to 2; 1 at 0; \
-             2 at 25"
+             2 at 25\n\
+             - **Costs**. O(n²): 100 steps at 10 items; O(n): 20 steps at 20 items"
         );
     }
 }

@@ -7,6 +7,7 @@
 import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { Schemas } from "../../../api/client";
 import { useTextScale } from "../../../theme/ThemeProvider";
+import { CurvesView } from "./Curves";
 import { BarsView, RecordsView } from "./Figures";
 import {
   ARC_TOP,
@@ -101,6 +102,8 @@ function draw(
       return <BarsView picture={picture} />;
     case "records":
       return <RecordsView picture={picture} />;
+    case "curves":
+      return <CurvesView picture={picture} width={width} />;
     case "ring":
       return <RingView picture={picture} width={width} motion={motion} />;
   }

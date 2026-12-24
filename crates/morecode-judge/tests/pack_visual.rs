@@ -54,6 +54,7 @@ fn kind(picture: &Picture) -> &'static str {
         Picture::Bars(_) => "bars",
         Picture::Records(_) => "records",
         Picture::Ring(_) => "ring",
+        Picture::Curves(_) => "curves",
     }
 }
 
@@ -95,7 +96,10 @@ fn the_example_pack_shows_one_of_each_kind() {
             "ring"
         ])
     );
-    assert_eq!(still, BTreeSet::from(["array", "graph", "bars", "records"]));
+    assert_eq!(
+        still,
+        BTreeSet::from(["array", "graph", "bars", "records", "curves"])
+    );
     // No fixture is left out of the pages.
     assert_eq!(shown.len(), fixtures().len());
 }
@@ -311,6 +315,52 @@ fn what_is_wrong_in_a_ring_is_said() {
     assert_eq!(ring(|p| p["nodes"][1]["at"] = json!(30)).len(), 1);
 }
 
+#[test]
+fn what_is_wrong_with_curves_is_said() {
+    let curves = |change: fn(&mut Json)| {
+        reasons("pairs-or-lookups", |v| {
+            change(&mut v["columns"][0]["pictures"][0])
+        })
+    };
+    let last = |line: &mut Json, to: Json| {
+        *line["points"].as_array_mut().unwrap().last_mut().unwrap() = to
+    };
+    assert_eq!(curves(|_| ()), [""; 0]);
+    assert_eq!(
+        curves(|p| p["up"]["most"] = json!(0)),
+        ["column 1, picture 1: the axis `steps` ends at 0"]
+    );
+    assert_eq!(
+        curves(|p| p["lines"][1]["name"] = json!("O(n²)")),
+        ["column 1, picture 1: two lines are named `O(n²)`"]
+    );
+    assert_eq!(
+        reasons("pairs-or-lookups", |v| last(
+            &mut v["columns"][0]["pictures"][0]["lines"][1],
+            json!({"x": 15, "y": 15})
+        )),
+        ["column 1, picture 1: the line `O(n)` ends before the last of `items`, and below the top"]
+    );
+    assert_eq!(
+        reasons("pairs-or-lookups", |v| last(
+            &mut v["columns"][0]["pictures"][0]["lines"][1],
+            json!({"x": 9, "y": 100})
+        )),
+        [
+            "column 1, picture 1: the lines `O(n)` and `O(n²)` leave at the top so close that \
+             their names meet"
+        ]
+    );
+    assert_eq!(
+        curves(|p| p["lines"][0]["points"][1]["x"] = json!(0)),
+        ["column 1, picture 1: the line `O(n²)` does not go on to the right"]
+    );
+    assert_eq!(
+        curves(|p| p["lines"][0]["points"][1]["y"] = json!(-1)),
+        ["column 1, picture 1: the line `O(n²)` leaves the axes"]
+    );
+}
+
 /// What is wrong with the scene of the example pack after `change` of its layout `name` in every
 /// step, so that the steps keep one shape.
 fn scene(name: &str, change: impl Fn(&mut Json)) -> Vec<String> {
@@ -522,12 +572,13 @@ fn any_json() -> impl Strategy<Value = Json> {
         any::<bool>().prop_map(Json::from),
         (-2i64..20).prop_map(Json::from),
         Just(json!(1e300)),
-        "(now|done|0|1|0,1|a|a-b|array|row|table|graph|scene|bars|records|ring|app|ask|cache|`|\\*\\*|é\n)".prop_map(Json::from),
+        "(now|done|0|1|0,1|a|a-b|array|row|table|graph|scene|bars|records|ring|curves|app|ask|cache|`|\\*\\*|é\n)".prop_map(Json::from),
     ];
     let key = "(steps|columns|code|say|lines|facts|picture|pictures|kind|cells|window|first|last|\
                 pointers|marks|nodes|edges|id|text|x|y|from|to|rows|cols|names|0|a|\
                 parts|wires|wide|narrow|places|routes|points|moves|along|bars|focus|notes|\
-                size|at|keys|arcs|gone|hidden|title|note)";
+                size|at|keys|arcs|gone|hidden|title|note|\
+                across|up|lines|most)";
     leaf.prop_recursive(5, 40, 5, move |inner| {
         prop_oneof![
             prop::collection::vec(inner.clone(), 0..5).prop_map(Json::from),

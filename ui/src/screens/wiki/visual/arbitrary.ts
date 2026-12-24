@@ -266,7 +266,30 @@ const rings = fc.integer({ min: 1, max: 12 }).map((count) => {
   });
 });
 
-const system = fc.oneof(scenes, bars, records, rings) as unknown as fc.Arbitrary<
+/** Each line ends at the right, or at the top far enough from the others. */
+const curves = fc.uniqueArray(word(12), { minLength: 1, maxLength: 6 }).map((names) =>
+  fc.record({
+    kind: fc.constant("curves"),
+    across: fc.record({ name: word(12), most: fc.constant(names.length) }),
+    up: fc.record({ name: word(12), most: fc.constant(100) }),
+    lines: fc.tuple(
+      ...names.map((name, i) =>
+        fc.record({
+          name: fc.constant(name),
+          points: fc
+            .tuple(fc.nat({ max: 100 }), fc.nat({ max: 100 }), fc.boolean())
+            .map(([from, to, leaves]) => [
+              { x: 0, y: from },
+              leaves ? { x: i + 1, y: 100 } : { x: names.length, y: to },
+            ]),
+          mark: fc.option(mark),
+        }),
+      ),
+    ),
+  }),
+);
+
+const system = fc.oneof(scenes, bars, records, rings, curves) as unknown as fc.Arbitrary<
   fc.Arbitrary<Picture>
 >;
 const pictures = fc.oneof(

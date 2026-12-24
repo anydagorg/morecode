@@ -90,6 +90,7 @@ enum Picture {
     Bars(BarsPicture),
     Records(RecordsPicture),
     Ring(RingPicture),
+    Curves(CurvesPicture),
 }
 
 /// `now` is worked on now, `open` is begun, `done` is finished or the answer, `bad` breaks the
@@ -357,6 +358,30 @@ struct RecordsPicture {
     notes: BTreeMap<String, String>,
 }
 
+/// A few lines on one pair of axes, both from 0. A line's name is written where it ends.
+#[derive(Serialize, ToSchema)]
+struct CurvesPicture {
+    across: Axis,
+    up: Axis,
+    lines: Vec<Curve>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct Axis {
+    /// What it counts.
+    name: String,
+    /// Where it ends.
+    most: f64,
+}
+
+#[derive(Serialize, ToSchema)]
+struct Curve {
+    name: String,
+    /// In what the axes count. It ends at the last `across`, or at the top.
+    points: Vec<Spot>,
+    mark: Option<Mark>,
+}
+
 /// Servers at their places on a hash ring, from 0 at the top to `size`, clockwise.
 #[derive(Serialize, ToSchema)]
 struct RingPicture {
@@ -526,6 +551,11 @@ impl From<pack::Picture> for Picture {
                 marks: marks(records.marks),
                 notes: records.notes,
             }),
+            pack::Picture::Curves(curves) => Self::Curves(CurvesPicture {
+                across: curves.across.into(),
+                up: curves.up.into(),
+                lines: all(curves.lines),
+            }),
             pack::Picture::Ring(ring) => Self::Ring(RingPicture {
                 size: ring.size,
                 nodes: all(ring.nodes),
@@ -537,6 +567,25 @@ impl From<pack::Picture> for Picture {
                 title: ring.title,
                 note: ring.note,
             }),
+        }
+    }
+}
+
+impl From<pack::Axis> for Axis {
+    fn from(of: pack::Axis) -> Self {
+        Self {
+            name: of.name,
+            most: of.most,
+        }
+    }
+}
+
+impl From<pack::Curve> for Curve {
+    fn from(of: pack::Curve) -> Self {
+        Self {
+            name: of.name,
+            points: all(of.points),
+            mark: of.mark.map(Into::into),
         }
     }
 }

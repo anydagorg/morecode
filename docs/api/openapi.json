@@ -2476,6 +2476,24 @@
           }
         }
       },
+      "Axis": {
+        "type": "object",
+        "required": [
+          "name",
+          "most"
+        ],
+        "properties": {
+          "most": {
+            "type": "number",
+            "format": "double",
+            "description": "Where it ends."
+          },
+          "name": {
+            "type": "string",
+            "description": "What it counts."
+          }
+        }
+      },
       "BarsPicture": {
         "type": "object",
         "description": "Numbers to compare, drawn to scale.",
@@ -3052,6 +3070,58 @@
           },
           "slug": {
             "type": "string"
+          }
+        }
+      },
+      "Curve": {
+        "type": "object",
+        "required": [
+          "name",
+          "points"
+        ],
+        "properties": {
+          "mark": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Mark"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Spot"
+            },
+            "description": "In what the axes count. It ends at the last `across`, or at the top."
+          }
+        }
+      },
+      "CurvesPicture": {
+        "type": "object",
+        "description": "A few lines on one pair of axes, both from 0. A line's name is written where it ends.",
+        "required": [
+          "across",
+          "up",
+          "lines"
+        ],
+        "properties": {
+          "across": {
+            "$ref": "#/components/schemas/Axis"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Curve"
+            }
+          },
+          "up": {
+            "$ref": "#/components/schemas/Axis"
           }
         }
       },
@@ -4702,6 +4772,27 @@
                     "type": "string",
                     "enum": [
                       "ring"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CurvesPicture"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "curves"
                     ]
                   }
                 }

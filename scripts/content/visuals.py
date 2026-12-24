@@ -685,6 +685,40 @@ def records(
     return picture | ({} if focus is None else {"focus": cols.index(focus)})
 
 
+def curves(
+    across, up, lines, begin=0, now=None, open=None, done=None, bad=None
+) -> dict:
+    """How fast each of some costs grows: `lines` are a name and a function of the number across,
+    `curves(("items", 20), ("steps", 100), {"O(n)": lambda n: n})`. Each axis is what it counts and
+    where it ends. A line begins at `begin`, and is cut where it leaves at the top. The marks take the
+    name of a line, or a list of them."""
+    (across_name, last), (up_name, top) = across, up
+    marks = _marks(text, now, open, done, bad)
+    found = []
+    for name, cost in lines.items():
+        end = last
+        if cost(last) > top:  # where it reaches the top, to a thousandth
+            low, end = begin, last
+            while end - low > last / 100_000:
+                middle = (low + end) / 2
+                low, end = (middle, end) if cost(middle) <= top else (low, middle)
+        # A straight line is its two ends.
+        half = cost((begin + end) / 2)
+        straight = abs(half - (cost(begin) + cost(end)) / 2) < top / 100_000
+        count = 1 if straight else 40
+        places = [begin + (end - begin) * i / count for i in range(count + 1)]
+        points = [{"x": round(x, 2), "y": round(min(cost(x), top), 2)} for x in places]
+        if end < last:
+            points[-1]["y"] = top
+        found.append({"name": name, "points": points} | _full(mark=marks.get(name)))
+    return {
+        "kind": "curves",
+        "across": {"name": across_name, "most": last},
+        "up": {"name": up_name, "most": top},
+        "lines": found,
+    }
+
+
 class Ring:
     """Servers at their places on a circle; `draw` is a picture of them at one moment."""
 

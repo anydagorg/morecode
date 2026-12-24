@@ -18,6 +18,11 @@ export function pictureWords(picture: Schemas["Picture"]): string {
         return picture.bars.map((bar) => pair(bar.name, bar.text));
       case "records":
         return [picture.cols, ...picture.rows].map((row) => row.join(", "));
+      case "curves":
+        return picture.lines.map(({ name, points }) => {
+          const end = points.at(-1);
+          return `${name}: ${end?.y} ${picture.up.name} at ${end?.x} ${picture.across.name}`;
+        });
       case "ring":
         return [
           [picture.title, picture.note].filter(Boolean).join(", "),

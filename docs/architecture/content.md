@@ -224,8 +224,8 @@ problem](#a-page-of-a-technique).
 
 How to turn a topic's single page into an overview and its techniques. Read the pages of Sliding
 Window first, in the app and as files: they are short, and show the tone better than rules do.
-**Only Sliding Window has the shape below so far** (issue #538). The other topics have more prose and
-fewer pictures, and follow later.
+They were the first in the shape below (issue #538), and the other topics follow them (issues #561 to
+#577).
 
 **Plan.** The names and the order of the pages are in the approved mock (issue #250). Give each bundled
 problem of the topic to the page whose technique solves it; a problem may be on two pages. A page with
@@ -1060,8 +1060,9 @@ some; a drawing has a `caption` and one to three `columns` of `pictures`, each c
 | `bars` | numbers drawn to scale, which grow when they are reached: the longest in 2.5 seconds | `bars` `{name, icon, value, text, mark}` |
 | `records` | the rows of a table | `cols`; `rows`; `focus`, the index of the column looked at; `marks` and `notes` by row |
 | `ring` | servers on a hash ring, and keys that walk clockwise to them | `size`, how many places it has, from 0 at the top; `nodes` `{id, name, at}`; `keys` `{at, to}`, which walk when they have a `to`; `arcs` `{from, to, mark}`, stretches of the circle; `marks` by node id; `gone`, the nodes that failed, and `hidden`, those not there yet; `title` and `note`, written in the middle |
+| `curves` | how fast each of some costs grows, drawn once when it is reached | `across` and `up` `{name, most}`, what each axis counts from 0 and where it ends; `lines` `{name, points, mark}`, each `{x, y}` in what the axes count |
 
-The last four are about a system, not an algorithm.
+`scene`, `bars`, `records` and `ring` are about a system, not an algorithm.
 
 An arrow is `{from, to, label, mark}`, between keys of `marks`; `label` and `mark` are optional, and
 only a `row`'s have a label. What is empty may be left out. An unknown key or kind is an error.
@@ -1093,7 +1094,8 @@ to 60 steps, 12 without code; 30 lines of code, 80 characters wide; captions of 
 cells in a row and 9 × 12 in a table; 20 nodes and 30 edges, `x` from 0 to 7 and `y` from 0 to 5; 8
 waiting calls. Texts in cells and nodes are short: the things in a row × (the longest text + 1) is
 at most 36 for `array` and `row`, 28 for `table` and 40 for `graph`. Nodes of one row are at least 1
-apart, and an edge does not run over a node. A `ring` has up to 24 nodes, small ones past 8, with
+apart, and an edge does not run over a node. `curves` are up to 6 lines, each to the end of the axis or to the top, where
+their names may not meet. A `ring` has up to 24 nodes, small ones past 8, with
 room for their boxes between them; 4 keys and 8 arcs. Every step has the shape of the first: the
 same number of cells, the same names, the same nodes. The `edges` of a `graph` may change from step
 to step, as the links of a list do, and the drawing keeps still. In a `directed` graph two edges may
@@ -1155,6 +1157,8 @@ cargo run -p morecode -- pack check <the pack's directory>
 
   A wire finds its own way between the sides that face each other; `shift` and `bend` move it, and
   `points` is the whole way. `bars(…)` and `records(…)` are pictures too.
+- **Curves** are `curves(("items", 20), ("steps", 100), {"O(n)": lambda n: n})`: the recorder works out
+  the points, and cuts a line where it leaves at the top.
 - **A hash ring** is `ring((1, 0), (2, 25))`, each server with its place. `.owner(key)` is the server
   a key belongs to, so a caption need not guess it, and `.draw(keys=…, arcs=…)` is the picture.
 - The example pack's sources, [`content/example/wiki/`](../../content/example/wiki/), have one of
