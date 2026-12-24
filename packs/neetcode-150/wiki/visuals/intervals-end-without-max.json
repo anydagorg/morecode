@@ -1,0 +1,7 @@
+{
+  "caption": "`2-3` lies inside the block `1-5`.",
+  "columns": [
+    {"title": "Without max: it ends on day 3", "pictures": [{"kind": "table", "rows": ["1-5", "2-3", "all"], "cols": ["1", "2", "3", "4", "5", "6"], "cells": [["•", "•", "•", "•", "•", null], [null, "•", "•", null, null, null], ["•", "•", "•", null, null, null]], "marks": {"1,1": "now", "1,2": "now", "2,3": "bad", "2,4": "bad"}}], "note": "Days 4 and 5 are lost."},
+    {"title": "With max: it ends on day 5", "pictures": [{"kind": "table", "rows": ["1-5", "2-3", "all"], "cols": ["1", "2", "3", "4", "5", "6"], "cells": [["•", "•", "•", "•", "•", null], [null, "•", "•", null, null, null], ["•", "•", "•", "•", "•", null]], "marks": {"1,1": "now", "1,2": "now", "2,0": "done", "2,1": "done", "2,2": "done", "2,3": "done", "2,4": "done"}}], "note": "The later end stays."}
+  ]
+}

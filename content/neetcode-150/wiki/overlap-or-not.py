@@ -20,8 +20,7 @@ def pair(a, b):
 
 
 still(
-    "Intervals as hours of a day: 1 to 4 is hours 1, 2 and 3. In red, the hours two of them share. When one ends as the "
-    "other starts, at 4, they share none.",
-    column(pair((1, 3), (5, 7)), pair((1, 4), (4, 7)), title="No overlap"),
-    column(pair((1, 5), (3, 7)), pair((1, 8), (3, 5)), title="Overlap"),
+    "Hours of a day: 1 to 4 is hours 1, 2 and 3. In red, the hours that two of them share.",
+    column(pair((1, 3), (5, 7)), pair((1, 4), (4, 7)), title="No overlap", note="One may end at 4 as the other starts."),
+    column(pair((1, 5), (3, 7)), pair((1, 8), (3, 5)), title="Overlap", note="Each starts before the other ends."),
 )
