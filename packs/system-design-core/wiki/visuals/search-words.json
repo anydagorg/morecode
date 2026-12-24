@@ -1,0 +1,6 @@
+{
+  "caption": "The newest list stops at 10,000 posts. For `today`, that is only 50 seconds.",
+  "columns": [
+    {"pictures": [{"kind": "records", "cols": ["Word", "1 post in", "Newest"], "rows": [["the", "2", "none"], ["today", "25", "50 seconds"], ["meteor", "100,000", "2.3 days"], ["noctilucent", "1 billion", "in a file"]], "marks": {"2": "now"}}]}
+  ]
+}

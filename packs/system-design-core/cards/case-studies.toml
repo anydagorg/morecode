@@ -121,6 +121,96 @@ question = "One client far over its limit floods the store node that holds its b
 answer = "Each gateway remembers the refusal until the next token is due, and refuses without asking the store. Adding nodes doesn't help, because one client's bucket is on one node."
 
 [[cards]]
+id = "case-kv-quorum"
+part = "design-key-value-store"
+question = "With three copies, why wait for two on a write and ask two on a read?"
+answer = "Any two copies and any other two share at least one, so a read meets the last finished write. One machine can be down for both. The rule is W + R > N: 2 + 2 is more than 3."
+
+[[cards]]
+id = "case-kv-limits"
+part = "design-key-value-store"
+question = "What does W + R > N not promise?"
+answer = "Anything about writes that are still running, failed halfway, or happen at the same moment. It also breaks when a stand-in machine is counted, because a read may ask the real copies only."
+
+[[cards]]
+id = "case-kv-catch-up"
+part = "design-key-value-store"
+question = "A copy missed a write. What are the three ways it catches up?"
+answer = "A neighbour kept a hint and hands it over when the machine is back. A read sees the old version and repairs it. From time to time, the copies compare hash trees and send only the keys that differ."
+
+[[cards]]
+id = "case-kv-versions"
+part = "design-key-value-store"
+question = "One copy has version `7:7`, another has `7:6 3:1`. Which one is newer?"
+answer = "Neither. Machine 7's counter is higher in the first, and machine 3's change is only in the second. They were made at the same time, so keep both and join them. \"The last one wins\" would lose a change without a word."
+
+[[cards]]
+id = "case-kv-disk"
+part = "design-key-value-store"
+question = "What does one machine do with a write, and how does a Bloom filter help a later read?"
+answer = "It adds the write to a log, puts it in sorted memory and says yes. Full memory becomes a sorted file. Each file's filter says \"certainly not here\" or \"maybe\", so a read skips most files."
+
+[[cards]]
+id = "case-ticket-hold"
+part = "design-ticket-booking"
+question = "A seat is held for ten minutes, and the buyer closes the app. How does the seat come back on sale?"
+answer = "The hold has an end time in the seat's row. Whoever wants the seat next compares it with the clock, and a hold that is over counts as none. No job has to run at that moment."
+
+[[cards]]
+id = "case-ticket-lock"
+part = "design-ticket-booking"
+question = "Why not keep a row lock on the seat while the buyer pays?"
+answer = "The lock lasts as long as its transaction, so each buyer would keep a database connection for minutes, and others would wait without an answer. A hold is one short write, and others hear no at once."
+
+[[cards]]
+id = "case-ticket-order"
+part = "design-ticket-booking"
+question = "In which order do you hold the seat, sell it and charge the card?"
+answer = "Hold the seat, block the money, mark the seat sold if the hold still has it, then take the money. If the seat is gone, the blocked money is let go and nobody paid for nothing."
+
+[[cards]]
+id = "case-ticket-redis"
+part = "design-ticket-booking"
+question = "What do you gain and lose by keeping seat holds in Redis instead of the seat's row?"
+answer = "The key ends by itself, and Redis takes far more holds a second. But there are two places to ask, and a failover can lose a hold. So the database still checks the seat when it is sold."
+
+[[cards]]
+id = "case-ticket-waiting-room"
+part = "design-ticket-booking"
+question = "80,000 people come for 4,000 seats. What does a waiting room do for them, and for the servers?"
+answer = "Everyone gets a number, and a door number goes up by 500 every few minutes. People know where they stand, and the servers only see the few groups that are inside."
+
+[[cards]]
+id = "case-hotel-kind"
+part = "design-hotel-reservation"
+question = "Why does a hotel guest book a kind of room, and get the room number only at the desk?"
+answer = "The stock becomes one count for each hotel, kind and night. With numbers given at booking, every night can have a free room while no single room is free for the whole stay. At the desk, each arriving guest takes any room that is free that day."
+
+[[cards]]
+id = "case-hotel-stay"
+part = "design-hotel-reservation"
+question = "A stay of three nights is three rows. How do you see if it is free, and how do you book it?"
+answer = "Read all three: the smallest count decides, so one full night in the middle ends the stay. Book in one transaction, so if one night can't be taken, the database gives the others back."
+
+[[cards]]
+id = "case-hotel-version"
+part = "design-hotel-reservation"
+question = "Two guests read the last room at version 7, and both write. What does the second one see?"
+answer = "Its write waits for the first to commit, then looks for version 7 and finds 8. It changes 0 rows, so the server rolls back and reads again. Now 0 are left, and the guest hears that the night is full."
+
+[[cards]]
+id = "case-hotel-ways"
+part = "design-hotel-reservation"
+question = "Version number, lock taken first, or `CHECK` rule: when is each right?"
+answer = "A version when two bookings rarely meet, as nobody waits while a server works. A lock when many want one row at once, as retries pile up. The rule always, as a last guard under either."
+
+[[cards]]
+id = "case-hotel-twice"
+part = "design-hotel-reservation"
+question = "A guest presses Book twice. When is the idempotency key made, and what stops the second booking?"
+answer = "The app makes it when the review page opens, so both presses carry the same key. The bookings table allows a key only once: the second insert fails before it takes a night, and the server returns the first booking."
+
+[[cards]]
 id = "case-feed-early"
 part = "design-news-feed"
 question = "Why copy a post into its followers' feeds when it is written, and not collect it when a feed is read?"
@@ -299,3 +389,63 @@ id = "case-click-recount"
 part = "design-ad-click-counter"
 question = "Why count yesterday's clicks again every night when you already have a count?"
 answer = "The quick count misses clicks that came very late and repeats that came hours later. The recount reads all of the day's clicks, replaces the numbers that differ, and is what the bill uses."
+
+[[cards]]
+id = "case-top-slide"
+part = "design-top-videos"
+question = "How do you keep each video's views of the last 60 minutes without adding up 60 minutes every time?"
+answer = "Keep a total, and a box of counts for each minute. Every minute, add the new box to the totals and subtract the box that is now too old. The price is keeping the old boxes, which can wait on disk."
+
+[[cards]]
+id = "case-top-boxes"
+part = "design-top-videos"
+question = "Counts by the minute for a whole month are 43,200 boxes. How do you get by with far fewer?"
+answer = "Use bigger boxes for longer windows: 60 minutes for the hour, 24 hours for the day and 30 days for the month. That's 114 boxes. In return, the day's list moves once an hour and the month's once a day."
+
+[[cards]]
+id = "case-top-merge"
+part = "design-top-videos"
+question = "Why can you merge the top 100 of each counter into the right overall top 100, and when does it fail?"
+answer = "A video in the overall top 100 has at most 99 above it, so it's in its own counter's top 100 too. It fails when a video's views are spread over counters: it can be number 101 everywhere, so nobody sends it, and still belong in the top 100."
+
+[[cards]]
+id = "case-top-fall"
+part = "design-top-videos"
+question = "A heap holds the top 100 of the last hour. Why build a new one each minute instead of updating it?"
+answer = "Counts fall when old views leave. If a video in the heap falls, the one that should replace it is outside, and the heap has kept nothing about it. For all time, counts only go up, so there one heap can stay."
+
+[[cards]]
+id = "case-top-sketch"
+part = "design-top-videos"
+question = "What does a count-min sketch save, and what does it get wrong?"
+answer = "It counts in a small table that all videos share: 6 MB in place of 1.6 GB for our hour. A count is never too low and can be a little too high. It keeps no names, so you need a heap beside it."
+
+[[cards]]
+id = "case-search-likes"
+part = "design-post-search"
+question = "A post is in the lists of its 10 words, sorted by likes. How do you avoid 10 changes for each like?"
+answer = "Add up the likes for 10 seconds, and change the lists only when the count has doubled. Between 1,000 and 2,000 likes, nothing moves. A count in the lists is then rough, but at least half of the real one."
+
+[[cards]]
+id = "case-search-order"
+part = "design-post-search"
+question = "The like counts in a search index are rough. How does the page still show the right order?"
+answer = "Take the top 100 posts of the list, read their real counts, sort again and show 20. The list only has to find good candidates."
+
+[[cards]]
+id = "case-search-phrase"
+part = "design-post-search"
+question = "How do you answer a search for `\"meteor shower\"`, in quotes, from lists of single words?"
+answer = "Take the posts that are in both lists, then read their texts and keep those with the words side by side. A pair that many people search gets its own list, as if it were one word."
+
+[[cards]]
+id = "case-search-split"
+part = "design-post-search"
+question = "What do you gain and what do you pay when you split a search index by word instead of by post?"
+answer = "A search asks one server for each word. By post, it asks every server. You pay when you write: a new post goes to a server for each of its words, about 10 here."
+
+[[cards]]
+id = "case-search-small"
+part = "design-post-search"
+question = "The full lists of 788 billion posts take 126 TB. How do you serve most searches from 2 TB of memory?"
+answer = "Keep the million busiest words, and stop each list at 10,000 posts. The full lists are in cheap files, which are read for rare words and when the short lists are not enough."

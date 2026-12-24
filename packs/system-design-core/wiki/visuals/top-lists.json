@@ -1,0 +1,7 @@
+{
+  "caption": "A minute apart. Penguin race falls because its best minute is now too old.",
+  "columns": [
+    {"title": "The last hour at 15:05", "pictures": [{"kind": "records", "cols": ["Place", "Video", "Views"], "rows": [["1", "Penguin race", "900k"], ["2", "Night train", "850k"], ["3", "Paper rocket", "820k"], ["4", "One-pan ramen", "810k"]], "marks": {"0": "now"}}], "note": "Penguin race had one huge minute at 14:05."},
+    {"title": "The last hour at 15:06", "pictures": [{"kind": "records", "cols": ["Place", "Video", "Views"], "rows": [["1", "Night train", "850k"], ["2", "Paper rocket", "820k"], ["3", "One-pan ramen", "810k"], ["4", "Penguin race", "700k"]], "marks": {"3": "bad"}}], "note": "That minute is no longer in the last hour."}
+  ]
+}

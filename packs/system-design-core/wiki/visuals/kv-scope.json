@@ -1,0 +1,7 @@
+{
+  "caption": "The first two are the product. The last one shapes the design.",
+  "columns": [
+    {"title": "Apps should be able to…", "pictures": [{"kind": "scene", "wide": {"width": 312, "height": 296, "places": {"r0": {"x": 51.1, "y": 40, "scale": 0.72, "beside": true, "badge": {"x": 220.9, "y": 0}}, "r1": {"x": 59.8, "y": 112, "scale": 0.72, "beside": true, "badge": {"x": 212.2, "y": 0}}, "r2": {"x": 57.6, "y": 184, "scale": 0.72, "beside": true, "badge": {"x": 214.4, "y": 0}}, "r3": {"x": 52.6, "y": 256, "scale": 0.72, "beside": true, "badge": {"x": 219.4, "y": 0}}}, "routes": {}}, "parts": [{"id": "r0", "icon": "key", "name": "Save by key", "note": "new or changed"}, {"id": "r1", "icon": "phone", "name": "Read by key"}, {"id": "r2", "icon": "file", "name": "Delete a key"}, {"id": "r3", "icon": "clock", "name": "Pick speed or safety", "note": "for each call"}], "badges": {"r0": {"text": "must", "mark": "done"}, "r1": {"text": "must", "mark": "done"}}}]},
+    {"title": "Say these are out", "pictures": [{"kind": "scene", "wide": {"width": 290, "height": 296, "places": {"r0": {"x": 49, "y": 64, "scale": 0.72, "beside": true, "badge": {"x": 223, "y": 0}}, "r1": {"x": 46.1, "y": 148, "scale": 0.72, "beside": true, "badge": {"x": 225.9, "y": 0}}, "r2": {"x": 57.6, "y": 232, "scale": 0.72, "beside": true, "badge": {"x": 214.4, "y": 0}}}, "routes": {}}, "parts": [{"id": "r0", "icon": "table", "name": "Search inside values"}, {"id": "r1", "icon": "queue", "name": "Many keys in one step"}, {"id": "r2", "icon": "file", "name": "Large files"}]}]}
+  ]
+}

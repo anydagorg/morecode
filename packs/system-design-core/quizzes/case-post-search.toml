@@ -1,0 +1,57 @@
+title = "Design a post search service"
+topic = "Case studies"
+
+[[questions]]
+question = "Likes come in at 50,000 a second, and an average post is in the lists of 10 words. What keeps the lists by likes going?"
+choices = [
+  { text = "Sort the posts of a word again each time someone searches for it" },
+  { text = "Add up likes for 10 seconds, then write every count that has changed" },
+  { text = "Split each list over 10 servers, so that each takes a tenth of the likes" },
+  { text = "Move a post only when its likes have doubled", right = true },
+]
+why = "From 1,000 to 2,000 likes, a post stays where it is. Adding up helps with a sudden rush, but a post with one like a minute would still change its lists every minute."
+part = "design-post-search#how-do-you-keep-up-with-the-likes"
+
+[[questions]]
+question = "The list says 1,000 likes for a post that has 1,900 by now. What should a search by most liked do?"
+choices = [
+  { text = "Read the real counts of the top 100 and sort those again", right = true },
+  { text = "Show the counts of the list, because nobody will notice the difference" },
+  { text = "Read the real count of every post with the word, then sort them all" },
+  { text = "Bring the list up to date first, and answer the search after that" },
+]
+why = "The list is good enough to find the candidates, and real counts for 100 posts are quick to read. For a common word, reading the count of every post would take far too long."
+part = "design-post-search#how-is-the-order-still-right"
+
+[[questions]]
+question = "Someone searches for `\"cold shower\"`, in quotes. Both lists hold post 640. What do you know about it?"
+choices = [
+  { text = "It has the phrase, because it is in both lists" },
+  { text = "It has the phrase if it is high up in both lists" },
+  { text = "It has both words, and only its text shows whether they are side by side", right = true },
+  { text = "Nothing yet, because the two lists are on different servers" },
+]
+why = "A list says that a word is in the post, and doesn't say where. So read the text of the posts that are in both lists. If many people search this pair, give it a list of its own."
+part = "design-post-search#how-do-you-search-for-two-words"
+
+[[questions]]
+question = "The list of `today` stops at 10,000 posts, and 200 new posts a second have the word. How do you find the newest posts with `today` and `meteor`?"
+choices = [
+  { text = "Take the posts that are in both lists, and stop there" },
+  { text = "Go through the posts of `meteor` and look for `today` in their texts", right = true },
+  { text = "Go through the posts of `today` and look for `meteor` in their texts" },
+  { text = "Leave out `today`, because it is too common to help" },
+]
+why = "The list of `today` covers only the last 50 seconds, so older posts with both words are missing from it. The list of `meteor` goes back 2.3 days, and its posts can be checked one by one."
+part = "design-post-search#how-do-you-keep-the-index-small"
+
+[[questions]]
+question = "New posts must be found within 60 seconds, and the indexer needs up to 5. How long may you keep a saved answer?"
+choices = [
+  { text = "Up to 60 seconds, because that is the promise" },
+  { text = "Not at all, because a saved answer hides new posts" },
+  { text = "As long as you like, because the indexer changes saved answers too" },
+  { text = "Less than 55 seconds, so 30 is safe", right = true },
+]
+why = "The indexer changes the lists and never a saved answer. At worst, an answer is saved just before the new post is in the list. Then both waits add up: 5 and 30 seconds are 35. With 60 seconds, a post could take 65."
+part = "design-post-search#how-do-you-save-answers-and-stay-fresh"

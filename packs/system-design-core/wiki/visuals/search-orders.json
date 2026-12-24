@@ -1,0 +1,7 @@
+{
+  "caption": "The word `meteor` has two lists. A search reads the top of one of them.",
+  "columns": [
+    {"title": "meteor, newest", "pictures": [{"kind": "records", "cols": ["Post", "Number"], "rows": [["Elin's", "358"], ["Theo's", "347"], ["Priya's", "322"]], "focus": 1}], "note": "A new post always goes on top, so nothing has to move."},
+    {"title": "meteor, most liked", "pictures": [{"kind": "records", "cols": ["Post", "Likes"], "rows": [["Priya's", "2,100"], ["Theo's", "1,200"], ["Elin's", "1,000"]], "focus": 1}], "note": "A post moves up as people like it. A post with fewer than 8 likes is not here yet."}
+  ]
+}

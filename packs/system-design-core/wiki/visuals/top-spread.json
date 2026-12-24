@@ -1,0 +1,7 @@
+{
+  "caption": "Each counter sends its best video. The true winner is Night train, with 850k.",
+  "columns": [
+    {"title": "One counter per video", "pictures": [{"kind": "records", "cols": ["Counter 1", "Views"], "rows": [["Night train", "850k"], ["Paper rocket", "820k"], ["One-pan ramen", "810k"]], "marks": {"0": "done"}, "notes": {"0": "sent"}}, {"kind": "records", "cols": ["Counter 2", "Views"], "rows": [["Snow maze", "300k"], ["Red panda nap", "240k"], ["Jam recipe", "120k"]], "marks": {"0": "done"}, "notes": {"0": "sent"}}], "note": "850k beats 300k. Night train wins, and that's right."},
+    {"title": "Views on both counters", "pictures": [{"kind": "records", "cols": ["Counter 1", "Views"], "rows": [["Paper rocket", "500k"], ["Night train", "430k"], ["One-pan ramen", "300k"]], "marks": {"0": "bad"}, "notes": {"0": "sent"}}, {"kind": "records", "cols": ["Counter 2", "Views"], "rows": [["One-pan ramen", "510k"], ["Night train", "420k"], ["Paper rocket", "320k"]], "marks": {"0": "bad"}, "notes": {"0": "sent"}}], "note": "510k beats 500k. Night train is never sent, though it has 430k + 420k."}
+  ]
+}
