@@ -1,0 +1,7 @@
+{
+  "caption": "The centre is marked. `abba` has no middle letter, so no centre on a letter can find it.",
+  "columns": [
+    {"title": "Centres on letters only", "pictures": [{"kind": "array", "cells": ["a", "b", "b", "a", "c"], "window": {"first": 0, "last": 2, "broken": true}, "marks": {"0": "bad", "1": "now", "2": "bad"}}], "note": "`a` and `b` differ. The best is 1 letter."},
+    {"title": "Centres between letters too", "pictures": [{"kind": "array", "cells": ["a", "b", "b", "a", "c"], "window": {"first": 0, "last": 3}, "marks": {"0": "done", "1": "now", "2": "now", "3": "done"}}], "note": "From `b b` it grows to 4 letters."}
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "caption": "The table is full. The longest run ends at `5`, and the row goes on after it.",
+  "columns": [
+    {"title": "Return the last cell", "pictures": [{"kind": "row", "cells": ["1", "2", "2", "1", "3", "2"], "names": ["3", "8", "4", "1", "5", "2"], "top": "longest run ending here", "below": "number", "marks": {"5": "bad"}}], "note": "`2`: the best run that ends at 2."},
+    {"title": "Return the largest cell", "pictures": [{"kind": "row", "cells": ["1", "2", "2", "1", "3", "2"], "names": ["3", "8", "4", "1", "5", "2"], "top": "longest run ending here", "below": "number", "marks": {"4": "done"}}], "note": "`3`: the best run of all."}
+  ]
+}

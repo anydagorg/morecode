@@ -1,0 +1,7 @@
+{
+  "caption": "After the `9`, the `7` is the largest left. But it rules out both `6`, which are worth more.",
+  "columns": [
+    {"title": "Always the largest left", "pictures": [{"kind": "array", "cells": ["6", "7", "6", "1", "2", "9"], "marks": {"1": "bad", "3": "now", "5": "now"}}], "note": "`9 + 7 + 1 = 17`."},
+    {"title": "Both choices worked out", "pictures": [{"kind": "array", "cells": ["6", "7", "6", "1", "2", "9"], "marks": {"0": "done", "2": "done", "5": "done"}}], "note": "`6 + 6 + 9 = 21`."}
+  ]
+}

@@ -14,8 +14,12 @@ there**: it goes on from the best earlier run it fits behind, or it starts a new
 
 ![The longest rising run that ends at each number](visuals/rising-run.json)
 
-"Ends there" is what makes it work. To know whether 5 can join a run, you only need the run's last
-number, not all of it.
+## Why "ends there" works
+
+![A run that ends with 4 can take the 5, and one that ends with 8 can't](visuals/dp1-only-the-end.json)
+
+You only need a run's last number, not all of it. So one cell for each number is enough: O(n) space.
+Each cell looks at all the earlier ones: **O(n²) time**.
 
 ## The example in code
 
@@ -35,15 +39,23 @@ longest_run([3, 8, 4, 1, 5, 2])  # 3: the run 3, 4, 5
 
 ## Use it when
 
-- You pick items in their order, with gaps allowed, and neighbours in the pick must follow a rule.
-- The picked items must be **next to each other**, as in the best sum or product. Then only the item
-  just before matters, and two numbers replace the table.
+- You pick items in their order, with gaps allowed.
+- Neighbours in the pick must follow a rule, such as "each is larger than the last".
+- Or the picked items must be **next to each other**, as in the best sum or product.
 
-When two texts are compared, two places name a smaller problem: see
-[2-D dynamic programming](wiki:2-d-dynamic-programming). For the longest *stretch* with a rule about
-what is in it, use a [variable window](wiki:variable-window).
+> **More detail.**
+>
+> When the items must be next to each other, only the item just before matters, and two numbers
+> replace the table: O(n) time and O(1) space.
+>
+> When two texts are compared, two places name a smaller problem: see
+> [2-D dynamic programming](wiki:2-d-dynamic-programming). For the longest *stretch* with a rule
+> about what is in it, use a [variable window](wiki:variable-window).
 
 ## Template
+
+`longest_rising` is a faster form of the animation: **O(n log n)**. `best_product` is for items next
+to each other.
 
 ```python
 from bisect import bisect_left
@@ -71,20 +83,16 @@ def best_product(nums: list[int]) -> int:
     return best
 ```
 
-`longest_rising` is a faster form of the animation. A run with a smaller end is easier to go on
-from, so keep only the smallest end for each length. Those ends are sorted, so
-[binary search](wiki:find-a-boundary) finds the place of `x`.
-
-## Cost
-
-The table in the animation looks at all earlier items for each: **O(n²) time**, O(n) space. With the
-sorted ends it is **O(n log n)**. For neighbours only, O(n) time and O(1) space.
+> **More detail.**
+>
+> A run with a smaller end is easier to go on from, so `longest_rising` keeps only the smallest end
+> for each length. Those ends are sorted, so [binary search](wiki:find-a-boundary) finds the place
+> of `x`.
 
 ## Common mistakes
 
-- Returning the last cell. The best run can end anywhere: take the largest cell.
+![The last cell of the full table, beside the largest](visuals/dp1-last-cell.json)
+
 - Always taking the next larger number. In the animation, 8 blocks 4 and 5.
-- Reading the run itself from `ends`. Its length is right, but its numbers may come from different
-  runs.
-- Keeping only the largest product. A negative number turns the smallest into the largest, so keep
-  both.
+- Reading the run itself from `ends`. Only its length is right: the numbers may be from different runs.
+- Dropping the smallest product. A negative number turns it into the largest, so keep both.

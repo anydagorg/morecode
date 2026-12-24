@@ -1,0 +1,7 @@
+{
+  "caption": "How many ways to climb 5 stairs, one or two at a time. Every cell adds up cells before it.",
+  "columns": [
+    {"title": "The first cell is 0", "pictures": [{"kind": "row", "cells": ["0", "0", "0", "0", "0", "0"], "names": ["0", "1", "2", "3", "4", "5"], "top": "ways", "below": "stairs", "marks": {"0": "bad"}}], "note": "Nothing is ever added: `0` ways."},
+    {"title": "The first cell is 1", "pictures": [{"kind": "row", "cells": ["1", "1", "2", "3", "5", "8"], "names": ["0", "1", "2", "3", "4", "5"], "top": "ways", "below": "stairs", "marks": {"0": "now", "5": "done"}}], "note": "No step is one way: `8` ways."}
+  ]
+}

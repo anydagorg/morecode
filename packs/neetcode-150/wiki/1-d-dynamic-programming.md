@@ -21,18 +21,26 @@ problems = [
 Solve each smaller problem once and keep the answer. One number, a position or an amount, names a
 smaller problem.
 
-![The calls that plain recursion makes to count the ways to climb five stairs](visuals/repeated-calls.json)
-
 ## What does your problem ask?
 
-- Pick items, but not two neighbours, or each one at most once: [Take or skip](wiki:take-or-skip)
-- The fewest, or how many ways, to reach an amount or the end of a text:
-  [Fill a table](wiki:fill-a-table)
+![Four kinds of answer: items with no neighbours, a rising run, steps to an amount, and a text that reads the same both ways](visuals/dp1-which-question.json)
+
+- Pick items, but not two neighbours, or each at most once: [Take or skip](wiki:take-or-skip)
+- The fewest, or how many ways, to reach an amount or a text's end: [Fill a table](wiki:fill-a-table)
 - The longest or the best run you can pick in order: [Subsequences](wiki:subsequences)
 - Text that reads the same both ways: [Palindromes](wiki:palindromes)
 
-When it takes two numbers to name a smaller problem, such as a place in each of two texts, see
-[2-D dynamic programming](wiki:2-d-dynamic-programming).
+> **More detail.**
+>
+> When it takes two numbers to name a smaller problem, such as a place in each of two texts, see
+> [2-D dynamic programming](wiki:2-d-dynamic-programming).
+
+## Why keep the answers
+
+![The calls that plain recursion makes to count the ways to climb five stairs](visuals/repeated-calls.json)
+
+The cost is the **number of smaller problems × the work for each**. With the answers kept, 30 stairs
+take about 30 calls that do any work. Without, they take more than a million.
 
 ## Four steps, every time
 
@@ -57,13 +65,10 @@ def ways(n: int) -> int:  # 1. the number of ways to climb n stairs
 ways(5)  # 8
 ```
 
-## Cost
-
-**Number of smaller problems × work for each.** With the answers kept, 30 stairs take about 30 calls
-that do any work. Without, they take more than a million.
-
-## Common mistakes
-
-- Starting to write code before you can say step 1 in one sentence.
-- Forgetting the smallest input: an empty text, an amount of 0.
-- Caching a function whose answer also depends on something that is not one of its arguments.
+> **More detail.**
+>
+> Three common mistakes:
+>
+> - Starting to write code before you can say step 1 in one sentence.
+> - Forgetting the smallest input: an empty text, an amount of 0.
+> - Caching a function whose answer also depends on something that is not an argument.
