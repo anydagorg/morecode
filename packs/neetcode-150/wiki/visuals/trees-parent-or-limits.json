@@ -1,0 +1,7 @@
+{
+  "caption": "Is `4` in the right place? It is on the right of `5`, so it has to be larger than `5`.",
+  "columns": [
+    {"title": "Its parent only", "pictures": [{"kind": "graph", "nodes": [{"id": "5", "text": "5", "x": 1.5, "y": 0}, {"id": "2", "text": "2", "x": 0.5, "y": 1}, {"id": "8", "text": "8", "x": 2.5, "y": 1}, {"id": "1", "text": "1", "x": 0, "y": 2}, {"id": "3", "text": "3", "x": 1, "y": 2}, {"id": "4", "text": "4", "x": 2, "y": 2}, {"id": "9", "text": "9", "x": 3, "y": 2}], "edges": [{"from": "5", "to": "2"}, {"from": "5", "to": "8"}, {"from": "2", "to": "1"}, {"from": "2", "to": "3"}, {"from": "8", "to": "4"}, {"from": "8", "to": "9"}], "marks": {"4": "done", "8": "open", "5-8": "open", "8-4": "done"}, "labels": {"4": "< 8"}}], "note": "Below `8`, so it passes."},
+    {"title": "All limits from above", "pictures": [{"kind": "graph", "nodes": [{"id": "5", "text": "5", "x": 1.5, "y": 0}, {"id": "2", "text": "2", "x": 0.5, "y": 1}, {"id": "8", "text": "8", "x": 2.5, "y": 1}, {"id": "1", "text": "1", "x": 0, "y": 2}, {"id": "3", "text": "3", "x": 1, "y": 2}, {"id": "4", "text": "4", "x": 2, "y": 2}, {"id": "9", "text": "9", "x": 3, "y": 2}], "edges": [{"from": "5", "to": "2"}, {"from": "5", "to": "8"}, {"from": "2", "to": "1"}, {"from": "2", "to": "3"}, {"from": "8", "to": "4"}, {"from": "8", "to": "9"}], "marks": {"4": "bad", "5": "open", "8": "open", "5-8": "open", "8-4": "bad"}, "labels": {"4": "> 5"}}], "note": "Not above `5`: caught."}
+  ]
+}

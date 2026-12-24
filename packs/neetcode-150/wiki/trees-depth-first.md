@@ -18,8 +18,15 @@ Solve it for the two children, then combine. Each node waits until its children 
 
 ![Measuring the height of a tree, from the leaves up](visuals/tree-height.json)
 
+## Why two answers are enough
+
+![Two trees that differ far down and give the root the same two answers](visuals/trees-two-answers.json)
+
 Trust the calls. When you write the function, take for granted that it is right for the two smaller
 trees, and only write how to combine their answers.
+
+Every node answers once: **O(n) time**. The waiting calls use O(h) space for height h: O(log n) in a
+balanced tree, O(n) in a chain.
 
 ## The example in code
 
@@ -43,11 +50,17 @@ Decide which way the information travels before you write the function.
 
 ## Use it when
 
-- A node's answer depends on its subtrees: height, sums, whether two trees are equal.
+- A node's answer depends on its subtrees, such as a height or a sum.
 - It depends on the path from the root: limits, the largest value so far.
-- For rows, or the nearest something, go [level by level](wiki:trees-level-by-level) instead.
+- You have to say whether two trees are equal.
+
+> **More detail.**
+>
+> For rows, or the nearest something, go [level by level](wiki:trees-level-by-level) instead.
 
 ## Template
+
+`longest_path` gets its answers from below. `count_good` hands a value down.
 
 ```python
 def longest_path(root) -> int:
@@ -78,16 +91,12 @@ def count_good(node, largest=float("-inf")) -> int:
 In `longest_path`, the answer of a node and what its parent needs are two different things. A path
 can turn at a node only once, so a parent can go on with one side only, the taller one.
 
-## Cost
-
-**O(n) time**, every node once. The waiting calls use O(h) space for height h: O(log n) in a
-balanced tree, O(n) in a chain.
-
 ## Common mistakes
 
-- Calling `height` inside another walk, which is O(n²) in a chain. Return both facts from one pass.
-- Mixing up what a function **returns** (the best path that ends here) and what it **records** (the
-  best path that turns here).
+![A chain in which height is called again at every node, beside a single pass](visuals/trees-height-again.json)
+
+Calling `height` inside another walk is O(n²) in a chain. Return both facts from one pass.
+
+- Mixing up what it **returns** (the best path that ends here) and **records** (the best that turns here).
 - Treating 0 as missing: test `if node`, not `if node.val`.
-- Comparing two trees by their values only. Where one has a child and the other has none, they
-  differ.
+- Comparing two trees by values only. Where one has a child and the other has none, they differ.

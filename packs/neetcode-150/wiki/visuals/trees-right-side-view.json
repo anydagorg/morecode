@@ -1,0 +1,7 @@
+{
+  "caption": "Which nodes do you see from the right side?",
+  "columns": [
+    {"title": "Only right children", "pictures": [{"kind": "graph", "nodes": [{"id": "1", "text": "1", "x": 1.88, "y": 0}, {"id": "2", "text": "2", "x": 0.75, "y": 1}, {"id": "3", "text": "3", "x": 3, "y": 1}, {"id": "4", "text": "4", "x": 1.5, "y": 2}, {"id": "5", "text": "5", "x": 1, "y": 3}], "edges": [{"from": "1", "to": "2"}, {"from": "1", "to": "3"}, {"from": "2", "to": "4"}, {"from": "4", "to": "5"}], "marks": {"1": "done", "3": "done", "4": "bad", "5": "bad", "1-3": "done", "2-4": "bad", "4-5": "bad"}}], "note": "Stops at `3` and misses `4` and `5`."},
+    {"title": "The last node of each row", "pictures": [{"kind": "graph", "nodes": [{"id": "1", "text": "1", "x": 1.88, "y": 0}, {"id": "2", "text": "2", "x": 0.75, "y": 1}, {"id": "3", "text": "3", "x": 3, "y": 1}, {"id": "4", "text": "4", "x": 1.5, "y": 2}, {"id": "5", "text": "5", "x": 1, "y": 3}], "edges": [{"from": "1", "to": "2"}, {"from": "1", "to": "3"}, {"from": "2", "to": "4"}, {"from": "4", "to": "5"}], "marks": {"1": "done", "3": "done", "4": "done", "5": "done", "1-3": "done", "2-4": "done", "4-5": "done"}}], "note": "Sees `1`, `3`, `4` and `5`."}
+  ]
+}

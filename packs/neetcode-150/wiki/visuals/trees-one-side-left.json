@@ -1,0 +1,7 @@
+{
+  "caption": "Looking for `7`. The marked nodes are the ones you look at.",
+  "columns": [
+    {"title": "No order", "pictures": [{"kind": "graph", "nodes": [{"id": "5", "text": "5", "x": 1.5, "y": 0}, {"id": "8", "text": "8", "x": 0.5, "y": 1}, {"id": "2", "text": "2", "x": 2.5, "y": 1}, {"id": "9", "text": "9", "x": 0, "y": 2}, {"id": "1", "text": "1", "x": 1, "y": 2}, {"id": "3", "text": "3", "x": 2, "y": 2}, {"id": "7", "text": "7", "x": 3, "y": 2}], "edges": [{"from": "5", "to": "8"}, {"from": "5", "to": "2"}, {"from": "8", "to": "9"}, {"from": "8", "to": "1"}, {"from": "2", "to": "3"}, {"from": "2", "to": "7"}], "marks": {"1": "open", "2": "open", "3": "open", "5": "open", "7": "done", "8": "open", "9": "open", "5-8": "open", "5-2": "open", "8-9": "open", "8-1": "open", "2-3": "open", "2-7": "done"}}], "note": "Up to all seven nodes."},
+    {"title": "Search tree", "pictures": [{"kind": "graph", "nodes": [{"id": "5", "text": "5", "x": 1.5, "y": 0}, {"id": "2", "text": "2", "x": 0.5, "y": 1}, {"id": "8", "text": "8", "x": 2.5, "y": 1}, {"id": "1", "text": "1", "x": 0, "y": 2}, {"id": "3", "text": "3", "x": 1, "y": 2}, {"id": "7", "text": "7", "x": 2, "y": 2}, {"id": "9", "text": "9", "x": 3, "y": 2}], "edges": [{"from": "5", "to": "2"}, {"from": "5", "to": "8"}, {"from": "2", "to": "1"}, {"from": "2", "to": "3"}, {"from": "8", "to": "7"}, {"from": "8", "to": "9"}], "marks": {"5": "open", "7": "done", "8": "open", "5-8": "open", "8-7": "done"}}], "note": "`7` is above `5`: go right."}
+  ]
+}
