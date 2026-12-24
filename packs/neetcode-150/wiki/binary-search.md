@@ -16,34 +16,27 @@ problems = [
 Ask one question in the middle, and throw away the half that can't hold the answer. Then do the same
 with the half that is left.
 
-![Three searches that all look for the first yes after a row of no](visuals/three-rows-of-questions.json)
-
 ## What does your problem ask?
 
-- Where a value is in a sorted list, or where it would go:
-  [Find a boundary](wiki:find-a-boundary)
-- The same in a list that was sorted, and then cut and swapped:
-  [Rotated arrays](wiki:rotated-arrays)
+![A sorted list, a rotated list, and guesses with no list](visuals/search-which-one.json)
+
+- Where a value is in a sorted list, or where it would go: [Find a boundary](wiki:find-a-boundary)
+- The same in a list that was sorted, and then cut and swapped: [Rotated arrays](wiki:rotated-arrays)
 - The smallest number that is enough, or the largest that still fits:
   [Search on the answer](wiki:search-on-the-answer)
 
 ## Why it is fast
 
-Every question halves what is left. A million items are down to one after 20 questions, and a
-billion after 30: **O(log n) time, O(1) space**.
+Every question halves what is left. A million items are down to one after 20 questions: **O(log n)
+time, O(1) space**.
 
 ## Three steps, every time
 
-Most mistakes are one place too far or too short. They go away when you say what `low` and `high`
-mean, and keep it true:
+1. **The range.** The answer is between `low` and `high`, both included.
+2. **The question.** A yes or a no in the middle says on which side it is.
+3. **The cut.** Keep the middle if it can be the answer. If not, go past it.
 
-1. **The range.** The answer is always between `low` and `high`, both included. Check that this is
-   true at the start. Can the answer be past the end?
-2. **The question.** A yes or a no in the middle must say on which side the answer is.
-3. **The cut.** If the middle can still be the answer, keep it. If not, go past it. Each cut must
-   make the range smaller, or the loop never ends.
-
-One loop does the three searches of the drawing. Only the question changes:
+One loop finds the first yes in all three pictures. Only the question changes:
 
 ```python example
 def first_yes(items: list[int], question) -> int:
@@ -67,10 +60,27 @@ first_yes([6, 8, 9, 1, 3], lambda x: x <= 3)  # 1: the smallest
 first_yes([1, 2, 3, 4, 5], lambda speed: hours(speed) <= 6)  # 3
 ```
 
+> **More detail.**
+>
+> Most mistakes are one place too far or too short. They go away when you say what `low` and `high`
+> mean, and keep it true.
+>
+> Check that the range is right at the start. Can the answer be past the end?
+>
+> Each cut must make the range smaller, or the loop never ends.
+>
+> The three questions are "at least 5?", "at most the last number?" and "are 6 hours enough?". Each is
+> answered no up to some place, and yes from there on. The first yes is the place of 5, the smallest
+> number, and the slowest speed that is enough.
+>
+> A billion items are down to one after 30 questions.
+
 ## When it does not work
 
-It needs a question that is no up to some place and yes from there on. In a list without any order,
-a look at the middle says nothing about the two sides.
+- The answers must be no up to some place, and yes from there on.
+- Without any order, a look at the middle says nothing about the two sides.
+- To ask often whether a value is there, use a [set](wiki:look-up-what-you-need).
 
-Sorting only to search once costs O(n log n), more than going over the list. To ask many times
-whether a value is there, use a [set](wiki:look-up-what-you-need).
+> **More detail.**
+>
+> Sorting only to search once costs O(n log n), more than going over the list.
