@@ -146,11 +146,15 @@ function activity(
     const pad = (n: number) => String(n).padStart(2, "0");
     // Only the week's days up to today are counted; those before Monday are empty.
     const weekday = 3 - back;
+    const solved = weekday >= 0 ? (week[weekday] ?? 0) : 0;
     return {
       date: `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`,
-      solved: weekday >= 0 ? (week[weekday] ?? 0) : 0,
+      solved,
       reviewed: 0,
       read: 0,
+      cards: 0,
+      quizzes: 0,
+      amount: solved,
     };
   });
   return { days, streak };
@@ -588,7 +592,10 @@ test("Activity: the last year with the sums, today framed, and the best streak",
   });
   mock.on("GET /api/activity", (request) => {
     asked.push(new URL(request.url).search);
-    return json(activity([2, 0, 6, 0], { current: 0, longest: 11, today_done: false }));
+    const found = activity([2, 0, 6, 0], { current: 0, longest: 11, today_done: false });
+    // A day of 12 cards alone is drawn by the server's amount, not by how many they are.
+    const days = found.days.map((day, at) => (at === 4 ? { ...day, cards: 12, amount: 2 } : day));
+    return json({ ...found, days });
   });
   show(mock);
   await ready();
@@ -598,14 +605,14 @@ test("Activity: the last year with the sums, today framed, and the best streak",
     .closest("section") as HTMLElement;
   expect(within(section).getByText("Best streak: 11 days")).toBeTruthy();
   const map = within(section).getByRole("img", {
-    name: "The last year: 8 solved, 0 reviewed, 0 read",
+    name: "The last year: 8 solved, 0 reviewed, 0 read, 12 cards, 0 quizzes",
   });
   // The newest week is the first in the page, so that a narrow window keeps it.
   const week = map.querySelector(".mc-map-week") as HTMLElement;
   const days = [...week.querySelectorAll<HTMLElement>(".mc-map-day")];
   expect(days.map((day) => [day.title, day.dataset.level])).toEqual([
     ["Monday 14 December: 2 solved", "2"],
-    ["Tuesday 15 December: nothing", "0"],
+    ["Tuesday 15 December: 12 cards", "2"],
     ["Wednesday 16 December: 6 solved", "4"],
     ["Today: nothing yet", "0"],
   ]);

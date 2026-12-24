@@ -10,9 +10,6 @@ export type Path = Schemas["Path"];
 export type PathItem = Schemas["PathItem"];
 export type Day = Schemas["Day"];
 
-/** What was done on a day, in any way: a solve, a review or a lesson. */
-export const done = (day: Day): number => day.solved + day.reviewed + day.read;
-
 /** The weekday of a `YYYY-MM-DD` day, Monday being 0. */
 export function weekdayOf(date: string): number {
   const [year = 0, month = 1, day = 1] = date.split("-").map(Number);
@@ -27,13 +24,13 @@ export const weekdayName = (index: number): string => NAMES[index] ?? "";
 /** The weeks the map asks for: a year, the most the route gives. */
 export const YEAR = 53;
 
-/** How strong a day is drawn: nothing, 1, 2, 3 or 4, and 5 or more (the CLI's steps). */
+/** How strong a day is drawn, by its `amount`: nothing, 1, 2, 3 or 4, and 5 or more (the CLI's steps). */
 export type Level = 0 | 1 | 2 | 3 | 4;
 
-export function levelOf(count: number): Level {
-  if (count <= 0) return 0;
-  if (count <= 2) return count === 1 ? 1 : 2;
-  return count <= 4 ? 3 : 4;
+export function levelOf(amount: number): Level {
+  if (amount <= 0) return 0;
+  if (amount <= 2) return amount === 1 ? 1 : 2;
+  return amount <= 4 ? 3 : 4;
 }
 
 /** A column of the map: seven places from Monday, `null` before the first day and after today. */
@@ -75,12 +72,17 @@ export function weeksOf(days: readonly Day[]): Week[] {
   }));
 }
 
-/** What a day holds: "Monday 14 December: 2 solved, 1 read", "Today: nothing yet". */
+/** "1 card", "12 cards". */
+const some = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+/** What a day holds: "Monday 14 December: 2 solved, 12 cards", "Today: nothing yet". */
 export function dayWords(day: Day, isToday: boolean): string {
   const parts = [
     day.solved > 0 && `${day.solved} solved`,
     day.reviewed > 0 && `${day.reviewed} reviewed`,
     day.read > 0 && `${day.read} read`,
+    day.cards > 0 && some(day.cards, "card", "cards"),
+    day.quizzes > 0 && some(day.quizzes, "quiz", "quizzes"),
   ].filter(Boolean);
   const name = isToday ? "Today" : DATE.format(new Date(day.date));
   return `${name}: ${parts.join(", ") || (isToday ? "nothing yet" : "nothing")}`;

@@ -376,11 +376,18 @@ again from rows that are, so a lesson unmarked or a date that moves is never out
   keeps what it did, with Medium's time as its limit for a struggle, as its difficulty is unknown.
 - **Read** is a lesson marked read (`Store::lesson_read_days`: one for each marked lesson, on the day
   of its mark). A lesson unmarked leaves the days it was on.
+- **Cards** is how many different cards were answered that day, right or wrong
+  (`Store::card_answer_days`), and **quizzes** how many different quizzes were taken to the end
+  (`Store::quiz_days`): one that came back the same day counts once, as a Submit does.
+- **The amount** (`Counts::amount`) is what a heat map draws: one for each solve, review, lesson and
+  quiz, and one for every ten cards or part of ten (`CARDS_PER_THING`), as a card takes seconds. It
+  is 0 only for a day with nothing, so a day of one card is on the map, as it is in the streak. The
+  route sends it, so the screen and the CLI draw the same.
 - **The streak** is `{current, longest, today_done}`, counted over every day there is, not only
   those listed. A day counts when it has at least one thing in it. `current` is the run that
   reaches today, or yesterday when nothing is done yet today, so one more thing today keeps it
   until midnight; a day with nothing before that makes it 0. `longest` is never less than `current`.
-- `count` is the pure part, from the things done (a day and which of the three) to the answer;
+- `count` is the pure part, from the things done (a day and which of the five) to the answer;
   proptests check that the counts add up to the events and that `longest >= current`.
 
 ### One change, one statement
@@ -521,7 +528,7 @@ answers "unknown problem" itself (`Catalog::contains`) where the function takes 
 | `today` | `today::today` (reviews, `Store::worked_on`, `Catalog::path` of Algorithms, `progress::usual_times`) |
 | `path`, `subjects` | `Catalog::path(store, subject)`, `Catalog::subjects` (with `Catalog::has_subject` for `unknown_subject`) |
 | `quizzes`, `quiz`, `quiz-check`, `quiz-attempt` | `Catalog::quizzes(store, subject, topic)`, `Catalog::quiz` with `Catalog::quiz_summary`, `Catalog::check_answer`, `Catalog::take_quiz` ([quizzes](#quizzes)) |
-| `activity` | `activity::activity` (`reviews::rule::solves`, `Store::lesson_read_days`) |
+| `activity` | `activity::activity` (`reviews::rule::solves`, `Store::lesson_read_days`, `card_answer_days`, `quiz_days`) |
 | `stars` | `set_star`, `starred` (and `Catalog::search` with `starred`) |
 | `decks`, `deck` | `cards::decks` (with `due_only`, which decks have due cards and how many), `cards::deck` |
 | `card-session`, `answer-card` | `cards::start`, `cards::session`, `cards::answer` |

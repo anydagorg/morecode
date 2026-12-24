@@ -242,8 +242,8 @@ at `/api/openapi.json`. What is worth saying beyond it:
 - `GET /api/activity?weeks=16`: what was done on each day, and the streak, [as the core
   says](core.md#activity). `weeks` is 1 to 53 (16 when left out; anything else is 422
   `invalid_weeks`). The answer is `{days, streak}`: `days` has seven for each week, oldest first and
-  ending today, each `{date, solved, reviewed, read}` with `date` as `YYYY-MM-DD` on the user's local
-  calendar; `streak` is `{current, longest, today_done}`.
+  ending today, each `{date, solved, reviewed, read, cards, quizzes, amount}` with `date` as `YYYY-MM-DD` on the
+  user's local calendar and `amount` what a heat map draws; `streak` is `{current, longest, today_done}`.
 - `GET /api/problems/{slug}/solve-times`: how long each accepted Submit of the problem took,
   oldest first: `times` is a list of `{submission, seconds, created_at}` and `best` is the smallest
   (`null` when none carried a time; the earliest wins a tie). `POST /api/submissions` takes an

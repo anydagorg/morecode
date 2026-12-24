@@ -37,6 +37,13 @@ pub(crate) struct Day {
     reviewed: usize,
     /// Lessons read: the lessons marked read that day.
     read: usize,
+    /// Cards answered, right or wrong: each once a day, however often it came back.
+    cards: usize,
+    /// Quizzes taken to the end: each once a day, however often it was taken.
+    quizzes: usize,
+    /// How much was done, for a heat map: one for each solve, review, lesson and quiz, and one for
+    /// every ten cards or part of ten. 0 only when nothing was done.
+    amount: usize,
 }
 
 /// The run of days with at least one thing done.
@@ -63,6 +70,9 @@ impl From<CoreActivity> for Activity {
                     solved: day.counts.solved,
                     reviewed: day.counts.reviewed,
                     read: day.counts.read,
+                    cards: day.counts.cards,
+                    quizzes: day.counts.quizzes,
+                    amount: day.counts.amount(),
                 })
                 .collect(),
             streak: Streak {
@@ -76,10 +86,10 @@ impl From<CoreActivity> for Activity {
 
 #[utoipa::path(
     get, path = "/api/activity", operation_id = "getActivity", tag = "progress",
-    summary = "See what was done on each day, and the streak: problems solved, reviews done and \
-               lessons read",
-    description = "One entry for each of the last `weeks` weeks' days, oldest first, with the \
-                   three counts, then the streak. A day counts what was done in any area. Days \
+    summary = "See what was done on each day, and the streak: problems solved, reviews done, \
+               lessons read, cards answered and quizzes taken",
+    description = "One entry for each of the last `weeks` weeks' days, oldest first, with its \
+                   counts and how much they make, then the streak. A day counts what was done in any area. Days \
                    are the user's local days, as the review dates are.",
     params(Weeks),
     responses((status = 200, description = "The activity", body = Activity), Failures),

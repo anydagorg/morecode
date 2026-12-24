@@ -134,7 +134,7 @@ pub enum Command {
     /// continue and the next topic with the lesson to read first, and how many cards are known.
     Today,
     /// See what you did on each of the last weeks as a heat map, and your streak: problems
-    /// solved, reviews done and lessons read.
+    /// solved, reviews done, lessons read, cards answered and quizzes taken.
     Activity {
         /// How many weeks, 1 to 53; 16 when left out.
         #[arg(long, value_parser = clap::value_parser!(u32).range(1..=53))]

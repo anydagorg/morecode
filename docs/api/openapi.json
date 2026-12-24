@@ -11,8 +11,8 @@
         "tags": [
           "progress"
         ],
-        "summary": "See what was done on each day, and the streak: problems solved, reviews done and lessons read",
-        "description": "One entry for each of the last `weeks` weeks' days, oldest first, with the three counts, then the streak. A day counts what was done in any area. Days are the user's local days, as the review dates are.",
+        "summary": "See what was done on each day, and the streak: problems solved, reviews done, lessons read, cards answered and quizzes taken",
+        "description": "One entry for each of the last `weeks` weeks' days, oldest first, with its counts and how much they make, then the streak. A day counts what was done in any area. Days are the user's local days, as the review dates are.",
         "operationId": "getActivity",
         "parameters": [
           {
@@ -3132,12 +3132,30 @@
           "date",
           "solved",
           "reviewed",
-          "read"
+          "read",
+          "cards",
+          "quizzes",
+          "amount"
         ],
         "properties": {
+          "amount": {
+            "type": "integer",
+            "description": "How much was done, for a heat map: one for each solve, review, lesson and quiz, and one for\nevery ten cards or part of ten. 0 only when nothing was done.",
+            "minimum": 0
+          },
+          "cards": {
+            "type": "integer",
+            "description": "Cards answered, right or wrong: each once a day, however often it came back.",
+            "minimum": 0
+          },
           "date": {
             "type": "string",
             "description": "The user's local day, as `YYYY-MM-DD`."
+          },
+          "quizzes": {
+            "type": "integer",
+            "description": "Quizzes taken to the end: each once a day, however often it was taken.",
+            "minimum": 0
           },
           "read": {
             "type": "integer",

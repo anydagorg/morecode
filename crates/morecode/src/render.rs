@@ -1587,7 +1587,6 @@ pub fn activity(found: &Value) -> String {
     const NAMES: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
     let count = |day: &Value, key: &str| day[key].as_u64().unwrap_or(0);
     let days: Vec<&Value> = items(&found["days"]).collect();
-    let total = |day: &Value| count(day, "solved") + count(day, "reviewed") + count(day, "read");
     let first = days
         .first()
         .and_then(|day| weekday(text(&day["date"])))
@@ -1601,7 +1600,7 @@ pub fn activity(found: &Value) -> String {
                 blank.push_str("  ");
             }
         }
-        rows[row].push_str(match total(day) {
+        rows[row].push_str(match count(day, "amount") {
             0 => "· ",
             1 => "░ ",
             2 => "▒ ",
@@ -1620,10 +1619,12 @@ pub fn activity(found: &Value) -> String {
     let sum = |key: &str| days.iter().map(|day| count(day, key)).sum::<u64>();
     let _ = write!(
         shown,
-        "\n\n  {} solved, {} reviewed, {} read\n  less · ░ ▒ ▓ █ more (1, 2, 3 to 4, 5 or more a day)",
+        "\n\n  {} solved, {} reviewed, {} read, {} cards, {} quizzes\n  less · ░ ▒ ▓ █ more (1, 2, 3 to 4, 5 or more a day; ten cards are one)",
         sum("solved"),
         sum("reviewed"),
-        sum("read")
+        sum("read"),
+        sum("cards"),
+        sum("quizzes")
     );
     let streak = &found["streak"];
     let current = streak["current"].as_u64().unwrap_or(0);

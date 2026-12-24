@@ -221,6 +221,14 @@ async fn a_session_of_a_deck_brings_a_wrong_card_back_and_the_path_counts_what_i
         .await;
     assert_eq!(over.code(), "session_over");
     assert_eq!(server.read("/api/decks?due=true").await, json!([]));
+    // The day has its three cards, the one that came back once, which make one on the map.
+    let activity = server.read("/api/activity?weeks=1").await;
+    let day = &activity["days"][6];
+    assert_eq!(
+        (&day["cards"], &day["quizzes"], &day["amount"]),
+        (&json!(3), &json!(0), &json!(1))
+    );
+    assert_eq!(activity["streak"]["today_done"], true);
 
     // Every card known and the lesson read: the topic is done.
     for page in ["load-balancing", "balancing-strategies"] {

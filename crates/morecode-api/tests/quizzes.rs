@@ -121,6 +121,14 @@ async fn a_quiz_is_listed_read_checked_and_taken_and_its_best_score_kept() {
         .find(|topic| topic["name"] == "Caching")
         .unwrap();
     assert_eq!(caching["state"], "not_started");
+
+    // Taken three times in a day, it counts once in the day's activity.
+    let activity = server.read("/api/activity?weeks=1").await;
+    let day = &activity["days"][6];
+    assert_eq!(
+        (&day["cards"], &day["quizzes"], &day["amount"]),
+        (&json!(0), &json!(1), &json!(1))
+    );
 }
 
 #[tokio::test]

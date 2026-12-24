@@ -1,7 +1,7 @@
-//! What was done on each day, and the streak: the problems solved, the reviews done and the
-//! lessons read. Nothing here is stored: every number is counted from rows that are, the
-//! Submits (as [`crate::reviews`] reads them) and the lesson read marks. See
-//! `docs/architecture/core.md`.
+//! What was done on each day, and the streak: the problems solved, the reviews done, the lessons
+//! read, the cards answered and the quizzes taken. Nothing here is stored: every number is counted
+//! from rows that are, the Submits (as [`crate::reviews`] reads them), the lesson read marks, the
+//! card answers and the quiz attempts. See `docs/architecture/core.md`.
 //!
 //! Days are the user's local days, as the reviews' are, and "today" is the store's clock's.
 
@@ -15,6 +15,9 @@ pub const DEFAULT_WEEKS: u32 = 16;
 
 /// The most weeks that can be asked for.
 pub const MAX_WEEKS: u32 = 53;
+
+/// How many cards weigh as much as one other thing in [`Counts::amount`]: a card takes seconds.
+pub const CARDS_PER_THING: usize = 10;
 
 /// Why the activity is not given.
 #[derive(Debug, thiserror::Error)]
@@ -34,12 +37,22 @@ pub struct Counts {
     pub reviewed: usize,
     /// Lessons read: the read marks set that day, one for each lesson that is marked.
     pub read: usize,
+    /// Cards answered, right or wrong: each once, however often it came back that day.
+    pub cards: usize,
+    /// Quizzes taken to the end: each once, however often it was taken that day.
+    pub quizzes: usize,
 }
 
 impl Counts {
-    /// Everything done that day.
-    pub fn total(self) -> usize {
-        self.solved + self.reviewed + self.read
+    /// How much was done that day, as a heat map draws it: one for each solve, review, lesson and
+    /// quiz, and one for every [`CARDS_PER_THING`] cards or part of them. Zero only for a day with
+    /// nothing done.
+    pub fn amount(self) -> usize {
+        self.solved
+            + self.reviewed
+            + self.read
+            + self.quizzes
+            + self.cards.div_ceil(CARDS_PER_THING)
     }
 }
 
@@ -49,6 +62,8 @@ pub enum Done {
     Solved,
     Reviewed,
     Read,
+    Card,
+    Quiz,
 }
 
 /// One day of the answer.
@@ -88,6 +103,8 @@ pub fn count(done: impl IntoIterator<Item = (Date, Done)>, today: Date, weeks: u
             Done::Solved => counts.solved += 1,
             Done::Reviewed => counts.reviewed += 1,
             Done::Read => counts.read += 1,
+            Done::Card => counts.cards += 1,
+            Done::Quiz => counts.quizzes += 1,
         }
     }
     let first = today.plus_days(1 - 7 * i64::from(weeks));
@@ -174,6 +191,13 @@ pub fn activity(store: &Store, weeks: u32) -> Result<Activity, ActivityError> {
             .into_iter()
             .map(|day| (day, Done::Read)),
     );
+    done.extend(
+        store
+            .card_answer_days()?
+            .into_iter()
+            .map(|day| (day, Done::Card)),
+    );
+    done.extend(store.quiz_days()?.into_iter().map(|day| (day, Done::Quiz)));
     Ok(count(done, today, weeks))
 }
 
@@ -228,15 +252,43 @@ mod tests {
         assert_eq!(found.days[13].counts.solved, 1);
     }
 
+    #[test]
+    fn cards_weigh_a_tenth_of_the_rest_and_one_is_enough_for_the_day() {
+        let amount = |cards| {
+            Counts {
+                cards,
+                ..Counts::default()
+            }
+            .amount()
+        };
+        assert_eq!([0, 1, 10, 11, 45].map(amount), [0, 1, 1, 2, 5]);
+        let all = Counts {
+            solved: 1,
+            reviewed: 1,
+            read: 1,
+            cards: 12,
+            quizzes: 1,
+        };
+        assert_eq!(all.amount(), 6);
+    }
+
+    const KINDS: [Done; 5] = [
+        Done::Solved,
+        Done::Reviewed,
+        Done::Read,
+        Done::Card,
+        Done::Quiz,
+    ];
+
     proptest! {
         #[test]
         fn the_counts_add_up_to_the_events_and_the_longest_run_is_never_the_shorter(
-            done in proptest::collection::vec((-400i64..3, 0usize..3), 0..80),
+            done in proptest::collection::vec((-400i64..3, 0usize..5), 0..80),
             weeks in 1u32..=MAX_WEEKS,
         ) {
             let done: Vec<(Date, Done)> = done
                 .into_iter()
-                .map(|(at, what)| (date(at), [Done::Solved, Done::Reviewed, Done::Read][what]))
+                .map(|(at, what)| (date(at), KINDS[what]))
                 .collect();
             let found = count(done.iter().copied(), date(0), weeks);
             prop_assert_eq!(found.days.len(), 7 * weeks as usize);
@@ -247,6 +299,8 @@ mod tests {
                 (Done::Solved, (|c: Counts| c.solved) as fn(Counts) -> usize),
                 (Done::Reviewed, |c| c.reviewed),
                 (Done::Read, |c| c.read),
+                (Done::Card, |c| c.cards),
+                (Done::Quiz, |c| c.quizzes),
             ] {
                 let first = found.days[0].date;
                 let expected = done
@@ -258,6 +312,10 @@ mod tests {
             }
             prop_assert!(found.streak.longest >= found.streak.current);
             let days: BTreeSet<Date> = done.iter().map(|&(day, _)| day).collect();
+            // A day the map leaves blank is a day the streak does not count, and the other way.
+            for day in &found.days {
+                prop_assert_eq!(day.counts.amount() > 0, days.contains(&day.date));
+            }
             // The streak against counting it the slow way.
             let mut back = if days.contains(&date(0)) { 0 } else { -1 };
             let mut current = 0;

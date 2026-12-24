@@ -1119,8 +1119,10 @@ impl Server {
         description = "See what was done on each day of the last `weeks` weeks (1 to 53; 16 when \
                        left out), and the streak. `days` has one entry for each day, oldest \
                        first and ending today, with `solved` (problems solved for the first \
-                       time), `reviewed` (reviews done: a problem that was due, solved again) \
-                       and `read` (lessons marked read), in every area, on the user's local \
+                       time), `reviewed` (reviews done: a problem that was due, solved again), \
+                       `read` (lessons marked read), `cards` (different flashcards answered), \
+                       `quizzes` (different quizzes taken) and `amount` (how much that makes: one \
+                       each, but one for ten cards), in every area, on the user's local \
                        days. `streak` has `current` (days in a row with something done; it \
                        still counts today if it reached yesterday, so one more today keeps \
                        it), `longest` (over all the days there are) and `today_done`.",
