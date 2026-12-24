@@ -90,8 +90,17 @@ fn a_topic(pack: &pack::Pack, topic: &str, overview: &str) -> usize {
     };
     assert_eq!((first.slug.as_str(), first.order), (overview, None));
     parts.sort_by_key(|page| page.order);
-    let orders: Vec<_> = parts.iter().filter_map(|page| page.order).collect();
-    assert_eq!(orders, (1..=parts.len() as u32).collect::<Vec<_>>());
+    // Each part has a place of its own. Places may be missing while the parts before are written.
+    for page in &parts {
+        assert!(page.order.is_some(), "{}.md has no order", page.slug);
+    }
+    for pair in parts.windows(2) {
+        assert_ne!(
+            pair[0].order, pair[1].order,
+            "{} and {} have the same order",
+            pair[0].slug, pair[1].slug
+        );
+    }
 
     let decks: Vec<_> = pack.decks.iter().filter(|d| d.topic == topic).collect();
     let [deck] = decks[..] else {
