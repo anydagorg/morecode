@@ -82,6 +82,9 @@ which are also their `topics`. `NOTICE` credits the sources with their licences.
 |---|---|---|
 | overview | `case-studies` | Case studies |
 | 1 | `design-url-shortener` | Design a URL shortener |
+| 2 | `design-file-storage` | Design a file storage service |
+| 3 | `design-local-delivery` | Design a local delivery service |
+| 4 | `design-rate-limiter` | Design a rate limiter |
 
 - `cards/foundations.toml` is the deck of 50 cards, five for each of the ten ordered parts, each
   naming its part.

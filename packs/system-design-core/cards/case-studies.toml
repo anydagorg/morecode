@@ -29,3 +29,93 @@ id = "case-shortener-expiry"
 part = "design-url-shortener"
 question = "A cached link ends in two hours and copies are normally kept for 24. How long do you keep this one?"
 answer = "Two hours. Take the shorter of the usual time and what the link has left, or the cache keeps sending people to a link that is over."
+
+[[cards]]
+id = "case-files-signed-links"
+part = "design-file-storage"
+question = "Why let the app upload straight to object storage with a signed link?"
+answer = "The contents weigh about 2,000 times more than the facts about them. Sent through our servers, each byte would come in and go out again. A signed link lets the app write one file for a short time, and our servers only handle names, checks and links."
+
+[[cards]]
+id = "case-files-resume"
+part = "design-file-storage"
+question = "A 1 GB upload in pieces of 8 MB breaks after 75 pieces. How does it go on?"
+answer = "The app finds the unfinished upload by the file's fingerprint and asks which pieces arrived. The server reads the storage's own list, and the app sends the other 50 of the 125 pieces: 400 MB."
+
+[[cards]]
+id = "case-files-confirm"
+part = "design-file-storage"
+question = "Who decides that all the pieces of an upload have arrived?"
+answer = "The storage. The app may report progress for the progress bar, but it can be wrong or dishonest. Before the file becomes ready, the server compares the storage's list with the pieces it expects."
+
+[[cards]]
+id = "case-files-sync"
+part = "design-file-storage"
+question = "How does a device that was asleep catch up with changes to the files?"
+answer = "Every change has a number that only goes up, and the device remembers the last one it saw. It asks for everything after that number. Being told over an open connection makes sync fast, and asking makes sure nothing is missed."
+
+[[cards]]
+id = "case-files-changed"
+part = "design-file-storage"
+question = "Someone inserts a few bytes near the start of a big file. Why do fixed cuts send all of it again, and what fixes that?"
+answer = "Every later cut lands on other bytes, so every fingerprint changes. Let the content decide where to cut: the cuts then move with the bytes, and only the piece with the edit is new."
+
+[[cards]]
+id = "case-delivery-stock"
+part = "design-local-delivery"
+question = "In a local delivery service, what is the difference between a product and its stock?"
+answer = "A product is one row for everybody: name, price, picture. Stock is one row for each shop that has it. A customer sees the sum of the stock in the shops near enough."
+
+[[cards]]
+id = "case-delivery-near"
+part = "design-local-delivery"
+question = "How do you find the shops that can deliver within the hour, without asking for thousands of driving times?"
+answer = "Use the straight line first, with a generous circle. It is cheap and leaves a few shops. Ask for driving times only for those, because a river can make a close shop slow to reach."
+
+[[cards]]
+id = "case-delivery-last"
+part = "design-local-delivery"
+question = "Two people order the last pack at the same moment. How do you sell it once?"
+answer = "Check and write in one statement: lower the count only if enough is left. The database locks the row, so the second order waits, checks the new count and is refused."
+
+[[cards]]
+id = "case-delivery-transaction"
+part = "design-local-delivery"
+question = "Why is one database transaction better than a lock in Redis when an order takes several items?"
+answer = "A transaction undoes everything if the server crashes halfway. A lock only keeps others out: what was already written stays, and something has to find and repair it."
+
+[[cards]]
+id = "case-delivery-region"
+part = "design-local-delivery"
+question = "Why split the stock and orders of a delivery service by region?"
+answer = "All shops near one address are in one database, so an order is still one transaction. Split by product, one basket would need several databases to agree."
+
+[[cards]]
+id = "case-limiter-bucket"
+part = "design-rate-limiter"
+question = "What are the two settings of a token bucket, and what does each one control?"
+answer = "The size is the burst a client may send at once. The refill rate is the pace allowed over time. With 10 tokens and one back each second, 10 requests get in at once, then 60 a minute."
+
+[[cards]]
+id = "case-limiter-window"
+part = "design-rate-limiter"
+question = "What goes wrong at the edge of a fixed window?"
+answer = "The count goes back to 0, so a client can use one full limit just before the edge and another just after. A limit of 60 a minute then lets 120 in within two seconds."
+
+[[cards]]
+id = "case-limiter-atomic"
+part = "design-rate-limiter"
+question = "Two gateways read the same last token and both let a request in. How do you prevent it?"
+answer = "Let the store refill, check and take in one step that nothing can interrupt, such as a Lua script in Redis. The second check then sees what the first one took."
+
+[[cards]]
+id = "case-limiter-down"
+part = "design-rate-limiter"
+question = "The store with the counts is down. Do you let requests in or refuse them?"
+answer = "Decide it for each rule. Let ordinary calls in, with a rough count in each gateway, so the limiter doesn't take the API down. Refuse where a free try is dangerous, such as sign-in."
+
+[[cards]]
+id = "case-limiter-busy-key"
+part = "design-rate-limiter"
+question = "One client far over its limit floods the store node that holds its bucket. What helps?"
+answer = "Each gateway remembers the refusal until the next token is due, and refuses without asking the store. Adding nodes doesn't help, because one client's bucket is on one node."

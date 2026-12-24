@@ -1,0 +1,7 @@
+{
+  "caption": "Two features are enough for 45 minutes. Name the rest and leave it out.",
+  "columns": [
+    {"title": "Customers should be able to…", "pictures": [{"kind": "scene", "wide": {"width": 312, "height": 270, "places": {"r0": {"x": 47.8, "y": 85, "scale": 0.72, "beside": true, "badge": {"x": 224.2, "y": 0}}, "r1": {"x": 45.6, "y": 185, "scale": 0.72, "beside": true, "badge": {"x": 226.4, "y": 0}}}, "routes": {}}, "parts": [{"id": "r0", "icon": "phone", "name": "See what can come", "note": "within the hour"}, {"id": "r1", "icon": "file", "name": "Order several items", "note": "all of them, or none"}], "badges": {"r0": {"text": "must", "mark": "done"}, "r1": {"text": "must", "mark": "done"}}}]},
+    {"title": "Say these are out", "pictures": [{"kind": "scene", "wide": {"width": 260, "height": 270, "places": {"r0": {"x": 39.1, "y": 42, "scale": 0.72, "beside": true, "badge": {"x": 232.9, "y": 0}}, "r1": {"x": 47.8, "y": 104, "scale": 0.72, "beside": true, "badge": {"x": 224.2, "y": 0}}, "r2": {"x": 35.5, "y": 166, "scale": 0.72, "beside": true, "badge": {"x": 236.5, "y": 0}}, "r3": {"x": 45.6, "y": 228, "scale": 0.72, "beside": true, "badge": {"x": 226.4, "y": 0}}}, "routes": {}}, "parts": [{"id": "r0", "icon": "key", "name": "Payment"}, {"id": "r1", "icon": "person", "name": "Riders and routes"}, {"id": "r2", "icon": "browser", "name": "Search"}, {"id": "r3", "icon": "file", "name": "Returns"}]}]}
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "caption": "What a refused answer carries. Only the first two are standards today.",
+  "columns": [
+    {"pictures": [{"kind": "records", "cols": ["Sent", "Says", "Status"], "rows": [["429", "too many", "standard"], ["Retry-After", "wait 1 s", "standard"], ["RateLimit", "0 left", "draft"], ["X-RateLimit-*", "0 left", "custom"]], "marks": {"0": "done", "1": "done"}}]}
+  ]
+}

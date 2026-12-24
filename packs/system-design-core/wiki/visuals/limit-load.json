@@ -1,0 +1,6 @@
+{
+  "caption": "Checks a second, for 3B requests a day. The peak is three times the average.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "On average", "value": 34722.22222222222, "text": "35,000", "icon": "phone"}, {"name": "At the peak", "value": 104166.66666666666, "text": "100,000", "icon": "phone", "mark": "now"}, {"name": "One store node", "value": 50000, "text": "50,000", "icon": "cache"}]}]}
+  ]
+}

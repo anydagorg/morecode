@@ -1,0 +1,57 @@
+title = "Design a file storage service"
+topic = "Case studies"
+
+[[questions]]
+question = "People add 100 TB of files a day, and the rows about them take 50 GB. How should an upload travel?"
+choices = [
+  { text = "Through our servers, which split it into pieces and pass them on" },
+  { text = "Into a queue, from which workers copy it to the database" },
+  { text = "Straight to object storage", right = true },
+  { text = "Through the CDN, which keeps the first copy and sends us the second" },
+]
+why = "Contents weigh 2,000 times more than the facts about them. With a signed link the app writes to the storage itself, and our servers only handle the small requests around it."
+part = "design-file-storage#upload-a-file"
+
+[[questions]]
+question = "An app says that all 125 pieces are uploaded. What should the server do before the file becomes ready?"
+choices = [
+  { text = "Compare the storage's list with the pieces it expects", right = true },
+  { text = "Trust it, because each signed link can only be used by that app" },
+  { text = "Download the file once and compute its fingerprint again from the start" },
+  { text = "Wait 10 minutes, so that late pieces have the time to arrive" },
+]
+why = "The app can have a bug or lie. The storage knows what it holds, with the checksum of each piece, and reading that list is far cheaper than reading the file."
+part = "design-file-storage#who-says-that-a-piece-arrived"
+
+[[questions]]
+question = "A phone was offline for two days and comes back. How does it find out what changed?"
+choices = [
+  { text = "The server kept a connection open for it and now sends every message again" },
+  { text = "It downloads the list of all files and compares their names" },
+  { text = "It compares its clock with the time each file was saved" },
+  { text = "It asks for every change after the last number it saw", right = true },
+]
+why = "Changes are numbered in order, so one number says exactly what the phone has seen. Times are weaker: clocks differ, and two changes can carry the same time."
+part = "design-file-storage#how-do-the-other-devices-find-out"
+
+[[questions]]
+question = "Pieces are cut every 8 MB. A user inserts 40 bytes near the start of a 1 GB file. How much is sent?"
+choices = [
+  { text = "40 bytes, as the fingerprints show where the edit is" },
+  { text = "About 1 GB", right = true },
+  { text = "8 MB, because only the first piece has a new fingerprint" },
+  { text = "Nothing until the file has grown by a whole piece" },
+]
+why = "Each later piece now starts 40 bytes earlier in the old content, so all fingerprints are new. When the content decides the cuts, they move along with it, and about 8 MB is enough."
+part = "design-file-storage#how-do-you-send-only-what-changed"
+
+[[questions]]
+question = "Ines stops sharing a file with Tomas, who got a signed link two minutes ago. What is true?"
+choices = [
+  { text = "The link stops at once, because the CDN asks our database each time" },
+  { text = "The link works for Tomas only, so it is safe if someone else copies it" },
+  { text = "The link still works until its time is up", right = true },
+  { text = "The link works for good, as a signature can't be undone" },
+]
+why = "The CDN checks the signature and the time without asking us, and lets in anyone who holds the link. That is why links are short: 5 minutes here."
+part = "design-file-storage#how-do-you-keep-a-signed-link-safe"
