@@ -1,0 +1,7 @@
+{
+  "caption": "Looking for `do`. The marked letters are the ones you look at.",
+  "columns": [
+    {"title": "A list: every word", "pictures": [{"kind": "table", "rows": ["1", "2", "3", "4"], "cols": ["1", "2", "3", "4"], "cells": [["c", "a", "r", null], ["c", "a", "r", "d"], ["c", "a", "t", null], ["d", "o", null, null]], "marks": {"0,0": "now", "1,0": "now", "2,0": "now", "3,0": "now", "3,1": "now"}}], "note": "More words, more to look at."},
+    {"title": "A trie: one path", "pictures": [{"kind": "graph", "nodes": [{"id": "root", "text": "•", "x": 1.5, "y": 0}, {"id": "c", "text": "c", "x": 0.5, "y": 1}, {"id": "ca", "text": "a", "x": 0.5, "y": 2}, {"id": "car", "text": "r", "x": 0, "y": 3}, {"id": "card", "text": "d", "x": 0, "y": 4}, {"id": "cat", "text": "t", "x": 1, "y": 3}, {"id": "d", "text": "d", "x": 2.5, "y": 1}, {"id": "do", "text": "o", "x": 2.5, "y": 2}], "edges": [{"from": "root", "to": "c"}, {"from": "c", "to": "ca"}, {"from": "ca", "to": "car"}, {"from": "car", "to": "card"}, {"from": "ca", "to": "cat"}, {"from": "root", "to": "d"}, {"from": "d", "to": "do"}], "marks": {"d": "now", "do": "now"}}], "note": "`d` leaves out three words at once."}
+  ]
+}

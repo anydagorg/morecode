@@ -6,21 +6,37 @@ problems = ["word-search-ii"]
 +++
 
 To find many words in a grid of letters, put them all in one trie and walk the grid once. At each
-square the trie says which letters may come next, so one walk looks for every word together.
+square the trie says which letters may come next.
 
 ![Looking for five words on a board of nine letters](visuals/board-and-trie.json)
 
-The trie is what makes a walk stop early. As soon as no word begins with the letters on the path, the
-node has no such child, and the walk turns back.
+## Why one walk is enough
+
+![Two words walked one by one, and both in one walk with a trie](visuals/tries-one-walk.json)
+
+One walk looks for every word together. As soon as no word begins with the letters on the path, the
+node has no such child, and the walk turns back. For words of at most L letters, that is
+**O(squares × 3ᴸ) time** in the worst case.
+
+> **More detail.**
+>
+> From each square the walk goes at most as deep as the longest word, L letters. After the first
+> step there are three ways on, as the fourth is the way back.
+>
+> The trie cuts most of that. The number of words is not in it: their letters only count for
+> building the trie, and for its space.
 
 ## Use it when
 
 - **Many** words are searched for in one grid.
 - A text is built letter by letter, and you want to stop as soon as no word can follow.
+- The words may begin alike, so that a walk for each would go the same way again.
 
-For a single word you don't need a trie: the word itself says which letter comes next. See
-[Search on a board](wiki:backtracking-search-on-a-board), where the walk and the way back are
-explained.
+> **More detail.**
+>
+> For a single word you don't need a trie: the word itself says which letter comes next. See
+> [Search on a board](wiki:backtracking-search-on-a-board), where the walk and the way back are
+> explained.
 
 ## Template
 
@@ -72,17 +88,10 @@ words_on(board, ["cat", "car", "cow", "cod", "rat"])
 # ["cow", "cat", "car", "rat"]
 ```
 
-## Cost
-
-From each square the walk goes at most as deep as the longest word, L letters. After the first step
-there are three ways on, as the fourth is the way back: **O(squares × 3ᴸ) time** in the worst case.
-
-The trie cuts most of that. The number of words is not in it: their letters only count for building
-the trie, and for its space.
-
 ## Common mistakes
+
+![A walk that turns back at car, and one that goes on to card](visuals/tries-stop-at-a-word.json)
 
 - Searching the whole board again for each word. That is what the trie saves.
 - Reporting a word twice when it can be spelled in two ways. Take its mark out when you find it.
-- Stopping at a word. A longer one may go on from there: after `car`, `card`.
 - Not giving a square back. In the animation, `rat` needs two squares that `cat` used.

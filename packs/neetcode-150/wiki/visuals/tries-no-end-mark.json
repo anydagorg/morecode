@@ -1,0 +1,7 @@
+{
+  "caption": "Only `car` and `cat` were added. Is `ca` a word?",
+  "columns": [
+    {"title": "No mark: yes, wrongly", "pictures": [{"kind": "graph", "nodes": [{"id": "root", "text": "•", "x": 0.5, "y": 0}, {"id": "c", "text": "c", "x": 0.5, "y": 1}, {"id": "ca", "text": "a", "x": 0.5, "y": 2}, {"id": "car", "text": "r", "x": 0, "y": 3}, {"id": "cat", "text": "t", "x": 1, "y": 3}], "edges": [{"from": "root", "to": "c"}, {"from": "c", "to": "ca"}, {"from": "ca", "to": "car"}, {"from": "ca", "to": "cat"}], "marks": {"ca": "bad"}}], "note": "`ca` has a node, so it passes."},
+    {"title": "With a mark: no", "pictures": [{"kind": "graph", "nodes": [{"id": "root", "text": "•", "x": 0.5, "y": 0}, {"id": "c", "text": "c", "x": 0.5, "y": 1}, {"id": "ca", "text": "a", "x": 0.5, "y": 2}, {"id": "car", "text": "r", "x": 0, "y": 3}, {"id": "cat", "text": "t", "x": 1, "y": 3}], "edges": [{"from": "root", "to": "c"}, {"from": "c", "to": "ca"}, {"from": "ca", "to": "car"}, {"from": "ca", "to": "cat"}], "marks": {"ca": "now", "car": "done", "cat": "done"}}], "note": "Only `r` and `t` end a word."}
+  ]
+}
