@@ -1,0 +1,8 @@
+{
+  "caption": "An arc joins what is settled. Marked is what still waits on the stack.",
+  "columns": [
+    {"title": "Matching pairs", "pictures": [{"kind": "row", "cells": ["(", "[", "]", "{"], "names": ["0", "1", "2", "3"], "top": "bracket", "below": "place", "marks": {"0": "open", "3": "open"}, "arrows": [{"from": "1", "to": "2"}]}], "note": "Does each one close in order?"},
+    {"title": "Monotonic stack", "pictures": [{"kind": "row", "cells": ["9", "4", "6", "2"], "names": ["0", "1", "2", "3"], "top": "value", "below": "place", "marks": {"0": "open", "2": "open", "3": "open"}, "arrows": [{"from": "1", "to": "2"}]}], "note": "What is the next larger value?"},
+    {"title": "Evaluating expressions", "pictures": [{"kind": "row", "cells": ["8", "5", "2", "-"], "names": ["0", "1", "2", "3"], "top": "token", "below": "place", "marks": {"0": "open", "3": "open"}, "arrows": [{"from": "2", "to": "3"}, {"from": "1", "to": "3"}]}], "note": "What is the formula worth?"}
+  ]
+}

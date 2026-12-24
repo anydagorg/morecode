@@ -1,0 +1,7 @@
+{
+  "caption": "The formula says `1 8 -`, so `1 - 8`. On the stack, `8` is on top.",
+  "columns": [
+    {"title": "First one off is a", "pictures": [{"kind": "array", "cells": ["6", "1", "8"], "pointers": {"a": 2, "b": 1}, "marks": {"1": "bad", "2": "bad"}}], "note": "`a - b` is `8 - 1 = 7`."},
+    {"title": "First one off is b", "pictures": [{"kind": "array", "cells": ["6", "1", "8"], "pointers": {"a": 1, "b": 2}, "marks": {"1": "done", "2": "done"}}], "note": "`a - b` is `1 - 8 = -7`."}
+  ]
+}

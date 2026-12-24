@@ -16,21 +16,38 @@ problems = [
 The last thing put on a stack is the first one taken off. Use it when things have to **wait**, and
 the one that came last is settled first.
 
-![Three stacks: open brackets, numbers without a larger one, and numbers for an operator](visuals/what-waits.json)
-
 ## What does your problem ask?
+
+![A bracket joined to its partner, a value to the next larger one, and two numbers to their operator](visuals/stack-which-question.json)
 
 - Whether things open and close in the right order, or all the ways they can:
   [Matching pairs](wiki:stack-matching-pairs)
-- The next larger or smaller value for every item, or how far something reaches:
+- The next larger or smaller value of every item, or how far something reaches:
   [Monotonic stack](wiki:monotonic-stack)
 - The value of a formula: [Evaluating expressions](wiki:evaluating-expressions)
 
+> **More detail.**
+>
+> A bracket waits for its closing one, a value for a larger one, and a number for its operator. The
+> `-` in the drawing stands for its result, `3`, which waits like any other number.
+>
+> When the one that came **first** must go first, you need a
+> [deque](wiki:python-for-interviews#collections).
+
+## Why it is fast
+
+The next one settled is always the top, so there is nothing to search. Each item goes on once and
+comes off at most once: **O(n) time**, and up to O(n) space.
+
+> **More detail.**
+>
+> The time is O(n) even where a loop takes off several items at a time.
+
 ## In the code
 
-A list is the stack. `stack.append(x)` puts on, `stack.pop()` takes off, `stack[-1]` looks at the
-top. All three are O(1). Ask `if stack` before you look: an empty one has no top. And look at what
-is left at the end, as those items were never settled.
+- A list is the stack: `stack.append(x)` puts on, `stack.pop()` takes off, `stack[-1]` is the top.
+- Ask `if stack` before you look. An empty one has no top.
+- Look at what is left at the end. Those items were never settled.
 
 These are the brackets of the drawing:
 
@@ -45,13 +62,14 @@ for sign in "([]{":
 waiting  # ["(", "{"]: still open
 ```
 
-When the one that came **first** must go first, you need a
-[deque](wiki:python-for-interviews#collections).
+> **More detail.**
+>
+> Putting on, taking off and looking at the top are all O(1).
 
 ## A note on each item
 
 What lies under an item can't change for as long as the item is there. So you can write a fact about
-all of it on the item itself. Here that fact is the smallest value so far:
+all of it on the item itself. Here that is the smallest value so far:
 
 ```python
 class StackWithSmallest:
@@ -72,10 +90,7 @@ class StackWithSmallest:
         return self.items[-1][1]
 ```
 
-One variable for the smallest is not enough. When that value is taken off, you would have to search
-for the one before it. Here the item below still knows.
-
-## Cost
-
-Each item goes on once and comes off at most once, so a whole run is **O(n) time**, even where a
-loop takes off several at a time. The stack takes up to O(n) space.
+> **More detail.**
+>
+> One variable for the smallest is not enough. When that value is taken off, you would have to search
+> for the one before it. Here the item below still knows.

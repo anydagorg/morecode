@@ -1,0 +1,7 @@
+{
+  "caption": "`20` comes in, and two colder days wait for it. Below, the stack afterwards.",
+  "columns": [
+    {"title": "With if: one is settled", "pictures": [{"kind": "array", "cells": ["22", "19", "15", "20"], "marks": {"1": "bad", "2": "done", "3": "now"}}, {"kind": "array", "cells": ["22", "19", "20"], "marks": {"1": "bad"}}], "note": "`19` still waits, though `20` is warmer."},
+    {"title": "With while: both are", "pictures": [{"kind": "array", "cells": ["22", "19", "15", "20"], "marks": {"1": "done", "2": "done", "3": "now"}}, {"kind": "array", "cells": ["22", "20"]}], "note": "Only `22` waits below `20`."}
+  ]
+}

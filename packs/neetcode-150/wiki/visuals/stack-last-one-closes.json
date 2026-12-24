@@ -1,0 +1,7 @@
+{
+  "caption": "`{ [ (` are open. Only the one opened last can close now.",
+  "columns": [
+    {"title": "The last one closes", "pictures": [{"kind": "array", "cells": ["{", "[", "(", ")"], "window": {"first": 2, "last": 3}, "marks": {"2": "done", "3": "done"}}], "note": "Nothing is open between the two."},
+    {"title": "An earlier one closes", "pictures": [{"kind": "array", "cells": ["{", "[", "(", "]"], "window": {"first": 1, "last": 3, "broken": true}, "marks": {"2": "bad"}}], "note": "`(` is shut in, and still open."}
+  ]
+}
