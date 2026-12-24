@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"say": "Jonas's inbox. His phone has the lines up to 319. His laptop was closed at 313.", "picture": {"kind": "array", "cells": ["313", "314", "315", "316", "317", "318", "319", "…"], "pointers": {"phone": 6, "laptop": 0}}},
+    {"say": "\"Platform 7\" becomes line 320. It is written **once**, not once for each device.", "picture": {"kind": "array", "cells": ["313", "314", "315", "316", "317", "318", "319", "320"], "pointers": {"phone": 6, "laptop": 0}, "marks": {"7": "now"}}},
+    {"say": "The phone is online. It gets the line and moves its **bookmark**.", "picture": {"kind": "array", "cells": ["313", "314", "315", "316", "317", "318", "319", "320"], "pointers": {"phone": 7, "laptop": 0}, "marks": {"7": "now"}}},
+    {"say": "At noon Jonas opens the laptop. It asks for everything **after 313**.", "picture": {"kind": "array", "cells": ["313", "314", "315", "316", "317", "318", "319", "320"], "pointers": {"phone": 7, "laptop": 0}, "marks": {"1": "now", "2": "now", "3": "now", "4": "now", "5": "now", "6": "now", "7": "now"}}},
+    {"say": "It gets all 7 lines. Now both devices have them, so the lines **may go**.", "picture": {"kind": "array", "cells": ["313", "314", "315", "316", "317", "318", "319", "320"], "pointers": {"phone": 7, "laptop": 7}, "marks": {"7": "now"}}}
+  ]
+}

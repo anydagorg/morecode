@@ -1,0 +1,6 @@
+{
+  "caption": "One row for each pair of people. Two yeses in a row are a match.",
+  "columns": [
+    {"pictures": [{"kind": "records", "cols": ["pair", "1st says", "2nd says"], "rows": [["Jonas, Maya", "yes", "yes"], ["Hugo, Maya", "no", "yes"], ["Emil, Maya", "yes", "–"], ["Karim, Rosa", "–", "yes"]], "marks": {"0": "done"}, "notes": {"0": "match", "1": "no match", "2": "waits", "3": "waits"}, "focus": 0}]}
+  ]
+}

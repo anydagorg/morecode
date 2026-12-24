@@ -1,0 +1,6 @@
+{
+  "caption": "Our assumption: 30M people send 40 messages each a day. This is the peak.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "Open connections", "value": 10000000, "text": "10,000,000", "icon": "phone", "mark": "now"}, {"name": "Sending in one second", "value": 41666.666666666664, "text": "42,000", "icon": "file"}]}]}
+  ]
+}

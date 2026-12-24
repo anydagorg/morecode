@@ -1,0 +1,7 @@
+{
+  "caption": "Milo corrects Farah a minute later, but his clock is two minutes slow.",
+  "columns": [
+    {"title": "By each phone's clock", "pictures": [{"kind": "records", "cols": ["clock", "from", "text"], "rows": [["8:59", "Milo", "No, 9!"], ["9:00", "Farah", "Platform 7"]], "marks": {"1": "bad"}, "notes": {"1": "wrong"}, "focus": 0}], "note": "The wrong platform comes last, and people go there."},
+    {"title": "By the chat's number", "pictures": [{"kind": "records", "cols": ["number", "from", "text"], "rows": [["204", "Farah", "Platform 7"], ["205", "Milo", "No, 9!"]], "marks": {"1": "done"}, "notes": {"1": "right"}, "focus": 0}], "note": "Numbered as they are stored, so everyone sees one order."}
+  ]
+}

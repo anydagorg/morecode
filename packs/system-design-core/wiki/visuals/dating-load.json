@@ -1,0 +1,6 @@
+{
+  "caption": "10M people a day, 60 swipes each, at the evening peak. 1 in 100 is a match.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "Stacks opened", "value": 1041.6666666666667, "text": "1,000 a second", "icon": "phone"}, {"name": "Swipes", "value": 20833.333333333332, "text": "21,000 a second", "icon": "database", "mark": "now"}, {"name": "Matches", "value": 208.33333333333331, "text": "210 a second", "icon": "person"}]}]}
+  ]
+}

@@ -23,3 +23,6 @@ Each case study is one interview question, answered from start to finish. They a
 - [Design a file storage service](wiki:design-file-storage): large files over a bad network, the same on every device.
 - [Design a local delivery service](wiki:design-local-delivery): what is near enough, and one last pack that two people want.
 - [Design a rate limiter](wiki:design-rate-limiter): one count shared by many servers.
+- [Design a news feed](wiki:design-news-feed): posts copied to each follower, and the few accounts too big for that.
+- [Design a dating app](wiki:design-dating-app): two swipes that make one match, and nobody shown twice.
+- [Design a chat service](wiki:design-chat): millions of open connections, and no message lost.
