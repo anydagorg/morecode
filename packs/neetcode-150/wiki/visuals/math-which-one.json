@@ -1,0 +1,7 @@
+{
+  "caption": "Is it about where a cell goes, or about the parts of a number?",
+  "columns": [
+    {"title": "Matrices in place", "pictures": [{"kind": "table", "rows": ["0", "1", "2"], "cols": ["0", "1", "2"], "cells": [["a", "b", "c"], ["d", "e", "f"], ["g", "h", "i"]], "marks": {"0,0": "open", "0,1": "open", "0,2": "open"}}, {"kind": "table", "rows": ["0", "1", "2"], "cols": ["0", "1", "2"], "cells": [["g", "d", "a"], ["h", "e", "b"], ["i", "f", "c"]], "marks": {"0,2": "open", "1,2": "open", "2,2": "open"}}], "note": "The first row becomes the last column."},
+    {"title": "Digits and powers", "pictures": [{"kind": "row", "cells": ["4", "0", "7", "2"], "names": ["1000", "100", "10", "1"], "top": "digit", "below": "worth"}, {"kind": "row", "cells": ["3", "9", "81", "6561"], "names": ["1", "2", "4", "8"], "top": "value", "below": "power", "marks": {"0": "open", "1": "open", "3": "open"}}], "note": "3 to the power 11 needs the powers 1, 2 and 8."}
+  ]
+}

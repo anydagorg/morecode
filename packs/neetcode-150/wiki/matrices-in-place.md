@@ -5,14 +5,26 @@ order = 1
 problems = ["rotate-image", "set-matrix-zeroes", "spiral-matrix"]
 +++
 
-To change a matrix without a second one, find steps that only **swap** cells. A swap loses nothing,
-so no copy is needed.
+To change a matrix without a second one, find steps that only **swap** cells. Two mirrors make a
+quarter turn.
 
 ![Turning a 3 by 3 square a quarter to the right with two mirrors](visuals/quarter-turn.json)
 
-Follow one cell to see why. The first mirror takes row `r`, column `c` to row `c`, column `r`. The
-second takes that to column `n - 1 - r`. So what was in the first row is in the last column, which
-is what a quarter turn does.
+## Why a swap needs no copy
+
+![A letter written over another one, beside two letters that change places](visuals/math-swap-keeps.json)
+
+A swap loses nothing, so one matrix is enough: **O(1) extra space**. Every cell is visited a fixed
+number of times: **O(rows × cols) time**.
+
+> **More detail.**
+>
+> Follow one cell to see why two mirrors are a quarter turn. The first takes row `r`, column `c` to
+> row `c`, column `r`. The second takes that to column `n - 1 - r`.
+>
+> So what was in the first row is in the last column, which is what a quarter turn does.
+>
+> A list you return, as in a spiral, is not counted as extra space.
 
 ## The example in code
 
@@ -37,10 +49,15 @@ grid  # [["g", "d", "a"], ["h", "e", "b"], ["i", "f", "c"]]
 - You read the cells in an unusual order: a spiral, or along the diagonals.
 - Cells have to be rewritten because of others in their row or column.
 
-For walks from cell to cell, such as islands, see [graphs](wiki:grids-and-flood-fill). When a cell's
-value is built from its neighbours', see [Grid paths](wiki:grid-paths).
+> **More detail.**
+>
+> For walks from cell to cell, such as islands, see [graphs](wiki:grids-and-flood-fill). When a cell's
+> value is built from its neighbours', see [Grid paths](wiki:grid-paths).
 
 ## Template
+
+`spiral` reads the cells from the outside in. `spread_zeros` clears the row and the column of every
+0, and keeps its notes in the first row and column.
 
 ```python
 def spiral(matrix: list[list[int]]) -> list[int]:
@@ -78,16 +95,15 @@ def spread_zeros(matrix: list[list[int]]) -> None:
             row[0] = 0
 ```
 
-`spread_zeros` keeps its notes in the first row and column. Those cells are cleared anyway when
-their line has a 0.
-
-## Cost
-
-**O(rows × cols) time** and O(1) extra space, besides a list you return.
+> **More detail.**
+>
+> Notes in the first row and column do no harm: those cells are cleared anyway when their line has
+> a 0.
 
 ## Common mistakes
 
-- Swapping across the diagonal for **every** cell. Each pair is swapped twice, and nothing changes.
+![Every pair swapped twice, beside every pair swapped once](visuals/math-swapped-back.json)
+
 - Walking the last row or column of a spiral twice when only one is left.
 - Clearing cells while you still look for zeros. The new ones are then taken for old ones.
 - `matrix = turned` in the function. The caller's matrix stays as it was: change the cells.
