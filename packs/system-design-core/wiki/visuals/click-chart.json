@@ -1,0 +1,6 @@
+{
+  "caption": "Rows to read for one ad's chart of a year.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "From the raw clicks", "value": 4730400, "text": "4.7 million", "icon": "file"}, {"name": "From counts by minute", "value": 525600, "text": "525,600", "icon": "table"}, {"name": "From counts by hour", "value": 8760, "text": "8,760", "icon": "table"}, {"name": "From counts by day", "value": 365, "text": "365", "icon": "table", "mark": "now"}]}]}
+  ]
+}

@@ -85,6 +85,9 @@ which are also their `topics`. `NOTICE` credits the sources with their licences.
 | 2 | `design-file-storage` | Design a file storage service |
 | 3 | `design-local-delivery` | Design a local delivery service |
 | 4 | `design-rate-limiter` | Design a rate limiter |
+| 15 | `design-ride-hailing` | Design a ride hailing service |
+| 16 | `design-web-crawler` | Design a web crawler |
+| 17 | `design-ad-click-counter` | Design an ad click counter |
 
 - `cards/foundations.toml` is the deck of 50 cards, five for each of the ten ordered parts, each
   naming its part.

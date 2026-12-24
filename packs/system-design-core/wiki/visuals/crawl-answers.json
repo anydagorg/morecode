@@ -1,0 +1,6 @@
+{
+  "caption": "Six answers to `GET /roses`. Only one row makes the whole site wait.",
+  "columns": [
+    {"pictures": [{"kind": "records", "cols": ["Answer", "It means", "We"], "rows": [["200", "found", "store it"], ["304", "no change", "keep our copy"], ["301", "it moved", "follow it"], ["404", "not there", "drop it"], ["429, 503", "too busy", "rest the site"], ["nothing", "a failure", "try later"]], "marks": {"4": "now"}}]}
+  ]
+}
