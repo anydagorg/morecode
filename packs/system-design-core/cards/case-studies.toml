@@ -209,3 +209,63 @@ id = "case-click-recount"
 part = "design-ad-click-counter"
 question = "Why count yesterday's clicks again every night when you already have a count?"
 answer = "The quick count misses clicks that came very late and repeats that came hours later. The recount reads all of the day's clicks, replaces the numbers that differ, and is what the bill uses."
+
+[[cards]]
+id = "case-top-slide"
+part = "design-top-videos"
+question = "How do you keep each video's views of the last 60 minutes without adding up 60 minutes every time?"
+answer = "Keep a total, and a box of counts for each minute. Every minute, add the new box to the totals and subtract the box that is now too old. The price is keeping the old boxes, which can wait on disk."
+
+[[cards]]
+id = "case-top-boxes"
+part = "design-top-videos"
+question = "Counts by the minute for a whole month are 43,200 boxes. How do you get by with far fewer?"
+answer = "Use bigger boxes for longer windows: 60 minutes for the hour, 24 hours for the day and 30 days for the month. That's 114 boxes. In return, the day's list moves once an hour and the month's once a day."
+
+[[cards]]
+id = "case-top-merge"
+part = "design-top-videos"
+question = "Why can you merge the top 100 of each counter into the right overall top 100, and when does it fail?"
+answer = "A video in the overall top 100 has at most 99 above it, so it's in its own counter's top 100 too. It fails when a video's views are spread over counters: it can be number 101 everywhere, so nobody sends it, and still belong in the top 100."
+
+[[cards]]
+id = "case-top-fall"
+part = "design-top-videos"
+question = "A heap holds the top 100 of the last hour. Why build a new one each minute instead of updating it?"
+answer = "Counts fall when old views leave. If a video in the heap falls, the one that should replace it is outside, and the heap has kept nothing about it. For all time, counts only go up, so there one heap can stay."
+
+[[cards]]
+id = "case-top-sketch"
+part = "design-top-videos"
+question = "What does a count-min sketch save, and what does it get wrong?"
+answer = "It counts in a small table that all videos share: 6 MB in place of 1.6 GB for our hour. A count is never too low and can be a little too high. It keeps no names, so you need a heap beside it."
+
+[[cards]]
+id = "case-search-likes"
+part = "design-post-search"
+question = "A post is in the lists of its 10 words, sorted by likes. How do you avoid 10 changes for each like?"
+answer = "Add up the likes for 10 seconds, and change the lists only when the count has doubled. Between 1,000 and 2,000 likes, nothing moves. A count in the lists is then rough, but at least half of the real one."
+
+[[cards]]
+id = "case-search-order"
+part = "design-post-search"
+question = "The like counts in a search index are rough. How does the page still show the right order?"
+answer = "Take the top 100 posts of the list, read their real counts, sort again and show 20. The list only has to find good candidates."
+
+[[cards]]
+id = "case-search-phrase"
+part = "design-post-search"
+question = "How do you answer a search for `\"meteor shower\"`, in quotes, from lists of single words?"
+answer = "Take the posts that are in both lists, then read their texts and keep those with the words side by side. A pair that many people search gets its own list, as if it were one word."
+
+[[cards]]
+id = "case-search-split"
+part = "design-post-search"
+question = "What do you gain and what do you pay when you split a search index by word instead of by post?"
+answer = "A search asks one server for each word. By post, it asks every server. You pay when you write: a new post goes to a server for each of its words, about 10 here."
+
+[[cards]]
+id = "case-search-small"
+part = "design-post-search"
+question = "The full lists of 788 billion posts take 126 TB. How do you serve most searches from 2 TB of memory?"
+answer = "Keep the million busiest words, and stop each list at 10,000 posts. The full lists are in cheap files, which are read for rare words and when the short lists are not enough."

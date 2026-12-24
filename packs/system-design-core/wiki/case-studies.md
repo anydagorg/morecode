@@ -26,3 +26,5 @@ Each case study is one interview question, answered from start to finish. They a
 - [Design a ride hailing service](wiki:design-ride-hailing): cars that keep moving, and one driver offered to one rider.
 - [Design a web crawler](wiki:design-web-crawler): fast over the whole web, and slow on each single site.
 - [Design an ad click counter](wiki:design-ad-click-counter): quick counts now, and right ones for the bill.
+- [Design a top K videos service](wiki:design-top-videos): the most watched of the last hour, when old views have to leave.
+- [Design a post search service](wiki:design-post-search): find posts by their words, while likes keep moving them.

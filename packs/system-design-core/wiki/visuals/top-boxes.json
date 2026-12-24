@@ -1,0 +1,6 @@
+{
+  "caption": "What the old counts take on disk. A bigger box holds each video once.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "Month: 43,200 minutes", "value": 1382.4, "text": "1,400 GB", "icon": "file"}, {"name": "Month: 30 days", "value": 144.0, "text": "144 GB", "icon": "file", "mark": "now"}, {"name": "Day: 24 hours", "value": 15.36, "text": "15 GB", "icon": "file", "mark": "now"}, {"name": "Hour: 60 minutes", "value": 1.92, "text": "2 GB", "icon": "file", "mark": "now"}]}]}
+  ]
+}

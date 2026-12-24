@@ -1,0 +1,6 @@
+{
+  "caption": "Each second, on average. A post is in 10 lists, so one like would change all 10.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "New posts", "value": 5000, "text": "5,000", "icon": "file"}, {"name": "Searches", "value": 10000, "text": "10,000", "icon": "browser"}, {"name": "Likes", "value": 50000, "text": "50,000", "icon": "person"}, {"name": "Likes × 10 lists", "value": 500000, "text": "500,000", "icon": "table", "mark": "bad"}]}]}
+  ]
+}

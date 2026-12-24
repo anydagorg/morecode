@@ -88,6 +88,8 @@ which are also their `topics`. `NOTICE` credits the sources with their licences.
 | 15 | `design-ride-hailing` | Design a ride hailing service |
 | 16 | `design-web-crawler` | Design a web crawler |
 | 17 | `design-ad-click-counter` | Design an ad click counter |
+| 18 | `design-top-videos` | Design a top K videos service |
+| 19 | `design-post-search` | Design a post search service |
 
 - `cards/foundations.toml` is the deck of 50 cards, five for each of the ten ordered parts, each
   naming its part.
