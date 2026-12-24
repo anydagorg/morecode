@@ -1,0 +1,7 @@
+{
+  "caption": "After the first mirror, `a b c` should be the first column.",
+  "columns": [
+    {"title": "Every cell starts a swap", "pictures": [{"kind": "table", "rows": ["0", "1", "2"], "cols": ["0", "1", "2"], "cells": [["a", "b", "c"], ["d", "e", "f"], ["g", "h", "i"]], "marks": {"0,0": "bad", "0,1": "bad", "0,2": "bad"}}], "note": "Swapped twice: nothing has changed."},
+    {"title": "Only cells above the diagonal", "pictures": [{"kind": "table", "rows": ["0", "1", "2"], "cols": ["0", "1", "2"], "cells": [["a", "d", "g"], ["b", "e", "h"], ["c", "f", "i"]], "marks": {"0,0": "done", "1,0": "done", "2,0": "done"}}], "note": "Swapped once: rows are columns."}
+  ]
+}

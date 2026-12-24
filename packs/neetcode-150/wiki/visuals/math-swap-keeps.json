@@ -1,0 +1,7 @@
+{
+  "caption": "`c` has to go where `g` is.",
+  "columns": [
+    {"title": "Written over it", "pictures": [{"kind": "table", "rows": ["0", "1", "2"], "cols": ["0", "1", "2"], "cells": [["a", "b", "c"], ["d", "e", "f"], ["c", "h", "i"]], "marks": {"2,0": "bad"}}], "note": "`g` is gone, unless you made a copy."},
+    {"title": "Swapped with it", "pictures": [{"kind": "table", "rows": ["0", "1", "2"], "cols": ["0", "1", "2"], "cells": [["a", "b", "g"], ["d", "e", "f"], ["c", "h", "i"]], "marks": {"0,2": "now", "2,0": "now"}}], "note": "Both are still in the matrix."}
+  ]
+}

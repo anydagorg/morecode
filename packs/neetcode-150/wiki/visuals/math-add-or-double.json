@@ -1,0 +1,7 @@
+{
+  "caption": "Three multiplications each. See which power they reach.",
+  "columns": [
+    {"title": "Multiply by 3 again", "pictures": [{"kind": "row", "cells": ["3", "9", "27", "81"], "names": ["1", "2", "3", "4"], "top": "value", "below": "power", "marks": {"3": "now"}, "arrows": [{"from": "0", "to": "1", "label": "×3"}, {"from": "1", "to": "2", "label": "×3"}, {"from": "2", "to": "3", "label": "×3"}]}], "note": "The power grows by 1 each time: 4."},
+    {"title": "Multiply it by itself", "pictures": [{"kind": "row", "cells": ["3", "9", "81", "6561"], "names": ["1", "2", "4", "8"], "top": "value", "below": "power", "marks": {"3": "now"}, "arrows": [{"from": "0", "to": "1", "label": "squared"}, {"from": "1", "to": "2", "label": "squared"}, {"from": "2", "to": "3", "label": "squared"}]}], "note": "The power doubles each time: 8."}
+  ]
+}
