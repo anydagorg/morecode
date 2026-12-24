@@ -1,0 +1,7 @@
+{
+  "caption": "The same five numbers, with the smaller half in the frame. The marked tops give the median.",
+  "columns": [
+    {"title": "Halves of 1 and 4", "pictures": [{"kind": "array", "cells": ["2", "3", "5", "8", "9"], "window": {"first": 0, "last": 0}, "marks": {"0": "bad", "1": "bad"}}], "note": "(2 + 3) / 2 = 2.5. Not the middle."},
+    {"title": "Halves of 3 and 2", "pictures": [{"kind": "array", "cells": ["2", "3", "5", "8", "9"], "window": {"first": 0, "last": 2}, "marks": {"2": "done"}}], "note": "The extra one is on top: 5."}
+  ]
+}

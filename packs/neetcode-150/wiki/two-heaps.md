@@ -10,19 +10,33 @@ the smaller half, and the smallest of the larger one. Two heaps have exactly tho
 
 ![The median after each of five numbers](visuals/running-median.json)
 
-The *median* is the middle value in sorted order, or the average of the two middle ones when their
-count is even.
+> **More detail.**
+>
+> The *median* is the middle value in sorted order, or the average of the two middle ones when their
+> count is even.
 
-A new number always goes through the smaller half, even a large one. So what moves up is the largest
-of that half, and no number there can ever be above one in the larger half.
+## Why the tops are enough
+
+![A sorted list knows every place, and two heaps know the two in the middle](visuals/heap-only-the-tops.json)
+
+A new number costs **O(log n) time**, and asking for the median O(1). A sorted list needs O(n) for
+each insertion. The space is O(n), as every number may still become the middle.
+
+> **More detail.**
+>
+> A new number always goes through the smaller half, even a large one. So what moves up is the
+> largest of that half, and no number there can ever be above one in the larger half.
 
 ## Use it when
 
 - The middle value is asked for **while** numbers keep coming.
-- You need the two values on both sides of a cut: the best of one group and the worst of the other.
+- You need the two values on both sides of a cut.
+- One group has to give its best, and the other its worst.
 
-If the numbers are all there, sort them once. For the largest values and not the middle, one heap is
-enough: see [Top k](wiki:top-k).
+> **More detail.**
+>
+> If the numbers are all there, sort them once. For the largest values and not the middle, one heap
+> is enough: see [Top k](wiki:top-k).
 
 ## Template
 
@@ -62,17 +76,18 @@ for x in [5, 2, 8, 9, 3]:
 medians  # [5, 3.5, 5, 6.5, 5]
 ```
 
-In the last line the minus is a plus: `self.low[0]` is the negative of the number that is meant.
-
-## Cost
-
-**O(log n) time** for each new number, and O(1) to ask for the median. Space is O(n), as every number
-may still become the middle. Keeping a sorted list instead needs O(n) for each insertion.
+In the last line of `median` the minus is a plus: `self.low[0]` is the negative of the number that is
+meant.
 
 ## Common mistakes
 
-- Comparing `x` with a top to choose its half. It works, but the empty heap needs a special case.
-  Sending every number the same way does not.
-- Forgetting the minus in one place. In the smaller half it belongs to every push and every look.
-- Letting the halves differ by more than one. Then the tops are not the middle.
+![Halves of one and four numbers, beside halves of three and two](visuals/heap-uneven-halves.json)
+
+- Letting the halves differ by more than one, as above. Then the tops are not the middle.
+- Forgetting a minus. In the smaller half it belongs to every push and every look.
 - `//` for the average of the two. The median of 2 and 5 is 3.5.
+- Comparing `x` with a top to choose its half. It works, but an empty heap needs a special case.
+
+> **More detail.**
+>
+> Sending every number the same way, as the template does, needs no special case.
