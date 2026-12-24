@@ -1,0 +1,6 @@
+{
+  "caption": "A big sale opens at 10:00. With 2 seats for each buyer, 1 person in 40 buys.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "People", "value": 80000, "text": "80,000", "icon": "person", "mark": "now"}, {"name": "Seats", "value": 4000, "text": "4,000", "icon": "table"}, {"name": "Buyers", "value": 2000, "text": "2,000", "icon": "key"}]}]}
+  ]
+}

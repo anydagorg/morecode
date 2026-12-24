@@ -1,0 +1,57 @@
+title = "Design a ticket booking service"
+topic = "Case studies"
+
+[[questions]]
+question = "A hold on seat B14 ended a minute ago. The nightly job that tidies old holds hasn't run. Someone taps B14. What should happen?"
+choices = [
+  { text = "They get the seat", right = true },
+  { text = "They are told to come back after the job has run" },
+  { text = "They get it only if the first buyer has closed the app" },
+  { text = "They wait until the first buyer's payment is refused" },
+]
+why = "The hold carries its end time, and the statement that takes the seat compares it with the clock. A hold that is over counts as none, so the job is only there for tidiness."
+part = "design-ticket-booking#how-does-a-held-seat-come-back-by-itself"
+
+[[questions]]
+question = "Why is a row lock that stays open while the buyer pays a bad idea?"
+choices = [
+  { text = "A row lock doesn't stop a second buyer from taking the seat" },
+  { text = "The lock ends by itself after ten minutes, in the middle of a payment" },
+  { text = "Postgres can lock a whole table, but not one row of it" },
+  { text = "Each buyer keeps a database connection for minutes", right = true },
+]
+why = "A lock lasts as long as its transaction. With 1,500 people inside and 100 connections by default, the database is full of buyers who are looking for their card."
+part = "design-ticket-booking#hold-first-pay-after"
+
+[[questions]]
+question = "The bank approves a payment one minute after the hold ended, and somebody else now holds the seat. Money is blocked, not taken. What do you do?"
+choices = [
+  { text = "Give the seat to the one who paid, and end the new hold" },
+  { text = "Let the blocked money go, and say that the seat is gone", right = true },
+  { text = "Take the money, and look for another seat at the same price" },
+  { text = "Sell the seat to both, and refund whoever arrives second" },
+]
+why = "The row says whose hold it is. The sale finds another hold there and changes nothing, so the payment is cancelled before any money was taken."
+part = "design-ticket-booking#what-if-the-payment-arrives-after-the-hold"
+
+[[questions]]
+question = "80,000 people wait. The door opens for 500 more every five minutes. How does a waiting page know when it's that person's turn?"
+choices = [
+  { text = "The server keeps an open connection to every page and calls them one by one" },
+  { text = "The page reloads the seat map until a free seat appears on it" },
+  { text = "It counts down from a time that was fixed when the person arrived" },
+  { text = "It compares its own number with the door's number", right = true },
+]
+why = "The door's number is the same for everybody, so one small answer from a CDN serves all pages. A time fixed on arrival would be wrong as soon as the door moves faster or slower."
+part = "design-ticket-booking#what-if-80000-people-come-for-4000-seats"
+
+[[questions]]
+question = "The seat map is a copy made each second, and apps ask for it every two seconds. Which problem do you have to handle?"
+choices = [
+  { text = "A seat can be sold to two people who look at the same old map" },
+  { text = "The database has to read the whole hall for each person who looks" },
+  { text = "Some taps fail because the seat has just been taken", right = true },
+  { text = "Seats whose hold has ended stay grey until the sale is over" },
+]
+why = "A map can be three seconds old. The hold goes to the database, so no seat is given twice, but the person needs a clear answer and other seats to choose from."
+part = "design-ticket-booking#how-fresh-is-the-seat-map"

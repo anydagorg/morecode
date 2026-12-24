@@ -1,0 +1,6 @@
+{
+  "caption": "Full nights on which a guest finds no room: 24 rooms, 8% don't come.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "Sell 24", "value": 0, "text": "never"}, {"name": "Sell 25", "value": 12, "text": "12% of nights", "mark": "now"}, {"name": "Sell 26", "value": 37, "text": "37% of nights"}, {"name": "Sell 27", "value": 63, "text": "63% of nights"}]}]}
+  ]
+}

@@ -85,6 +85,9 @@ which are also their `topics`. `NOTICE` credits the sources with their licences.
 | 2 | `design-file-storage` | Design a file storage service |
 | 3 | `design-local-delivery` | Design a local delivery service |
 | 4 | `design-rate-limiter` | Design a rate limiter |
+| 5 | `design-key-value-store` | Design a key-value store |
+| 6 | `design-ticket-booking` | Design a ticket booking service |
+| 7 | `design-hotel-reservation` | Design a hotel reservation service |
 | 15 | `design-ride-hailing` | Design a ride hailing service |
 | 16 | `design-web-crawler` | Design a web crawler |
 | 17 | `design-ad-click-counter` | Design an ad click counter |

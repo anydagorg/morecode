@@ -1,0 +1,6 @@
+{
+  "caption": "54,000 bookings a day in 1,200 hotels, ten times as many at the peak.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "Bookings", "value": 0.625, "text": "0.6 a second", "icon": "key"}, {"name": "Bookings, at the peak", "value": 6.25, "text": "6 a second", "icon": "key", "mark": "now"}, {"name": "Looks, at the peak", "value": 3125.0, "text": "3,100 a second", "icon": "browser"}]}]}
+  ]
+}
