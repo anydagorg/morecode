@@ -1,0 +1,7 @@
+{
+  "caption": "The ways to pay 6 that each order of the loops counts.",
+  "columns": [
+    {"title": "Amounts in the outer loop", "pictures": [{"kind": "array", "cells": ["2", "2", "2"]}, {"kind": "array", "cells": ["3", "3"]}, {"kind": "array", "cells": ["2", "4"], "marks": {"0": "bad", "1": "bad"}}, {"kind": "array", "cells": ["4", "2"], "marks": {"0": "bad", "1": "bad"}}], "note": "4 ways: `2 + 4` counts twice."},
+    {"title": "Coins in the outer loop", "pictures": [{"kind": "array", "cells": ["2", "2", "2"]}, {"kind": "array", "cells": ["3", "3"]}, {"kind": "array", "cells": ["2", "4"], "marks": {"0": "done", "1": "done"}}], "note": "3 ways: a 4 never comes before a 2."}
+  ]
+}

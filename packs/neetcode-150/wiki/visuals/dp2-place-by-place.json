@@ -1,0 +1,7 @@
+{
+  "caption": "`lane` above `plan`. One added letter moves all the others.",
+  "columns": [
+    {"title": "Compared place by place", "pictures": [{"kind": "array", "cells": ["l", "a", "n", "e"], "marks": {"0": "bad", "1": "bad", "2": "bad", "3": "bad"}}, {"kind": "array", "cells": ["p", "l", "a", "n"], "marks": {"0": "bad", "1": "bad", "2": "bad", "3": "bad"}}], "note": "No two letters match: 4 edits."},
+    {"title": "Letters may move", "pictures": [{"kind": "array", "cells": ["", "l", "a", "n", "e"], "marks": {"1": "done", "2": "done", "3": "done"}}, {"kind": "array", "cells": ["p", "l", "a", "n", ""], "marks": {"1": "done", "2": "done", "3": "done"}}], "note": "Add `p`, remove `e`: 2 edits."}
+  ]
+}

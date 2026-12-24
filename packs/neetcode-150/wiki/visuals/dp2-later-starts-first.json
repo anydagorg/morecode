@@ -1,0 +1,7 @@
+{
+  "caption": "A row is where a range starts. The range from 2 to 3 reads the one of 3 alone, which starts later.",
+  "columns": [
+    {"title": "First start first", "pictures": [{"kind": "table", "rows": ["2", "3", "5", "1"], "cols": ["2", "3", "5", "1"], "cells": [["6", "21", null, null], [null, null, null, null], [null, null, null, null], [null, null, null, null]], "marks": {"0,1": "now", "1,1": "bad"}}], "note": "It is still empty: 21 is too low."},
+    {"title": "Last start first", "pictures": [{"kind": "table", "rows": ["1", "5", "3", "2"], "cols": ["2", "3", "5", "1"], "cells": [[null, null, null, "5"], [null, null, "15", "20"], [null, "30", "40", "45"], ["6", "40", null, null]], "marks": {"2,1": "done", "3,1": "now"}}], "note": "It is ready: 40 is right."}
+  ]
+}
