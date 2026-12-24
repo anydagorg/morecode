@@ -10,9 +10,17 @@ decide how to get there.
 
 ![The fewest jumps to the last place, one block of places after another](visuals/fewest-jumps.json)
 
-Every place up to the furthest can be reached, as a jump may also be shorter. So the places after
-one jump form one block, and those after two jumps the next. Looking at a whole block before you
-count the jump means that no choice has to be taken back.
+## Why one number is enough
+
+![Jumps of an exact length leave a gap, and jumps that may be shorter leave none](visuals/greedy-no-gaps.json)
+
+You can reach every place up to the furthest, so its number says it all. You look at each item once:
+**O(n) time**. The space is O(1), or one entry for each different letter.
+
+> **More detail.**
+>
+> The places after one jump form one block, and those after two jumps the next. Look at a whole block
+> before you count the jump. Then no choice has to be taken back.
 
 ## The example in code
 
@@ -37,10 +45,14 @@ fewest_jumps([2, 4, 1, 1, 3, 1, 1, 1])  # 3
 - Each item pushes an end further, such as "this block must go on until the last `a`".
 - Many states are possible, and they always form one unbroken range. Then keep its two ends.
 
-When a jump has an exact length, what you can reach has gaps, and one number does not describe it:
-[fill a table](wiki:fill-a-table), or search [breadth-first](wiki:fewest-steps).
+> **More detail.**
+>
+> When a jump has an exact length, what you can reach has gaps, and one number does not describe it.
+> [Fill a table](wiki:fill-a-table), or search [breadth-first](wiki:fewest-steps).
 
 ## Template
+
+Three questions, and each keeps an end: of what you can reach, of a block, and of a range.
 
 ```python
 def can_arrive(jumps: list[int]) -> bool:
@@ -78,14 +90,10 @@ def can_balance(text: str) -> bool:
     return low == 0
 ```
 
-## Cost
-
-**O(n) time**, one look at each item. O(1) space, or one entry for each different letter.
-
 ## Common mistakes
 
-- Always jumping as far as possible. The place you land on may be a bad one: in the animation that
-  takes 4 jumps instead of 3.
+![After two jumps, the longest ones are behind the ones that look ahead](visuals/greedy-longest-jump.json)
+
 - Reading `jumps[i]` before you know that `i` can be reached.
 - Counting a jump at the last place. The loop of the animation stops one before it.
 - Letting `low` fall below 0. Fewer than no open brackets is not possible.

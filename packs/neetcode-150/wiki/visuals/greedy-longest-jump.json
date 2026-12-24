@@ -1,0 +1,7 @@
+{
+  "caption": "Where you stand after one jump, and after two. The frame is what the next jump can reach.",
+  "columns": [
+    {"title": "Always the longest jump", "pictures": [{"kind": "array", "cells": ["2", "4", "1", "1", "3", "1", "1", "1"], "window": {"first": 3, "last": 3}, "marks": {"2": "bad"}}, {"kind": "array", "cells": ["2", "4", "1", "1", "3", "1", "1", "1"], "window": {"first": 4, "last": 4}, "marks": {"3": "bad"}}], "note": "4 jumps to the last place."},
+    {"title": "To the place that reaches furthest", "pictures": [{"kind": "array", "cells": ["2", "4", "1", "1", "3", "1", "1", "1"], "window": {"first": 2, "last": 5}, "marks": {"1": "done"}}, {"kind": "array", "cells": ["2", "4", "1", "1", "3", "1", "1", "1"], "window": {"first": 5, "last": 7}, "marks": {"4": "done"}}], "note": "3 jumps to the last place."}
+  ]
+}

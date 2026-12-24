@@ -1,0 +1,7 @@
+{
+  "caption": "The largest sum of neighbours, when every number is negative.",
+  "columns": [
+    {"title": "best starts at 0", "pictures": [{"kind": "row", "cells": ["0", "0", "0", "0"], "names": ["-3", "-1", "-4", "-2"], "top": "best", "below": "number", "marks": {"3": "bad"}}], "note": "No neighbours have the sum `0`."},
+    {"title": "best starts at the first number", "pictures": [{"kind": "row", "cells": ["-3", "-1", "-1", "-1"], "names": ["-3", "-1", "-4", "-2"], "top": "best", "below": "number", "marks": {"3": "done"}}], "note": "`-1` alone is the largest sum."}
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "caption": "The tank after each place. Whoever starts later misses the fuel from before, and runs dry too.",
+  "columns": [
+    {"title": "Start at place 0", "pictures": [{"kind": "row", "cells": ["2", "7", "-1"], "names": ["2", "5", "-8"], "top": "tank", "below": "gain", "marks": {"2": "bad"}}], "note": "2 left at place 1, and still dry."},
+    {"title": "Start at place 1", "pictures": [{"kind": "row", "cells": ["", "5", "-3"], "names": ["2", "5", "-8"], "top": "tank", "below": "gain", "marks": {"2": "bad"}}], "note": "Always 2 less, so dry as well."}
+  ]
+}
