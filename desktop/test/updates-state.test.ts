@@ -7,7 +7,7 @@ import { apply, type Event, initial, type Machine } from "../src/updates/state.t
 const at = "2026-12-11T10:00:00.000Z";
 const later = "2026-12-11T14:00:00.000Z";
 const v = "0.2.1";
-/** The release found: what the card and its notes show, kept from `available` to `error`. */
+/** The release found: what the button and its notes show, kept from `available` to `error`. */
 const found: UpdateRelease = {
   version: v,
   notes: "- Lessons in parts",
@@ -86,7 +86,7 @@ describe("each row of the design's table", () => {
   });
 
   it("checking: a failed check is idle, with the last answered check's time", () => {
-    expect(reached(STATES.checking, { type: "check-failed" })).toEqual({
+    expect(reached(STATES.checking, { type: "check-failed", message: "no network" })).toEqual({
       kind: "idle",
       checkedAt: at,
     });
@@ -103,7 +103,7 @@ describe("each row of the design's table", () => {
     const others: Event[] = [
       { type: "check" },
       { type: "checked", at: later, found: null },
-      { type: "check-failed" },
+      { type: "check-failed", message: "no network" },
       { type: "progress", percent: 50, transferred: 1, total: 2 },
       { type: "downloaded" },
       { type: "download-failed", message: "no" },
@@ -219,6 +219,22 @@ describe("each row of the design's table", () => {
     expect(reached(STATES.error, { type: "check" })).toEqual({ kind: "checking" });
   });
 
+  it("error at the download: a check after it that fails comes back to it, and says why", () => {
+    const nextAfter = (event: Event) =>
+      apply(apply({ state: STATES.error, checkedAt: at }, { type: "retry" }), event);
+    const failed = nextAfter({ type: "check-failed", message: "No network" });
+    expect(failed.state).toEqual({
+      kind: "error",
+      ...found,
+      stage: "download",
+      message: "No network",
+    });
+    // Once answered, the failure is forgotten: the next failed check is silent again.
+    const idle = nextAfter({ type: "checked", at: later, found: null });
+    const next = apply(apply(idle, { type: "check" }), { type: "check-failed", message: "x" });
+    expect(next.state).toEqual({ kind: "idle", checkedAt: later });
+  });
+
   it("error at the install: Retry is ready", () => {
     expect(reached(installError, { type: "retry" })).toEqual(STATES.ready);
     expect(reached(installError, { type: "check" })).toEqual(installError);
@@ -238,7 +254,7 @@ describe("each row of the design's table", () => {
 const ALLOWED: Record<string, readonly UpdateState["kind"][]> = {
   "idle|check": ["checking"],
   "checking|checked": ["idle", "available"],
-  "checking|check-failed": ["idle"],
+  "checking|check-failed": ["idle", "error"],
   "available|download": ["downloading"],
   "downloading|progress": ["downloading"],
   "downloading|downloaded": ["ready"],
@@ -261,7 +277,7 @@ const events: fc.Arbitrary<Event> = fc.oneof(
       found: version === null ? null : { ...found, version },
     }),
   ),
-  fc.constant<Event>({ type: "check-failed" }),
+  fc.constant<Event>({ type: "check-failed", message: "no network" }),
   fc.constant<Event>({ type: "download" }),
   fc.tuple(fc.integer({ min: -10, max: 110 }), fc.nat(), fc.nat()).map(
     ([percent, transferred, total]): Event => ({
@@ -301,8 +317,12 @@ describe("any sequence of events", () => {
               const allowed = ALLOWED[`${from}|${event.type}`] ?? [];
               expect(allowed, `${from} --${event.type}--> ${to}`).toContain(to);
             }
-            // A failed check from `checking` always lands in `idle`, and shows nothing.
-            if (from === "checking" && event.type === "check-failed") expect(to).toBe("idle");
+            // A failed check lands in `idle` and shows nothing, but after a failed download, which
+            // it comes back to.
+            if (from === "checking" && event.type === "check-failed") {
+              expect(to).toBe(now.failed === undefined ? "idle" : "error");
+            }
+            if (to !== "checking") expect(next.failed).toBeUndefined();
             // `disabled` asks for nothing: only the toggle moves it.
             if (from === "disabled" && event.type !== "toggled") expect(next).toBe(now);
             // The time of the last check changes only with an answer.

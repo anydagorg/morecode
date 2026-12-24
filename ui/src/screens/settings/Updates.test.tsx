@@ -105,11 +105,7 @@ describe("each state has its line", () => {
       },
       "Downloading MoreCode 0.3.0: 40%.",
     ],
-    [
-      "ready",
-      { kind: "ready", ...release("0.3.0") },
-      "MoreCode 0.3.0 is downloaded. Use Restart to update in the sidebar.",
-    ],
+    ["ready", { kind: "ready", ...release("0.3.0") }, "MoreCode 0.3.0 is downloaded."],
     ["installing", { kind: "installing", ...release("0.3.0") }, "Installing MoreCode 0.3.0…"],
     [
       "error, download",
@@ -252,6 +248,42 @@ describe("Check now", () => {
     render(<Updates bridge={unsupported.bridge} />);
     await screen.findByText("Updates are not available for this install (no pkexec).");
     expect(checkNow().disabled).toBe(true);
+  });
+});
+
+describe("the button does the next thing", () => {
+  const one = release("0.3.0");
+  test.each<[string, UpdateState, "download" | "restart" | "retry"]>([
+    ["Download", { kind: "available", ...one }, "download"],
+    ["Restart to update", { kind: "ready", ...one }, "restart"],
+    ["Retry", { kind: "error", ...one, stage: "download", message: "no network" }, "retry"],
+  ])("%s", async (name, state, asked) => {
+    const { bridge, updates } = fakeBridge({ state });
+    render(<Updates bridge={bridge} />);
+    fireEvent.click(await screen.findByRole("button", { name }));
+    await waitFor(() => expect(updates[asked]).toHaveBeenCalledTimes(1));
+    expect(updates.check).not.toHaveBeenCalled();
+  });
+
+  test.each<[string, UpdateState]>([
+    ["Checking…", { kind: "checking" }],
+    ["Downloading 40%", { kind: "downloading", ...one, percent: 40.4, transferred: 4, total: 10 }],
+    ["Installing…", { kind: "installing", ...one }],
+  ])("%s: disabled", async (name, state) => {
+    const { bridge } = fakeBridge({ state });
+    render(<Updates bridge={bridge} />);
+    const button = await screen.findByRole<HTMLButtonElement>("button", { name });
+    expect(button.disabled).toBe(true);
+  });
+
+  test("a refused restart says why", async () => {
+    const { bridge, updates } = fakeBridge({ state: { kind: "ready", ...one } });
+    updates.restart.mockResolvedValue({ ok: false, reason: "busy", message: "" });
+    render(<Updates bridge={bridge} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Restart to update" }));
+    // When it was last checked is not known here, which is not "not yet".
+    expect(screen.queryByText(/Last checked/)).toBeNull();
+    expect(await screen.findByText("A run is going: restart when it ends")).toBeTruthy();
   });
 });
 

@@ -1,8 +1,8 @@
 # Updates
 
 How the desktop app updates itself (wave 3, from 0.2.0 on). The shell asks GitHub for a newer
-version, and downloads it when the user presses **Download**, on the update card at the foot of the
-sidebar; then it installs it when the user presses **Restart to update**. It is the one part of
+version, and downloads it when the user clicks the update button, at the foot of the
+sidebar; then it installs it when the user clicks the button again, to restart. It is the one part of
 MoreCode that goes online at run time, and only when the Settings allow it. The server, the CLI, the
 MCP server and the Docker image do not update themselves.
 
@@ -24,12 +24,13 @@ Users of 0.1.x have no updater: they install 0.2.0 by hand once, and its release
   Each one is a GitHub prerelease versioned above the last stable, and only the last 7 are kept.
   A nightly is not a release in [RELEASING.md](../RELEASING.md)'s sense: no changelog section, no
   Docker image, and `latest` does not move.
-- **UI:** an update card at the foot of the sidebar, over Settings (in the rail, one icon button;
-  on a problem, at the right end of its bar, a compact button), hidden until an update exists. A
-  check that finds a newer version only offers it: **Download** on the card downloads it, and the
-  card then shows the progress and **Restart to update**. Hovering or focusing the card shows what
-  the release changes. The UI reaches the shell through a preload bridge. Where there is no bridge
-  (a browser, Docker, `npm run dev:mock`), nothing of this renders.
+- **UI:** one round icon button at the foot of the sidebar, beside Settings (on a problem, at the
+  right end of its bar), hidden until an update exists. A check that finds a newer version only
+  offers it: a click downloads it, with the progress as a ring, and the next click restarts on it.
+  Hovering or focusing the button shows what it is doing and what the release changes. The UI
+  reaches the shell through a preload bridge. Where there is no bridge (a browser, Docker, `npm run
+  dev:mock`), nothing of this renders. (Until #622 it was a card, whose popover the page covered
+  and a click left open.)
 
 ## Where each piece lives
 
@@ -43,9 +44,8 @@ Users of 0.1.x have no updater: they install 0.2.0 by hand once, and its release
 | The .deb install | `desktop/src/updates/deb.ts` | `pkexec`, `apt-get` |
 | The bridge | `desktop/src/bridge.ts` (types, channel names), `desktop/src/preload.cts` | IPC only |
 | The UI's copy of the bridge | `ui/src/shell/desktop.ts`, with `useDesktop()` | the types, nothing of Electron |
-| The update card | `ui/src/shell/UpdateCard.tsx`, in `Sidebar.tsx` | the bridge's state |
-| The bar's button | `ui/src/shell/UpdateButton.tsx`, in `WorkspaceBar.tsx` | the bridge's state |
-| What the card and buttons share | `ui/src/shell/updates.ts` | the state, the requests, how sizes and dates are said |
+| The update button | `ui/src/shell/UpdateButton.tsx`, in `Sidebar.tsx` and `WorkspaceBar.tsx` | the bridge's state |
+| What it shares with the Settings | `ui/src/shell/updates.ts` | the state, the requests, how states, sizes and dates are said |
 | The release's notes | `ui/src/shell/UpdateNotes.tsx` | the popover, the UI's Markdown |
 | The Settings section | `ui/src/screens/settings/Updates.tsx` | the bridge's settings |
 | The manifests | `scripts/release.py manifest` | the packages of one release |
@@ -191,8 +191,9 @@ rc until the release, then takes the next minor's nightlies. That is what the rc
 | start-up | the toggle is on | `idle` |
 | any but `unsupported` | the toggle turned off | `disabled` |
 | `disabled` | the toggle turned on | `idle`, then a check |
-| `idle` | the timer, Check now, or Check on the card | `checking` |
+| `idle` | the timer, or Check now | `checking` |
 | `checking` | no newer version, or the check failed | `idle` |
+| `checking`, from a failed download | the check failed | `error`, `stage: "download"`, with why: the update stays, to be retried |
 | `checking` | a newer version | `available` |
 | `available` | **Download**, a Retry's check, or a file the cache already holds | `downloading` |
 | `downloading` | the file is whole and its sha512 matched | `ready` |
@@ -210,25 +211,25 @@ rc until the release, then takes the next minor's nightlies. That is what the rc
 `notes`, `publishedAt`, `size`, `page`), so the notes stay in reach whatever happens next. A
 transition that leaves a release keeps it; one that enters a release takes what the check found.
 
-| State | Means | The card |
+| State | Means | The button |
 |---|---|---|
 | `unsupported` | not an install this can update ([why](#which-kind-of-install)); never changes | none |
 | `disabled` | the toggle is off: no timer, no request | none |
-| `idle` | nothing to do; `checkedAt` is the last answered check | `Up to date · Check` (`Not checked yet` when `checkedAt` is null) |
-| `checking` | asking GitHub | `⟳ Checking for updates…` |
-| `available` | a newer version; nothing downloads until **Download** | **MoreCode X**, `N MB · What's new`, **Download** |
-| `downloading` | with `percent`, and `transferred` and `total` bytes | a bar filling, `Downloading · N of M MB` |
-| `ready` | the file is downloaded and its sha512 matched | `Downloaded. It takes a few seconds.`, **Restart to update** |
-| `installing` | after the click; for a .deb, the password dialog is open | **Installing…**, disabled |
-| `error` | a download or an install failed, with `stage` and a short `message` | the message in the danger colour, **Retry** (and **Release page** when there is one) |
+| `idle` | nothing to do; `checkedAt` is the last answered check | none |
+| `checking` | asking GitHub | none; after a failed download, a spinner |
+| `available` | a newer version; nothing downloads until a click | an arrow up; a click downloads |
+| `downloading` | with `percent`, and `transferred` and `total` bytes | a download icon in a ring that fills |
+| `ready` | the file is downloaded and its sha512 matched | the restart icon with a green tick; a click restarts |
+| `installing` | after the click; for a .deb, the password dialog is open | a spinner; a click does nothing |
+| `error` | a download or an install failed, with `stage` and a short `message` | a warning in the danger colour; a click retries |
 
 - **When it checks.** 10 s after the window shows, then every 4 hours, and on resume from sleep when
-  the last check is older than that. "Check now" in the Settings and **Check** on the card's idle
-  line check at once. Nothing checks in
+  the last check is older than that. "Check now" in the Settings checks at once. Nothing checks in
   `disabled`, `unsupported`, `downloading`, `ready` or `installing`.
 - **A failed check is silent.** It goes back to `idle` and logs one line to `updates.log` in the
   profile: no network, a DNS failure, a timeout, a 403 or 429 from the rate limit, or a 5xx. Only
-  a check a person asked for ("Check now" in Settings, **Check** on the card) says why it failed.
+  a check a person asked for ("Check now" in Settings, or the Retry of a download) says why it
+  failed.
 - **A failed download is not silent**, since the user asked for it: `error` with
   `stage: "download"` and **Retry**. A sha512 that does not match is such a failure, and the file is
   deleted. The next timed check also retries it, and a Retry downloads what its check finds without
@@ -453,45 +454,37 @@ declare global {
 
 ## The UI
 
-**The update card** is at the foot of the sidebar, over Settings, and holds the line, the card, the
-rail's button and the notes. On a problem, which has no sidebar, the same logic is the compact
-button at the right end of its bar ([ui.md](ui.md#the-update-button)). It renders nothing in
-`unsupported` and `disabled`, and only the idle line in `idle` and `checking` (nothing in the rail,
-which has no room for it). Everything it shows, from the moment it knows a release, sits in the
-popover's reach too.
+**The update button** (`shell/UpdateButton.tsx`) is one round icon button of 32 px: at the foot of the
+sidebar, at the right of Settings (over it in the rail), and on a problem, which has no sidebar, at
+the right end of its bar. It works as T3 Code's does. It renders nothing in `unsupported`,
+`disabled`, `idle` and `checking` (but for a Retry's check, so that it does not vanish under the
+pointer): "Check now" and the last check are in the Settings.
 
-- **The idle line**: `Up to date · Check` (`Not checked yet · Check` before the first check; the
-  last answered check is the Settings' "Last checked"). **Check** checks at once. A check from the
-  card that found nothing says `✓ MoreCode X is the latest` for 3 s; one that failed says
-  `Could not check: <why>` for 5 s, then the idle line returns. A check the timer started says
-  nothing, as now.
-- **The card**, from `available` on: **MoreCode X**, then by state:
-  - `available`: `N MB · What's new` and a primary **Download**. Nothing downloads until the click.
-  - `downloading`: a bar filling to `percent`, and `Downloading · N of M MB` from `transferred` and
-    `total`, rising with the shell (the percentage alone while the total is not yet known).
-  - `ready`: `Downloaded. It takes a few seconds.` and **Restart to update**. On `busy` or
-    `cancelled` a short message shows under the card for a few seconds, and the button stays.
-  - `installing`: **Installing…**, disabled.
-  - `error`: the short message in the danger colour, **Retry** (a download error downloads again; an
-    install error goes back to `ready`), and a **Release page** link when the shell gives one,
-    which opens it in the system browser.
-- **The notes**: hovering or focusing the card, or a click on **What's new**, shows a popover beside
-  it — **What's new in X**, `Released <day> · <size>`, the release's `notes` as Markdown (the UI's
-  own component; no raw HTML), and **All the notes on the release page**, outside the app. A nightly
-  shows its commit list under **Changes since the last nightly**; a release with none says so.
-  Escape, or leaving the card and the popover, closes it. It is in the tab order after the card's
-  own elements, so the keyboard reaches it, and it stays open while the focus is in it.
-- **The rail** (the sidebar under 900 px of window): one icon button in the foot over Settings — a
-  dot for `available`, the filling ring for `downloading`, the restart icon for `ready`, the spinner
-  for `installing`, the warning for `error`. Its title and its accessible name say the state, and
-  its popover is the same as the card's. A refused restart is said beside the rail's foot (`position:
-  fixed`), as the rail clips what overflows it.
-- **The bar's button** (`WorkspaceBar`): `Update X` for `available` (its click is the Download), the
-  percentage over a filling background while it downloads, `Restart` for `ready`, `Installing…`
-  disabled, `Retry` for `error`, with the same popover below it and the error's message beside it.
+- **The icon says the state**, as in [the table](#the-state-machine), and the accessible name says it
+  in words with what a click does ("MoreCode X is downloaded. Restart to update").
+- **A click does the next thing**: Download, then Restart, or Retry (a download error downloads
+  again; an install error goes back to `ready`). There is no question before a restart: a run that is
+  going refuses it, drafts are saved, and a .deb asks for the password.
+- **It is the same element in every state**, `aria-disabled` rather than `disabled` when a click does
+  nothing, so a click never takes the focus or the pointer away from it.
+- **The popover** (`shell/UpdateNotes.tsx`) shows 300 ms after the pointer rests on the button, or as
+  soon as the keyboard's focus is on it: what is going on and what a click does ("Update available.
+  Click to download."), `X · <day> · <size>` or `X · N of M MB`, an error's message, the release's
+  `notes` as Markdown (the UI's own component; no raw HTML; a nightly shows its commits under
+  **Changes since the last nightly**; a release with none says so), and **See the release on
+  GitHub**, outside the app (**Install it by hand from GitHub** when the shell gives an error's
+  `releasePage`).
+  - It is a native `popover="manual"`, drawn in the browser's top layer: neither the sidebar nor the page
+    can cut or cover it. It is over the button (beside it in the rail, below it in the bar), never
+    outside the window, at most 420 px high, and its notes scroll.
+  - It closes 150 ms after the pointer leaves the button and the popover, on Escape from anywhere, when
+    the focus leaves, and when the window loses the focus. **A click neither opens it nor keeps it
+    open**: only focus the browser shows (`:focus-visible`) counts.
+- **What it says by itself**: a refused restart (`busy`, `cancelled`) and a failure that has just come
+  open the popover for 5 s, without the release's notes unless it is hovered.
 
 All of it takes its colours from `--mc-*` variables only. The one motion, the spinner and the ring,
-is stilled under `prefers-reduced-motion` ([ui.md](ui.md#the-update-button)).
+is stilled under `prefers-reduced-motion`.
 
 **Settings** has an **Updates** section between Your progress and Advanced, shown only with the
 bridge (`screens/settings/Updates.tsx`):
@@ -503,9 +496,9 @@ bridge (`screens/settings/Updates.tsx`):
   back to Stable keeps this version until a stable one is newer";
 - **MoreCode up to date?**, with "Version X. Last checked …" and **Check now**, whose answer ("Up to
   date", the version found, or why the check failed) follows; an install error with a release page
-  also links it;
-- one line on what the shell is doing, and why updates are `unsupported` when they are. When an
-  update is ready it says to use **Restart to update**, in the sidebar.
+  also links it. The button is the next thing to do, as the sidebar's is: **Check now**,
+  **Download**, `Downloading N%`, **Restart to update**, `Installing…` or **Retry**;
+- one line on what the shell is doing, and why updates are `unsupported` when they are.
 
 ## Release assets and manifests
 
@@ -630,8 +623,8 @@ CI job that talks to GitHub for updates.
   click; a wrong sha512 is an `error`; with the toggle off the server sees no request.
 - **The bridge:** a test that `ui/src/shell/desktop.ts` and `desktop/src/bridge.ts` are the same, and
   that a handler refuses another frame and a malformed argument.
-- **UI (Vitest):** the idle line, the card in each state, the rail's and the bar's buttons, and the
-  notes by hover and by keyboard, each with a fake bridge, none without one, and an install error's
+- **UI (Vitest):** the button in each state and through each change, when its popover opens and
+  closes, each with a fake bridge, none without one, and an install error's
   release page as a link; the Settings section, its toggle and channel; neither in the mock API.
 - **The update smoke test** (`desktop/scripts/update-smoke.sh` and `update-smoke.mjs`, in
   `package.yml` after `package-smoke.sh`; [desktop.md](desktop.md#trying-the-updates)): the built

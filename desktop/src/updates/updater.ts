@@ -305,7 +305,7 @@ export interface Options {
   readonly unsupported: string | null;
   /** electron-updater's cache, which holds `CACHE_NAME`. */
   readonly cache: string;
-  /** The package this install downloads, whose size the card shows; the AppImage when not said. */
+  /** The package this install downloads, whose size the popover shows; the AppImage when not said. */
   readonly packageType?: PackageType;
   /** Makes electron-updater's updater, `prepare`d. Called once, at the first check. */
   readonly engine: () => AppUpdater;
@@ -621,7 +621,7 @@ export class Updater implements UpdatesPort {
       if (!current()) return answer();
       const message = checkFailure(error);
       this.#log(`check failed: ${message}`);
-      this.#emit({ type: "check-failed" });
+      this.#emit({ type: "check-failed", message: `The download failed: ${message}` });
       return { ok: false, message };
     } finally {
       if (this.#abort === abort) this.#abort = null;

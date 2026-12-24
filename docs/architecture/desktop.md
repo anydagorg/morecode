@@ -316,8 +316,8 @@ On Ubuntu 24.04 and later, use the .deb.
 The app updates itself from 0.2.0 on ([updates.md](updates.md)). An install from the .deb is
 recognised by its resources in `/opt/MoreCode/resources`, `dpkg-query -W morecode-desktop` naming
 the running version, and `/usr/bin/pkexec`; without `pkexec` the Settings say updates are
-unavailable. The new .deb downloads on the update card's **Download**, as the AppImage does.
-**Restart to update** then:
+unavailable. The new .deb downloads on a click on the update button, as the AppImage does.
+The next click, **Restart to update**, then:
 
 1. copies it into a new folder of `$TMPDIR` (`/tmp`) that only you can write, and checks its sha512
    against the release's manifest once more;

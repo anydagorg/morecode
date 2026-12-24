@@ -389,7 +389,7 @@ describe("a .deb update, through the updater", () => {
     const served = feed.publish("v0.2.1");
     const { updater, cache, relaunched } = rig("0.2.0", stand);
     await updater.check();
-    // The size the card shows is the .deb's, not the AppImage's.
+    // The size the popover shows is the .deb's, not the AppImage's.
     const size = readFileSync(join(dirname(served.appImage), `MoreCode-0.2.1-${deb}.deb`)).length;
     expect(await until(updater, "available")).toMatchObject({
       kind: "available",

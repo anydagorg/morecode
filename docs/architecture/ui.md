@@ -186,7 +186,8 @@ Both work **only with the [desktop bridge](desktop.md#the-bridge)** (`useDesktop
   (S12; `useDueCount` in `shell/useDueCount.ts`). It has " due today" for a screen reader, and is not
   drawn at 0.
 - **A row per subject**, under a 1 px line: [below](#a-row-per-subject).
-- **At the foot**, the [update button](#the-update-button), then **Settings**, a link to the
+- **At the foot**, one row: **Settings**, then the [update button](#the-update-button) at its right,
+  when there is an update (in the rail, the button over Settings). Settings is a link to the
   [page](#settings), lit (`aria-current="page"`) on `#/settings`. It opens no panel: the
   [quick panel](#the-quick-panel) is the problem bar's.
 
@@ -213,9 +214,8 @@ there is Algorithms' row alone, so there is always a way to the problems.
   `LOOKS` gives it an icon of its own.
 - **A short window.** Up to 640 px high everything is a little tighter (`@media (max-height: 640px)`
   in `Sidebar.css`: items of 25 px, 30 px in the rail, less space around), so that six subjects fit a
-  window 460 px high at every text size, and beside the update card at its highest at up to 100%. At
-  150% with that card they do not: the foot is `position: sticky`, so Settings is still in view and
-  the rows scroll under it.
+  window 460 px high at every text size, with the update button or without. With more, the foot is
+  `position: sticky`, so Settings is still in view and the rows scroll under it.
 
 `shell/Subjects.test.tsx` holds the rows and their order, the lit one, the tab a row opens, also after
 a restart, and that a third subject, known to the UI or not, adds one row and one page;
@@ -486,41 +486,14 @@ on the chevron and Enter on the name open the link's address, that a fold is not
 and that every point of a second link's cell is that link's, which Tab reaches after the row's; and,
 at 480 px too, that the step's tooltip shows by the pointer and by the keyboard, whole and over all else.
 
-## The update card
+## The update button
 
-`shell/UpdateCard.tsx`, at the foot of the [sidebar](#the-sidebar) above Settings, and
-`shell/UpdateButton.tsx`, on a problem the last item of its bar, after Settings. They show what the
-[bridge](desktop.md#the-bridge) says: `state()` once, then each `onState`; `shell/updates.ts` holds
-what they share. What each state looks like is in [updates.md](updates.md#the-ui). Without a bridge
-they render nothing, and so do `unsupported` and `disabled`.
-
-- **The idle line** in the sidebar: `Up to date · Check`, a link-style button that checks at once.
-  A check from it that found nothing says the version is the latest for 3 s; one that failed says
-  why for 5 s, then the line returns. A check the timer started says nothing. The rail shows no
-  line: it has no room.
-- **The card** takes over from `available`: the version, **Download** (a primary button), and, while
-  it downloads, a bar filling to `percent` with `N of M MB` from `transferred` and `total`. Nothing
-  downloads until the click. In `ready` it is **Restart to update**; in `installing`, disabled; in
-  `error`, the short message in the danger colour and **Retry**, with a **Release page** link when
-  the shell gives one, which opens outside the app.
-- **The notes** (`shell/UpdateNotes.tsx`): hovering or focusing the card, or a click on **What's
-  new**, shows a popover beside it — **What's new in X**, `Released <day> · <size>`, the release's
-  notes as Markdown (the same component the lessons use; no raw HTML), and a link to the release
-  page. Escape, or leaving the card and the popover, closes it. It sits after the card's own
-  elements, so it is in the tab order after them, and the focus can cross to it.
-- **The rail** (under 900 px of window, the sidebar's own breakpoint): one icon button in the foot
-  over Settings, with a dot for `available`, the filling ring for `downloading`, the restart icon
-  for `ready`. Its title and accessible name say the state; its popover is the same as the card's.
-  A refused restart (`busy`, `cancelled`, `failed`) is said beside the rail's foot, over the screen
-  (`position: fixed`), as the rail clips what overflows it. The text is kept apart from the state,
-  so it survives `ready` → `installing` → `ready`, whichever of the answer and the change arrives
-  first.
-- **The bar's button**: `Update X` for `available`, the percentage over a filling background while
-  it downloads, `Restart` for `ready`, `Installing…` disabled, `Retry` for `error`, with the error's
-  message beside it and the same popover below it. It takes only the width it is given: a long
-  error is cut, with the whole of it in the tooltip.
-- Wherever the popover is, its spinner and ring stand still under `prefers-reduced-motion`
-  (`.mc-spin` in `shell.css`).
+`shell/UpdateButton.tsx`, at the foot of the [sidebar](#the-sidebar) beside Settings
+(`placement="over"`), and on a problem the last item of its bar, after Settings
+(`placement="below"`). It shows what the [bridge](desktop.md#the-bridge) says: `state()` once, then each
+`onState`; `shell/updates.ts` holds what it shares with the Settings. What each state looks like, what
+a click does and when the popover (`shell/UpdateNotes.tsx`) is open are in
+[updates.md](updates.md#the-ui). Without a bridge it renders nothing, and so it does without an update.
 
 ## The sandbox notice
 
