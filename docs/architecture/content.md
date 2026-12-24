@@ -58,7 +58,7 @@ which are also their `topics`. `NOTICE` credits the sources with their licences.
 ## The System design pack
 
 `packs/system-design-core/` is the shipped System design pack (`subject = "system-design"`, no
-`problems/`). Its learning path, `roadmaps/system-design.toml`, has one topic, **Foundations**, with
+`problems/`). Its learning path, `roadmaps/system-design.toml`, has two topics. **Foundations** has
 11 wiki parts, a deck and ten quizzes:
 
 | Order | Page | Title |
@@ -75,9 +75,19 @@ which are also their `topics`. `NOTICE` credits the sources with their licences.
 | 9 | `back-of-the-envelope` | Back-of-the-envelope estimation |
 | 10 | `interview-guide` | The interview guide |
 
+**Case studies** comes after it: whole designs, each worked through as in an interview
+([how to write one](#writing-a-case-study)). More come a few at a time, in this table's order:
+
+| Order | Page | Title |
+|---|---|---|
+| overview | `case-studies` | Case studies |
+| 1 | `design-url-shortener` | Design a URL shortener |
+
 - `cards/foundations.toml` is the deck of 50 cards, five for each of the ten ordered parts, each
   naming its part.
 - `quizzes/foundations-*.toml` are ten quizzes, one per part, five questions each on Foundations.
+- `cards/case-studies.toml` has five cards for each design (their ids start with `case-`), and
+  `quizzes/case-*.toml` one quiz of five questions for each.
 - The pack is named `system-design-core` because `testdata/dev-packs/system-design` holds the name
   `system-design`, which a pack of `packs/` may not reuse. Slugs are unique across packs, so a name
   the sample pack already uses is changed here: the wiki pages `caching-basics` and
@@ -90,9 +100,10 @@ which are also their `topics`. `NOTICE` credits the sources with their licences.
   The sources of the pictures are in `content/system-design-core/wiki/`.
 - The prose comes from the maintainer's own notes and supplementary notes; no third-party
   attribution is needed, and the pack has no `NOTICE`.
-- `crates/morecode-judge/tests/system_design_pack.rs` holds this shape: the pack validates, the
-  eleven parts have one overview and orders 1 to 10, the deck has fifty cards grouped five per
-  part, and the ten quizzes have five questions each with one right choice and a part.
+- `crates/morecode-judge/tests/system_design_pack.rs` holds this shape: the pack validates; a topic
+  has one overview, parts in order, one deck with five cards per part, and a quiz per part of five
+  questions, each with one right choice and a part; Foundations has ten parts after its overview;
+  and a case study has its six headings and is listed in `case-studies.md`.
 
 ### Writing a System design lesson
 
@@ -139,6 +150,24 @@ other names of a thing go missing first.
 `cargo run -p morecode -- pack check packs/system-design-core`, which finds what is drawn over something
 else. Then look at it in the app at 390, 1440 and 2560 px, light and dark, let every animation play,
 and look at the last step of each.
+
+### Writing a case study
+
+A case study is a lesson in pictures, so all of the above holds. Read `design-url-shortener` first.
+What is its own:
+
+- **The same six headings, in this order**, which a test holds: Functional requirements,
+  Non-functional requirements, Core entities, API design, High-level design, Deep dives. `###`
+  headings go inside the last two only, and the last deep dive is "The whole design".
+- **One made-up example with its numbers** runs through the page, its pictures, its cards and its
+  quiz. The traffic is an assumption and reads as one. A limit, a price or a behaviour of a real
+  product is checked against its official documentation.
+- **A choice comes with its reason and its cost**, next to the other option when there is a real one.
+- **It links to Foundations** (`wiki:caching-basics`) instead of teaching the part again.
+- **11 to 13 pictures, 700 to 800 words** that a reader sees before they unfold anything.
+- **Our own words and pictures.** Other people's write-ups are read for facts only.
+- It brings five cards in `cards/case-studies.toml`, a quiz of five questions in
+  `quizzes/case-<name>.toml`, its line in `case-studies.md` and its row in the table above.
 
 ## The sample pack
 
@@ -1321,8 +1350,8 @@ drops a `part` no pack has. A quiz is practice only: it never changes a topic's 
 comes back in Review ([core](core.md#quizzes)); 8 of 10 (80 %) or more passes.
 
 The sample pack's [`choosing-a-cache`](../../testdata/dev-packs/system-design/quizzes/choosing-a-cache.toml)
-is a whole quiz. The shipped pack's ten quizzes are its `quizzes/foundations-*.toml` files, each
-five questions on a part of Foundations.
+is a whole quiz. The shipped pack's quizzes are five questions each on one part: its
+`quizzes/foundations-*.toml` on the parts of Foundations, its `quizzes/case-*.toml` on the designs.
 
 ### Validation
 

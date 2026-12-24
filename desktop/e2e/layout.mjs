@@ -444,7 +444,9 @@ async function withLongNames(page) {
   await answer("/api/problems", (problems) => rename(0, problems));
   // Each is on its topic by the topic's name, as the path has it below.
   await answer("/api/quizzes", (quizzes) =>
-    rename(0, quizzes).map((quiz) => ({ ...quiz, topic: DECK })),
+    rename(0, quizzes).map((quiz) =>
+      quiz.topic === "Foundations" ? { ...quiz, topic: DECK } : quiz,
+    ),
   );
   await answer("/api/path", (path) => {
     if (path.topics[0]?.slug === "foundations") {
@@ -455,7 +457,7 @@ async function withLongNames(page) {
   await answer("/api/decks", (decks) =>
     decks.map((deck) => ({
       ...deck,
-      name: DECK,
+      name: deck.topic === "foundations" ? DECK : deck.name,
       parts: rename(0, deck.parts).map((part) => ({ ...part, due: 1 })),
     })),
   );

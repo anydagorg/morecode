@@ -1822,6 +1822,14 @@ fn subjects_list_algorithms_alone_without_the_sample_pack() {
     assert_eq!(refused["code"], "unknown_subject");
 }
 
+/// How many pages a pack's `wiki/` holds.
+fn pages_in(wiki: &Path) -> usize {
+    std::fs::read_dir(wiki)
+        .unwrap()
+        .filter(|entry| entry.as_ref().unwrap().path().extension() == Some("md".as_ref()))
+        .count()
+}
+
 /// A debug build, with no `$MORECODE_PACKS`, loads the checkout's packs and its sample pack.
 #[test]
 fn a_debug_build_teaches_system_design_from_the_shipped_pack_and_the_sample_pack() {
@@ -1844,9 +1852,15 @@ fn a_debug_build_teaches_system_design_from_the_shipped_pack_and_the_sample_pack
         subjects[1]["packs"],
         json!(["system-design-core", "system-design"])
     );
+    // Every page of both packs, however many the shipped one has by now.
+    let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let shipped = pages_in(&checkout.join("packs/system-design-core/wiki"));
+    let count = shipped + pages_in(&checkout.join("testdata/dev-packs/system-design/wiki"));
     contains(
         &run(&["subjects"]),
-        &["\n  System design  system-design  0 of 1 topics done, 0 of 22 pages read"],
+        &[&format!(
+            "\n  System design  system-design  0 of 2 topics done, 0 of {count} pages read"
+        )],
     );
 
     // The bundled pack's path comes before the sample pack's.
@@ -1854,14 +1868,16 @@ fn a_debug_build_teaches_system_design_from_the_shipped_pack_and_the_sample_pack
     contains(
         &path,
         &[
-            "  Learning path of System design: 0 of 1 topics done, now 1. Foundations",
+            "  Learning path of System design: 0 of 2 topics done, now 1. Foundations",
             "\n\n  Foundations\n",
-            "1. Foundations  not started  lesson not read",
+            "1. Foundations   not started  lesson not read",
+            "\n\n  Case studies\n",
+            "2. Case studies  not started  lesson not read",
         ],
     );
     let pages: Value =
         serde_json::from_str(&run(&["wiki", "--subject", "system-design", "--json"])).unwrap();
-    assert_eq!(pages.as_array().unwrap().len(), 22);
+    assert_eq!(pages.as_array().unwrap().len(), count);
     assert_eq!(pages[0]["subject"], "system-design");
     assert_eq!(pages[0]["slug"], "foundations");
     // Left out, the subject is Algorithms.

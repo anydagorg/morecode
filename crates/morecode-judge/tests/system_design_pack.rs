@@ -1,5 +1,5 @@
-//! The shipped System design pack (`packs/system-design-core/`): Foundations, its lesson parts, deck
-//! and quizzes, as `docs/architecture/content.md` describes them.
+//! The shipped System design pack (`packs/system-design-core/`): Foundations and the case studies,
+//! their lesson parts, decks and quizzes, as `docs/architecture/content.md` describes them.
 
 use std::path::{Path, PathBuf};
 
@@ -19,7 +19,7 @@ fn the_pack_is_valid_and_teaches_system_design_from_lessons() {
 }
 
 #[test]
-fn foundations_has_eleven_parts_a_deck_of_fifty_cards_and_ten_quizzes() {
+fn the_path_is_foundations_then_the_case_studies() {
     let pack = pack::load(&dir()).expect("the System design pack loads");
     let [path] = &pack.roadmaps[..] else {
         panic!("one learning path, not {}", pack.roadmaps.len());
@@ -30,58 +30,91 @@ fn foundations_has_eleven_parts_a_deck_of_fifty_cards_and_ten_quizzes() {
         .iter()
         .map(|t| t.name.as_str())
         .collect();
-    assert_eq!(topics, ["Foundations"]);
+    assert_eq!(topics, ["Foundations", "Case studies"]);
+}
 
-    let parts: Vec<&pack::WikiPage> = pack
+#[test]
+fn foundations_has_ten_parts_after_its_overview() {
+    let pack = pack::load(&dir()).expect("the System design pack loads");
+    assert_eq!(a_topic(&pack, "Foundations", "foundations"), 10);
+}
+
+/// What every case study goes through, in the order of an interview.
+const STEPS: [&str; 6] = [
+    "Functional requirements",
+    "Non-functional requirements",
+    "Core entities",
+    "API design",
+    "High-level design",
+    "Deep dives",
+];
+
+#[test]
+fn every_case_study_has_the_six_steps_of_an_interview() {
+    let pack = pack::load(&dir()).expect("the System design pack loads");
+    assert!(a_topic(&pack, "Case studies", "case-studies") >= 1);
+    let overview = pack
         .wiki
         .iter()
-        .filter(|page| {
-            page.topics
-                .first()
-                .is_some_and(|topic| topic == "Foundations")
-        })
-        .collect();
-    assert_eq!(parts.len(), 11);
-    let overviews: Vec<_> = parts
+        .find(|page| page.slug == "case-studies")
+        .expect("the overview");
+    let designs = pack
+        .wiki
         .iter()
-        .filter(|page| page.overview.is_some())
-        .collect();
-    assert_eq!(overviews.len(), 1);
-    assert_eq!(overviews[0].slug, "foundations");
-    assert!(overviews[0].order.is_none());
-    let mut orders: Vec<u32> = parts.iter().filter_map(|page| page.order).collect();
-    orders.sort();
-    assert_eq!(orders, (1..=10).collect::<Vec<_>>());
-
-    let [deck] = &pack.decks[..] else {
-        panic!("one deck, not {}", pack.decks.len());
-    };
-    assert_eq!(
-        (deck.slug.as_str(), deck.topic.as_str()),
-        ("foundations", "Foundations")
-    );
-    assert_eq!(deck.cards.len(), 50);
-    for card in &deck.cards {
-        let part = card.part.as_deref().expect("every card names its part");
+        .filter(|page| page.topics == ["Case studies"] && page.overview.is_none());
+    for page in designs {
+        let steps: Vec<&str> = page
+            .body
+            .lines()
+            .filter_map(|line| line.strip_prefix("## "))
+            .collect();
+        assert_eq!(steps, STEPS, "{}.md", page.slug);
         assert!(
-            parts.iter().any(|page| page.slug == part),
-            "`{}` is no part of Foundations",
-            card.id
+            overview.body.contains(&format!("](wiki:{})", page.slug)),
+            "case-studies.md does not list {}",
+            page.slug
         );
     }
+}
+
+/// A topic is an overview and parts in order, with five cards and a quiz of five questions for each
+/// part. Returns how many parts there are after the overview.
+fn a_topic(pack: &pack::Pack, topic: &str, overview: &str) -> usize {
+    let (overviews, mut parts): (Vec<&pack::WikiPage>, Vec<&pack::WikiPage>) = pack
+        .wiki
+        .iter()
+        .filter(|page| page.topics.first().is_some_and(|name| name == topic))
+        .partition(|page| page.overview.is_some());
+    let [first] = overviews[..] else {
+        panic!("one overview of {topic}, not {}", overviews.len());
+    };
+    assert_eq!((first.slug.as_str(), first.order), (overview, None));
+    parts.sort_by_key(|page| page.order);
+    let orders: Vec<_> = parts.iter().filter_map(|page| page.order).collect();
+    assert_eq!(orders, (1..=parts.len() as u32).collect::<Vec<_>>());
+
+    let decks: Vec<_> = pack.decks.iter().filter(|d| d.topic == topic).collect();
+    let [deck] = decks[..] else {
+        panic!("one deck of {topic}, not {}", decks.len());
+    };
+    assert_eq!(deck.slug, overview);
+    let quizzes: Vec<_> = pack
+        .quizzes
+        .iter()
+        .filter(|file| file.quiz.topic == topic)
+        .collect();
+    assert_eq!(quizzes.len(), parts.len());
+    // Each card and each question names a part, and these are all of them.
+    assert_eq!(deck.cards.len(), 5 * parts.len());
     for page in &parts {
         let cards = deck
             .cards
             .iter()
             .filter(|card| card.part.as_deref() == Some(page.slug.as_str()))
             .count();
-        let want = if page.overview.is_some() { 0 } else { 5 };
-        assert_eq!(cards, want, "{}: {cards} cards", page.slug);
+        assert_eq!(cards, 5, "{}: {cards} cards", page.slug);
     }
-
-    assert_eq!(pack.quizzes.len(), 10);
-    for file in &pack.quizzes {
-        assert_eq!(file.quiz.topic, "Foundations");
+    for file in quizzes {
         assert_eq!(file.quiz.questions.len(), 5, "{}", file.slug);
         for question in &file.quiz.questions {
             assert!((2..=6).contains(&question.choices.len()));
@@ -91,11 +124,12 @@ fn foundations_has_eleven_parts_a_deck_of_fifty_cards_and_ten_quizzes() {
                 .expect("every question links to its part");
             assert!(
                 parts.iter().any(|page| page.slug == part),
-                "{}: `{part}` is no part of Foundations",
+                "{}: `{part}` is no part of {topic}",
                 file.slug
             );
         }
     }
+    parts.len()
 }
 
 /// About three lines of the lesson's column on a laptop, 760 px wide.

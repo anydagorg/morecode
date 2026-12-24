@@ -817,8 +817,11 @@ try {
       );
       const design = subjects.find(({ id }) => id === "system-design");
       assert.deepEqual(design.packs, ["system-design-core"]);
-      assert.equal(design.topics, 1);
-      assert.equal(design.pages, 11);
+      assert.equal(design.topics, 2);
+      const written = (folder, end) =>
+        readdirSync(join(repo, "packs/system-design-core", folder)).filter((f) => f.endsWith(end));
+      const shipped = written("wiki", ".md");
+      assert.equal(design.pages, shipped.length);
 
       const wiki = spawnSync(command, ["--json", "wiki", "--subject", "system-design"], {
         env: commandEnv,
@@ -827,14 +830,14 @@ try {
       });
       assert.equal(wiki.status, 0, `morecode wiki --subject system-design: ${wiki.stderr}`);
       const pages = JSON.parse(wiki.stdout);
-      assert.equal(pages.length, 11);
+      assert.equal(pages.length, shipped.length);
       assert.equal(pages[0].slug, "foundations");
       assert(
         !pages.some(({ slug }) => slug === "requirements"),
         "the sample pack is in a release build",
       );
 
-      // The ten shipped quizzes, and not the sample pack's.
+      // The shipped quizzes, and not the sample pack's.
       const quizzes = spawnSync(command, ["--json", "quizzes", "--subject", "system-design"], {
         env: commandEnv,
         encoding: "utf8",
@@ -842,8 +845,10 @@ try {
       });
       assert.equal(quizzes.status, 0, `morecode quizzes: ${quizzes.stderr}`);
       const listed = JSON.parse(quizzes.stdout);
-      assert.equal(listed.length, 10);
-      assert(listed.every(({ slug }) => slug.startsWith("foundations-")));
+      assert.deepEqual(
+        listed.map(({ slug }) => `${slug}.toml`).sort(),
+        written("quizzes", ".toml").sort(),
+      );
     },
   );
 
@@ -992,9 +997,12 @@ try {
     const path = (await api("/api/path?subject=system-design")).body;
     assert.deepEqual(
       path.topics.map((one) => one.name),
-      ["Foundations"],
+      ["Foundations", "Case studies"],
     );
     const [foundations] = path.topics;
+    // The numbers of the whole subject count the case studies too, however many there are by now.
+    const allCards = path.topics.reduce((sum, topic) => sum + topic.cards, 0);
+    const allQuizzes = (await api("/api/quizzes?subject=system-design")).body.length;
     assert.equal(foundations.lesson.parts.length, 11);
     assert.equal(foundations.cards, 50);
 
@@ -1098,7 +1106,7 @@ try {
     await main.getByRole("tab", { name: "Cards & quizzes 1 due", selected: true }).waitFor();
     await main.locator(".mc-list-table").waitFor();
     const line = await main.locator(".mc-cards-line").textContent();
-    assert.equal(line, "1 of 50 cards known · 0 of 10 quizzes passed");
+    assert.equal(line, `1 of ${allCards} cards known · 0 of ${allQuizzes} quizzes passed`);
     await main.getByRole("link", { name: "Study the 1 due" }).waitFor();
     // One list: Foundations folds open into its parts, each with its quiz on its row (C4).
     await main.getByRole("link", { name: "Foundations, flashcards, 1 due, study" }).waitFor();
@@ -1124,7 +1132,7 @@ try {
     assert.equal(await quiz.getByRole("img", { name: "Passed" }).count(), 1);
     assert.equal(
       await main.locator(".mc-cards-line").textContent(),
-      "1 of 50 cards known · 1 of 10 quizzes passed",
+      `1 of ${allCards} cards known · 1 of ${allQuizzes} quizzes passed`,
     );
 
     // Review has the Foundations deck as one due row, under its subject; answer its card right.
@@ -1145,7 +1153,7 @@ try {
     await sidebar("Today").click();
     await homeShown(page);
     const numbers = main.getByRole("list", { name: "Your numbers" });
-    await numbers.filter({ hasText: "of 50 cards known" }).waitFor();
+    await numbers.filter({ hasText: `of ${allCards} cards known` }).waitFor();
     await main.getByText("Continue Foundations", { exact: true }).waitFor();
   });
 
