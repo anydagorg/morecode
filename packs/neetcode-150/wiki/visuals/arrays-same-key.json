@@ -1,0 +1,7 @@
+{
+  "caption": "The letters of `pot` and `top` differ only in their order, and sorting takes that away.",
+  "columns": [
+    {"title": "Three words", "pictures": [{"kind": "array", "cells": ["p", "o", "t"]}, {"kind": "array", "cells": ["t", "o", "p"]}, {"kind": "array", "cells": ["a", "r", "m"]}], "note": "No two are equal."},
+    {"title": "Their keys: the letters sorted", "pictures": [{"kind": "array", "cells": ["o", "p", "t"], "marks": {"0": "done", "1": "done", "2": "done"}}, {"kind": "array", "cells": ["o", "p", "t"], "marks": {"0": "done", "1": "done", "2": "done"}}, {"kind": "array", "cells": ["a", "m", "r"]}], "note": "The first two are equal: `opt`."}
+  ]
+}

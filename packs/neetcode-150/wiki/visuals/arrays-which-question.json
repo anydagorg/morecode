@@ -1,0 +1,8 @@
+{
+  "caption": "Find the picture that looks like your question.",
+  "columns": [
+    {"title": "Look up what you need", "pictures": [{"kind": "array", "cells": ["", "", "", "", "", ""], "marks": {"1": "done", "2": "now"}}, {"kind": "array", "cells": ["", "", "", "", "", ""], "marks": {"0": "done", "4": "now"}}, {"kind": "array", "cells": ["", "", "", "", "", ""], "marks": {"3": "done", "5": "now"}}], "note": "Has the one it needs come by before?"},
+    {"title": "Counting and grouping", "pictures": [{"kind": "array", "cells": ["", "", "", "", "", ""], "marks": {"0": "done", "3": "done", "5": "done"}}, {"kind": "array", "cells": ["", "", "", "", "", ""], "marks": {"1": "done", "4": "done"}}, {"kind": "array", "cells": ["", "", "", "", "", ""], "marks": {"2": "done"}}], "note": "Which belong together, and how many are there?"},
+    {"title": "Prefix sums", "pictures": [{"kind": "array", "cells": ["", "", "", "", "", ""], "window": {"first": 0, "last": 4}}, {"kind": "array", "cells": ["", "", "", "", "", ""], "window": {"first": 0, "last": 1}}, {"kind": "array", "cells": ["", "", "", "", "", ""], "window": {"first": 2, "last": 4}, "marks": {"2": "done", "3": "done", "4": "done"}}], "note": "A stretch: one total minus an earlier one."}
+  ]
+}
