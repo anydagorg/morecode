@@ -1112,7 +1112,8 @@ try {
     await main.getByRole("link", { name: "Foundations, flashcards, 1 due, study" }).waitFor();
     await main.getByRole("button", { name: "Show the parts of Foundations" }).click();
     await main.getByRole("link", { name: "Quiz: Caching, not taken" }).waitFor();
-    assert.equal(await main.getByRole("link", { name: /^Quiz: / }).count(), 10);
+    const inParts = main.locator(".mc-cards-part").getByRole("link", { name: /^Quiz: / });
+    assert.equal(await inParts.count(), 10);
     await main.getByRole("link", { name: "Quiz: Caching, not taken" }).click();
     for (const [at, letter] of ["a", "c", "b", "d", "a"].entries()) {
       await position.filter({ hasText: `${at + 1} of 5` }).waitFor();
