@@ -1,0 +1,6 @@
+{
+  "caption": "10M players a day, 5 races each, 2 looks a race. The peak is 10 times higher.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "Results a second", "value": 578.7037037037037, "text": "600", "icon": "server"}, {"name": "Results at the peak", "value": 6000, "text": "6,000", "icon": "server"}, {"name": "Looks at the peak", "value": 12000, "text": "12,000", "icon": "phone", "mark": "now"}]}]}
+  ]
+}

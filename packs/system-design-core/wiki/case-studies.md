@@ -26,3 +26,5 @@ Each case study is one interview question, answered from start to finish. They a
 - [Design a key-value store](wiki:design-key-value-store): copies on several machines, and what to do when they disagree.
 - [Design a ticket booking service](wiki:design-ticket-booking): a seat held while someone pays, and far more people than seats.
 - [Design a hotel reservation service](wiki:design-hotel-reservation): several nights or none, and two guests for the last room.
+- [Design an online judge](wiki:design-online-judge): programs from strangers, and a crowd at the end of a contest.
+- [Design a gaming leaderboard](wiki:design-gaming-leaderboard): the place of one player among 30 million.

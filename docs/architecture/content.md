@@ -88,6 +88,8 @@ which are also their `topics`. `NOTICE` credits the sources with their licences.
 | 5 | `design-key-value-store` | Design a key-value store |
 | 6 | `design-ticket-booking` | Design a ticket booking service |
 | 7 | `design-hotel-reservation` | Design a hotel reservation service |
+| 8 | `design-online-judge` | Design an online judge |
+| 9 | `design-gaming-leaderboard` | Design a gaming leaderboard |
 
 - `cards/foundations.toml` is the deck of 50 cards, five for each of the ten ordered parts, each
   naming its part.

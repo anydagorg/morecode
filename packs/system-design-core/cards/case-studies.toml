@@ -209,3 +209,63 @@ id = "case-hotel-twice"
 part = "design-hotel-reservation"
 question = "A guest presses Book twice. When is the idempotency key made, and what stops the second booking?"
 answer = "The app makes it when the review page opens, so both presses carry the same key. The bookings table allows a key only once: the second insert fails before it takes a night, and the server returns the first booking."
+
+[[cards]]
+id = "case-judge-queue"
+part = "design-online-judge"
+question = "Why does an online judge answer `202` with a number, and not with the verdict?"
+answer = "A run takes seconds, and longer in a rush. The server saves the code, queues its number and answers at once. Free workers pull from the queue, and the page asks once a second until the verdict is there."
+
+[[cards]]
+id = "case-judge-walls"
+part = "design-online-judge"
+question = "What does a small virtual machine keep out that a container doesn't, and what does it cost?"
+answer = "A container shares the machine's kernel, so one kernel bug lets a program out. A small virtual machine has its own. With Firecracker that costs up to 125 ms to start and about 5 MiB of memory."
+
+[[cards]]
+id = "case-judge-forge"
+part = "design-online-judge"
+question = "A program prints \"40 of 40\". What stops the judge from believing it?"
+answer = "Only the inputs go into the box. The right answers stay outside, where a checker compares. Whatever the program writes is only an answer, and this one is wrong."
+
+[[cards]]
+id = "case-judge-boxes"
+part = "design-online-judge"
+question = "100 submissions arrive a second and each run takes 3 seconds. How many boxes do you need, and when?"
+answer = "100 × 3 = 300 are busy at any moment, and some more for bursts. Start them before the contest, because a new machine needs minutes and the rush lasts ten."
+
+[[cards]]
+id = "case-judge-twice"
+part = "design-online-judge"
+question = "A worker loses its network in the middle of a run. How does the submission still get exactly one verdict?"
+answer = "Its message was hidden, not deleted, so it shows again after 30 seconds and another worker takes it. A verdict is written only where there is none, so a late second result changes nothing."
+
+[[cards]]
+id = "case-leader-place"
+part = "design-gaming-leaderboard"
+question = "An index on points gives the top 10 quickly. Why is the place of one player in the middle still slow?"
+answer = "A place is the number of players ahead, and the index doesn't store that number. For place 3,600,000 the database counts 3.6 million entries. A sorted set knows how many players each jump passes, so it adds up about 50 steps."
+
+[[cards]]
+id = "case-leader-total"
+part = "design-gaming-leaderboard"
+question = "Why send the player's new total to the sorted list, and not \"+100\"?"
+answer = "A call can be repeated or arrive late. A total sent twice changes nothing, and with `ZADD … GT` a lower one is ignored. \"+100\" sent twice counts twice."
+
+[[cards]]
+id = "case-leader-ties"
+part = "design-gaming-leaderboard"
+question = "Two players have equal points in a Redis sorted set. Who is ahead, and how do you put the first to get there on top?"
+answer = "Redis orders equal scores by the member's name. Put the seconds left in the season behind the points, in one number: more time left means the player got there earlier."
+
+[[cards]]
+id = "case-leader-split"
+part = "design-gaming-leaderboard"
+question = "You split a leaderboard over several nodes, by points or by player. What does each cost?"
+answer = "By points, a place needs the player's node and the sizes of the parts above it, but players change nodes as they climb. By player, nobody moves, but the top 10 and every exact place need all nodes."
+
+[[cards]]
+id = "case-leader-lost"
+part = "design-gaming-leaderboard"
+question = "The node with the leaderboard dies and its copy misses the last moment. How do you repair the list?"
+answer = "The database has every total, so send those of the last minutes again. A total that is not higher changes nothing, so sending too many is safe. If the copy is lost too, send them all."
