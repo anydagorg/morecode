@@ -47,10 +47,17 @@ assert set(subsets) == {
     "".join(some) for n in range(4) for some in combinations(items, n)
 }
 assert set(full) == {"".join(order) for order in permutations(items)}
+assert "12" in subsets and "21" not in subsets
 still(
-    "Each line down is one choice, and the answers are green. A subset only takes later items, so 12 is "
-    f"there and 21 is not: every node is an answer, {len(subsets)} in all. An order takes any item that "
-    f"is left: only the {len(full)} full ones are answers.",
-    column(subset_tree.draw(done=list(map(name, subsets))), title="Subsets of 1, 2, 3"),
-    column(order_tree.draw(done=list(map(name, full))), title="Orders of 1, 2, 3"),
+    "Each line down is one choice, and the answers are green.",
+    column(
+        subset_tree.draw(done=list(map(name, subsets))),
+        title="Subsets of 1, 2, 3",
+        note=f"Only later items follow: `12`, not `21`. All {len(subsets)} nodes are answers.",
+    ),
+    column(
+        order_tree.draw(done=list(map(name, full))),
+        title="Orders of 1, 2, 3",
+        note=f"Any item that is left follows. Only the {len(full)} full ones are answers.",
+    ),
 )

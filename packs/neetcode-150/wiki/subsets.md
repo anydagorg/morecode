@@ -16,9 +16,16 @@ is found in one order only.
 
 ![Finding the subsets of 1, 2 and 2, each of them once](visuals/subsets-with-repeats.json)
 
-The number `start` carries that rule: it says where the items begin that may still be chosen. Equal
-items need one rule more. Sort, so that they are neighbours, and at each place in the answer try only
-the first of them.
+## Why no group comes twice
+
+![All pairs of three items, when any item may follow and when only later ones may](visuals/backtrack-later-only.json)
+
+The number `start` says where the items begin that may still be chosen. Each item is in or out, and
+copying an answer takes up to n steps: **O(n × 2ⁿ) time** for all subsets of n items. Space is O(n)
+for the partial answer, besides the result.
+
+Equal items need one rule more. Sort, so that they are neighbours, and at each place in the answer
+try only the first of them.
 
 ## The example in code
 
@@ -44,8 +51,12 @@ subsets([1, 2, 2])  # [[], [1], [1, 2], [1, 2, 2], [2], [2, 2]]
 - The order in a group does not matter: `[1, 2]` and `[2, 1]` are one answer.
 - A text is cut into pieces. A cut after each letter is taken or not, so this is a subset too.
 
-If the order matters, see [Permutations](wiki:permutations). If you only need to know whether a total
-can be reached, or in how many ways, don't list the groups: see [Take or skip](wiki:take-or-skip).
+> **More detail.**
+>
+> If the order matters, see [Permutations](wiki:permutations).
+>
+> If you only need to know whether a total can be reached, or in how many ways, don't list the
+> groups: see [Take or skip](wiki:take-or-skip).
 
 ## Template
 
@@ -93,18 +104,16 @@ def cuts(text: str, is_good) -> list[list[str]]:
     return found
 ```
 
-With `i` in place of `i + 1`, an item may be taken again. The `break` needs numbers above 0: a
-negative one could bring the sum back down.
-
-## Cost
-
-**O(n × 2ⁿ) time** for all subsets of n items: each is in or out, and copying one takes up to n steps.
-Space is O(n) for the partial answer, besides the result.
+> **More detail.**
+>
+> With `i` in place of `i + 1`, which is what `reuse` does, an item may be taken again.
+>
+> The `break` needs numbers above 0: a negative one could bring the sum back down.
 
 ## Common mistakes
 
-- `found.append(chosen)` with no copy. Every answer is then the same list, and it ends up empty.
-- `i > 0` where you need `i > start`. That forbids `[2, 2]` altogether, though it is an answer in the
-  animation.
+![Four answers that are one empty list, beside four lists of their own](visuals/backtrack-no-copy.json)
+
+- `i > 0` where you need `i > start`. It forbids `[2, 2]`, which is an answer in the animation.
 - Passing `start + 1` on, not `i + 1`. Items are then taken twice.
 - Removing repeats at the end with a set. It is correct, but all the work has been done by then.

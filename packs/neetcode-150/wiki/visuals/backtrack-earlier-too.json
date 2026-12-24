@@ -1,0 +1,7 @@
+{
+  "caption": "Orders of `a`, `b` and `c` that begin with `b`.",
+  "columns": [
+    {"title": "Only later items may follow", "pictures": [{"kind": "graph", "nodes": [{"id": "b", "text": "b", "x": 0.5, "y": 0}, {"id": "bc", "text": "bc", "x": 1, "y": 1}], "edges": [{"from": "b", "to": "bc"}], "marks": {"bc": "bad"}}], "note": "After `c` nothing is left: no `a`."},
+    {"title": "Any unused item may follow", "pictures": [{"kind": "graph", "nodes": [{"id": "b", "text": "b", "x": 0.5, "y": 0}, {"id": "ba", "text": "ba", "x": 0, "y": 1}, {"id": "bac", "text": "bac", "x": 0, "y": 2}, {"id": "bc", "text": "bc", "x": 1, "y": 1}, {"id": "bca", "text": "bca", "x": 1, "y": 2}], "edges": [{"from": "b", "to": "ba"}, {"from": "ba", "to": "bac"}, {"from": "b", "to": "bc"}, {"from": "bc", "to": "bca"}], "marks": {"bac": "done", "bca": "done"}}], "note": "`a` can still come: two orders."}
+  ]
+}

@@ -10,9 +10,19 @@ step back, because another path may need that square.
 
 ![Spelling eels on a board of nine letters](visuals/word-on-a-board.json)
 
-The mark says "on **this** path", not "seen before". That is the difference to a
-[flood fill](wiki:grids-and-flood-fill), which never comes back to a square and so never takes a mark
-away.
+## Why a square is marked
+
+![A path that takes the same square twice, beside one that finds it marked](visuals/backtrack-same-square.json)
+
+The mark says "on **this** path", not "seen before". So it goes when the path steps back.
+
+A word of L letters takes **O(squares × 3ᴸ) time**: each step has three ways on, besides the one it
+came from. Space is O(L) for the path.
+
+> **More detail.**
+>
+> That is the difference to a [flood fill](wiki:grids-and-flood-fill), which never comes back to a
+> square and so never takes a mark away.
 
 ## The example in code
 
@@ -45,19 +55,25 @@ spells(board, "eels")  # True
 ## Use it when
 
 - A path on a grid may not cross itself, and it matters which way it went.
+- A word is spelled from square to square, and no square counts twice.
 - Pieces are placed on a board, and each one rules out squares for the others.
 
-If the question is only which squares can be reached, use a
-[flood fill](wiki:grids-and-flood-fill). If **many** words are searched for, put them in a
-[trie](wiki:tries-search-a-board).
+> **More detail.**
+>
+> If the question is only which squares can be reached, use a
+> [flood fill](wiki:grids-and-flood-fill).
+>
+> If **many** words are searched for, put them in a [trie](wiki:tries-search-a-board).
 
 ## Pieces that attack each other
 
-Queens must not share a row, a column or a diagonal. Put one in each row, so the rows take care of
-themselves. For the rest, don't look along the lines: give each line a number and keep a set of those
-that are taken.
-
 ![The numbers of the two diagonals of a queen](visuals/queen-diagonals.json)
+
+Queens must not share a row, a column or a diagonal. Put one in each row, so the rows take care of
+themselves.
+
+For the rest, don't look along the lines. Give each line a number, and keep a set of those that are
+taken. Two numbers say which diagonals a queen takes.
 
 ## Template
 
@@ -95,18 +111,17 @@ The first way to place four queens:
 next(queens(4))  # [1, 3, 0, 2]: one column for each row
 ```
 
-It gives one answer at a time, so `next(queens(8))` stops at the first.
-
-## Cost
-
-A word of L letters on a board: **O(squares × 3ᴸ) time**, as each step has three ways on besides the
-one it came from. Queens: at most n! ways, as each row has a column fewer to choose from, and in fact
-far less. Space is O(L) or O(n) for the path.
+> **More detail.**
+>
+> It gives one answer at a time, so `next(queens(8))` stops at the first.
+>
+> There are at most n! ways to try, as each row has a column fewer to choose from, and in fact far
+> less. Space is O(n) for the path.
 
 ## Common mistakes
 
-- Not giving a square back. In the animation, the word is then never found.
-- Giving it back too early, before all its neighbours have been tried.
-- A `return` between the mark and the undo. It is fine when the search is over, but not on a path that
-  failed.
+![Marks left on the board after a failed try, beside squares that are given back](visuals/backtrack-not-given-back.json)
+
+- Giving a square back too early, before all its neighbours have been tried.
+- A `return` between the mark and the undo, on a path that failed. It is fine when the search is over.
 - Comparing the letter after marking the square. The mark has taken its place.
