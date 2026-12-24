@@ -1,0 +1,7 @@
+{
+  "caption": "The numbers are on top, the places to pair them with below. The marked ones have no partner.",
+  "columns": [
+    {"title": "Start at 0", "pictures": [{"kind": "array", "cells": ["3", "0", "1"], "marks": {"0": "bad"}}, {"kind": "array", "cells": ["0", "1", "2"], "marks": {"2": "bad"}}], "note": "Two are left, and `3 ^ 2` is 1."},
+    {"title": "Start at n, which is 3", "pictures": [{"kind": "array", "cells": ["3", "0", "1"]}, {"kind": "array", "cells": ["0", "1", "2", "3"], "marks": {"2": "done"}}], "note": "Only 2 is left: the missing number."}
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "caption": "A pair adds two ones to a column, or none. So odd stays odd, and even stays even.",
+  "columns": [
+    {"title": "With both 6s", "pictures": [{"kind": "table", "rows": ["6", "5", "6", "sum", "^"], "cols": ["4", "2", "1"], "cells": [["1", "1", "0"], ["1", "0", "1"], ["1", "1", "0"], ["3", "2", "1"], ["1", "0", "1"]], "marks": {"4,0": "done", "4,1": "done", "4,2": "done"}}], "note": "Odd sum: 1. Even sum: 0."},
+    {"title": "Without them", "pictures": [{"kind": "table", "rows": [" ", "5", " ", "sum", "^"], "cols": ["4", "2", "1"], "cells": [[null, null, null], ["1", "0", "1"], [null, null, null], ["1", "0", "1"], ["1", "0", "1"]], "marks": {"4,0": "done", "4,1": "done", "4,2": "done"}}], "note": "Smaller sums, the same result: 5."}
+  ]
+}

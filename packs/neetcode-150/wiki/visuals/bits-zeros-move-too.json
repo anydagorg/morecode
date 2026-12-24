@@ -1,0 +1,7 @@
+{
+  "caption": "The six bits of 13, turned around. Its two zeros in front belong at the end.",
+  "columns": [
+    {"title": "Stop when x is 0", "pictures": [{"kind": "table", "rows": ["13", "11"], "cols": ["32", "16", "8", "4", "2", "1"], "cells": [["0", "0", "1", "1", "0", "1"], ["0", "0", "1", "0", "1", "1"]], "marks": {"1,0": "bad", "1,1": "bad"}}], "note": "4 rounds: the zeros are still in front."},
+    {"title": "Go through the whole width", "pictures": [{"kind": "table", "rows": ["13", "44"], "cols": ["32", "16", "8", "4", "2", "1"], "cells": [["0", "0", "1", "1", "0", "1"], ["1", "0", "1", "1", "0", "0"]], "marks": {"1,4": "done", "1,5": "done"}}], "note": "6 rounds: the zeros moved too."}
+  ]
+}

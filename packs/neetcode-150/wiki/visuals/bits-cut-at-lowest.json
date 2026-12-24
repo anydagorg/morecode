@@ -1,0 +1,7 @@
+{
+  "caption": "The six bits of 44 and of 43, cut in two at the lowest 1 of 44.",
+  "columns": [
+    {"title": "Before the lowest 1", "pictures": [{"kind": "table", "rows": ["x", "x-1", "&"], "cols": ["32", "16", "8"], "cells": [["1", "0", "1"], ["1", "0", "1"], ["1", "0", "1"]], "marks": {"2,0": "done", "2,1": "done", "2,2": "done"}}], "note": "Both rows are the same: `&` keeps it."},
+    {"title": "From the lowest 1 on", "pictures": [{"kind": "table", "rows": ["x", "x-1", "&"], "cols": ["4", "2", "1"], "cells": [["1", "0", "0"], ["0", "1", "1"], ["0", "0", "0"]], "marks": {"0,0": "now"}}], "note": "Every bit is the opposite: `&` clears it."}
+  ]
+}
