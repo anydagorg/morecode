@@ -177,7 +177,8 @@ Memory holds the million busiest words, with 10,000 posts in each list. That is 
 
 > **More detail.**
 >
-> - 2 TB is 1 million words × 2 lists × 10,000 posts × 100 bytes, which is a guess to measure. A file needs 16 bytes for a number and its likes: 788 billion posts × 10 words × 16 bytes.
+> - How often each word is used is our assumption. Count it on real posts.
+> - 2 TB is 1 million words × 2 lists × 10,000 posts × 100 bytes. The 100 bytes are a guess to measure. A file needs 16 bytes for a number and its likes: 788 billion posts × 10 words × 16 bytes.
 > - New posts go to memory first, even for a rare word: 0.4 TB a day at most. Each night they move to files, which are merged later as in an [LSM tree](wiki:database-indexing#lsm-trees).
 > - `noctilucent` is in 788 posts: 13 KB.
 > - If two lists share too few posts, read the full ones, which is slower.
@@ -193,7 +194,8 @@ Everybody gets the same results, so one answer serves many people. Keep it for 3
 
 > **More detail.**
 >
-> - If seven searches in ten find a saved answer, 15,000 of 50,000 reach the index at the peak. Watch how far the indexer is behind the log.
+> - We assume that seven searches in ten find a saved answer. Then 15,000 of 50,000 reach the index at the peak. Measure the real share.
+> - Watch how far the indexer is behind the log.
 > - `Lake meteor` and `meteor lake` can share an answer. In quotes, the order of the words counts.
 > - When an answer ends, let one search make the new one. See [cache stampede](wiki:caching-basics#cache-stampede).
 
