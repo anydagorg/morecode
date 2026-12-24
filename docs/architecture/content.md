@@ -88,6 +88,9 @@ which are also their `topics`. `NOTICE` credits the sources with their licences.
 | 10 | `design-news-feed` | Design a news feed |
 | 11 | `design-dating-app` | Design a dating app |
 | 12 | `design-chat` | Design a chat service |
+| 15 | `design-ride-hailing` | Design a ride hailing service |
+| 16 | `design-web-crawler` | Design a web crawler |
+| 17 | `design-ad-click-counter` | Design an ad click counter |
 
 - `cards/foundations.toml` is the deck of 50 cards, five for each of the ten ordered parts, each
   naming its part.

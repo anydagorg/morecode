@@ -1,0 +1,57 @@
+title = "Design a ride hailing service"
+topic = "Case studies"
+
+[[questions]]
+question = "The memory store with all positions crashes and comes back empty. What should happen next?"
+choices = [
+  { text = "Load the last nightly backup, then replay the positions sent since" },
+  { text = "Stop all rides until every driver has signed in again" },
+  { text = "Rebuild the map from the pick-up points of the rides in the database" },
+  { text = "Wait a few seconds, as the phones fill it again", right = true },
+]
+why = "Each phone sends its position every few seconds anyway, so the map comes back by itself. A backup would only hold places where the cars no longer are."
+part = "design-ride-hailing#where-do-you-keep-positions-that-change-every-4-seconds"
+
+[[questions]]
+question = "Clara stands near the edge of cell 6. A free driver is 300 m away, in cell 7. How does the search find that driver?"
+choices = [
+  { text = "It waits until the driver's next position falls into cell 6" },
+  { text = "It also reads the eight cells around cell 6", right = true },
+  { text = "It compares Clara's place with every driver in the city" },
+  { text = "It sorts the drivers of cell 6 by driving time and takes the last" },
+]
+why = "The edge of a cell means nothing to a rider. Reading the cells around costs a little more, and nobody near is missed. Reading the whole city is what the cells are there to avoid."
+part = "design-ride-hailing#find-who-is-near"
+
+[[questions]]
+question = "Sana's offer ended at 22:40:10 and the ride was offered to Viktor. At 22:40:12 Sana taps yes. What should happen?"
+choices = [
+  { text = "She gets the ride, because she was the first on the list" },
+  { text = "Both get the ride, and whoever arrives first may keep it" },
+  { text = "She is told it's gone", right = true },
+  { text = "Her yes is kept in the queue in case Viktor's car breaks down" },
+]
+why = "The update only works for the offer that is open now. The ride is at offer 2, so a yes to offer 1 changes no row, and the app can tell Sana right away."
+part = "design-ride-hailing#offer-the-ride"
+
+[[questions]]
+question = "Holds are kept in Redis. A node fails, and its copy doesn't know the newest holds. What still stops a driver from getting two rides?"
+choices = [
+  { text = "A unique index in the database, with one open ride for each driver", right = true },
+  { text = "The 10 seconds, because all of the holds end at the same time" },
+  { text = "The driving time, because it is different for the two riders" },
+  { text = "The queue, because it delivers each note exactly once" },
+]
+why = "The hold only avoids useless offers. The promise is kept by the database, which refuses the second yes."
+part = "design-ride-hailing#how-do-you-stop-two-riders-getting-the-same-driver"
+
+[[questions]]
+question = "A queue hands out the note \"check offer 2\" twice. What does the second one do?"
+choices = [
+  { text = "It offers the ride to one more driver, just to be safe" },
+  { text = "Nothing, if the server reads the ride first", right = true },
+  { text = "It takes the ride away from the driver who accepted it" },
+  { text = "It blocks the queue until somebody deletes it by hand" },
+]
+why = "The note only says that it is time to look. The ride's row says what is true: if offer 2 was accepted, or the ride is already at offer 3, there is nothing to do."
+part = "design-ride-hailing#what-if-a-matcher-crashes-during-an-offer"
