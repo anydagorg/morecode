@@ -26,3 +26,6 @@ Each case study is one interview question, answered from start to finish. They a
 - [Design a key-value store](wiki:design-key-value-store): copies on several machines, and what to do when they disagree.
 - [Design a ticket booking service](wiki:design-ticket-booking): a seat held while someone pays, and far more people than seats.
 - [Design a hotel reservation service](wiki:design-hotel-reservation): several nights or none, and two guests for the last room.
+- [Design a ride hailing service](wiki:design-ride-hailing): cars that keep moving, and one driver offered to one rider.
+- [Design a web crawler](wiki:design-web-crawler): fast over the whole web, and slow on each single site.
+- [Design an ad click counter](wiki:design-ad-click-counter): quick counts now, and right ones for the bill.
