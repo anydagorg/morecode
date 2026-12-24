@@ -271,6 +271,96 @@ question = "The node with the leaderboard dies and its copy misses the last mome
 answer = "The database has every total, so send those of the last minutes again. A total that is not higher changes nothing, so sending too many is safe. If the copy is lost too, send them all."
 
 [[cards]]
+id = "case-feed-early"
+part = "design-news-feed"
+question = "Why copy a post into its followers' feeds when it is written, and not collect it when a feed is read?"
+answer = "A hundred pages are read for each post. Copying costs 200 small writes for a post, and then a page is one read. Collecting late costs 200 reads for every page: 1.4M a second against 14,000 copies."
+
+[[cards]]
+id = "case-feed-huge"
+part = "design-news-feed"
+question = "An account has 8 million followers. How do its posts get into their feeds?"
+answer = "They are not copied. The post is stored once, in the account's own list. When a follower opens the app, the server reads that list too and merges it with the stored feed."
+
+[[cards]]
+id = "case-feed-numbers"
+part = "design-news-feed"
+question = "What does a stored feed hold, and how much of it do you keep?"
+answer = "Post numbers, and only the newest 500: about 8 KB a reader. The posts stay in one place, so a deleted post is just skipped. Older pages are built from the posts themselves when somebody asks."
+
+[[cards]]
+id = "case-feed-cursor"
+part = "design-news-feed"
+question = "New posts arrive while someone scrolls. How do you avoid showing a post twice?"
+answer = "The phone names the last post it got, and asks for those before it. That place stays the same when new posts arrive at the top. A page number would count from the top again and repeat a post."
+
+[[cards]]
+id = "case-feed-hot"
+part = "design-news-feed"
+question = "50,000 pages a second need the same post, which is on one cache node. What helps?"
+answer = "Each feed server keeps the post in its own memory for 10 seconds. With 40 servers, the node gets about 4 reads a second. More nodes don't help, as the post is on only one of them."
+
+[[cards]]
+id = "case-dating-moment"
+part = "design-dating-app"
+question = "Two people swipe yes on each other in the same second. How do you make sure the match is found, and only once?"
+answer = "Keep both answers in one row for the pair, and write one and read both in a single statement. Writes to one row take turns, so the second yes always sees the first."
+
+[[cards]]
+id = "case-dating-shard"
+part = "design-dating-app"
+question = "In a dating app, what do you gain by splitting the swipes by pair, and what does it cost?"
+answer = "Both answers are in one database, so finding a match needs no second one. The cost: whom a person has seen is spread over all of them, so a worker keeps that list apart."
+
+[[cards]]
+id = "case-dating-stack"
+part = "design-dating-app"
+question = "How can a stack of profiles be ready when the app opens, and still be right?"
+answer = "Build it ahead of time, but store only ids. Read the profiles when the cards go out, and drop whoever paused, moved or was blocked. Read 22 to be sure of 20."
+
+[[cards]]
+id = "case-dating-filter"
+part = "design-dating-app"
+question = "What can a Bloom filter of seen people get wrong, and why is that the harmless way round?"
+answer = "It can take a new person for seen, so one card is missing from a big stack. It never takes a seen person for new, so nobody comes back after a no."
+
+[[cards]]
+id = "case-dating-told"
+part = "design-dating-app"
+question = "A match is made while one of the two has the app closed. How do both people hear about it?"
+answer = "The second to swipe reads it in the reply. The other gets a push, which can get lost, so the match is also in their list. A worker reads the database's log, so a crash after the write loses nothing."
+
+[[cards]]
+id = "case-chat-connection"
+part = "design-chat"
+question = "Why does a chat service keep a WebSocket open to every phone, and what does it cost?"
+answer = "With plain HTTP only the phone can start, so 10M phones would have to ask again and again. On an open connection the server writes the moment there is news. The cost: servers hold connections, so a message has to find the one server that can reach a person."
+
+[[cards]]
+id = "case-chat-store-first"
+part = "design-chat"
+question = "In which order does a chat server store, answer and deliver a message?"
+answer = "Store the message and its inbox lines, then answer \"sent\", then try to deliver. If delivery fails, nothing is lost: the line waits, and the phone asks for it when it connects."
+
+[[cards]]
+id = "case-chat-route"
+part = "design-chat"
+question = "Farah is connected to server 8 and Jonas to server 62. How does her message get to him?"
+answer = "Server 8 stores it, then asks a directory in memory which server holds Jonas's devices. It hands the message to server 62, which writes it to his connection. If the entry is old, his inbox still has the message."
+
+[[cards]]
+id = "case-chat-repeat"
+part = "design-chat"
+question = "How do you make sure that a chat message is neither lost nor shown twice?"
+answer = "Each side repeats until it gets an answer. A repeat carries the same id, or the same inbox line number, so the other side recognises it and changes nothing."
+
+[[cards]]
+id = "case-chat-numbers"
+part = "design-chat"
+question = "A chat design has a number for each message in a chat and a number for each line in an inbox. What is each one for?"
+answer = "The chat's number gives the order on screen, the same for everyone. The inbox line says what a device still misses: each device remembers its last line and asks for everything after it."
+
+[[cards]]
 id = "case-ride-positions"
 part = "design-ride-hailing"
 question = "Why keep the positions of drivers in memory, when a crash would lose them?"

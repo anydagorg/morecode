@@ -1,0 +1,57 @@
+title = "Design a dating app"
+topic = "Case studies"
+
+[[questions]]
+question = "10M people a day open a dating app three times each, and swipe 60 times. What is the busiest part of the design?"
+choices = [
+  { text = "Reading the stacks of profiles when people open the app" },
+  { text = "Sending a push to both people for each new match" },
+  { text = "Finding who is near each person whenever they move" },
+  { text = "Saving the swipes", right = true },
+]
+why = "Each stack that is opened brings 20 swipes, and every swipe is a write: 21,000 a second at the peak, against 1,000 stacks and 210 matches."
+part = "design-dating-app#non-functional-requirements"
+
+[[questions]]
+question = "Each swipe looks for the other person's yes, and then saves its own in a separate row. Two people swipe yes at the same moment, and nobody hears of a match. What is the best fix?"
+choices = [
+  { text = "Wait a second before each look, so that the other yes has time to arrive" },
+  { text = "Put the look and the save of each swipe in one transaction" },
+  { text = "One row for the pair, written and read in one statement", right = true },
+  { text = "Look for the other yes in a cache, because it is faster than the database" },
+]
+why = "In one row the two writes take turns, so the second one sees the first. A transaction around two separate rows doesn't help: at the usual level, neither side sees what the other has not committed."
+part = "design-dating-app#what-if-both-swipe-at-the-same-moment"
+
+[[questions]]
+question = "You split 600M swipes a day over 16 databases. Why choose the pair as the key, and not the person who swipes?"
+choices = [
+  { text = "Both answers are in one database", right = true },
+  { text = "One database can then list everyone a person has swiped on" },
+  { text = "A pair never changes its answers, so the rows can be cached" },
+  { text = "It takes less room, because only the matches have to be stored" },
+]
+why = "One statement can then save an answer and find the match. The list of everyone a person has seen is what you give up: it is spread over all 16, so a worker keeps it apart."
+part = "design-dating-app#how-do-you-store-21000-swipes-a-second"
+
+[[questions]]
+question = "Maya's stack was built last night. At noon, Adam pauses his profile. In the evening she opens the app. What keeps Adam out of her cards?"
+choices = [
+  { text = "The Bloom filter, because it knows which profiles are paused" },
+  { text = "A look at the profiles as the cards go out", right = true },
+  { text = "A new stack for every person, each time any profile changes" },
+  { text = "The phone, which asks Adam's phone whether he is still there" },
+]
+why = "The stack holds only ids. The server reads the profiles at the last moment and drops those that no longer fit. Building every stack again for each change would be far too much work."
+part = "design-dating-app#how-is-a-stack-ready-and-still-right"
+
+[[questions]]
+question = "The builder asks Maya's Bloom filter about two people. It says \"seen\" for Lucas and \"new\" for Karim. What do you know for sure?"
+choices = [
+  { text = "Maya has swiped on Lucas, and Karim may be new or not" },
+  { text = "Both answers are right 99 times in 100, so neither is sure" },
+  { text = "Maya has never swiped on Karim", right = true },
+  { text = "Maya has swiped on Lucas and has never swiped on Karim" },
+]
+why = "One of Karim's bits is off, so he was never added. All of Lucas's bits are on, but other people may have turned them on. A mistake only hides someone new."
+part = "design-dating-app#what-can-the-filter-get-wrong"

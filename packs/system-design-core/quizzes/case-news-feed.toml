@@ -1,0 +1,57 @@
+title = "Design a news feed"
+topic = "Case studies"
+
+[[questions]]
+question = "An app has 100 feed pages read for each new post, and an ordinary post has 200 followers. When do you do the work of building feeds?"
+choices = [
+  { text = "When a page is read, because then no copy is ever wasted" },
+  { text = "When the post is written", right = true },
+  { text = "Once a night, for all readers together, while traffic is low" },
+  { text = "When the phone has the posts, by letting the app sort them itself" },
+]
+why = "Early, a post costs 200 small writes and a page one read. Late, each page costs 200 reads. With 100 pages for each post, late is a hundred times more work, and the reader waits for it."
+part = "design-news-feed#do-the-work-early-or-late"
+
+[[questions]]
+question = "Owl Cam has 8 million followers and publishes a post. What does the design do with it?"
+choices = [
+  { text = "It puts 8 million jobs in the queue and adds workers until they are done" },
+  { text = "It copies the post to the followers who are online and drops the others" },
+  { text = "It refuses more followers, so that no account can grow that large" },
+  { text = "It stores the post once and merges it into a feed when that feed is read", right = true },
+]
+why = "Eight million copies would take as long as almost ten minutes of everybody else's, and hold up their posts. One more list to read on a page is a small price."
+part = "design-news-feed#how-do-you-serve-an-account-with-8-million-followers"
+
+[[questions]]
+question = "Marco deletes a post whose number is already in 200 stored feeds. What has to happen?"
+choices = [
+  { text = "A job must remove the number from all 200 feeds before the call can answer" },
+  { text = "The 200 feeds are thrown away and built again from posts and follows" },
+  { text = "Delete the post, and pages skip its number", right = true },
+  { text = "Nothing can be done, because a copied post can't be taken back" },
+]
+why = "A stored feed holds numbers, and the post lives in one place. A number that finds no post is left out of the page. A copy in a server's memory can last a few seconds more."
+part = "design-news-feed#read-the-feed"
+
+[[questions]]
+question = "Noor has read down to post 118 when three new posts arrive. Which request gets the right next page?"
+choices = [
+  { text = "`GET /v1/feed?before=118`", right = true },
+  { text = "`GET /v1/feed?page=2`, as the server knows the size of a page" },
+  { text = "`GET /v1/feed?skip=20`, counted from the newest post" },
+  { text = "`GET /v1/feed?after=118`, to get what follows it in the list" },
+]
+why = "Post 118 keeps its place among the numbers. A page number or a skip counts from the top, which has just moved by three, so three posts would come again. `after` would ask for the newer ones."
+part = "design-news-feed#how-do-you-page-while-new-posts-arrive"
+
+[[questions]]
+question = "One post is on every page, and its cache node can't keep up. Ten more cache nodes change nothing. Why, and what helps?"
+choices = [
+  { text = "The new nodes are still empty. Wait until they have filled up" },
+  { text = "The nodes are too small. Replace them all with larger machines" },
+  { text = "The database is the real limit. Add read copies and skip the cache" },
+  { text = "The post is on one node only. Keep a copy in each feed server", right = true },
+]
+why = "Spreading posts over nodes doesn't spread the reads of one post. With a copy kept for 10 seconds, 40 feed servers ask the node about 4 times a second."
+part = "design-news-feed#what-if-everyone-reads-the-same-post"
