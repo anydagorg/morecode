@@ -20,3 +20,6 @@ Each case study is one interview question, answered from start to finish. They a
 ## The designs
 
 - [Design a URL shortener](wiki:design-url-shortener): unique codes, and far more clicks than new links.
+- [Design a file storage service](wiki:design-file-storage): large files over a bad network, the same on every device.
+- [Design a local delivery service](wiki:design-local-delivery): what is near enough, and one last pack that two people want.
+- [Design a rate limiter](wiki:design-rate-limiter): one count shared by many servers.

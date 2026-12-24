@@ -1,0 +1,6 @@
+{
+  "caption": "10M people a day add 5 files of 2 MB each. A file's row takes about 1 KB.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "Names, owners and lists", "value": 50000000000, "text": "50 GB a day", "icon": "table"}, {"name": "What is in the files", "value": 100000000000000, "text": "100 TB a day", "icon": "file", "mark": "now"}]}]}
+  ]
+}

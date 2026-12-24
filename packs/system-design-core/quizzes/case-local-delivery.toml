@@ -1,0 +1,57 @@
+title = "Design a local delivery service"
+topic = "Case studies"
+
+[[questions]]
+question = "A shop is 3 km away in a straight line, but the drive takes 55 minutes. Packing takes 15. The promise is one hour. What should the customer see?"
+choices = [
+  { text = "The shop's goods, because 3 km is well inside the 30 km circle" },
+  { text = "The shop's goods with a warning that they may arrive late" },
+  { text = "The shop's goods, but only if no other shop has them in stock" },
+  { text = "Only goods from other shops", right = true },
+]
+why = "15 and 55 minutes make 70, which breaks the promise. The straight line only finds candidates. The driving time decides which of them count."
+part = "design-local-delivery#how-do-you-find-the-shops-near-enough"
+
+[[questions]]
+question = "Two orders read a count of 1, and then both write 0. How do you prevent this?"
+choices = [
+  { text = "Read the count twice, with a short pause between the two reads" },
+  { text = "Lower the count only if enough is left, in one statement", right = true },
+  { text = "Read the count from a copy, so that the main database is less busy" },
+  { text = "Keep the count in the cache for a shorter time, such as one second" },
+]
+why = "The gap between the check and the write is the problem. In one statement there is no gap: the database locks the row, and the second order checks the new count."
+part = "design-local-delivery#how-do-you-stop-two-people-buying-the-last-one"
+
+[[questions]]
+question = "A basket has three items. The first two counts are lowered, then the third turns out to be 0. What should happen?"
+choices = [
+  { text = "Roll back, so that no count changes, and name the missing item", right = true },
+  { text = "Send the first two items and give the money back for the third" },
+  { text = "Keep the two items aside until the third is back in stock" },
+  { text = "Lower the third count to -1 and fill it from the next delivery" },
+]
+why = "An order takes everything or nothing. In one transaction, a rollback puts the first two counts back. The customer can then decide whether a smaller order still helps."
+part = "design-local-delivery#place-an-order"
+
+[[questions]]
+question = "What should the cache hold, so that as many looks as possible are answered from it?"
+choices = [
+  { text = "The full list of products for each customer's address" },
+  { text = "The driving time between every shop and every other shop" },
+  { text = "The counts of each shop", right = true },
+  { text = "The last orders of each customer, with the items they bought" },
+]
+why = "Everyone near a shop needs the same counts, so they share one entry. An entry for one address is asked for by one household, and is seldom used before it ends."
+part = "design-local-delivery#how-do-you-serve-17000-looks-a-second"
+
+[[questions]]
+question = "You split stock and orders over 20 databases. Why choose the region as the key?"
+choices = [
+  { text = "Every region gets exactly the same number of orders" },
+  { text = "An order stays in one database", right = true },
+  { text = "Looks no longer need a cache, because each database is smaller" },
+  { text = "The driving times are then computed by the database of the region" },
+]
+why = "A basket comes from shops near one address, and those are in one region. So one transaction still covers it. The load is uneven, as big cities are busier, which is the price."
+part = "design-local-delivery#how-do-you-split-the-data"
