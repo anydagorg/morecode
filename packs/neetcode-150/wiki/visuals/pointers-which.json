@@ -1,0 +1,8 @@
+{
+  "caption": "Find the picture that looks like your question.",
+  "columns": [
+    {"title": "From both ends", "pictures": [{"kind": "array", "cells": ["", "", "", "", "", ""], "pointers": {"left": 0, "right": 5}}, {"kind": "array", "cells": ["", "", "", "", "", ""], "pointers": {"left": 1, "right": 4}}], "note": "A pair in a sorted list, or two ends that belong together."},
+    {"title": "Read and write in place", "pictures": [{"kind": "array", "cells": ["", "", "", "", "", ""], "pointers": {"write": 1, "read": 1}, "marks": {"0": "done"}}, {"kind": "array", "cells": ["", "", "", "", "", ""], "pointers": {"write": 2, "read": 4}, "marks": {"0": "done", "1": "done"}}], "note": "A list to clean up, without a second one."},
+    {"title": "Fix one, move two", "pictures": [{"kind": "array", "cells": ["", "", "", "", "", ""], "pointers": {"left": 1, "right": 5}, "marks": {"0": "open"}}, {"kind": "array", "cells": ["", "", "", "", "", ""], "pointers": {"left": 2, "right": 4}, "marks": {"0": "open"}}], "note": "Three numbers with a given sum. One is held."}
+  ]
+}

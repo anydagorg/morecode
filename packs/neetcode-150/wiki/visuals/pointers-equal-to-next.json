@@ -1,0 +1,7 @@
+{
+  "caption": "`i` is at the first `-1`. It starts the triple `-1, -1, 2`, so it has to be held.",
+  "columns": [
+    {"title": "Skip if equal to the next", "pictures": [{"kind": "array", "cells": ["-4", "-4", "-1", "-1", "2", "5"], "pointers": {"i": 2}, "marks": {"2": "bad"}}], "note": "It is skipped, and the triple is lost."},
+    {"title": "Skip if equal to the one before", "pictures": [{"kind": "array", "cells": ["-4", "-4", "-1", "-1", "2", "5"], "pointers": {"i": 2}, "marks": {"2": "done", "3": "done", "4": "done"}}], "note": "It is held, and the triple is found."}
+  ]
+}
