@@ -10,10 +10,17 @@ problems = [
 ]
 +++
 
-A greedy rule needs a reason, not only a good feeling. Here is one with such a reason: when the tank
-runs dry, drop every start up to here, not only the one you tried.
+A greedy rule needs a reason: a good feeling proves nothing. Here is a rule that has one: when the
+tank runs dry, drop every start up to here.
 
 ![Finding the start of a round trip that never runs out of fuel](visuals/running-dry.json)
+
+## Why every start up to here is out
+
+![A later start has less in the tank, so it runs dry at the same place](visuals/greedy-later-start.json)
+
+Until it runs dry, the tank is never below 0. So starting later, with nothing, can't be better. You
+look at each place once: **O(n) time** and O(1) space.
 
 ## The example in code
 
@@ -36,21 +43,33 @@ first_start([2, 5, -8, 3, 1, -2])  # 3
 ## Two questions to ask
 
 1. **Can I break it?** Try three or four small numbers, with equal ones and with one that is large.
-   "Start where you gain most" sounds good, and fails in the animation.
-2. **What would another answer lose by doing as I do?** Take any best answer and change it to make
-   your choice. If it never gets worse, the choice is safe.
+2. **What would another answer lose by doing as I do?** If it never gets worse, the choice is safe.
 
-The second one takes three shapes:
+The second question has three good answers:
 
 - **Nothing is lost.** A past with a sum below 0 only drags down what comes next, so drop it.
 - **Nobody else can do it.** The smallest card can't be in the middle of a run. It has to start one.
-- **It does no harm.** To reach `[5, 4, 6]` by taking the largest of each place, use every triplet
-  that is nowhere too large. One more of them never spoils anything.
+- **It does no harm.** One more triplet that is nowhere too large never spoils anything.
+
+> **More detail.**
+>
+> "Start where you gain most" sounds good, and fails in the animation.
+>
+> For the second question, take any best answer and change it to make your choice.
+>
+> The triplets: to reach `[5, 4, 6]` by taking the largest of each place, use every triplet that is
+> nowhere too large.
 
 ## Use it when
 
+- The next choice seems obvious: which one to take, to drop or to start from.
 - You can finish the sentence "this is safe because…".
-- You can't: then compare the choices with [dynamic programming](wiki:1-d-dynamic-programming).
+- You found no small case that breaks the rule.
+
+> **More detail.**
+>
+> When you can't finish the sentence, compare the choices with [dynamic
+> programming](wiki:1-d-dynamic-programming).
 
 ## Template
 
@@ -80,16 +99,15 @@ def can_group(cards: list[int], size: int) -> bool:
     return True
 ```
 
-## Cost
-
-`best_sum` and the round trip: **O(n) time**, O(1) space. `can_group`: O(n log n) for the sort. The
-runs only take O(n), as each card is used up once.
+> **More detail.**
+>
+> `best_sum` takes O(n) time and O(1) space, as the round trip does. `can_group` takes O(n log n) for
+> the sort. The runs only take O(n), as each card is used up once.
 
 ## Common mistakes
 
-- Starting `best` at 0. When all numbers are negative, the answer is negative too.
-- Trying every start of a round trip after a failure. That is O(n²), and the animation shows why it
-  is not needed.
-- Not checking first that the fuel is enough for the whole round. Without that, the start you find
-  means nothing.
+![With only negative numbers, a best that starts at 0 is never beaten](visuals/greedy-best-at-zero.json)
+
+- Trying every start of a round trip after a failure. That is O(n²), and one walk is enough.
+- Not checking first that the fuel is enough for the whole round. Else the start means nothing.
 - Testing a rule only on the examples of the problem.
