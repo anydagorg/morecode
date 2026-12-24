@@ -119,3 +119,33 @@ id = "case-limiter-busy-key"
 part = "design-rate-limiter"
 question = "One client far over its limit floods the store node that holds its bucket. What helps?"
 answer = "Each gateway remembers the refusal until the next token is due, and refuses without asking the store. Adding nodes doesn't help, because one client's bucket is on one node."
+
+[[cards]]
+id = "case-ticket-hold"
+part = "design-ticket-booking"
+question = "A seat is held for ten minutes, and the buyer closes the app. How does the seat come back on sale?"
+answer = "The hold has an end time in the seat's row. Whoever wants the seat next compares it with the clock, and a hold that is over counts as none. No job has to run at that moment."
+
+[[cards]]
+id = "case-ticket-lock"
+part = "design-ticket-booking"
+question = "Why not keep a row lock on the seat while the buyer pays?"
+answer = "The lock lasts as long as its transaction, so each buyer would keep a database connection for minutes, and others would wait without an answer. A hold is one short write, and others hear no at once."
+
+[[cards]]
+id = "case-ticket-order"
+part = "design-ticket-booking"
+question = "In which order do you hold the seat, sell it and charge the card?"
+answer = "Hold the seat, block the money, mark the seat sold if the hold still has it, then take the money. If the seat is gone, the blocked money is let go and nobody paid for nothing."
+
+[[cards]]
+id = "case-ticket-redis"
+part = "design-ticket-booking"
+question = "What do you gain and lose by keeping seat holds in Redis instead of the seat's row?"
+answer = "The key ends by itself, and Redis takes far more holds a second. But there are two places to ask, and a failover can lose a hold. So the database still checks the seat when it is sold."
+
+[[cards]]
+id = "case-ticket-waiting-room"
+part = "design-ticket-booking"
+question = "80,000 people come for 4,000 seats. What does a waiting room do for them, and for the servers?"
+answer = "Everyone gets a number, and a door number goes up by 500 every few minutes. People know where they stand, and the servers only see the few groups that are inside."

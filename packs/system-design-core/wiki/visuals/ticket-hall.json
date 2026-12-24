@@ -1,0 +1,8 @@
+{
+  "caption": "One corner of the hall, three times. Follow seat `B14`.",
+  "columns": [
+    {"title": "10:04", "pictures": [{"kind": "table", "rows": ["A", "B", "C"], "cols": ["12", "13", "14", "15", "16"], "cells": [["sold", "sold", "free", "held", "held"], ["free", "held", "held", "free", "free"], ["free", "free", "free", "free", "free"]], "marks": {"1,2": "now"}}], "note": "Ines holds B14 for ten minutes."},
+    {"title": "10:14", "pictures": [{"kind": "table", "rows": ["A", "B", "C"], "cols": ["12", "13", "14", "15", "16"], "cells": [["sold", "sold", "free", "sold", "sold"], ["free", "sold", "free", "free", "free"], ["sold", "sold", "free", "held", "free"]], "marks": {"1,2": "open"}}], "note": "She hasn't paid, so it is free again."},
+    {"title": "10:17", "pictures": [{"kind": "table", "rows": ["A", "B", "C"], "cols": ["12", "13", "14", "15", "16"], "cells": [["sold", "sold", "free", "sold", "sold"], ["free", "sold", "sold", "free", "held"], ["sold", "sold", "free", "sold", "free"]], "marks": {"1,2": "done"}}], "note": "Jonas took it, and has paid."}
+  ]
+}
