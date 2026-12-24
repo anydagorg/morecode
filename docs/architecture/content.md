@@ -85,12 +85,12 @@ which are also their `topics`. `NOTICE` credits the sources with their licences.
 | 2 | `design-file-storage` | Design a file storage service |
 | 3 | `design-local-delivery` | Design a local delivery service |
 | 4 | `design-rate-limiter` | Design a rate limiter |
-| 10 | `design-news-feed` | Design a news feed |
-| 11 | `design-dating-app` | Design a dating app |
-| 12 | `design-chat` | Design a chat service |
 | 5 | `design-key-value-store` | Design a key-value store |
 | 6 | `design-ticket-booking` | Design a ticket booking service |
 | 7 | `design-hotel-reservation` | Design a hotel reservation service |
+| 10 | `design-news-feed` | Design a news feed |
+| 11 | `design-dating-app` | Design a dating app |
+| 12 | `design-chat` | Design a chat service |
 | 15 | `design-ride-hailing` | Design a ride hailing service |
 | 16 | `design-web-crawler` | Design a web crawler |
 | 17 | `design-ad-click-counter` | Design an ad click counter |

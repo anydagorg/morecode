@@ -23,12 +23,12 @@ Each case study is one interview question, answered from start to finish. They a
 - [Design a file storage service](wiki:design-file-storage): large files over a bad network, the same on every device.
 - [Design a local delivery service](wiki:design-local-delivery): what is near enough, and one last pack that two people want.
 - [Design a rate limiter](wiki:design-rate-limiter): one count shared by many servers.
-- [Design a news feed](wiki:design-news-feed): posts copied to each follower, and the few accounts too big for that.
-- [Design a dating app](wiki:design-dating-app): two swipes that make one match, and nobody shown twice.
-- [Design a chat service](wiki:design-chat): millions of open connections, and no message lost.
 - [Design a key-value store](wiki:design-key-value-store): copies on several machines, and what to do when they disagree.
 - [Design a ticket booking service](wiki:design-ticket-booking): a seat held while someone pays, and far more people than seats.
 - [Design a hotel reservation service](wiki:design-hotel-reservation): several nights or none, and two guests for the last room.
+- [Design a news feed](wiki:design-news-feed): posts copied to each follower, and the few accounts too big for that.
+- [Design a dating app](wiki:design-dating-app): two swipes that make one match, and nobody shown twice.
+- [Design a chat service](wiki:design-chat): millions of open connections, and no message lost.
 - [Design a ride hailing service](wiki:design-ride-hailing): cars that keep moving, and one driver offered to one rider.
 - [Design a web crawler](wiki:design-web-crawler): fast over the whole web, and slow on each single site.
 - [Design an ad click counter](wiki:design-ad-click-counter): quick counts now, and right ones for the bill.
