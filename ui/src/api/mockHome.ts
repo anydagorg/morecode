@@ -81,7 +81,9 @@ export function mockHome(data: HomeData, sources: HomeSources): [string, MockHan
   /** The day `at` back from today (0 is today), as the server's `Day`. */
   const dayAt = (found: Map<number, Counts>, back: number): Schemas["Day"] => {
     const day = today() - back;
-    return { date: isoOf(day), solved: 0, reviewed: 0, read: 0, ...found.get(day) };
+    const counts = found.get(day) ?? { solved: 0, reviewed: 0, read: 0 };
+    // The mock's cards and quizzes are not counted here.
+    return { date: isoOf(day), ...counts, cards: 0, quizzes: 0, amount: done(counts) };
   };
   const activity = (weeks: number): Schemas["Activity"] => {
     const found = perDay(data);

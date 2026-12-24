@@ -892,7 +892,7 @@ fn activity_draws_the_weeks_and_the_streak_and_the_json_is_the_routes() {
             "Last 16 weeks",
             "Mon  ",
             "Sun  ",
-            "0 solved, 0 reviewed, 0 read",
+            "0 solved, 0 reviewed, 0 read, 0 cards, 0 quizzes",
             "Streak: 0 days, longest 0 days; nothing done today",
         ],
     );
@@ -1975,6 +1975,16 @@ fn a_deck_is_studied_with_study_and_a_wrong_card_comes_back() {
         &home.ok(&["path", "--subject", "system-design"]),
         &["2. Load balancing     in progress  lesson not read  1 min  3/3 known"],
     );
+    // Three cards, one of them twice: a light square in the heat map (and in its key).
+    let shown = home.ok(&["activity"]);
+    contains(
+        &shown,
+        &[
+            "0 read, 3 cards, 0 quizzes",
+            "Streak: 1 day, longest 1 day; done today",
+        ],
+    );
+    assert_eq!(shown.matches('░').count(), 2, "{shown}");
 }
 
 /// A deck's lesson parts: `deck` lists them with their counts, and `study --part` studies one.

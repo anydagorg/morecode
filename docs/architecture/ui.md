@@ -560,7 +560,8 @@ From the top:
   at 0). A column is a week with Monday at the top, the newest at the right, with the month's name over
   the first week that begins in it and Mon, Wed and Fri beside their rows. A day is as strong as what was
   done in it, in five steps of `--mc-color-action-fill` over the quiet square, the steps of
-  `morecode activity` (`levelOf`: nothing, 1, 2, 3 or 4, 5 or more), with a key under the map. Today
+  `morecode activity` (`levelOf` of the day's `amount`: nothing, 1, 2, 3 or 4, 5 or more; [ten cards make
+  one](core.md#activity)), with a key under the map. Today
   has a frame, and is white until something is done. A day's tooltip is its sums ("Monday 21
   December: 2 solved, 1 reviewed"), and the map is one picture to a screen reader, with the year's sums.
   Days before the first and after today are blank places. `weeksOf` makes the columns.

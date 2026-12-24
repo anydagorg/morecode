@@ -189,8 +189,8 @@ their answers into text. `--help` on any command lists its arguments.
   (`morecode wiki <slug>`). With no step it says `nothing to do today`. `--json` prints the
   route's answer.
 - `activity` draws the last weeks (16, or `--weeks` 1 to 53) as a heat map: a column for each week,
-  Monday at the top, a shade for each day by what was done (`·` nothing, then `░ ▒ ▓ █` for 1, 2, 3 to 4
-  and 5 or more), then the counts of the weeks and the streak (`Streak: 3 days, longest 5 days;
+  Monday at the top, a shade for each day by its `amount` (`·` nothing, then `░ ▒ ▓ █` for 1, 2, 3 to 4
+  and 5 or more; ten cards make one), then the counts of the weeks and the streak (`Streak: 3 days, longest 5 days;
   nothing yet today: one more keeps it`). `--json` prints the route's answer.
 - `mcp setup` prints [how to add MoreCode to an agent](#adding-it-to-an-agent): Claude Code,
   OpenCode and Other, each command or JSON under what it is for, then the two commands that link the

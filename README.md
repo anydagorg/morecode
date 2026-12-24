@@ -83,7 +83,7 @@ Stuck? Open a hint, one at a time, or the solution.
 The app opens on Today: one line with your streak and your numbers (due and the time it takes,
 solved, cards known), your last year of activity as a map with your best streak, the problems and
 decks due for review, and the topic to pick up in each subject. No daily goal: a day counts when you
-solve a problem, do a review, answer a card or read a lesson.
+solve a problem, do a review, read a lesson, answer a card or take a quiz.
 
 <p align="center">
   <picture>

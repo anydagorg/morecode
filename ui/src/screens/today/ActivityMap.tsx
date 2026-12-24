@@ -1,5 +1,5 @@
 import type { Schemas } from "../../api/client";
-import { type Day, dayWords, done, levelOf, weekdayName, weeksOf } from "./model";
+import { type Day, dayWords, levelOf, weekdayName, weeksOf } from "./model";
 
 const LEVELS = [0, 1, 2, 3, 4] as const;
 /** Monday, Wednesday and Friday have their name beside their row: all seven would not fit. */
@@ -12,7 +12,8 @@ const NAMED = [0, 2, 4];
  * reader, with the sums; each day says what it holds to a pointer.
  */
 export function ActivityMap({ days, streak }: { days: readonly Day[]; streak: Schemas["Streak"] }) {
-  const sum = (key: "solved" | "reviewed" | "read") => days.reduce((all, day) => all + day[key], 0);
+  const sum = (key: "solved" | "reviewed" | "read" | "cards" | "quizzes") =>
+    days.reduce((all, day) => all + day[key], 0);
   const today = days.at(-1);
   return (
     <section className="mc-today-section" aria-labelledby="mc-today-activity">
@@ -27,7 +28,7 @@ export function ActivityMap({ days, streak }: { days: readonly Day[]; streak: Sc
       <div
         className="mc-map"
         role="img"
-        aria-label={`The last year: ${sum("solved")} solved, ${sum("reviewed")} reviewed, ${sum("read")} read`}
+        aria-label={`The last year: ${sum("solved")} solved, ${sum("reviewed")} reviewed, ${sum("read")} read, ${sum("cards")} cards, ${sum("quizzes")} quizzes`}
       >
         <div className="mc-map-names">
           {NAMED.map((at) => (
@@ -46,7 +47,7 @@ export function ActivityMap({ days, streak }: { days: readonly Day[]; streak: Sc
                     <i
                       key={day.date}
                       className="mc-map-day"
-                      data-level={levelOf(done(day))}
+                      data-level={levelOf(day.amount)}
                       data-today={day === today || undefined}
                       title={dayWords(day, day === today)}
                     />

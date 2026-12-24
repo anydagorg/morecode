@@ -29,6 +29,9 @@ const daysEnding = (last: number, length: number, counts: (at: number) => number
     solved: counts(at),
     reviewed: 0,
     read: 0,
+    cards: 0,
+    quizzes: 0,
+    amount: counts(at),
   }));
 
 const dayNumber = (year: number, month: number, day: number) =>
@@ -83,11 +86,18 @@ test("a day is as strong as the CLI draws it: 0, 1, 2, 3 to 4, 5 or more", () =>
 });
 
 test("a day says what it holds", () => {
-  const day = { date: "2026-12-14", solved: 2, reviewed: 0, read: 1 };
+  const nothing = { solved: 0, reviewed: 0, read: 0, cards: 0, quizzes: 0, amount: 0 };
+  const day = { ...nothing, date: "2026-12-14", solved: 2, read: 1 };
   expect(dayWords(day, false)).toBe("Monday 14 December: 2 solved, 1 read");
   expect(dayWords({ ...day, solved: 0, read: 0 }, false)).toBe("Monday 14 December: nothing");
   expect(dayWords({ ...day, solved: 0, read: 0 }, true)).toBe("Today: nothing yet");
   expect(dayWords({ ...day, reviewed: 3 }, true)).toBe("Today: 2 solved, 3 reviewed, 1 read");
+  expect(dayWords({ ...day, ...nothing, cards: 12, quizzes: 1 }, true)).toBe(
+    "Today: 12 cards, 1 quiz",
+  );
+  expect(dayWords({ ...day, ...nothing, cards: 1, quizzes: 2 }, true)).toBe(
+    "Today: 1 card, 2 quizzes",
+  );
 });
 
 test("the streak line says what keeps it", () => {

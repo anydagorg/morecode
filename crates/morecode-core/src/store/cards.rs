@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use rusqlite::{OptionalExtension, Row, params};
 
 use super::Store;
-use super::clock::local_date_sql;
+use super::clock::{Date, local_date_sql};
 use super::error::{Result, StoreError};
 use super::reviews::Moment;
 
@@ -146,6 +146,19 @@ impl Store {
             by_card.entry(found.card.clone()).or_default().push(found);
         }
         Ok(by_card)
+    }
+
+    /// The calendar day, where the user is, of the cards answered: one date for each card on each
+    /// day it was answered, however often, in no order.
+    pub fn card_answer_days(&self) -> Result<Vec<Date>> {
+        let mut stmt = self.conn.prepare_cached(&format!(
+            "SELECT DISTINCT {}, card FROM card_answers",
+            local_date_sql("at")
+        ))?;
+        let days = stmt
+            .query_map([], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(days)
     }
 
     /// Record `card` answered `right` (or not) in the session `id`, now, if `may` allows it
