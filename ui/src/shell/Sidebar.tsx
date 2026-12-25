@@ -16,7 +16,7 @@ import { REVIEW, SETTINGS, TODAY } from "../addresses";
 import { useApi } from "../api/context";
 import { useJumpBox } from "./JumpBox";
 import { Mark } from "./Mark";
-import { placeAt, subjectAt, useSubjectAddress } from "./places";
+import { placeAt, useLitSubject, useSubjectAddress } from "./places";
 import { subjectIcon, useSubjectRows } from "./subjects";
 import { UpdateButton } from "./UpdateButton";
 import { useDueCount } from "./useDueCount";
@@ -87,7 +87,7 @@ export function Sidebar() {
   const { pathname } = useLocation();
   const badge = useDueCount(api, pathname);
   const subjects = useSubjectRows();
-  const lit = subjectAt(pathname);
+  const lit = useLitSubject(api, pathname);
   const address = useSubjectAddress(api);
   return (
     <nav className="mc-sidebar" aria-label="Main">

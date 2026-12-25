@@ -50,12 +50,11 @@ const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
 export function QuizScreen() {
   const { slug } = useParams();
-  const back = useSessionBar();
   if (!slug) return <EmptyState icon={FileQuestion} title="No such quiz" />;
-  return <Loaded slug={slug} back={back} />;
+  return <Loaded slug={slug} />;
 }
 
-function Loaded({ slug, back }: { slug: string; back: ProblemBack | null }) {
+function Loaded({ slug }: { slug: string }) {
   const api = useApi();
   const load = useCallback(
     async (signal: AbortSignal) => {
@@ -69,6 +68,8 @@ function Loaded({ slug, back }: { slug: string; back: ProblemBack | null }) {
     [api, slug],
   );
   const result = useLoad(load);
+  // The quiz says its subject, whose Cards & quizzes the back may lead to.
+  const back = useSessionBar(result.status === "ready" ? result.data.quiz.subject : undefined);
   if (result.status === "loading") return <Loading label="Opening the quiz…" />;
   if (result.status === "error") {
     const { error } = result;

@@ -8,7 +8,15 @@ import type { Fetch, Schemas } from "./client";
 import { mockCards } from "./mockCards";
 import { type MockDeckProgress, mockDeck, SYSTEM_DESIGN_DECKS } from "./mockDecks";
 import { mockHome } from "./mockHome";
-import { mockQuizzes } from "./mockQuizzes";
+import {
+  DATA_ENGINEERING_SMALL,
+  deckName,
+  type MockPack,
+  type MockPacks,
+  SUBJECT_NAMES,
+  SYSTEM_DESIGN_SMALL,
+} from "./mockPacks";
+import { mockQuizzes, sampleQuizzes } from "./mockQuizzes";
 import { type MockReview, mockMastered, mockReview, mockReviews, TODAY } from "./mockReviews";
 import { visuals } from "./mockVisuals";
 
@@ -524,13 +532,9 @@ const SYSTEM_DESIGN_TOPICS: readonly (readonly [string, ...string[]])[] = [
   ["Partitioning data", "Caching"],
 ];
 
-/** How many cards each topic's deck has in the sample pack (`cards/<topic>.toml`). */
-const SYSTEM_DESIGN_CARDS: ReadonlyMap<string, number> = new Map(
-  [...SYSTEM_DESIGN_DECKS].map(([name, cards]) => [name, cards.length]),
-);
-
 /**
- * How far the user is in a topic's deck, by topic name: the cards whose last answer was right
+ * How far the user is in a topic's deck, by `deckName` (the topic's name for System design): the
+ * cards whose last answer was right
  * (`known`) and the cards due. The mock answers no card, so a test or the dev server says where the
  * decks stand with `options.cards`.
  */
@@ -538,11 +542,13 @@ export type MockDecks = ReadonlyMap<string, MockDeckProgress>;
 
 /**
  * The dev server's decks: Requirements all known with two back today, Caching started with three
- * due since yesterday, so Today and Review show two deck rows among the problems.
+ * due since yesterday, and Data engineering's Foundations with two due today, so Today and Review
+ * show deck rows among the problems.
  */
 const SEED_DECKS: MockDecks = new Map([
   ["Requirements", { known: 4, due: 2, due_days: 0 }],
   ["Caching", { known: 2, due: 3, due_days: -1 }],
+  [deckName("data-engineering", "Foundations"), { known: 1, due: 2, due_days: 0 }],
 ]);
 
 const SYSTEM_DESIGN_GROUPS: readonly (readonly [string, string])[] = [
@@ -572,15 +578,16 @@ function learningPath(
   workedAt: (slug: string) => number | null = () => null,
   subject: Schemas["Subject"] = "algorithms",
   decks: MockDecks = new Map(),
+  packs: MockPacks = {},
 ): Schemas["Path"] {
   const worked = new Map<string, number | null>();
-  const spec = subject === "algorithms" ? NEETCODE : SYSTEM_DESIGN_TOPICS;
-  const groups = subject === "algorithms" ? groupOf : groupsFor(spec, SYSTEM_DESIGN_GROUPS);
+  const pack = packs[subject];
+  const spec = pack ? pack.topics : NEETCODE;
+  const groups = pack ? groupsFor(spec, pack.groups) : groupOf;
   const numberOf = new Map(spec.map(([name], at) => [name, at + 1]));
   const topics = spec.map(([name, ...before], at): Schemas["PathItem"] => {
-    // System design has no problems: its topics are lessons and decks of cards, none answered.
-    const of =
-      subject === "algorithms" ? problems.filter((problem) => problem.topics[0] === name) : [];
+    // Only Algorithms has problems: another subject's topics are lessons and decks of cards.
+    const of = pack ? [] : problems.filter((problem) => problem.topics[0] === name);
     const pages = wiki
       .filter((page) => page.subject === subject && page.topics[0] === name)
       .sort((a, b) => Number(Boolean(b.overview)) - Number(Boolean(a.overview)));
@@ -595,8 +602,8 @@ function learningPath(
     const read = parts.filter((part) => part.read).length;
     const solved = of.filter(({ status }) => status === "solved").length;
     const started = of.filter(({ status }) => status !== "todo").length;
-    const cards = subject === "algorithms" ? 0 : (SYSTEM_DESIGN_CARDS.get(name) ?? 0);
-    const deck = subject === "algorithms" ? undefined : decks.get(name);
+    const cards = pack?.decks.get(name)?.length ?? 0;
+    const deck = pack ? decks.get(deckName(subject, name)) : undefined;
     const { known, due } = deck ?? { known: 0, due: 0 };
     // A card was answered when it is known or due (the mock keeps no more than that).
     const answered = known + due > 0;
@@ -679,8 +686,22 @@ const ARROWS =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='16'%3E%3Cpath d='M0 8l12-6v12zM120 8l-12-6v12z'/%3E%3C/svg%3E";
 
 /** In the server's order: the pages about no topic, then by topic, each topic's overview first. */
-function wikiPages(subjects: readonly Schemas["Subject"][]): MockPage[] {
-  return [...algorithmsPages(), ...(subjects.includes("system-design") ? systemDesignPages() : [])];
+function wikiPages(packs: MockPacks): MockPage[] {
+  return [
+    ...algorithmsPages(),
+    ...Object.entries(packs).flatMap(([subject, pack]) =>
+      pack.pages.map(
+        ({ topic, ...page }): MockPage => ({
+          ...page,
+          pack: pack.pack,
+          subject: subject as Schemas["Subject"],
+          topics: [topic],
+          problems: [],
+          images: {},
+        }),
+      ),
+    ),
+  ];
 }
 
 function algorithmsPages(): MockPage[] {
@@ -776,24 +797,14 @@ function algorithmsPages(): MockPage[] {
  * The pages of the sample System design pack (`testdata/dev-packs/system-design/wiki/`), in the
  * server's order: each topic's overview first. Only the mock of a subject list that has it has them.
  */
-function systemDesignPages(): MockPage[] {
+function systemDesignPages(): MockPack["pages"] {
   const page = (
     slug: string,
     title: string,
     topic: string,
     markdown: string,
     overview: string | null = null,
-  ): MockPage => ({
-    slug,
-    pack: "system-design",
-    subject: "system-design",
-    title,
-    topics: [topic],
-    overview,
-    problems: [],
-    markdown,
-    images: {},
-  });
+  ) => ({ slug, title, topic, markdown, overview });
   return [
     page(
       "requirements",
@@ -1114,15 +1125,15 @@ function updateSettings(
     }
     const { code_size_px, app_text_percent, blind, remember_place, timer_on_typing } = update;
     const { open_decks, open_topics } = update;
-    const deckName = /^(algorithms|system-design)\/[a-z0-9-]+$/;
-    if (open_decks != null && !open_decks.every((deck) => deckName.test(deck))) {
+    const kept = new RegExp(`^(${Object.keys(SUBJECT_NAMES).join("|")})/[a-z0-9-]+$`);
+    if (open_decks != null && !open_decks.every((deck) => kept.test(deck))) {
       return refuse(
         422,
         "invalid_open_decks",
         "open_decks is a list of decks, each as `<subject>/<topic slug>`",
       );
     }
-    if (open_topics != null && !open_topics.every((topic) => deckName.test(topic))) {
+    if (open_topics != null && !open_topics.every((topic) => kept.test(topic))) {
       return refuse(
         422,
         "invalid_open_topics",
@@ -1153,8 +1164,7 @@ function updateSettings(
   });
 }
 
-const isSubject = (word: string): word is Schemas["Subject"] =>
-  word === "algorithms" || word === "system-design";
+const isSubject = (word: string): word is Schemas["Subject"] => Object.hasOwn(SUBJECT_NAMES, word);
 
 /** Matches `/api/problems/{slug}` against a path, returning the parameters. */
 function match(pattern: string, path: string): Record<string, string> | null {
@@ -1268,22 +1278,51 @@ export function createMockApi(
     progress?: DemoProgress;
     /**
      * The subjects the installed packs teach: only Algorithms, as a release build has them, except
-     * in the dev server (`npm run dev:mock`), which has System design too, as a debug build does.
+     * in the dev server (`npm run dev:mock`), which has the others too.
      */
     subjects?: readonly Schemas["Subject"][];
-    /** Where the decks of System design stand; none is answered by default (`SEED_DECKS` in dev). */
+    /**
+     * Where the decks stand, by `deckName`; none is answered by default (`SEED_DECKS` in dev).
+     */
     cards?: MockDecks;
+    /**
+     * System design is the small pack whose topics are named as Data engineering's are
+     * (`mockPacks.ts`), in place of the sample pack.
+     */
+    sameTopics?: boolean;
   } = {},
 ) {
   const decks = options.cards ?? (SEED_HISTORY ? SEED_DECKS : new Map());
   const subjects =
-    options.subjects ?? (SEED_HISTORY ? ["algorithms", "system-design"] : ["algorithms"]);
+    options.subjects ??
+    (SEED_HISTORY ? ["algorithms", "system-design", "data-engineering"] : ["algorithms"]);
+  const design: MockPack = options.sameTopics
+    ? SYSTEM_DESIGN_SMALL
+    : {
+        pack: "system-design",
+        topics: SYSTEM_DESIGN_TOPICS,
+        groups: SYSTEM_DESIGN_GROUPS,
+        pages: systemDesignPages(),
+        decks: SYSTEM_DESIGN_DECKS,
+        quizzes: sampleQuizzes(),
+      };
+  const others: MockPacks = {
+    "system-design": design,
+    "data-engineering": DATA_ENGINEERING_SMALL,
+  };
+  /** The packs of the installed subjects with no problems, in the subjects' order. */
+  const packs: MockPacks = Object.fromEntries(
+    subjects.flatMap((subject) => {
+      const pack = others[subject];
+      return pack ? [[subject, pack] as const] : [];
+    }),
+  );
   /* Fresh on every call, and mutable: handlers that write change it. */
   const preset = options.progress ?? (SEED_HISTORY ? "full" : undefined);
   const demo = preset ? demoData(preset, Date.now()) : null;
   const data = {
     problems: demo ? demo.problems : problems(),
-    wiki: wikiPages(subjects),
+    wiki: wikiPages(packs),
     /** The packs' sets, in the packs' load order. */
     sets: sets(),
     settings: {
@@ -1414,14 +1453,25 @@ export function createMockApi(
   const starterOf = (problem: MockProblem) => detail(problem).starter;
   const draftOf = (problem: MockProblem): Schemas["Draft"] =>
     data.drafts.get(problem.slug) ?? { code: starterOf(problem), saved_at: null };
-  /** Every deck of the installed subjects, in the path's order. */
-  const decksOf = (): Schemas["DeckState"][] => {
-    if (!subjects.includes("system-design")) return [];
-    const path = learningPath(listed(), data.wiki, workedAt, "system-design", decks);
-    return path.topics
-      .filter((topic) => topic.cards > 0)
-      .map((topic) => mockDeck(topic, decks.get(topic.name), TODAY));
-  };
+  const pathOf = (subject: Schemas["Subject"]) =>
+    learningPath(listed(), data.wiki, workedAt, subject, decks, packs);
+  /** Every deck of the installed subjects, subject by subject in each path's order. */
+  const decksOf = (): Schemas["DeckState"][] =>
+    subjects.flatMap((subject) => {
+      const pack = packs[subject];
+      if (!pack) return [];
+      return pathOf(subject)
+        .topics.filter((topic) => topic.cards > 0)
+        .map((topic) =>
+          mockDeck(
+            topic,
+            decks.get(deckName(subject, topic.name)),
+            TODAY,
+            subject,
+            pack.decks.get(topic.name),
+          ),
+        );
+    });
   const reviews = mockReviews(data, answered, starterOf, now, () =>
     decksOf().filter((deck) => deck.due > 0),
   );
@@ -1589,12 +1639,14 @@ export function createMockApi(
     ],
     ...setRoutes(data, listed),
     ...reviews.routes,
-    ...mockQuizzes(now),
+    // The sample pack's quizzes are listed with or without it, as tests ask for them by name.
+    ...mockQuizzes(now, [...design.quizzes, ...(packs["data-engineering"]?.quizzes ?? [])]),
     ...mockCards(
       now,
-      () => learningPath(listed(), data.wiki, workedAt, "system-design", decks).topics,
+      (subject) => pathOf(subject).topics,
       (slug) => data.wiki.find((page) => page.slug === slug)?.title ?? null,
       subjects,
+      packs,
       decks,
     ),
     ...mockHome(data, {
@@ -1617,7 +1669,7 @@ export function createMockApi(
         if (!subjects.includes(asked)) {
           return refuse(404, "unknown_subject", `no installed pack teaches \`${asked}\``);
         }
-        return json(learningPath(listed(), data.wiki, workedAt, asked, decks));
+        return json(pathOf(asked));
       },
     ],
     [
@@ -1625,13 +1677,13 @@ export function createMockApi(
       () =>
         json(
           subjects.map((id): Schemas["SubjectSummary"] => {
-            const path = learningPath(listed(), data.wiki, workedAt, id, decks);
+            const path = pathOf(id);
             const pages = data.wiki.filter((page) => page.subject === id);
             const own = id === "algorithms" ? listed() : [];
             return {
               id,
-              name: id === "algorithms" ? "Algorithms" : "System design",
-              packs: id === "algorithms" ? ["starter", "neetcode-150"] : ["system-design"],
+              name: SUBJECT_NAMES[id],
+              packs: id === "algorithms" ? ["starter", "neetcode-150"] : [packs[id]?.pack ?? id],
               topics: path.total,
               topics_done: path.done,
               pages: pages.length,

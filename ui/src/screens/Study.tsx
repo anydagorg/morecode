@@ -12,12 +12,12 @@
 import { Check, FileQuestion, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { ALGORITHMS, type SubjectId, SYSTEM_DESIGN, studyAddress } from "../addresses";
+import { type SubjectId, studyAddress } from "../addresses";
 import { type Api, ApiError, type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { dayLabel } from "../reviews";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
-import { subjectName } from "../shell/subjects";
+import { useSubjectName, useSubjects } from "../shell/subjects";
 import { useLoad } from "../shell/useLoad";
 import { lessonOf, usePath } from "./learn/path";
 import { useSessionBar } from "./session/back";
@@ -29,8 +29,6 @@ import type { ProblemBack } from "./workspace/setNavigation";
 
 type Session = Schemas["CardSession"];
 type Card = Schemas["Card"];
-
-const SUBJECTS: readonly SubjectId[] = [ALGORITHMS, SYSTEM_DESIGN];
 
 /** Sessions being started, so that a screen drawn twice (a dev build does) starts one. */
 const starting = new Map<string, Promise<Session>>();
@@ -114,9 +112,13 @@ function ifRight(card: Card): string {
 
 export function Study() {
   const { subject, topic } = useParams();
-  const back = useSessionBar();
-  const known = SUBJECTS.find((one) => one === subject);
-  if (!known) {
+  const subjects = useSubjects();
+  // Which subjects there are is the server's to say. Until it has, the deck is asked for, and the
+  // server refuses a subject no pack teaches.
+  const known =
+    subjects.length === 0 ? (subject as SubjectId) : subjects.find((one) => one.id === subject)?.id;
+  const back = useSessionBar(known);
+  if (known === undefined) {
     return <EmptyState icon={FileQuestion} title="No such deck" />;
   }
   return <StudyDeck subject={known} topic={topic} back={back} />;
@@ -143,6 +145,7 @@ function StudyDeck({
     [api, subject, topic, part, all, place],
   );
   const result = useLoad(load);
+  const name = useSubjectName(subject);
   if (result.status === "loading") return <Loading label="Opening the cards…" />;
   if (result.status === "error") {
     const error = result.error;
@@ -153,9 +156,8 @@ function StudyDeck({
         <Frame>
           <EmptyState title="No card is due here">
             <p>
-              Every card of{" "}
-              {topic === undefined ? subjectName(subject) : part ? "this part" : "this deck"} has
-              its day still to come.
+              Every card of {topic === undefined ? name : part ? "this part" : "this deck"} has its
+              day still to come.
             </p>
             <div className="mc-session-actions">
               {topic !== undefined && (
@@ -377,7 +379,8 @@ function Summary({
   back: ProblemBack | null;
   again: (() => void) | null;
 }) {
-  const name = session.deck?.name ?? subjectName(session.subject);
+  const subject = useSubjectName(session.subject);
+  const name = session.deck?.name ?? subject;
   const coming = session.cards
     .filter((card) => card.state === "coming" && card.days !== null && card.day !== null)
     .sort((a, b) => (a.days ?? 0) - (b.days ?? 0))[0];

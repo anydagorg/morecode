@@ -89,3 +89,32 @@ describe("the mock's decks", () => {
     expect(first?.if_right).toEqual({ kind: "days", days: 1 });
   });
 });
+
+describe("the mock's packs of the same topics", () => {
+  const THREE = ["algorithms", "system-design", "data-engineering"] as const;
+
+  it("keep each subject's deck of a topic apart, and take the deck's name for the settings", async () => {
+    const { fetch } = createMockApi({ subjects: THREE, sameTopics: true });
+    const send = async <T>(path: string, method = "GET", body?: unknown) => {
+      const response = await fetch(
+        new Request(`http://mock${path}`, {
+          method,
+          body: body === undefined ? undefined : JSON.stringify(body),
+        }),
+      );
+      return { status: response.status, body: (await response.json()) as T };
+    };
+    const { body: decks } = await send<Schemas["DeckState"][]>("/api/decks");
+    expect(decks.map((deck) => [deck.subject, deck.topic, deck.cards])).toEqual([
+      ["system-design", "foundations", 2],
+      ["system-design", "case-studies", 1],
+      ["data-engineering", "foundations", 3],
+      ["data-engineering", "case-studies", 1],
+    ]);
+    const saved = await send("/api/settings", "PATCH", {
+      open_decks: ["data-engineering/foundations"],
+      open_topics: ["data-engineering/case-studies"],
+    });
+    expect(saved.status).toBe(200);
+  });
+});

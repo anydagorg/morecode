@@ -12,11 +12,11 @@ import { Link, Navigate, useLocation, useParams } from "react-router";
 import {
   ALGORITHMS,
   cardsAt,
+  hasProblems,
   learnPath,
   lessonPath,
   quizAddress,
   type SubjectId,
-  SYSTEM_DESIGN,
 } from "../addresses";
 import { RowChevron, RowLink } from "../components/RowLink";
 import { type Status, StatusDot } from "../components/StatusDot";
@@ -166,7 +166,8 @@ function PracticePart({ topic, part, subject }: { topic: Topic; part: Part; subj
 }
 
 /**
- * The end of a System design lesson's last part, after Practice this part (C11): the topic's
+ * The end of the last part of a lesson with no problems to solve (System design's and every subject
+ * but Algorithms), after Practice this part (C11): the topic's
  * flashcards and its quizzes, a row each, which open Cards & quizzes at the topic. The quizzes are
  * not listed, as each part has offered its own.
  */
@@ -183,7 +184,7 @@ function WholeTopic({ topic, subject }: { topic: Topic; subject: SubjectId }) {
       <ul>
         {topic.cards > 0 && (
           <PracticeRow
-            to={cardsAt(topic.slug)}
+            to={cardsAt(topic.slug, subject)}
             status={deckStatus(topic)}
             name="Flashcards"
             does={`${topic.name}, ${cards}, open in Cards & quizzes`}
@@ -193,7 +194,7 @@ function WholeTopic({ topic, subject }: { topic: Topic; subject: SubjectId }) {
         )}
         {quizzes.length > 0 && (
           <PracticeRow
-            to={cardsAt(topic.slug)}
+            to={cardsAt(topic.slug, subject)}
             status={quizzesStatus(quizzes)}
             name="Quizzes"
             does={`${passed}, open in Cards & quizzes`}
@@ -413,10 +414,10 @@ function LessonScreen({
               )}
               {part && <PracticePart topic={topic} part={part} subject={subject} />}
               {neighbours(topic, part).next === undefined &&
-                (subject === SYSTEM_DESIGN ? (
-                  <WholeTopic topic={topic} subject={subject} />
-                ) : (
+                (hasProblems(subject) ? (
                   <Practice topic={topic} part={part} subject={subject} />
+                ) : (
+                  <WholeTopic topic={topic} subject={subject} />
                 ))}
               <End path={path} topic={topic} part={part} subject={subject} onChange={onChange} />
             </div>

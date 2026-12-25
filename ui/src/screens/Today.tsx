@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from "react";
-import { SYSTEM_DESIGN } from "../addresses";
+import { hasProblems } from "../addresses";
 import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { blindSettled, onBlindChange } from "../blind";
@@ -64,15 +64,26 @@ export function Today() {
     async (signal: AbortSignal) => unwrap(await api.client.GET("/api/today", { signal })),
     [api],
   );
-  // System design's path, for its Pick up card (S13), once a pack of it is installed.
-  const design = useSubjects().some((subject) => subject.id === SYSTEM_DESIGN);
-  const loadDesign = useCallback(
-    async (signal: AbortSignal) => (design ? readPath(api, signal, SYSTEM_DESIGN) : null),
-    [api, design],
+  // The paths of the subjects with no problems, for their Pick up cards (S13), once a pack teaches
+  // one. One that cannot be read leaves its own card out.
+  const subjects = useSubjects();
+  const loadOthers = useCallback(
+    async (signal: AbortSignal) => {
+      const read = subjects
+        .filter((subject) => !hasProblems(subject.id))
+        .map(({ id, name }) =>
+          readPath(api, signal, id).then(
+            (path) => [{ subject: id, name, path }],
+            () => [],
+          ),
+        );
+      return (await Promise.all(read)).flat();
+    },
+    [api, subjects],
   );
   const reviews = useLoad(loadReviews);
   const path = useLoad(loadPath);
-  const designPath = useLoad(loadDesign);
+  const others = useLoad(loadOthers);
   const activity = useLoad(loadActivity);
   const totals = useLoad(loadTotals);
   // The quick settings can hide the topics over this screen: the Topic pills follow at once.
@@ -141,7 +152,7 @@ export function Today() {
         {path.status === "ready" ? (
           <PickUp
             path={path.data}
-            design={designPath.status === "ready" ? designPath.data : null}
+            others={others.status === "ready" ? others.data : undefined}
             primary={due.length === 0}
           />
         ) : (

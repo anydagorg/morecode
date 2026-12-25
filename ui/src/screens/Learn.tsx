@@ -12,7 +12,7 @@
  */
 import { BookOpen, ChevronDown, ChevronRight } from "lucide-react";
 import { Link } from "react-router";
-import { ALGORITHMS, lessonPath, type SubjectId } from "../addresses";
+import { ALGORITHMS, hasProblems, lessonPath, type SubjectId } from "../addresses";
 import { useApi } from "../api/context";
 import { ActionPill } from "../components/ActionPill";
 import { STATUS_OF, StatusDot } from "../components/StatusDot";
@@ -37,7 +37,7 @@ export function Bar({ value, className }: { value: number; className: string }) 
 
 /** What Learn counts of a topic: Algorithms' problems solved, any other subject's cards known (S5). */
 function Count({ topic, subject }: { topic: Topic; subject: SubjectId }) {
-  if (subject !== ALGORITHMS) {
+  if (!hasProblems(subject)) {
     const { known, total } = knownOf(topic);
     return total > 0 ? (
       <>
@@ -201,7 +201,7 @@ function lede(topics: number, parts: number | null, subject: SubjectId): string 
   const first = plural(topics, "topic") + (parts === null ? "" : ` in ${plural(parts, "part")}`);
   const order = topics === 1 ? ". " : ", easiest first. Start with any one: ";
   const read = parts === null ? "read its lesson" : "read a part";
-  const then = subject === ALGORITHMS ? "solve its problems" : "study its cards";
+  const then = hasProblems(subject) ? "solve its problems" : "study its cards";
   return `${first}${order}${topics === 1 ? read.replace("r", "R") : read}, then ${then}.`;
 }
 
