@@ -1,7 +1,7 @@
 {
   "name": "morecode-ui-codegen",
   "private": true,
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "description": "Generates the API types. Its own package because openapi-typescript needs the TypeScript 5 compiler API, which the UI's TypeScript 7 does not have.",
   "devDependencies": {

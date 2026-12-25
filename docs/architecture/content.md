@@ -543,7 +543,7 @@ not part of the pack and are ignored.
 format = 1                     # the pack format; this build reads 1
 name = "example"               # a slug, equal to the directory name
 version = "0.1.0"              # MAJOR.MINOR.PATCH
-licence = "MIT"                # SPDX, for the pack's own content
+licence = "AGPL-3.0-only"      # SPDX, for the pack's own content
 subject = "algorithms"         # optional: what it teaches, `algorithms` or `system-design`
 problems = ["two-sum"]         # optional: the display order, by slug
 
