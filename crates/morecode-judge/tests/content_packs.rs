@@ -165,9 +165,15 @@ fn every_reference_passes_every_case_through_the_harness() {
 #[test]
 fn a_wrong_expected_value_is_caught() {
     let runtime = Runtime::resolve().expect("the bundled runtime: run scripts/fetch-runtime.sh");
-    let dir = content_packs().into_iter().next().expect("a content pack");
-    let pack = pack::load(&dir).unwrap_or_else(|d| panic!("{d:#?}"));
-    let mut problem = pack.problems[0].clone();
+    // A pack of lessons has no problems, so it is the first problem of any pack.
+    let mut problem = content_packs()
+        .iter()
+        .flat_map(|dir| {
+            let pack = pack::load(dir).unwrap_or_else(|d| panic!("{}: {d:#?}", dir.display()));
+            pack.problems
+        })
+        .next()
+        .expect("a content pack with a problem");
     let wrong = &mut problem.cases[0].expected;
     *wrong = match wrong {
         Json::Bool(b) => Json::Bool(!*b),

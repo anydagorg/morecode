@@ -1,0 +1,8 @@
+# The topics come in the order of the table in docs/architecture/content.md, "The Data engineering
+# pack". Each is its own group and comes after Foundations; Case studies stays last.
+title = "Data engineering learning path"
+description = "The data engineering lessons, in the order to learn them."
+
+[[topics]]
+name = "Foundations"
+group = "Foundations"

@@ -1227,9 +1227,8 @@ await step(
   },
 );
 
-/** The subjects the sidebar has to have room for (C9): the packs' two, and four that are to come. */
+/** The subjects the sidebar has to have room for (C9), after the ones the packs teach. */
 const MORE_SUBJECTS = [
-  ["data-engineering", "Data engineering"],
   ["machine-learning", "Machine learning"],
   ["operating-systems", "Operating systems and computer networks"],
   ["behavioural", "Behavioural"],

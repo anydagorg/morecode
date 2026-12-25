@@ -150,6 +150,23 @@ https://claude.ai/artifact/4bfwKCBBTUURJgv7ZDASzD. The pictures are also on the 
 | C11 | The last part of a lesson ends with "Practice this part", then "The whole topic" in two rows: its flashcards and its quizzes ("2 of 10 passed"), each opening Cards & quizzes at the topic. It no longer lists every quiz a second time. Algorithms keeps its list of problems there. Changes P5's "Practice this topic" (#505). |
 | C12 | Today says what is due once: "6 due · about 116 min" in the line of numbers, and "Start review · 6" on the button, as on Review. The count beside "Due for review", View queue, "48 in review" and "0 mastered" go. The due list is grouped by subject as on Review (C2), so a deck has no pill, and its count follows its name ("15 cards due") (#506). |
 
+## Data engineering (agreed 2026-12-25)
+
+Version 0.10.0 adds data engineering as a third subject: seven topics, 43 lessons in pictures, 215
+cards and 43 quizzes. The plan, the rules of every content issue and the order of the work are in
+[#629](https://github.com/timscave/morecode/issues/629). The lessons, with their slugs and orders, are
+in [`architecture/content.md`](architecture/content.md), "The Data engineering pack".
+
+| ID | Decision |
+|---|---|
+| E1 | The subject has the form of System design: topics with an overview and lessons in pictures, each with five cards and a quiz of five questions. Its topics are Foundations, Data modeling, Pipelines, Batch processing, Streaming, Quality and operations, and Case studies, in that order. |
+| E2 | Everything ships together in 0.10.0. Nightlies get each topic as it lands. |
+| E3 | SQL and PySpark come later, as lessons and as exercises the judge can run. This round leaves them out, but for a few lines of SQL that show an idea. |
+| E4 | Left out for good: Hadoop hardware and data centres, NiFi, team organisation and model training. |
+| E5 | A lesson works without knowing a product. Products are named as examples, and what one does is checked in its official documentation. |
+| E6 | What System design teaches already (sharding, indexing, replication, CAP) is linked to, not taught again. |
+| E7 | A data case study has six headings of its own: Requirements, Sources and scale, Data model, Pipeline design, Quality and operations, Deep dives, the last of which ends with "The whole design". |
+
 ## Repository layout (target)
 
 ```

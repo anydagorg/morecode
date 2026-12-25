@@ -1,7 +1,8 @@
 # Content
 
 The pack format (`morecode-judge::pack`), the starter pack (`packs/starter/`), the System design pack
-(`packs/system-design-core/`) and the sample System design pack (`testdata/dev-packs/system-design/`).
+(`packs/system-design-core/`), the Data engineering pack (`packs/data-engineering-core/`) and the
+sample System design pack (`testdata/dev-packs/system-design/`).
 
 ## Decisions
 
@@ -120,9 +121,9 @@ which are also their `topics`. `NOTICE` credits the sources with their licences.
   attribution is needed, and the pack has no `NOTICE`.
 - `crates/morecode-judge/tests/system_design_pack.rs` holds this shape: the pack validates; a topic
   has one overview, parts that each have an `order` of their own, one deck with five cards per part,
-  and a quiz per part of five questions, each with one right choice and a part; Foundations has ten
-  parts after its overview; and a case study has its six headings and is listed in
-  `case-studies.md`.
+  and a quiz per part of five questions, each with one right choice and a part; the overview has a
+  line for each part, in their order; Foundations has ten parts after its overview; and a case study
+  has its six headings.
 
 ### Writing a System design lesson
 
@@ -187,6 +188,123 @@ What is its own:
 - **Our own words and pictures.** Other people's write-ups are read for facts only.
 - It brings five cards in `cards/case-studies.toml`, a quiz of five questions in
   `quizzes/case-<name>.toml`, its line in `case-studies.md` and its row in the table above.
+
+## The Data engineering pack
+
+`packs/data-engineering-core/` is the shipped Data engineering pack (`subject = "data-engineering"`,
+no `problems/`). It is written one issue at a time (#629), so a page of the tables below may not be
+there yet: its slug, title and `order` are kept for it. Its learning path,
+`roadmaps/data-engineering.toml`, has the topics that have a lesson, in this order. Each is its own
+group and comes after Foundations, and Case studies stays last.
+
+**Foundations**, with the overview `data-foundations`:
+
+| Order | Page | Title |
+|---|---|---|
+| 1 | `data-engineer-role` | What a data engineer builds |
+| 2 | `transactions-vs-analytics` | Transactions vs analytics |
+| 3 | `row-vs-column-storage` | Row vs column storage |
+| 4 | `file-formats` | File formats and schema evolution |
+| 5 | `warehouse-lake-lakehouse` | Warehouse, lake and lakehouse |
+| 6 | `etl-vs-elt` | ETL vs ELT |
+
+**Data modeling**, with the overview `dimensional-modeling`:
+
+| Order | Page | Title |
+|---|---|---|
+| 1 | `grain-and-star-schema` | Grain and the star schema |
+| 2 | `fact-tables` | Fact tables |
+| 3 | `dimension-tables` | Dimension tables |
+| 4 | `slowly-changing-dimensions` | Slowly changing dimensions |
+| 5 | `conformed-dimensions` | Conformed dimensions |
+| 6 | `late-arriving-data` | Late-arriving data and bridge tables |
+
+**Pipelines**, with the overview `pipelines`:
+
+| Order | Page | Title |
+|---|---|---|
+| 1 | `incremental-extraction` | Full vs incremental extraction |
+| 2 | `change-data-capture` | Change data capture |
+| 3 | `loading-data` | Loading: append, replace, merge |
+| 4 | `transforming-data` | Transforming and deduplicating |
+| 5 | `idempotency-and-backfills` | Idempotency and backfills |
+| 6 | `orchestration` | Orchestration with DAGs |
+| 7 | `schema-changes-and-contracts` | Schema changes and data contracts |
+
+**Batch processing**, with the overview `batch-processing`:
+
+| Order | Page | Title |
+|---|---|---|
+| 1 | `mapreduce-to-spark` | From MapReduce to Spark |
+| 2 | `partitions-and-shuffles` | Partitions and shuffles |
+| 3 | `joins-at-scale` | Joins at scale |
+| 4 | `data-skew` | Data skew |
+| 5 | `file-layout-and-tuning` | File layout and query tuning |
+
+**Streaming**, with the overview `streaming`:
+
+| Order | Page | Title |
+|---|---|---|
+| 1 | `logs-and-kafka` | Logs and Kafka |
+| 2 | `event-time-and-windows` | Event time, windows and late data |
+| 3 | `delivery-guarantees` | Delivery guarantees |
+| 4 | `state-and-stream-joins` | State and stream joins |
+| 5 | `lambda-vs-kappa` | Lambda vs Kappa |
+
+**Quality and operations**, with the overview `quality-and-operations`:
+
+| Order | Page | Title |
+|---|---|---|
+| 1 | `data-quality-checks` | Data quality checks |
+| 2 | `monitoring-and-freshness` | Monitoring and freshness |
+| 3 | `catalog-and-lineage` | Catalog and lineage |
+| 4 | `failure-and-recovery` | Failure and recovery |
+| 5 | `privacy-and-access` | Privacy and access |
+| 6 | `data-platform-cost` | Cost |
+
+**Case studies**, with the overview `data-case-studies`:
+
+| Order | Page | Title |
+|---|---|---|
+| 1 | `design-retail-sales` | Design a retail sales warehouse |
+| 2 | `design-inventory-snapshots` | Design inventory snapshots |
+| 3 | `design-orders-pipeline` | Design an orders pipeline with CDC |
+| 4 | `design-bank-balances` | Design bank account balances |
+| 5 | `design-clickstream` | Design clickstream analytics |
+| 6 | `design-realtime-dashboard` | Design a real-time dashboard |
+| 7 | `design-customer-360` | Design a customer 360 |
+| 8 | `design-feature-store` | Design a feature store |
+
+**To write a lesson**, follow [Writing a System design lesson](#writing-a-system-design-lesson) and
+read `row-vs-column-storage` first, in the app and as files. It brings, all at once:
+
+- its page, with 5 to 8 pictures: one opens it, and one is right under each `##` heading;
+- the pictures' sources in `content/data-engineering-core/wiki/`, under the prefix its issue gives;
+- five cards in the topic's deck (`cards/foundations.toml`), their ids starting with `data-`;
+- a quiz of five questions, `quizzes/data-<page>.toml` (`quizzes/data-case-<name>.toml` for a case
+  study);
+- its line in the topic's overview, `- [Title](wiki:<page>): what it is about.`, in the table's order.
+
+A topic's first lesson also brings the topic in `roadmaps/data-engineering.toml`, its overview and its
+deck. A case study follows [Writing a case study](#writing-a-case-study) with six headings of its own:
+Requirements, Sources and scale, Data model, Pipeline design, Quality and operations, Deep dives.
+
+**The example of Foundations is Quillby**, a made-up online shop for pens, ink and paper.
+`data-foundations.md` introduces it, and its numbers are assumptions:
+
+| What | How much |
+|---|---|
+| Orders | 40,000 a day |
+| Sales (one product in one order: a row of `sales`) | 2.5 for each order, 100,000 a day |
+| History | 1,000 days: 100 million sales |
+| `sales` | 20 columns of 8 bytes on average: 16 GB raw, 800 MB a column |
+| Countries, customers, products | 10, 2 million, 5,000 |
+| A disk | reads 1 GB a second |
+
+`crates/morecode-judge/tests/data_engineering_pack.rs` holds all of this and has the tables above as
+its `PLAN`. It shares its checks with `system_design_pack.rs` (`tests/lesson_pack_common/`), and
+nothing in it changes for a new lesson: a page that is there has to be in its place, and one that is
+not is no error.
 
 ## The sample pack
 

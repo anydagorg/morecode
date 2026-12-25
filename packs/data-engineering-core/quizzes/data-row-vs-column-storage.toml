@@ -1,0 +1,57 @@
+title = "Row vs column storage"
+topic = "Foundations"
+
+[[questions]]
+question = "A `sales` table has 50 columns of about the same size. A report adds up `quantity` over all rows. Nothing is compressed or indexed. What does each store read?"
+choices = [
+  { text = "Both read only `quantity`, as the query names one column" },
+  { text = "The row store reads the whole table, and the column store about a fiftieth of it", right = true },
+  { text = "The row store reads a fiftieth of the table, and the column store all of it" },
+  { text = "Both read the whole table, but the column store sends back less" },
+]
+why = "A row store keeps `quantity` between the other values of each row, so it loads all of them. In a column store it lies in one piece, one column of 50."
+part = "row-vs-column-storage#adding-up-one-column"
+
+[[questions]]
+question = "In a column store, how does the database know which country and which price belong to the same sale?"
+choices = [
+  { text = "Each value is stored with a copy of the whole row" },
+  { text = "It looks the sale up in a row store" },
+  { text = "Each column is sorted by its own values" },
+  { text = "They have the same position in their columns", right = true },
+]
+why = "Every column keeps the rows in the same order, so the third country and the third price are of the same sale. This is why a table is sorted by whole rows, and never one column by itself."
+part = "row-vs-column-storage#the-same-table-on-disk"
+
+[[questions]]
+question = "A table is sorted by `day`, then by `country`. Every country has sales every day. Which column does run-length encoding shrink the most?"
+choices = [
+  { text = "`day`, with 1,000 different values", right = true },
+  { text = "`country`, with 10 different values" },
+  { text = "`price`, with thousands of different values" },
+  { text = "`sale_id`, different in every row" },
+]
+why = "`day` comes first in the sort order, so each day is one long run: 1,000 runs. `country` starts again every day, which makes 10,000 runs. Fewer different values does not mean fewer runs."
+part = "row-vs-column-storage#equal-values-shrink"
+
+[[questions]]
+question = "An app sends each sale to a column store as its own `INSERT`, thousands of times an hour, and loading falls behind. What do you change first?"
+choices = [
+  { text = "Sort each column by itself before the insert" },
+  { text = "Write `SELECT *` in the reports, so that all columns stay in memory" },
+  { text = "Collect the sales and insert many rows at once", right = true },
+  { text = "Add more columns, so that each write is smaller" },
+]
+why = "Every insert touches all the columns, however few rows it brings. A batch pays that cost once for thousands of rows. ClickHouse, for one, advises 10,000 to 100,000 rows for each insert."
+part = "row-vs-column-storage#new-rows-come-in-batches"
+
+[[questions]]
+question = "Which of these jobs should stay in a row store?"
+choices = [
+  { text = "The average order value of each month since the shop opened" },
+  { text = "Showing one customer's order with all its details, and changing its address", right = true },
+  { text = "The ten best selling products of the last three years" },
+  { text = "A dashboard of sales by country and week" },
+]
+why = "It reads and changes a few whole rows, which a row store has in one piece. The other three read a few columns of very many rows."
+part = "row-vs-column-storage#which-store-for-which-work"
