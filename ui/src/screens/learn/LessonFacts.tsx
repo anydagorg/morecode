@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router";
-import { ALGORITHMS, lessonPath, type SubjectId, SYSTEM_DESIGN } from "../../addresses";
+import { ALGORITHMS, hasProblems, lessonPath, type SubjectId } from "../../addresses";
 import { useDeck } from "../cards/useDeck";
 import { knownOf, type Part, pageOf, type Topic } from "./path";
 
@@ -72,14 +72,9 @@ function topicFacts(topic: Topic, subject: SubjectId): Fact[] {
           },
         ]
       : []),
-    // What Algorithms solves, System design knows (S5).
-    subject === SYSTEM_DESIGN
+    // What Algorithms solves, the other subjects know (S5).
+    hasProblems(subject)
       ? {
-          key: "known",
-          fact:
-            known.total > 0 ? <Known known={known.known} total={known.total} /> : "No cards yet",
-        }
-      : {
           key: "solved",
           fact:
             total > 0 ? (
@@ -89,6 +84,11 @@ function topicFacts(topic: Topic, subject: SubjectId): Fact[] {
             ) : (
               "No problems"
             ),
+        }
+      : {
+          key: "known",
+          fact:
+            known.total > 0 ? <Known known={known.known} total={known.total} /> : "No cards yet",
         },
   ];
 }
@@ -116,7 +116,7 @@ export function Facts({
         { key: "time", fact: `${page.part.minutes} min read` },
       ]}
     >
-      {subject === SYSTEM_DESIGN && topic.cards > 0 && (
+      {!hasProblems(subject) && topic.cards > 0 && (
         <PartCards topic={topic} part={page.part} subject={subject} />
       )}
     </Line>

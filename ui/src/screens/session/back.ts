@@ -2,23 +2,23 @@
  * The one back of a card session or a quiz (S10, B3): "‹ Review", "‹ Cards & quizzes" or
  * "‹ Caching · lesson", named after the place the screen was opened from and going back to it. The
  * address says where when it can (`?from=…`, `opened.ts`); without that the shell knows the place
- * that came before (`shell/referrer.tsx`); with neither, the back is Cards & quizzes.
+ * that came before (`shell/referrer.tsx`); with neither, the back is Cards & quizzes. Cards & quizzes
+ * is that of the session's subject, which the screen says once it knows it.
  */
 import { useCallback, useMemo } from "react";
 import { useLocation } from "react-router";
 import {
-  ALGORITHMS,
   CARDS,
-  LEARN,
+  cardsPath,
+  hasProblems,
   PROBLEMS,
   REVIEW,
-  SD_LEARN,
+  readSubjectAddress,
   SETTINGS,
   type SubjectId,
-  SYSTEM_DESIGN,
   TODAY,
 } from "../../addresses";
-import { type Api, ApiError } from "../../api/client";
+import { type Api, unwrap } from "../../api/client";
 import { useApi } from "../../api/context";
 import { type Place, useReferrer } from "../../shell/referrer";
 import { useLoad } from "../../shell/useLoad";
@@ -28,19 +28,13 @@ import { wikiPath } from "../wiki/links";
 import type { ProblemBack } from "../workspace/setNavigation";
 import { type Opened, readOpened } from "./opened";
 
-/** The places that are the same wherever they were opened from, by their pathname. */
+/** The places that are no subject's, by their pathname. */
 const PLACES: Readonly<Record<string, string>> = {
-  [CARDS]: "Cards & quizzes",
   [REVIEW]: "Review",
   [TODAY]: "Today",
-  [LEARN]: "Learn",
-  [SD_LEARN]: "Learn",
   [PROBLEMS]: "Problems",
   [SETTINGS]: "Settings",
 };
-
-/** `/learn/<topic>/<part>` and `/sd/learn/<topic>/<part>`: the lesson part it names. */
-const LESSON = /^\/(sd\/)?learn\/([^/]+)(?:\/([^/]+))?\/?$/;
 
 /** A lesson part the back leads to, by its address or by the page it shows. */
 type Lesson =
@@ -54,28 +48,31 @@ type Lesson =
   | { readonly by: "page"; readonly page: string };
 
 function lessonAt(place: Place): Lesson | null {
-  const found = LESSON.exec(place.pathname);
-  if (!found) return null;
-  const [, sd, topic = "", part] = found;
-  return {
-    by: "address",
-    subject: sd ? SYSTEM_DESIGN : ALGORITHMS,
-    topic: decodeURIComponent(topic),
-    part: part === undefined ? undefined : decodeURIComponent(part),
-    to: place,
-  };
+  const at = readSubjectAddress(place.pathname);
+  if (at?.topic === undefined) return null;
+  return { by: "address", subject: at.subject, topic: at.topic, part: at.part, to: place };
 }
-
-const CARDS_AND_QUIZZES: ProblemBack = {
-  name: "Cards & quizzes",
-  title: "Back to Cards & quizzes",
-  to: { pathname: CARDS, search: "" },
-};
 
 /** What the back says of a place that is not a lesson; null for one that has no name. */
 function named(place: Place): ProblemBack | null {
-  const name = PLACES[place.pathname.replace(/\/$/, "")];
+  const at = readSubjectAddress(place.pathname);
+  let name = PLACES[place.pathname.replace(/\/$/, "")];
+  // A subject's places: its Learn and its Cards & quizzes. A lesson of it is not named here.
+  if (at && at.topic === undefined) name = at.place === "cards" ? "Cards & quizzes" : "Learn";
   return name === undefined ? null : { name, title: `Back to ${name}`, to: place };
+}
+
+/**
+ * The Cards & quizzes of the session's subject. Algorithms has none of its own, so its sessions keep
+ * System design's, `/cards`, as does a session of a subject that is not known.
+ */
+function cardsAndQuizzes(subject: SubjectId | undefined): ProblemBack {
+  const pathname = subject === undefined || hasProblems(subject) ? CARDS : cardsPath(subject);
+  return {
+    name: "Cards & quizzes",
+    title: "Back to Cards & quizzes",
+    to: { pathname, search: "" },
+  };
 }
 
 /** What a lesson part is called and where it is: null when no path could say. */
@@ -92,20 +89,17 @@ async function findLesson(api: Api, lesson: Lesson, signal: AbortSignal): Promis
       const topic = topics.find((one) => one.slug === lesson.topic);
       return topic ? { name: topic.name, to: lesson.to } : null;
     }
-    // A page: the lesson of either subject that has it as a part.
-    for (const subject of [SYSTEM_DESIGN, ALGORITHMS]) {
-      const { topics } = await readPath(api, signal, subject).catch((error: unknown) => {
-        if (error instanceof ApiError) return { topics: [] };
-        throw error;
-      });
-      const at = lessonOf(topics, lesson.page, subject);
-      const topic = topics.find((one) => one.slug === at?.topic);
-      const part = topic?.lesson.parts.find((one) => one.slug === lesson.page);
-      if (at && topic && part) {
-        return { name: topic.name, to: { pathname: at.address, search: "" } };
-      }
-    }
-    return null;
+    // A page: the lesson of its own subject that has it as a part.
+    const { subject } = unwrap(
+      await api.client.GET("/api/wiki/{slug}", {
+        params: { path: { slug: lesson.page } },
+        signal,
+      }),
+    );
+    const { topics } = await readPath(api, signal, subject);
+    const at = lessonOf(topics, lesson.page, subject);
+    const topic = topics.find((one) => one.slug === at?.topic);
+    return at && topic ? { name: topic.name, to: { pathname: at.address, search: "" } } : null;
   } catch {
     // The part's name is a nicety: the back still goes to its page.
     return null;
@@ -120,9 +114,10 @@ function lessonOfBack(opened: Opened | null, from: Place | null): Lesson | null 
 
 /**
  * The back of the session screen at this address, from the first paint unless it was opened from a
- * lesson, whose topic's name is read from the path first: `null` until then.
+ * lesson, whose topic's name is read from the path first: `null` until then. `subject` is the
+ * session's, when the screen knows it: a quiz's only once it has been read.
  */
-export function useSessionBack(): ProblemBack | null {
+export function useSessionBack(subject?: SubjectId): ProblemBack | null {
   const api = useApi();
   const { pathname, search } = useLocation();
   const referred = useReferrer()?.openedFrom(pathname) ?? null;
@@ -151,17 +146,19 @@ export function useSessionBack(): ProblemBack | null {
       const title = name ?? (lesson.by === "address" ? lesson.topic : lesson.page);
       return { name: title, kind: "lesson", title: `Back to the lesson on ${title}`, to };
     }
-    if (opened) {
-      const place = { pathname: opened.from === "review" ? REVIEW : CARDS, search: "" };
-      return named(place) ?? CARDS_AND_QUIZZES;
-    }
-    return referred ? (named(referred) ?? CARDS_AND_QUIZZES) : CARDS_AND_QUIZZES;
-  }, [lesson, loading, name, pathOf, opened, referred]);
+    // Until the screen knows the subject, it is that of the place the screen was opened from.
+    const cards = cardsAndQuizzes(
+      subject ?? (referred ? readSubjectAddress(referred.pathname)?.subject : undefined),
+    );
+    if (opened?.from === "review") return named({ pathname: REVIEW, search: "" }) ?? cards;
+    if (opened) return cards;
+    return (referred && named(referred)) ?? cards;
+  }, [lesson, loading, name, pathOf, opened, referred, subject]);
 }
 
 /** Puts the session's back in the bar, and gives it to the screen for its own way out. */
-export function useSessionBar(): ProblemBack | null {
-  const back = useSessionBack();
+export function useSessionBar(subject?: SubjectId): ProblemBack | null {
+  const back = useSessionBack(subject);
   useBarBack(back);
   return back;
 }

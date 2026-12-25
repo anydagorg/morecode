@@ -19,7 +19,7 @@ interface MockQuestion {
   part: string | null;
 }
 
-interface MockQuiz {
+export interface MockQuiz {
   slug: string;
   pack: string;
   subject: Schemas["Subject"];
@@ -28,7 +28,8 @@ interface MockQuiz {
   questions: MockQuestion[];
 }
 
-function quizzes(): MockQuiz[] {
+/** The sample System design pack's quizzes. */
+export function sampleQuizzes(): MockQuiz[] {
   const q = (
     question: string,
     choices: string[],
@@ -202,8 +203,10 @@ export const passes = (score: number, questions: number) =>
   questions > 0 && score * 100 >= questions * PASS_PERCENT;
 
 /** The quiz routes, over attempts kept for as long as the mock; `now` stamps each one. */
-export function mockQuizzes(now: () => number): [string, MockHandler][] {
-  const all = quizzes();
+export function mockQuizzes(
+  now: () => number,
+  all: readonly MockQuiz[] = sampleQuizzes(),
+): [string, MockHandler][] {
   const attempts = new Map<string, Schemas["Score"][]>();
   const best = (slug: string) =>
     (attempts.get(slug) ?? []).reduce<Schemas["Score"] | null>(

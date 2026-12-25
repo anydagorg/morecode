@@ -1,9 +1,9 @@
 /*
- * The decks of the mock API. How far the user is in each deck of the sample System design pack, and
+ * The decks of the mock API. How far the user is in each deck of a subject's pack, and
  * today's queue with the decks that have cards due among the problems (`GET /api/reviews`'s `queue`,
  * S11); the rules are the server's (`docs/architecture/core.md`, "Flashcards" and "Reviews") as far as
  * a screen can tell them apart: a test says where a deck stands with `createMockApi({ cards })`, by
- * topic name. And the sample pack's flashcards themselves (`cards/<topic>.toml` of
+ * `deckName` (`mockPacks.ts`). And the sample pack's flashcards themselves (`cards/<topic>.toml` of
  * `testdata/dev-packs/system-design`), which `mockCards.ts` answers and `mock.ts` counts where it
  * makes the learning path.
  */
@@ -84,14 +84,15 @@ export function mockDeck(
   topic: Pick<Schemas["PathItem"], "slug" | "name" | "group" | "cards" | "lesson">,
   progress: MockDeckProgress | undefined,
   today: number,
+  subject: Schemas["Subject"] = "system-design",
+  texts: readonly CardText[] = SYSTEM_DESIGN_DECKS.get(topic.name) ?? [],
 ): Schemas["DeckState"] {
   const known = Math.min(progress?.known ?? 0, topic.cards);
   const due = Math.min(progress?.due ?? 0, topic.cards);
   const days = due > 0 ? Math.min(0, progress?.due_days ?? 0) : null;
-  const texts = SYSTEM_DESIGN_DECKS.get(topic.name) ?? [];
   const lesson = topic.lesson.parts;
   return {
-    subject: "system-design",
+    subject,
     topic: topic.slug,
     name: topic.name,
     group: topic.group,

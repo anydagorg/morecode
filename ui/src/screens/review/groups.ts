@@ -3,7 +3,7 @@
  * groups, what is in each and the words of its label. `DueGroups.tsx` draws them. The rows keep the
  * queue's order inside their group.
  */
-import type { SubjectId } from "../../addresses";
+import { ALGORITHMS, type SubjectId } from "../../addresses";
 import { type SubjectSummary, subjectName } from "../../shell/subjects";
 import { plural } from "../cards/cards";
 import type { DeckRow, QueueRow } from "./queue";
@@ -20,7 +20,7 @@ export interface DueGroup {
 
 /** The subject of a row. A problem has none of its own: only Algorithms has problems. */
 export const subjectOf = (row: QueueRow): SubjectId =>
-  row.kind === "deck" ? row.subject : "algorithms";
+  row.kind === "deck" ? row.subject : ALGORITHMS;
 
 /** The groups of `rows`, in the order of `subjects` (the sidebar's), then any it does not name. */
 export function dueGroups(

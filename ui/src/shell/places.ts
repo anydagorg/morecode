@@ -10,6 +10,7 @@ import {
   ALGORITHMS,
   CARDS,
   cardsPath,
+  hasProblems,
   LEARN,
   learnPath,
   PROBLEMS,
@@ -36,12 +37,15 @@ export interface SubjectPlace {
  */
 export const placesOf = (subject: SubjectId): readonly [SubjectPlace, SubjectPlace] => [
   { id: "learn", name: "Learn", to: learnPath(subject) },
-  subject === ALGORITHMS
+  hasProblems(subject)
     ? { id: "problems", name: "Problems", to: PROBLEMS }
     : { id: "cards", name: "Cards & quizzes", to: cardsPath(subject) },
 ];
 
-/** The addresses of a subject's own, and everything under them; a wiki page in no lesson is Algorithms'. */
+/**
+ * The addresses of a subject's own, and everything under them. A wiki page's address does not say
+ * its subject: it is Algorithms' until the page shown by itself has said (`rememberPageSubject`).
+ */
 const UNDER: readonly (readonly [string, SubjectId])[] = [
   [PROBLEMS, ALGORITHMS],
   [LEARN, ALGORITHMS],
@@ -57,6 +61,24 @@ export function subjectAt(pathname: string): SubjectId | null {
   // What a pack may teach is the server's to say: an id it does not list has no row to light.
   if (named !== undefined) return decodeURIComponent(named) as SubjectId;
   return UNDER.find(([at]) => pathname === at || pathname.startsWith(`${at}/`))?.[1] ?? null;
+}
+
+/** The subject of each wiki page that was shown by itself, by its address. */
+const pageSubjects = new WeakMap<Api, Map<string, SubjectId>>();
+
+/** A page in no lesson, open at `pathname`, is `subject`'s: the sidebar lights that row. */
+export function rememberPageSubject(api: Api, pathname: string, subject: SubjectId): void {
+  const pages = pageSubjects.get(api) ?? new Map<string, SubjectId>();
+  pageSubjects.set(api, pages);
+  if (pages.get(pathname) === subject) return;
+  pages.set(pathname, subject);
+  placeChanged();
+}
+
+/** The subject the sidebar lights at `pathname`. */
+export function useLitSubject(api: Api, pathname: string): SubjectId | null {
+  const page = useSyncExternalStore(onPlaceChange, () => pageSubjects.get(api)?.get(pathname));
+  return page ?? subjectAt(pathname);
 }
 
 /** The place of `subject` that is at `pathname`; undefined on a lesson and on any other screen. */
