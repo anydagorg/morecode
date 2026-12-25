@@ -42,7 +42,7 @@ choices = [
   { text = "Collect the sales and insert many rows at once", right = true },
   { text = "Add more columns, so that each write is smaller" },
 ]
-why = "Every insert touches all the columns, however few rows it brings. A batch pays that cost once for thousands of rows. ClickHouse, for one, advises 10,000 to 100,000 rows for each insert."
+why = "Every insert touches all the columns, however few rows it brings. A batch pays that cost once for thousands of rows. ClickHouse, for one, advises at least 1,000 rows for each insert, and ideally 10,000 to 100,000."
 part = "row-vs-column-storage#new-rows-come-in-batches"
 
 [[questions]]

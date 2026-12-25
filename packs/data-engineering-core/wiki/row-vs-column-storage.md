@@ -4,7 +4,7 @@ topics = ["Foundations"]
 order = 3
 +++
 
-![Any question reads 16 GB in a row store. In a column store, three columns are 2.4 GB and one is 0.8 GB](visuals/column-bytes.json)
+![A sum over all sales reads 16 GB in a row store. In a column store, three columns are 2.4 GB and one is 0.8 GB](visuals/column-bytes.json)
 
 A **row store** keeps each row in one piece, a **column store** each column. [Quillby](wiki:data-foundations#the-shop-in-these-lessons), our example shop, asks about 100 million sales but needs few of their 20 columns, so a column store has far less to read.
 
@@ -16,14 +16,15 @@ A disk is quick to read what lies side by side. So the layout decides which ques
 
 - **Row store**: PostgreSQL and most databases behind an app.
 - **Column store**: BigQuery, Snowflake, Redshift, ClickHouse, DuckDB.
-- **Same table, same SQL**: only the order of the values on disk is different.
+- **Same table, same question**: you ask both in SQL, but the values lie on disk in another order.
+- **Same order in every column**: the third value of each one belongs to sale 3.
 
 > **More detail.**
 >
 > - PostgreSQL puts whole rows into pages of 8 KB, and reads a page at a time.
-> - Every column keeps its values in the same order. The third country, the third product and the third quantity are all of sale 3, which is how a column store puts a row back together.
-> - Column stores first cut a table into groups of rows, then store each group column by column. Snowflake calls a group a micro-partition, and DuckDB a row group.
-> - **Wide-column stores are something else.** Cassandra and HBase keep the values of one row together under its key, so they are not made for sums over a whole table.
+> - That shared order is how a column store puts a row back together: the third country, the third product and the third quantity are all of sale 3.
+> - Many column stores first cut a table into groups of rows, then store each group column by column. Snowflake calls a group a micro-partition, and DuckDB a row group.
+> - **Wide-column stores are something else.** Cassandra keeps the values of one row together under its key, and HBase does so within each column family. Neither is made for sums over a whole table.
 
 ## Adding up one column
 
@@ -50,11 +51,12 @@ The values of one column look alike, so they compress well. Sorting the table pu
 - **Run-length encoding**: a value once, and how many times it repeats.
 - **Dictionary encoding**: a short number for each different value, and a list of what they mean.
 - **Whole rows are sorted**, never one column by itself, or the sales would get mixed up.
+- **The first column of the sort order** gains the most, as its equal values all lie together.
 
 > **More detail.**
 >
-> - The sizes: 100 million countries × 8 bytes = 800 MB. With 10 countries on each of 1,000 days there are at most 10,000 runs. A pair of 16 bytes for each makes 160 KB.
-> - Only the first columns of the sort order gain this much. The price is in no order after that, and shrinks much less.
+> - The sizes: 100 million country values × 8 bytes = 800 MB. With 10 countries on each of 1,000 days there are at most 10,000 runs. A pair of 16 bytes for each makes 160 KB.
+> - A column further down the sort order gains less. The price of each sale ends up in no order at all, and shrinks much less.
 > - Sorting also lets a query skip data. The store notes the lowest and highest value of each group of rows, and passes over the groups that can't match.
 > - Most warehouses pick the encoding for you. The smallest is not always the best: Redshift advises against run-length encoding on a sort key, as it can slow down queries on a range of it.
 
@@ -71,7 +73,7 @@ What makes reading cheap makes writing one row expensive. So data goes into a co
 > **More detail.**
 >
 > - ClickHouse advises at least 1,000 rows for each insert, and ideally 10,000 to 100,000.
-> - SQL Server keeps loads under 102,400 rows in a **deltastore**, a row store beside the columns. Queries read both, so new rows show up at once.
+> - SQL Server keeps loads under 102,400 rows in a **deltastore**, a row store beside the columns. Quillby's 100,000 a day would wait there too. Queries read both, so new rows show up at once.
 > - An [LSM tree](wiki:database-indexing#lsm-trees) does the same: it collects writes in memory, then writes them out sorted.
 > - Waiting for a batch makes the data older. A load every night means that today's sales show up tomorrow.
 
@@ -83,7 +85,7 @@ Ask how many rows and how many columns a question touches. A few whole rows belo
 
 - **Row store**: checkouts, profiles, one order on a screen, changes all day long.
 - **Column store**: reports, dashboards, trends over years.
-- **Both**: most companies end up here, and pay for it with a copy to keep up to date.
+- **Both**: many companies end up here, and pay for it with a copy to keep up to date.
 
 > **More detail.**
 >

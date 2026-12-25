@@ -26,10 +26,11 @@ s.wire("hold", "shop", "wait", points=[(60, 120), (60, 198)], narrow={"points": 
 ones, batch = [f"one{i}" for i in range(4)], [f"all{i}" for i in range(4)]
 new = {f"c{i}": value for i, (_, value) in enumerate(NEW)}
 full = {f"c{i}": 1 for i in range(4)}
+kept = {f"c{i}": "100M values" for i in range(4)}  # what each column holds already
 
 step(
     "Someone in France buys a pen: **one new sale**, with 20 values.",
-    s.draw(hidden=[*ones, *batch, "hold"], badges={"shop": "1 new sale"}, values={"wait": "nothing yet"}),
+    s.draw(hidden=[*ones, *batch, "hold"], badges={"shop": "1 new sale"}, values=kept | {"wait": "nothing yet"}),
 )
 step(
     "A column store has to cut it up: **one value for each column**.",
@@ -37,11 +38,11 @@ step(
 )
 step(
     "One by one, the 100,000 sales of a day are **2 million** small writes.",
-    s.draw(bad=ones, hidden=[*batch, "hold"], values={"wait": "nothing yet"}, badges={"shop": ("2M writes", "bad")}),
+    s.draw(bad=ones, hidden=[*batch, "hold"], values=kept | {"wait": "nothing yet"}, badges={"shop": ("2M writes", "bad")}),
 )
 step(
     "So new sales **wait together** first, all in one place.",
-    s.draw(now="hold", hidden=[*ones, *batch], filled={"wait": 1}, values={"wait": "100,000 sales"}, moves=[go("hold", tag="sales")]),
+    s.draw(now="hold", hidden=[*ones, *batch], filled={"wait": 1}, values=kept | {"wait": "100,000 sales"}, moves=[go("hold", tag="sales")]),
 )
 step(
     "The batch is sorted, compressed and written **a column at a time**: 20 large writes.",

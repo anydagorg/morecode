@@ -1,6 +1,6 @@
 {
   "caption": "100 million sales. At 1 GB a second, that is 16 seconds against less than one.",
   "columns": [
-    {"pictures": [{"kind": "bars", "bars": [{"name": "Row store, any question (20 columns)", "value": 16.0, "text": "16 GB", "icon": "database"}, {"name": "Column store, by day and country (3 columns)", "value": 2.4, "text": "2.4 GB", "icon": "table", "mark": "now"}, {"name": "Column store, items sold (1 column)", "value": 0.8, "text": "0.8 GB", "icon": "table", "mark": "now"}]}]}
+    {"pictures": [{"kind": "bars", "bars": [{"name": "Row store, either sum (20 columns)", "value": 16.0, "text": "16 GB", "icon": "database"}, {"name": "Column store, sum by day and country (3 columns)", "value": 2.4, "text": "2.4 GB", "icon": "table", "mark": "now"}, {"name": "Column store, items sold (1 column)", "value": 0.8, "text": "0.8 GB", "icon": "table", "mark": "now"}]}]}
   ]
 }

@@ -38,16 +38,15 @@ wires = [f"to{value}" for value, _ in pairs]
 
 def show(say, values, packed=False, **drawn):
     held = {f"s{i}": value for i, value in enumerate(values)}
-    if packed:
-        held |= {value: f"{value} × {times}" for value, times in pairs}
+    held |= {value: f"{value} × {times}" if packed else "empty" for value, times in pairs}
     step(say, s.draw(values=held, hidden=() if packed else wires, filled={value: 1 for value, _ in pairs} if packed else {}, **drawn))
 
 
 show("Ten sales of one day, in the order they came. Look at their `country`.", ARRIVED)
-show("**Run-length encoding** keeps a value once, with its count. Here it finds 9 runs.", ARRIVED, badges={"col": ("9 runs", "bad")})
+show("**Run-length encoding** keeps a value once, with its count. 9 runs here, so no gain.", ARRIVED, badges={"col": ("9 runs", "bad")})
 show("**Sort the sales by country** and equal values sit side by side: 3 runs.", ordered, badges={"col": ("3 runs", "done")})
 show("Each run becomes one **pair**: 3 pairs in place of 10 values.", ordered, True, now=wires, moves=[go(wire) for wire in wires])
 show(
-    "All 1,000 days, sorted by day and country: **5,000 times smaller**.",
+    "All 1,000 days, sorted by day and country: `country` is **5,000 times smaller**.",
     ordered, True, now=wires, badges={"kept": ("800 MB → 160 KB", "done")},
 )

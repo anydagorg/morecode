@@ -13,8 +13,8 @@ still(
     "100 million sales. At 1 GB a second, that is 16 seconds against less than one.",
     column(
         bars(
-            ("Row store, any question (20 columns)", whole / 1e9, "16 GB", "database"),
-            ("Column store, by day and country (3 columns)", three / 1e9, "2.4 GB", "table", "now"),
+            ("Row store, either sum (20 columns)", whole / 1e9, "16 GB", "database"),
+            ("Column store, sum by day and country (3 columns)", three / 1e9, "2.4 GB", "table", "now"),
             ("Column store, items sold (1 column)", one / 1e9, "0.8 GB", "table", "now"),
         )
     ),
