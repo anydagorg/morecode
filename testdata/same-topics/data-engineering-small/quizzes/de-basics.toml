@@ -1,0 +1,11 @@
+title = "Data engineering basics"
+topic = "Foundations"
+
+[[questions]]
+question = "Which storage reads less for the sum of one column?"
+choices = [
+  { text = "Storage by column", right = true },
+  { text = "Storage by row" },
+]
+why = "It reads that column and no other."
+part = "de-columns"

@@ -264,16 +264,17 @@ impl Catalog {
         self.paths.iter().find(|listed| listed.subject == subject)
     }
 
-    /// Where a problem of the pack `pack` with this main topic comes on its subject's learning
-    /// path: the topic's index in the path's file. A topic the path does not have comes after all
-    /// of those that it does.
-    pub(super) fn path_place(&self, pack: &str, main_topic: Option<&str>) -> usize {
-        let Some(listed) = self.listed_path(self.subject_of(pack)) else {
-            return usize::MAX;
-        };
-        main_topic
-            .and_then(|main| listed.path.topics.iter().position(|t| t.name == main))
-            .unwrap_or(usize::MAX)
+    /// Where a problem of the pack `pack` with this main topic comes on the learning paths: its
+    /// subject, then the topic's index in the file of that subject's path. A topic the path does
+    /// not have comes after all of those that it does.
+    pub(super) fn path_place(&self, pack: &str, main_topic: Option<&str>) -> (Subject, usize) {
+        let subject = self.subject_of(pack);
+        let at = self
+            .listed_path(subject)
+            .zip(main_topic)
+            .and_then(|(listed, main)| listed.path.topics.iter().position(|t| t.name == main))
+            .unwrap_or(usize::MAX);
+        (subject, at)
     }
 
     /// The learning path of `subject`: the topics of its first path in the file's order (which the
@@ -416,8 +417,9 @@ impl Catalog {
         })
     }
 
-    /// `problems` in the learning path's order, each on its subject's path: topic by topic, a
-    /// topic's own order kept, and the problems of no topic of the path last. The sort is stable.
+    /// `problems` in the learning path's order, each on its subject's path: subject by subject,
+    /// then topic by topic, a topic's own order kept, and the problems of no topic of the path
+    /// last in their subject. The sort is stable.
     pub(super) fn sort_by_path(&self, problems: &mut [ProblemSummary]) {
         problems.sort_by_key(|problem| {
             self.path_place(&problem.pack, problem.topics.first().map(String::as_str))

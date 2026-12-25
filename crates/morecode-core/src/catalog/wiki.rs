@@ -323,8 +323,14 @@ impl Wiki {
             .collect();
         if let Some(main) = topics.first() {
             // A stable sort, so each group stays in the index's order.
+            // A page of another subject that names the problem is not about its topic, whatever the
+            // name of its own.
             pages.sort_by_key(|page| {
-                Reverse((page.topic() == Some(main), page.topics.contains(main)))
+                let same = page.subject == subject;
+                Reverse((
+                    same && page.topic() == Some(main),
+                    same && page.topics.contains(main),
+                ))
             });
         }
         pages

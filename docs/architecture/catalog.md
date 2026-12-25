@@ -59,22 +59,30 @@ In both, hidden entries and plain files are ignored.
 ### Subjects
 
 Each pack teaches a subject, `pack.toml`'s [`subject`](content.md#packtoml): `algorithms` unless it
-says `system-design`. `Catalog::subjects(&store)` (`src/catalog/subjects.rs`) lists those some
+says `system-design` or `data-engineering`. `Catalog::subjects(&store)` (`src/catalog/subjects.rs`) lists those some
 loaded pack teaches, in `Subject::ALL`'s order (Algorithms first), each with its packs in load order
 and its counts: the topics on its [learning path](#the-learning-path) and how many are done, its
 wiki pages and how many are read, its problems and how many are solved. A subject no loaded pack
 teaches is not listed, so with the starter pack alone there is Algorithms alone (S2); the shipped
-`system-design-core` pack adds System design, and a debug build also loads the sample pack.
+`system-design-core` pack adds System design, a pack of Data engineering adds that, and a debug build
+also loads the sample pack.
 `Catalog::has_subject` says whether one is loaded.
 
 - **A wiki page and a path file are of their pack's subject**, and a [problem](#reading-a-problem)
   too. A topic is a topic of one subject: Caching of System design and a Caching of Algorithms are
   two topics, each with its own overview, lesson, problems and state.
+- **Two subjects may name a topic alike**, as System design and Data engineering both have
+  Foundations and Case studies. So nothing keys, groups or counts by a topic's name or slug alone:
+  it takes the subject too, in the code, in the store (`card_sessions.subject`, the `open_decks` and
+  `open_topics` settings' `<subject>/<topic slug>`) and in what a door answers. What is keyed by an
+  id, a slug that is unique across packs (a card, a quiz, a wiki page, a problem), needs none. The
+  packs of `testdata/same-topics/` ([content](content.md#the-packs-of-the-same-topics)) hold this
+  in every layer's tests, `tests/subjects.rs` in this one.
 - **The doors answer for Algorithms when no subject is given**: `GET /api/path` and `GET /api/wiki`
   take `subject`, and `morecode path`, `morecode wiki`, `get_path` and `list_wiki_pages` pass it on.
   One no loaded pack teaches is 404 `unknown_subject`. `GET /api/wiki/{slug}` reads a page of any
   subject, which it names. `GET /api/subjects`, `morecode subjects` and `list_subjects` list them.
-- Today's next topic is the Algorithms path's until Today holds both subjects (S11).
+- Today's next topic is the Algorithms path's: the other subjects' areas have only their decks (S11).
 
 ### Reload and the index
 
@@ -150,7 +158,8 @@ pattern. `src/catalog/wiki.rs` lists them and resolves what they name.
 - **A problem's `wiki`** (in `ProblemDetail`) is the pages of its subject whose `topics` include one
   of the problem's, named exactly, or the pages whose `problems` name it: those that belong to its [main
   topic](content.md#topics) first, starting with the overview, then those that explain it too, then
-  the others, each group in the index's order.
+  the others, each group in the index's order. A page of another subject that names the problem is
+  among the others, whatever its topic is called.
 
 ### Path files
 
@@ -211,7 +220,8 @@ subject's packs' problems, and so its state and the current topic are computed p
   part of Two Pointers afterwards makes it current again. A property test holds that whenever a
   topic is in progress the current one is in progress and no topic in progress was worked on later.
 - **`sort=path`** (`Sort::Path`) lists problems in the path's order, each on its subject's path:
-  topic by topic as the file has them, a topic's problems in pack order, and the problems of no topic of the path last, all by a
+  subject by subject, topic by topic as the file has them, a topic's problems in pack order, and the
+  problems of no topic of the path last in their subject, all by a
   stable sort over the search's result ([`Catalog::search`](#search); the store alone gives pack
   order). It is not hidden by [the `blind` setting](#hidden-topics) when asked for, like `pack`.
   The path sends every topic and every problem whatever the setting says, like a search, and each
@@ -306,9 +316,9 @@ since what a quiz names may be in another pack:
 
 - **Its topic is a topic of a path of its subject**: one of the topics of a `roadmaps/` file of a
   pack of the same subject. A quiz on any other topic is skipped (`skipped: topic `Message queues` is
-  on no learning path of System design; …`). A topic of the other subject does not count.
+  on no learning path of System design; …`). A topic of another subject does not count, even of the same name.
 - **Its slug is unique across packs**: the first pack to have it wins, as with sets.
-- **A `part` names a wiki page some pack has**, of either subject (S15: lessons may link across
+- **A `part` names a wiki page some pack has**, of any subject (S15: lessons may link across
   sections). One no pack has is left out of its question, which stays (`question 3: left out the
   link to `x`: no pack has that wiki page`).
 

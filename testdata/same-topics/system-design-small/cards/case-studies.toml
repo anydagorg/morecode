@@ -1,0 +1,5 @@
+[[cards]]
+id = "sd-case"
+part = "sd-case-studies"
+question = "What does each design start from?"
+answer = "Its requirements."

@@ -1,0 +1,17 @@
+[[cards]]
+id = "de-source"
+part = "de-foundations"
+question = "Where does a pipeline start?"
+answer = "At the sources of the data."
+
+[[cards]]
+id = "de-column"
+part = "de-columns"
+question = "What does a sum read when columns are stored alone?"
+answer = "That column only."
+
+[[cards]]
+id = "de-row"
+part = "de-columns"
+question = "What reads one whole record fastest?"
+answer = "Storage by row."

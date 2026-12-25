@@ -231,7 +231,7 @@ impl ReadPack {
                 read.problems = pack
                     .problems
                     .into_iter()
-                    .map(|problem| index_row(&read.dir, &read.name, problem, depth))
+                    .map(|problem| index_row(&read.dir, &read.name, read.subject, problem, depth))
                     .collect();
                 read.pages = pack.wiki.into_iter().map(Into::into).collect();
                 read.sets = pack.sets;
@@ -246,10 +246,17 @@ impl ReadPack {
     }
 }
 
-fn index_row(dir: &Path, pack: &str, problem: pack::ProblemIndex, depth: Depth) -> IndexProblem {
+fn index_row(
+    dir: &Path,
+    pack: &str,
+    subject: Subject,
+    problem: pack::ProblemIndex,
+    depth: Depth,
+) -> IndexProblem {
     IndexProblem {
         hash: hash::problem_hash(dir, &problem.slug, depth),
         pack: pack.to_owned(),
+        subject,
         position: 0,
         title: problem.meta.title,
         difficulty: difficulty(problem.meta.difficulty),

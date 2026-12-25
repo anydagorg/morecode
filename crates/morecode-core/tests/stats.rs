@@ -9,7 +9,7 @@ use std::process::Command;
 use std::sync::Arc;
 
 use catalog_common::{Spec, write_pack};
-use morecode_core::catalog::{Catalog, PackDirs};
+use morecode_core::catalog::{Catalog, PackDirs, Subject};
 use morecode_core::progress::{self, Stats, count_stats};
 use morecode_core::store::{
     DataDir, Date, Difficulty, ManualClock, Mode, NewSubmission, StatsProblem, StatsSubmission,
@@ -359,6 +359,7 @@ fn problem(slug: &str, topic: &str) -> StatsProblem {
     StatsProblem {
         slug: slug.into(),
         difficulty: Difficulty::Easy,
+        subject: Subject::Algorithms,
         topic: Some(topic.into()),
     }
 }
@@ -547,11 +548,13 @@ fn an_empty_history_answers_zeros_and_no_topic_is_ranked() {
             StatsProblem {
                 slug: "one".into(),
                 difficulty: Difficulty::Hard,
+                subject: Subject::Algorithms,
                 topic: Some("Math".into()),
             },
             StatsProblem {
                 slug: "two".into(),
                 difficulty: Difficulty::Easy,
+                subject: Subject::Algorithms,
                 topic: None,
             },
         ],

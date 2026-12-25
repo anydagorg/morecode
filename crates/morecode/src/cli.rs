@@ -381,6 +381,7 @@ pub struct Listing {
 pub enum Subject {
     Algorithms,
     SystemDesign,
+    DataEngineering,
 }
 
 impl Subject {
@@ -388,6 +389,7 @@ impl Subject {
         match self {
             Self::Algorithms => "algorithms",
             Self::SystemDesign => "system-design",
+            Self::DataEngineering => "data-engineering",
         }
     }
 }
@@ -593,6 +595,20 @@ mod tests {
     #[test]
     fn the_command_tree_is_consistent() {
         Cli::command().debug_assert();
+    }
+
+    /// `--subject` takes every subject a pack may teach, as the server names it.
+    #[test]
+    fn every_subject_of_the_packs_is_a_value_of_subject() {
+        let names: Vec<&str> = Subject::value_variants()
+            .iter()
+            .map(|subject| subject.as_str())
+            .collect();
+        let taught = morecode_judge::pack::Subject::ALL.map(|subject| subject.as_str());
+        assert_eq!(names, taught);
+        for name in taught {
+            assert_eq!(Subject::from_str(name, false).unwrap().as_str(), name);
+        }
     }
 
     #[test]

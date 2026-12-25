@@ -10,6 +10,7 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use super::problems::{self, Difficulty, Status};
+use super::subjects::Subject;
 use crate::error::{ApiError, ApiPath, Failures};
 use crate::state::AppState;
 
@@ -118,6 +119,8 @@ pub(crate) struct StatsWeek {
 
 #[derive(Serialize, ToSchema)]
 pub(crate) struct StatsTopic {
+    /// The subject it is a topic of: two subjects may have a topic of the same name.
+    subject: Subject,
     name: String,
     total: usize,
     solved: usize,
@@ -172,6 +175,7 @@ impl From<progress::Stats> for Stats {
                 .topics
                 .into_iter()
                 .map(|topic| StatsTopic {
+                    subject: topic.subject.into(),
                     name: topic.name,
                     total: topic.total,
                     solved: topic.solved,

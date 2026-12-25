@@ -9,12 +9,14 @@ use rusqlite::{
     Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params, types::Type,
 };
 
+use morecode_judge::pack::Subject;
+
 use super::Store;
 use super::error::Result;
 use super::search::fold;
 
 /// The layout of the index tables. Bump it to rebuild them on the next open.
-const INDEX_VERSION: i64 = 6;
+const INDEX_VERSION: i64 = 7;
 
 const OBJECTS: &[(&str, &str)] = &[
     ("table", "index_meta"),
@@ -41,6 +43,7 @@ const CREATE: &str = "
 CREATE TABLE problems (
     slug        TEXT PRIMARY KEY NOT NULL,
     pack        TEXT NOT NULL,
+    subject     TEXT NOT NULL,
     position    INTEGER NOT NULL,
     title       TEXT NOT NULL,
     title_folded TEXT NOT NULL,
@@ -130,6 +133,8 @@ text_enum! {
 pub struct IndexProblem {
     pub slug: String,
     pub pack: String,
+    /// What its pack teaches: a topic is a topic of one subject.
+    pub subject: Subject,
     /// Where the problem comes in its pack's display order: the pack's `problems` list, if it
     /// has one, else whatever order the catalog gives.
     pub position: u32,
@@ -143,7 +148,8 @@ pub struct IndexProblem {
     pub topics: Vec<String>,
 }
 
-const PROBLEM_COLUMNS: &str = "slug, pack, position, title, difficulty, limits, hash, topic_list";
+const PROBLEM_COLUMNS: &str =
+    "slug, pack, position, title, difficulty, limits, hash, topic_list, subject";
 
 fn problem_from_row(row: &Row<'_>) -> rusqlite::Result<IndexProblem> {
     Ok(IndexProblem {
@@ -155,6 +161,7 @@ fn problem_from_row(row: &Row<'_>) -> rusqlite::Result<IndexProblem> {
         limits: row.get(5)?,
         hash: row.get(6)?,
         topics: topics_from_column(row, 7)?,
+        subject: subject_from_column(row, 8)?,
     })
 }
 
@@ -166,7 +173,7 @@ impl Store {
         {
             let mut problem = tx.prepare(&format!(
                 "INSERT INTO problems ({PROBLEM_COLUMNS}, title_folded) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)"
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)"
             ))?;
             let mut topic =
                 tx.prepare("INSERT OR IGNORE INTO problem_topics (slug, topic) VALUES (?1, ?2)")?;
@@ -180,6 +187,7 @@ impl Store {
                     p.limits,
                     p.hash,
                     serde_json::json!(p.topics).to_string(),
+                    p.subject.as_str(),
                     fold(&p.title),
                 ])?;
                 for name in &p.topics {
@@ -229,6 +237,12 @@ impl Store {
             .collect::<rusqlite::Result<_>>()?;
         Ok(slugs)
     }
+}
+
+/// The subject of a `subject` column. The index is rebuilt from the packs this build read, so a slug
+/// it does not know is another build's, and is written again before anything shows it.
+pub(super) fn subject_from_column(row: &Row<'_>, at: usize) -> rusqlite::Result<Subject> {
+    Ok(Subject::parse(&row.get::<_, String>(at)?).unwrap_or_default())
 }
 
 /// The topics of a `topic_list` column, a JSON array in the pack's order. It repeats

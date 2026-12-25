@@ -16,27 +16,35 @@ pub enum Subject {
     /// Coding problems, and the lessons on their patterns.
     #[default]
     Algorithms,
-    /// Designing systems: lessons, and later cards and quizzes.
+    /// Designing systems: lessons, cards and quizzes.
     SystemDesign,
+    /// Moving, modelling and storing data: lessons, cards and quizzes.
+    DataEngineering,
 }
 
 impl Subject {
     /// Every subject, in the order the app lists them.
-    pub const ALL: [Subject; 2] = [Subject::Algorithms, Subject::SystemDesign];
+    pub const ALL: [Subject; 3] = [
+        Subject::Algorithms,
+        Subject::SystemDesign,
+        Subject::DataEngineering,
+    ];
 
-    /// The slug `pack.toml` writes: `algorithms`, `system-design`.
+    /// The slug `pack.toml` writes: `algorithms`, `system-design`, `data-engineering`.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Algorithms => "algorithms",
             Self::SystemDesign => "system-design",
+            Self::DataEngineering => "data-engineering",
         }
     }
 
-    /// Its name as the app shows it: "Algorithms", "System design".
+    /// Its name as the app shows it: "Algorithms", "System design", "Data engineering".
     pub fn name(self) -> &'static str {
         match self {
             Self::Algorithms => "Algorithms",
             Self::SystemDesign => "System design",
+            Self::DataEngineering => "Data engineering",
         }
     }
 
@@ -224,16 +232,22 @@ provides = "tests"
         .unwrap();
         assert_eq!(design.subject, Subject::SystemDesign);
         assert!(design.to_toml().contains("subject = \"system-design\""));
+        let data = Manifest::parse(
+            "format = 1\nname = \"de\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\n\
+             subject = \"data-engineering\"\n",
+        )
+        .unwrap();
+        assert_eq!(data.subject, Subject::DataEngineering);
+        assert!(data.to_toml().contains("subject = \"data-engineering\""));
         let wrong = Manifest::parse(
             "format = 1\nname = \"x\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\n\
              subject = \"cooking\"\n",
         )
         .unwrap_err()
         .to_string();
-        assert!(
-            wrong.contains("algorithms") && wrong.contains("system-design"),
-            "{wrong}"
-        );
+        for subject in Subject::ALL {
+            assert!(wrong.contains(subject.as_str()), "{wrong}");
+        }
     }
 
     #[test]
@@ -243,5 +257,8 @@ provides = "tests"
         }
         assert_eq!(Subject::parse("System design"), None);
         assert_eq!(Subject::SystemDesign.name(), "System design");
+        assert_eq!(Subject::DataEngineering.name(), "Data engineering");
+        // The order of `ALL`, in which everything lists the subjects, is the order of the values.
+        assert!(Subject::ALL.is_sorted());
     }
 }

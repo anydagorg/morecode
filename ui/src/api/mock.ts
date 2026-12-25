@@ -1386,15 +1386,16 @@ export function createMockApi(
     };
   /**
    * A problem's `wiki`: the pages of its topics and those that name it, first those that belong to
-   * its main topic, then those that explain it too.
+   * its main topic, then those that explain it too. Another subject may have a topic of the same
+   * name, and its pages are not about the problem's.
    */
   const pagesAbout = ({ slug, topics }: MockProblem) => {
     const [main = ""] = topics;
-    const rank = (page: MockPage) =>
-      page.topics[0] === main ? 0 : page.topics.includes(main) ? 1 : 2;
+    const its = (page: MockPage) => (page.subject === "algorithms" ? page.topics : []);
+    const rank = (page: MockPage) => (its(page)[0] === main ? 0 : its(page).includes(main) ? 1 : 2);
     return data.wiki
       .filter(
-        (page) => page.problems.includes(slug) || page.topics.some((one) => topics.includes(one)),
+        (page) => page.problems.includes(slug) || its(page).some((one) => topics.includes(one)),
       )
       .sort((a, b) => rank(a) - rank(b))
       .map(pageSummary);
@@ -1788,7 +1789,9 @@ export function createMockApi(
       (_request, { slug = "" }) => {
         const page = data.wiki.find((one) => one.slug === slug);
         if (!page) return refuse(404, "unknown_page", `there is no wiki page \`${slug}\``);
-        const same = data.wiki.filter((other) => other.topics[0] === page.topics[0]);
+        const same = data.wiki.filter(
+          (other) => other.subject === page.subject && other.topics[0] === page.topics[0],
+        );
         const at = same.indexOf(page);
         const beside = (other: MockPage | undefined) => (other ? pageSummary(other) : null);
         const linksHere = new RegExp(`\\]\\(wiki:${page.slug}[)#]`);

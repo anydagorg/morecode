@@ -222,6 +222,15 @@ and the tests load it, beside the shipped pack: a pack with `subject = "system-d
 - **The shipped pack is `packs/system-design-core/`** (above), and does not share a name, page slug,
   roadmap id, quiz slug or card id with the sample pack.
 
+### The packs of the same topics
+
+`testdata/same-topics/` holds two very small packs, `system-design-small` and
+`data-engineering-small`. Both paths have the topics Foundations and Case studies, each with an
+overview and a deck, and Foundations with a second part and a quiz of one question. The tests of every
+layer use them to hold that [two topics of the same name](catalog.md#subjects) stay apart. Nothing
+but the tests loads them, not even a debug build, and no package ships them. Their slugs and card ids
+start with `sd-` and `de-`, since those are unique across packs.
+
 ## Building packs
 
 Wave 2's packs are built by `scripts/content/`, from three sources: openleetcode (MIT), NeetCode
@@ -544,7 +553,7 @@ format = 1                     # the pack format; this build reads 1
 name = "example"               # a slug, equal to the directory name
 version = "0.1.0"              # MAJOR.MINOR.PATCH
 licence = "AGPL-3.0-only"      # SPDX, for the pack's own content
-subject = "algorithms"         # optional: what it teaches, `algorithms` or `system-design`
+subject = "algorithms"         # optional: `algorithms`, `system-design` or `data-engineering`
 problems = ["two-sum"]         # optional: the display order, by slug
 
 [[sources]]                    # optional, one per upstream source; feeds NOTICE
@@ -555,9 +564,10 @@ provides = "tests"             # optional: what the pack took from it
 ```
 
 `subject` is what the pack teaches (`pack::Subject`): `algorithms`, problems and the lessons on
-their patterns, or `system-design`. A pack that names none is `algorithms`, as every pack made
+their patterns, `system-design` or `data-engineering`. A pack that names none is `algorithms`, as every pack made
 before 0.7.0 is; any other value is an error. Packs of a subject are listed together, each subject
-with its own learning path ([catalog](catalog.md#subjects)); a subject shows only when an installed
+with its own learning path ([catalog](catalog.md#subjects)), whose topics may be named as another
+subject's are; a subject shows only when an installed
 pack teaches it (S2). `packs/starter` and `packs/neetcode-150` say `algorithms`, and a test holds
 every pack of `packs/` to naming it.
 
@@ -1330,7 +1340,7 @@ day 1, 3, 7 and 30, as problems do (M4).
 ### Quizzes
 
 `quizzes/<slug>.toml` is a quiz (S8): multiple-choice questions on one topic, each with one right
-choice and why it is right. `quizzes/` is optional, and a pack of either subject may have it. The
+choice and why it is right. `quizzes/` is optional, and a pack of any subject may have it. The
 file's name without `.toml` is the quiz's slug, unique across packs.
 
 ```toml
@@ -1413,7 +1423,7 @@ does not grow with the cases; its problems are `ProblemIndex`es.
 |---|---|
 | `load`, `validate`, `load_partial`, `load_index`, `load_problem`, `Pack`, `Problem`, `ProblemIndex`, `INDEX_FILES`, `Diagnostic` | read a pack, its valid part, what a list of it needs or one problem; list what is wrong |
 | `Manifest`, `Source`, `FORMAT` | `pack.toml` |
-| `Subject` | what a pack teaches: `as_str` (the slug), `name` ("System design"), `parse`, `ALL` |
+| `Subject` | what a pack teaches: `as_str` (the slug), `name` ("System design"), `parse`, `ALL` (Algorithms, System design, Data engineering: the order they are listed in) |
 | `Meta`, `Difficulty`, `Signature`, `Param`, `Checker`, `Limits` | `meta.toml`; `Meta::parse`, `to_toml`, `errors`, `expected_type` |
 | `ValueType`, `ReturnType` | the type grammar; `FromStr` and `Display` are inverses |
 | `Value`, `DecodeError` | a typed case value; `Value::decode(ty, json)`, `encode()` |

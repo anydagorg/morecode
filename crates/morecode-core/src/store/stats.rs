@@ -1,14 +1,16 @@
 //! The plain rows the stats numbers are counted from, and the local calendar day they happened
 //! on. The counting is a pure function in [`crate::progress::stats`]; all SQL is here.
 
+use morecode_judge::pack::Subject;
+
 use super::Store;
 use super::clock::{Date, local_date_sql};
 use super::error::Result;
-use super::index::Difficulty;
+use super::index::{Difficulty, subject_from_column};
 use super::submissions::Mode;
 
-const STATS_PROBLEMS_SQL: &str = "SELECT slug, difficulty, json_extract(topic_list, '$[0]') \
-                                   FROM problems ORDER BY slug";
+const STATS_PROBLEMS_SQL: &str = "SELECT slug, difficulty, json_extract(topic_list, '$[0]'), \
+                                   subject FROM problems ORDER BY slug";
 
 fn stats_submissions_sql() -> String {
     format!(
@@ -18,11 +20,12 @@ fn stats_submissions_sql() -> String {
 }
 
 /// One indexed problem as the stats count it: its difficulty and its main topic (`topics[0]`),
-/// or none when it has no topics.
+/// or none when it has no topics, which is a topic of its pack's subject.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatsProblem {
     pub slug: String,
     pub difficulty: Difficulty,
+    pub subject: Subject,
     pub topic: Option<String>,
 }
 
@@ -58,6 +61,7 @@ impl Store {
                     slug: row.get(0)?,
                     difficulty: row.get(1)?,
                     topic: row.get(2)?,
+                    subject: subject_from_column(row, 3)?,
                 })
             })?
             .collect::<rusqlite::Result<_>>()?
