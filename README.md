@@ -428,7 +428,9 @@ one page for each part.
 
 ## Licence
 
-[MIT](LICENSE). The problems build on the work of others, with thanks:
+[AGPL-3.0-only](LICENSE). Copyright (c) 2026 Mouhcine Toumi.
+
+The problems build on the work of others, with thanks:
 [NeetCode](https://github.com/neetcode-gh/leetcode) (MIT) for the hints, solution articles, reference
 solutions and lists, [openleetcode](https://github.com/mbucko/openleetcode) (MIT) for statements and
 test cases, and [LeetCodeDataset](https://huggingface.co/datasets/newfacade/LeetCodeDataset)

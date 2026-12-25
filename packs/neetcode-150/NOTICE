@@ -2,7 +2,7 @@ The MoreCode NeetCode 150 pack
 
 The pack's own content (the statements, the metadata, the starter code, check.py, the wiki pages,
 and the test cases built by scripts/content/build_cases.py from the recipes in
-content/neetcode-150/) is MIT licensed, as the rest of MoreCode. The statements and the wiki pages
+content/neetcode-150/) is AGPL-3.0-only, as the rest of MoreCode. The statements and the wiki pages
 are written in our own words.
 
 It includes material from the three projects below. Their copyright and permission notices follow

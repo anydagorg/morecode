@@ -2,7 +2,7 @@
 # once for each: the AppImage has a launcher of its own (packaging/appimage-launcher.sh).
 appId: org.anydag.morecode
 productName: MoreCode
-copyright: MoreCode contributors, MIT licence
+copyright: MoreCode contributors, AGPL-3.0-only licence
 directories:
   output: out
 # The shell has no native module. Its runtime dependencies (electron-updater, semver) are plain
