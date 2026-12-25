@@ -1,6 +1,6 @@
 import { type ReactNode, useSyncExternalStore } from "react";
 import { Link } from "react-router";
-import { lessonPath, PROBLEMS, SYSTEM_DESIGN, studyAddress } from "../../addresses";
+import { ALGORITHMS, lessonPath, PROBLEMS, type SubjectId, studyAddress } from "../../addresses";
 import { useApi } from "../../api/context";
 import { useSolveTimer } from "../../shell/SolveTimer";
 import { Loading } from "../../shell/states";
@@ -159,12 +159,20 @@ function pathCard(state: PickUpState, main: string): Card {
   };
 }
 
+/** The path of a subject that has no problems, with the name the server says (S13). */
+export interface SubjectPath {
+  readonly subject: SubjectId;
+  readonly name: string;
+  readonly path: Path;
+}
+
 /**
- * System design's card (S13), when its current topic is half done: "Continue Caching", "System
- * design · 1 of 4 lesson parts read · 6 of 14 cards known", Open lesson and Study (its due cards,
- * or every card when none is due). None when nothing there is started.
+ * The card of a subject with no problems (S13: System design and every one after it), when its
+ * current topic is half done: "Continue Caching", "System design · 1 of 4 lesson parts read · 6 of
+ * 14 cards known", Open lesson and Study (its due cards, or every card when none is due). None when
+ * nothing there is started.
  */
-function designCard(path: Path, main: string): Card | null {
+function subjectCard({ subject, name, path }: SubjectPath, main: string): Card | null {
   const topic = currentTopic(path);
   if (topic?.state !== "in_progress") return null;
   const due = topic.due;
@@ -172,7 +180,7 @@ function designCard(path: Path, main: string): Card | null {
     heading: "Pick up where you left off",
     name: `Continue ${topic.name}`,
     words: [
-      "System design",
+      name,
       lessonWords(topic),
       topic.cards > 0 ? `${topic.known} of ${topic.cards} cards known` : null,
     ]
@@ -181,14 +189,14 @@ function designCard(path: Path, main: string): Card | null {
     buttons: (
       <>
         {topic.lesson.parts.length > 0 && (
-          <Link className="mc-button" to={lessonPath(topic.slug, undefined, SYSTEM_DESIGN)}>
+          <Link className="mc-button" to={lessonPath(topic.slug, undefined, subject)}>
             Open lesson
           </Link>
         )}
         {topic.cards > 0 && (
           <Link
             className={main}
-            to={studyAddress(SYSTEM_DESIGN, topic.slug, due > 0 ? undefined : { all: true })}
+            to={studyAddress(subject, topic.slug, due > 0 ? undefined : { all: true })}
           >
             {due > 0 ? `Study ${due} ${due === 1 ? "card" : "cards"}` : "Study cards"}
           </Link>
@@ -237,12 +245,12 @@ function CardView({ card }: { card: Card }) {
  */
 export function PickUp({
   path,
-  design,
+  others = [],
   primary,
 }: {
   path: Path;
-  /** System design's path, with a pack of it installed (S13): a card of its own under the first. */
-  design?: Path | null;
+  /** The paths of the subjects with no problems (S13): a card each under the first. */
+  others?: readonly SubjectPath[];
   primary: boolean;
 }) {
   const half = useHalfDone(useApi());
@@ -264,16 +272,22 @@ export function PickUp({
     half.status === "ready"
       ? continueCard(half.halfDone, path, clock, main)
       : state && pathCard(state, main);
-  // The one primary button is the first card's; System design's has it only when it is alone.
-  const second = design ? designCard(design, card ? "mc-button" : main) : null;
-  if (!card && !second) return null;
-  if (!second) return card && section(card.heading, <CardView card={card} />);
-  if (!card) return section(second.heading, <CardView card={second} />);
+  // By subject, as two of them may have a topic of the same name.
+  const cards: [string, Card][] = card ? [[ALGORITHMS, card]] : [];
+  for (const other of others) {
+    // The one primary button is the first card's: a later one has it only when it is alone.
+    const next = subjectCard(other, cards.length === 0 ? main : "mc-button");
+    if (next) cards.push([other.subject, next]);
+  }
+  const [first] = cards;
+  if (!first) return null;
+  if (cards.length === 1) return section(first[1].heading, <CardView card={first[1]} />);
   return section(
-    card.heading,
+    first[1].heading,
     <div className="mc-today-pick-list">
-      <CardView card={card} />
-      <CardView card={second} />
+      {cards.map(([subject, one]) => (
+        <CardView key={subject} card={one} />
+      ))}
     </div>,
   );
 }

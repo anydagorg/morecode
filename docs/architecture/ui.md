@@ -38,7 +38,9 @@ The routes are in the URL hash, so one build works from `morecode serve` and fro
 `src/addresses.ts` names the places, `lessonPath(topic, part?, subject?)` and `learnPath(subject?)`
 (a subject's Learn: `/learn` for Algorithms, `/sd/learn` for System design, `/subjects/<id>/learn` for another), `cardsPath(subject)` in the same way, `studyAddress(subject, topic, { all? })`
 and `quizAddress(slug)` (the two screens that other screens open), and `routes.tsx` maps
-them to screens. A link to a place uses the constant, never the string.
+them to screens. A link to a place uses the constant, never the string. `readSubjectAddress` reads
+a subject's addresses back, and `hasProblems` says which subject has problems: only Algorithms. A
+screen asks that, never whether the subject is System design.
 
 | Address | Screen | Lit in the sidebar |
 |---|---|---|
@@ -53,7 +55,7 @@ them to screens. A link to a place uses the constant, never the string.
 | `#/cards` | [Cards & quizzes](#cards--quizzes) of System design: its decks and quizzes, on [its page](#a-subjects-page); with `?topic=<slug>`, opened at that topic (`cardsAt`) | System design |
 | `#/subjects/<subject>/learn`, `#/subjects/<subject>/learn/<topic>/<part>`, `#/subjects/<subject>/cards` | the same three of any other subject a pack teaches, by its id | that subject |
 | `#/study/<subject>/<topic>`, with `?all=1` for every card and `?part=<slug>` (P5) for one lesson part's; `#/study/<subject>`, every due card of the subject; `#/quiz/<slug>` | a card session and a quiz, full screen (`studyAddress`, `studyDueAddress`, `quizAddress` in `addresses.ts`); opened from Cards & quizzes with `?from=cards`, from a lesson with `?from=wiki&page=<part>`, from a deck row of Today or Review with `?from=review` | none |
-| `#/wiki/<slug>#section` | the lesson or part that shows the page ([`learn/redirects.tsx`](#a-lesson)), or the page alone when no lesson does | Algorithms |
+| `#/wiki/<slug>#section` | the lesson or part that shows the page ([`learn/redirects.tsx`](#a-lesson)), or the page alone when no lesson does | the page's subject |
 | `#/settings`, `#/settings?section=agents\|machine\|practice\|text\|timer\|blind` | the [Settings page](#settings), with Advanced open at that part (`blind`: the Hide topics switch, in Appearance) | Settings, at the foot |
 | `#/` | [`StartPlace`](#where-you-left-off), which goes to `#/today` | none |
 
@@ -103,7 +105,11 @@ Without one, the shell knows the place that came before the screen: `shell/refer
 by `screens/session/back.ts`. Either way the back says "‹ Cards & quizzes", "‹ Review", "‹ Today",
 "‹ Learn", or for a lesson "‹ Caching · lesson" (the topic's name, read from the path, and the lesson
 that shows it is where the back goes). With neither (the first screen of the window, a reload, a place
-with no name, an origin it does not know) the back is **Cards & quizzes** at `#/cards`. A quiz's link
+with no name, an origin it does not know) the back is **Cards & quizzes**. That is the session's
+subject's (`#/cards` for System design, `#/subjects/<id>/cards` for one that came after it), as it is
+for `?from=cards`; Algorithms has none, and its sessions keep `#/cards`. A card session says its
+subject in its address, a quiz once it is read. A lesson named by `?from=wiki` is read from the
+page's own subject, so two subjects may name a topic alike. A quiz's link
 to a lesson part and Back from it are a trip, not a new way in: the screen keeps its origin when it
 comes back from where it went (`Referrer.test`).
 
@@ -204,7 +210,9 @@ there is Algorithms' row alone, so there is always a way to the problems.
   System design, `database` for `data-engineering`, `chart-line` for `machine-learning`, and
   `book-open` for any other. It says no count: what is due is on Review's badge and on the tab.
 - **It is lit** (`aria-current="page"`) on the subject's page and on every lesson of it (`subjectAt` in
-  `shell/places.ts`, by the address), so one item at most is lit.
+  `shell/places.ts`, by the address), so one item at most is lit. A wiki page's address says no
+  subject: a page in no lesson tells the shell its own (`rememberPageSubject`), and is Algorithms'
+  until it is read.
 - **It opens** the tab last open in the subject (`useSubjectAddress`), Learn the first time, and
   Problems as it was left (B1). `SubjectPage` tells which tab is open (`rememberTab`); it is in memory
   for as long as the page lives and [kept after a restart](#where-you-left-off). On the page itself the
@@ -534,7 +542,7 @@ announces a change.
 |---|---|
 | `GET /api/reviews` | today's queue (`queue`: the problems due and the decks with cards due, S11) |
 | `GET /api/path` | Pick up and Start here (the `current` topic, its group and read time) |
-| `GET /api/path?subject=system-design` | with a System design pack installed, its Pick up card (S13) |
+| `GET /api/path?subject=…` | for each installed subject with no problems, its Pick up card (S13) |
 | `GET /api/problems/<slug>`, `GET /api/drafts/<slug>` | Pick up's problem [left half done](#problems), when there is one |
 | `GET /api/activity?weeks=53` | the year of the activity map, and the streak (`current`, `longest`, `today_done`) |
 | `GET /api/today` | the solved and total counts and the cards known (summed over its areas, one per subject) and the time estimate of the review step |
@@ -611,12 +619,13 @@ From the top:
     (`firstStart`), nothing read or solved. The card is headed "Start here", says "Foundations · 2 min read" (the topic's `group` and the lesson's `minutes`, each left out when it
     has none) and has one button, a primary **Read <topic>** to its lesson. A topic with no lesson
     gets **Solve <first problem>** in its place.
-  - **System design's card** (S13, `designCard`): with a System design pack installed and its path's
-    current topic in progress, a second card under the first, 8 px apart (`.mc-today-pick-list`):
-    no tile (System design's topics have no drawing), "Continue Caching", "System design · 1 of 4
-    lesson parts read · 6 of 14 cards known", **Open lesson** (`#/sd/learn/<topic>`) and **Study 3
-    cards** (`studyAddress`; **Study cards**, every card, when none is due). It is left out when
-    nothing there is started, and with one subject it is never read.
+  - **The other subjects' cards** (S13, `subjectCard`): for each installed subject with no problems
+    (System design, Data engineering) whose path's current topic is in progress, a card under the
+    first, 8 px apart (`.mc-today-pick-list`), in the sidebar's order: no tile (their topics have no
+    drawing), "Continue Caching", "System design · 1 of 4 lesson parts read · 6 of 14 cards known",
+    **Open lesson** (`#/sd/learn/<topic>`) and **Study 3 cards** (`studyAddress`; **Study cards**,
+    every card, when none is due). A subject with nothing started there has no card, nor has one
+    whose path cannot be read, and with Algorithms alone none is read.
   - **One primary button** on the page: Start review while something is due. `Today` passes
     `primary={false}` to the card then, so its Solve or Continue is an ordinary button; with
     nothing due the card's one main button (Read, Solve, Continue, Browse problems) is the primary.
@@ -777,7 +786,7 @@ only show what `GET /api/reviews` says, through `reviews.ts`, and work out no da
     ago"). Decks (`DeckRow`) have Deck, Due ("3 cards"), Known (Learn's `Bar` and "6 of 14") and Last
     studied, and open their session (`studyAddress`, with `?from=review`). A subject with both due
     has a list of each under its one label.
-    With a System design pack installed How it works says what a card does too ("…and go through
+    With a subject that has cards installed How it works says what a card does too ("…and go through
     each due card again. A problem moves one step at a time; each card keeps its own day."). With
     one subject the tab is as it was.
     **Upcoming** is `coming`: Problem, Topic, Difficulty, Step and Comes back (`dayLabel`: "Tomorrow",
@@ -1438,8 +1447,11 @@ one place each: "…then study its
 cards." in the lede, topics that fold open into their parts (C6), and **"2 of 6 known"** where Algorithms says "2 of 6 solved" (`knownOf` in
 `learn/path.ts`; "No cards yet" for a topic with no deck): the cards of its deck whose last answer
 was right, the path's `known` of `cards`; a lesson's facts say "2 of 6 cards known" on its overview. The mock API
-gives the sample pack's decks and answers them (`api/mockCards.ts`; `createMockApi({ cards })` says
-where they stand at the start, and the dev server seeds two). The groups, the plain dots, easiest first and Continue are the server's
+gives each pack's decks and answers them (`api/mockCards.ts`; `createMockApi({ cards })` says
+where they stand at the start, by `deckName`, and the dev server seeds three). Its System design is
+the sample pack and its Data engineering the small pack of `testdata/same-topics/`
+(`api/mockPacks.ts`); with `sameTopics`, System design is the other small one, whose topics have the
+same names. The groups, the plain dots, easiest first and Continue are the server's
 and the same. **Cards & quizzes** is its subject's other place, [below](#cards--quizzes).
 
 ## Cards & quizzes
@@ -1575,12 +1587,13 @@ other part at its own (`partPath`). From the top:
   session or its screen (S9), as Cards & quizzes does not list them. A topic with no problem, no deck
   and no quiz has no such section; see [hidden topics](#hidden-topics) for those left out. A topic
   with no lesson has no parts, and its page is the last.
-- **The whole topic** (`WholeTopic`, C11), **on the last part of a System design lesson only**, after
+- **The whole topic** (`WholeTopic`, C11), **on the last part of a lesson of a subject with no
+  problems only** (System design, and every one after it), after
   Practice this part, with no count beside the heading: **Flashcards** with "50 cards · 15 due"
   (`deckMeta`; "50 cards" with none due; the topic is in the link's name, for a screen reader) and
   the dot its row has in [Cards & quizzes](#cards--quizzes), and **Quizzes** with "2 of 10 passed" and a dot that is not
   started with none passed, in progress with some and done with all (`quizzesStatus`). Both open
-  `cardsAt(topic)`, `#/cards?topic=foundations`. The quizzes are `GET /api/quizzes?subject=&topic=`:
+  `cardsAt(topic, subject)`, `#/cards?topic=foundations` in System design. The quizzes are `GET /api/quizzes?subject=&topic=`:
   a lesson shows without their row while they load, if they cannot be read, and when there is none.
 - **The end** (`nav` "Lesson"), which the parts' order decides (`neighbours` in `learn/path.ts`):
   - A part that is not the last: **← <previous part>** at the left (none on the first, `rel="prev"`)
@@ -1612,10 +1625,11 @@ other part at its own (`partPath`). From the top:
 - **Addresses that lead elsewhere** (`replace`, so Back does not bounce): an address whose part is the
   first one goes to the lesson's own; a part that is another lesson's goes to that lesson; a part that
   no lesson has goes to the lesson. An unknown topic is "No such topic".
-- **`#/wiki/<slug>`** (`learn/redirects.tsx`) reads the path and goes to the lesson or part that shows
-  the page, its `#section` kept; `#/wiki` goes to `#/learn`. A page that no lesson shows (a pack's
+- **`#/wiki/<slug>`** (`learn/redirects.tsx`) reads the page, then the path of its subject, and goes
+  to the lesson or part that shows it, its `#section` kept; `#/wiki` goes to `#/learn`. A page that no lesson shows (a pack's
   page about a topic the path has not, or about none; the bundled packs have none) is drawn alone in a
-  lesson's frame (`LoosePage.tsx`), its breadcrumb "Algorithms / <page>" ("System design / <page>" for a page of that subject, which `#/wiki/<slug>` does not find on Algorithms' path): the whole [page](#wiki-pages) with its
+  lesson's frame (`LoosePage.tsx`), its breadcrumb and the sidebar's lit row its subject's
+  ("Algorithms / <page>", "System design / <page>"): the whole [page](#wiki-pages) with its
   problems, backlinks, read mark and neighbours. `#/roadmap/<id>?topic=<name>` goes to that topic's lesson.
 
 ## Wiki pages
