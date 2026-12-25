@@ -1,0 +1,11 @@
+title = "System design basics"
+topic = "Foundations"
+
+[[questions]]
+question = "How many seconds are in a day, rounded?"
+choices = [
+  { text = "About 100,000", right = true },
+  { text = "About 10,000" },
+]
+why = "86,400 rounds to 100,000."
+part = "sd-estimates"

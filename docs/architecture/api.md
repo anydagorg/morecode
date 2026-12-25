@@ -84,8 +84,10 @@ at `/api/openapi.json`. What is worth saying beyond it:
   [main one](content.md#topics).
   `sort=path` lists them in the [learning path's](catalog.md#the-learning-path) order.
 - `GET /api/subjects`: the [subjects](catalog.md#subjects) the installed packs teach, Algorithms
-  first, each `{ id, name, packs, topics, topics_done, pages, pages_read, problems, solved }`. The
-  bundled packs teach Algorithms and System design (`system-design-core`); a debug build also loads
+  first, each `{ id, name, packs, topics, topics_done, pages, pages_read, problems, solved }`. A
+  subject's `id`, what every `subject` below takes, is `algorithms`, `system-design` or
+  `data-engineering`, and two subjects may have a topic of the same name: a topic is read with its
+  subject. The bundled packs teach Algorithms and System design (`system-design-core`); a debug build also loads
   the sample pack from `testdata/dev-packs/`.
 - `GET /api/quizzes`: the [quizzes](core.md#quizzes), of `subject` (every subject's when left out;
   one no installed pack teaches is 404 `unknown_subject`) and of `topic` (named in any case), each
@@ -226,13 +228,13 @@ at `/api/openapi.json`. What is worth saying beyond it:
 - `GET /api/stats`: the numbers of the [stats](core.md#stats): `solved` and `total` loaded
   problems, `by_difficulty` (`easy`, `medium`, `hard`, each `{solved, total}`), `weeks` (always 12,
   oldest first, this one last, each `{start, new, reviewed}` with `start` the local Monday as
-  `YYYY-MM-DD`) and `topics` (ranked first, weakest first, then the unranked by name: `name`,
+  `YYYY-MM-DD`) and `topics` (ranked first, weakest first, then the unranked by name: `subject`, `name`,
   `total`, `solved`, `right_first_time`, `usual_time_seconds` as the median or `null`, `ranked`).
   A problem that left its pack counts only in the weeks, and an empty history answers zeros.
 - `GET /api/today`: what to do today, [as the core says](core.md#today): `{areas: [{id, name,
   solved, total, solved_this_week, cards, cards_known, steps}]}`, an area per subject an installed
-  pack teaches, `algorithms` first and always there (`system-design` has no problems: its counts of
-  them are 0). Each step is tagged by its `kind`, in this order and each left out when there is
+  pack teaches, `algorithms` first and always there (`system-design` and `data-engineering` have no
+  problems: their counts of them are 0). Each step is tagged by its `kind`, in this order and each left out when there is
   none: `review` (`problems`, the `today` list of `GET /api/reviews`, in Algorithms' area only;
   `decks`, the area's decks with cards due in the queue's order; and `estimate_seconds`), `continue` (`problem`,
   `draft_saved_at`, `last_worked_at` in milliseconds, `usual_seconds`) and `next_topic` (`topic`,
@@ -250,7 +252,7 @@ at `/api/openapi.json`. What is worth saying beyond it:
   optional `elapsed_seconds`; it is kept only when the verdict is Accepted. A Run never stores one.
   A negative time is 422 `invalid_body`, as is one over a week (604800 seconds).
 - `GET /api/reviews`: the [review queue](core.md#reviews), as `{queue, due, today, coming,
-  mastered}`, each in order. `queue` is today's queue, both subjects in one ([S11](core.md#flashcards)):
+  mastered}`, each in order. `queue` is today's queue, every subject in one ([S11](core.md#flashcards)):
   each row tagged by its `kind`, `problem` (a review of `today`, as below) or `deck` (a deck of
   `GET /api/decks` with cards due, one row however many), the most overdue first; `due` is how many
   rows it has, a deck counted once, the Review badge (S12). Without decks `queue` is `today`. `today` has at most five, less those done today, and `coming` goes on where it ends: what is

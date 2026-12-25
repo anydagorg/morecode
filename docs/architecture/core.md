@@ -65,7 +65,7 @@ Times are milliseconds since the Unix epoch (UTC). Durations carry their unit in
 | `quiz_attempts` | user | `id` (only grows), `quiz` (the quiz's slug), `answers` (a JSON array: the choice picked for each question, from 0), `score` (how many were right, at most `questions`), `questions` (how many the quiz had then, at least 1), `taken_at`: one row each time a [quiz](#quizzes) is taken to the end; no foreign key |
 | `card_sessions` | user | `id` (only grows), `subject`, `topic` (the deck's topic as a slug; NULL for a session of every due card of the subject), `part` (the wiki page's slug its cards come from; NULL for a whole deck or subject, and then `topic` must be NULL or the cards whole), `every_card` (0 or 1; always 0 with no topic), `cards` (the ids it started with, a JSON array in the order to show them), `started_at`: a [flashcard session](#flashcards) |
 | `card_answers` | user | `id` (only grows), `session` (deleted with it), `card` (the card's id; no foreign key), `right` (0 or 1), `at`: each answer to a card, one row each |
-| `problems` | index | `slug`, `pack`, `position` (display order in the pack), `title`, `title_folded` (lowercase, for search and sorting), `topic_list` (the topics as a JSON array, in the pack's order, the main one first, so listing needs no query per problem), `difficulty` (`easy`/`medium`/`hard`), `limits` (JSON), `hash` |
+| `problems` | index | `slug`, `pack`, `position` (display order in the pack), `title`, `title_folded` (lowercase, for search and sorting), `topic_list` (the topics as a JSON array, in the pack's order, the main one first, so listing needs no query per problem), `difficulty` (`easy`/`medium`/`hard`), `limits` (JSON), `hash`, `subject` (its pack's) |
 | `problem_topics` | index | `slug`, `topic`, for the topic filter; it has no order |
 | `problems_fts` | index | FTS5 over `title`, kept in step with `problems` by triggers |
 | `wiki_pages` | index | FTS5 over the wiki pages' `name` (the topic and the title), with `name_folded`, `slug`, `pack`, `subject`, `title`, `topic_list` and `overview` kept unindexed beside it; `rowid` is a page's place in the index ([the wiki](catalog.md#the-wiki)) |
@@ -298,7 +298,7 @@ submission recorded without a time adds none.
 ### Stats
 
 Module `morecode_core::progress::stats`: the numbers of `GET /api/stats`. `Store::stats_input` reads
-the indexed problems (slug, difficulty and main topic only), the submissions (id, slug, mode,
+the indexed problems (slug, difficulty, subject and main topic only), the submissions (id, slug, mode,
 verdict, day and solve time only: never code or cases) and the local day of the store's clock;
 `progress::count_stats` is a **pure function** over those plain rows. The SQL is in the store, and
 one test holds that the rows are counted without reading code or cases, and one times 152 solved
@@ -317,11 +317,12 @@ problems with 10,000 submissions.
 - **Weeks**: always the last 12 weeks, this one included, oldest first, each starting on a Monday
   (the local day of the clock's now picks this week). Each has its starting day, `new` and
   `reviewed`, weeks without a solve too.
-- **Topics**: each main topic (`topics[0]`, as on the learning path) with at least one loaded problem,
-  with its total, solved, right-first-time count among the solved and usual time. Ranked once three
+- **Topics**: each main topic (`topics[0]`, as on the learning path) of a
+  [subject](catalog.md#subjects) with at least one loaded problem, with its subject, its total, solved, right-first-time count among the solved and usual time. Ranked once three
   of its problems are solved: ranked topics come first, **weakest first** (smallest share right
   first time, then the longer usual time, a topic with no time after those with one, then the
-  name); the unranked follow by name. The topics' solved add up to the solved loaded problems that
+  name); the unranked follow by name. Topics of the same name in two subjects are counted apart, and
+  go in the subjects' order. The topics' solved add up to the solved loaded problems that
   have a topic.
 - An empty history answers zeros and no topic is ranked.
 
@@ -329,8 +330,8 @@ problems with 10,000 submissions.
 
 Module `morecode_core::today`: `today(store, catalog)` is what `GET /api/today` answers, a list of
 areas, **one per subject** an installed pack teaches (S11), in `Subject::ALL`'s order:
-**Algorithms** (`algorithms`) always, first, then **System design** (`system-design`) when a pack
-teaches it. Every problem is Algorithms', the section with Problems; another subject's area has its
+**Algorithms** (`algorithms`) always, first, then **System design** (`system-design`) and **Data
+engineering** (`data-engineering`), each when a pack teaches it. Every problem is Algorithms', the section with Problems; another subject's area has its
 decks and no problems (its `solved`, `total` and `solved_this_week` are 0). An area has its `solved`
 and `total`, the problems `solved_this_week` (first solves since Monday, as the [stats](#stats)'
 last week counts `new`; a review is not one), `cards` and `cards_known` (its decks' cards, and how
@@ -453,7 +454,8 @@ their topics and parts are resolved ([catalog](catalog.md#quizzes)); `quiz_attem
 The [learning path](catalog.md#the-learning-path)'s current topic (`LearningPath::current`, what
 `GET /api/path` gives as `current`; B14) is the topic in progress that was worked on last, else the
 first not started, else none. **Each subject has its own**, over its own path: reading a part of a
-System design lesson moves System design's current topic and never Algorithms', and a topic's state
+System design lesson moves System design's current topic and never Algorithms' or Data
+engineering's, and a topic's state
 counts only its subject's pages, problems and cards. `TopicState::of(TopicCounts)` is the rule (S6):
 a topic is **done** when it has something to do and every part of its lesson is read, every problem
 solved and every card [known](#flashcards) (its last answer right); **in progress** when a part is
@@ -707,7 +709,7 @@ decks are in their subject's path order; with `due_only`, only those with a card
 
 **In the review queue** (S11, S12). `cards::due_decks(store, catalog)` is those decks, of every
 subject, the most overdue first (`due_days`, a tie keeping the path's order): `reviews::queue` gives
-them as `Queue::decks`. `Queue::due()` is **today's queue**, both subjects in one: `today` and `decks`
+them as `Queue::decks`. `Queue::due()` is **today's queue**, every subject in one: `today` and `decks`
 merged by how overdue each row is (a problem's `days`, a deck's `due_days`), the most first, a
 problem before a deck on the same day, each list keeping its own order. A deck is one row however
 many cards it has due, and there is no limit of five on decks. `GET /api/reviews` answers it as

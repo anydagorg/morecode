@@ -6,6 +6,7 @@
 
 use std::time::{Duration, Instant};
 
+use morecode_core::catalog::Subject;
 use morecode_core::progress;
 use morecode_core::store::{DataDir, Difficulty, IndexProblem, Mode, NewSubmission, Store};
 use tempfile::TempDir;
@@ -30,6 +31,7 @@ fn stats_over_152_solved_problems_and_10000_submissions_takes_under_the_budget()
         .map(|i| IndexProblem {
             slug: format!("problem-{i:04}"),
             pack: "bulk".into(),
+            subject: Subject::Algorithms,
             position: i as u32,
             title: format!("Problem {i}"),
             difficulty: Difficulty::ALL[i % 3],

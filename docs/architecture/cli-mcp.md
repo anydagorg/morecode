@@ -95,7 +95,7 @@ their answers into text. `--help` on any command lists its arguments.
   `show` prints; `problems --topic` finds it under any. `--json` has the route's answer. `problems --sort
   path` lists the problems in the path's order.
 - `subjects` prints one line a [subject](catalog.md#subjects): its name, its id (what `--subject`
-  takes: `algorithms`, `system-design`), its topics done, pages read and, when it has problems,
+  takes: `algorithms`, `system-design`, `data-engineering`), its topics done, pages read and, when it has problems,
   problems solved, and its packs. `path --subject` and `wiki --subject` (and `get_path` and
   `list_wiki_pages` with `subject`) give that subject's; left out, they are Algorithms', and a
   subject no installed pack teaches is refused with `unknown_subject`. `path` names a subject other
@@ -108,7 +108,9 @@ their answers into text. `--help` on any command lists its arguments.
   with what a right answer gives and the command that answers it; `study answer <session> <card>
   right` (or `wrong`) answers that card and prints the next, until the session is over, and `study
   show <session>` prints where one is. A card answered wrong comes back before the session ends.
-  `deck` and `study` take System design's decks unless `--subject` says otherwise. Since `show` and
+  `deck` and `study` take System design's decks unless `--subject` says otherwise. Two subjects may
+  have a topic of the same name, so a session or a quiz of a subject other than System design names it
+  after the topic (`Session 1 of Foundations · Data engineering`). Since `show` and
   `answer` are subcommands, no deck can be studied with `study <topic>` when its slug is `show` or
   `answer`.
 - `quizzes` lists the [quizzes](core.md#quizzes), one a line: slug, title, topic and subject,
@@ -178,7 +180,8 @@ their answers into text. `--help` on any command lists its arguments.
 - `stats` prints the solved count and each difficulty, the last 12 weeks with their starting day
   (the last one `this week`) and their `New` and `Reviewed` counts, then the ranked topics with
   solved, right first time and usual time, and the unranked topics by name under
-  `Not ranked yet (under three solved):`. Before the first solve it prints `Nothing solved yet.`
+  `Not ranked yet (under three solved):`. A topic of a subject other than Algorithms is followed by
+  the subject's name. Before the first solve it prints `Nothing solved yet.`
   (`docs/architecture/core.md`, "Stats" has what each number means). `--json` prints the route's
   answer.
 - `today` prints each area's counts (an area per subject; `System design: 4 of 17 cards known`, and

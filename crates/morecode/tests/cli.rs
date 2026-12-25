@@ -2179,3 +2179,64 @@ fn a_quiz_is_listed_read_checked_and_taken() {
     );
     assert_eq!(home.json(&["quizzes"])[0]["attempts"], 2);
 }
+
+/// Data engineering through every command that takes a subject, beside a pack of System design whose
+/// topics have the same names. With no `--subject`, a deck is still System design's.
+#[test]
+fn data_engineering_answers_on_every_command_that_takes_a_subject() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let packs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/same-topics");
+    copy_dir(&packs, &home.path().join("packs"));
+    let data = ["--subject", "data-engineering"];
+    let of = |args: &[&'static str]| [args, &data[..]].concat();
+
+    contains(
+        &home.ok(&["subjects"]),
+        &["\n  Data engineering  data-engineering  0 of 2 topics done, 0 of 3 pages read"],
+    );
+    contains(
+        &home.ok(&of(&["path"])),
+        &["  Learning path of Data engineering: 0 of 2 topics done, now 1. Foundations"],
+    );
+    contains(&home.ok(&of(&["wiki"])), &["de-columns", "de-case-studies"]);
+    let decks = home.json(&of(&["decks"]));
+    assert_eq!(decks.as_array().unwrap().len(), 2);
+    assert_eq!(decks[0]["cards"], 3);
+    contains(
+        &home.ok(&of(&["deck", "foundations"])),
+        &["Foundations (foundations) · Data engineering · 3 cards · new"],
+    );
+    contains(
+        &home.ok(&["deck", "foundations"]),
+        &["Foundations (foundations) · System design · 2 cards · new"],
+    );
+    let quizzes = home.json(&of(&["quizzes", "--topic", "foundations"]));
+    assert_eq!(quizzes.as_array().unwrap().len(), 1);
+    contains(
+        &home.ok(&["quiz", "show", "de-basics"]),
+        &["\nFoundations · Data engineering · 1 question"],
+    );
+
+    // A session says which Foundations it is of, and what is due is its subject's alone.
+    contains(
+        &home.ok(&of(&["study", "foundations", "--all"])),
+        &["Session 1 of Foundations · Data engineering: 0 of 3 right"],
+    );
+    contains(
+        &home.ok(&["study", "foundations", "--all"]),
+        &["Session 2 of Foundations: 0 of 2 right"],
+    );
+    home.ok(&["study", "answer", "1", "de-source", "wrong"]);
+    assert!(
+        home.refused(&["study", "due"])
+            .contains("no card of System design is due")
+    );
+    contains(
+        &home.ok(&of(&["study", "due"])),
+        &["Session 3 of the due cards of Data engineering: 0 of 1 right"],
+    );
+    contains(&home.ok(&["today"]), &["Data engineering"]);
+}

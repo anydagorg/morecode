@@ -10,14 +10,16 @@ use utoipa::ToSchema;
 use crate::error::{ApiError, Failures};
 use crate::state::AppState;
 
-/// What a pack teaches (`pack.toml`'s `subject`): `algorithms`, the problems and their lessons, or
-/// `system-design`. A route that takes it answers for `algorithms` when it is left out.
+/// What a pack teaches (`pack.toml`'s `subject`): `algorithms`, the problems and their lessons,
+/// `system-design` or `data-engineering`. A route that takes it answers for `algorithms` when it is
+/// left out.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Subject {
     #[default]
     Algorithms,
     SystemDesign,
+    DataEngineering,
 }
 
 impl From<CoreSubject> for Subject {
@@ -25,6 +27,7 @@ impl From<CoreSubject> for Subject {
         match of {
             CoreSubject::Algorithms => Self::Algorithms,
             CoreSubject::SystemDesign => Self::SystemDesign,
+            CoreSubject::DataEngineering => Self::DataEngineering,
         }
     }
 }
@@ -34,6 +37,7 @@ impl From<Subject> for CoreSubject {
         match of {
             Subject::Algorithms => Self::Algorithms,
             Subject::SystemDesign => Self::SystemDesign,
+            Subject::DataEngineering => Self::DataEngineering,
         }
     }
 }
@@ -62,7 +66,7 @@ pub(crate) fn chosen(catalog: &Catalog, subject: Option<Subject>) -> Result<Core
 pub(crate) struct SubjectSummary {
     /// What the `subject` filter of the other routes takes.
     id: Subject,
-    /// Its name as the app shows it: "Algorithms", "System design".
+    /// Its name as the app shows it: "Algorithms", "System design", "Data engineering".
     name: String,
     /// The packs that teach it, in the order they loaded.
     packs: Vec<String>,

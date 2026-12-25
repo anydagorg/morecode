@@ -5820,7 +5820,7 @@
             "items": {
               "$ref": "#/components/schemas/QueueRow"
             },
-            "description": "Today's queue, both subjects in one (S11): the problems of `today` and the decks with a\ncard due, the most overdue first (a deck by its earliest due card), a problem before a\ndeck on the same day. Without decks it is `today`, in its order."
+            "description": "Today's queue, every subject in one (S11): the problems of `today` and the decks with a\ncard due, the most overdue first (a deck by its earliest due card), a problem before a\ndeck on the same day. Without decks it is `today`, in its order."
           },
           "today": {
             "type": "array",
@@ -7179,6 +7179,7 @@
       "StatsTopic": {
         "type": "object",
         "required": [
+          "subject",
           "name",
           "total",
           "solved",
@@ -7202,6 +7203,10 @@
           "solved": {
             "type": "integer",
             "minimum": 0
+          },
+          "subject": {
+            "$ref": "#/components/schemas/Subject",
+            "description": "The subject it is a topic of: two subjects may have a topic of the same name."
           },
           "total": {
             "type": "integer",
@@ -7365,10 +7370,11 @@
       },
       "Subject": {
         "type": "string",
-        "description": "What a pack teaches (`pack.toml`'s `subject`): `algorithms`, the problems and their lessons, or\n`system-design`. A route that takes it answers for `algorithms` when it is left out.",
+        "description": "What a pack teaches (`pack.toml`'s `subject`): `algorithms`, the problems and their lessons,\n`system-design` or `data-engineering`. A route that takes it answers for `algorithms` when it is\nleft out.",
         "enum": [
           "algorithms",
-          "system-design"
+          "system-design",
+          "data-engineering"
         ]
       },
       "SubjectSummary": {
@@ -7392,7 +7398,7 @@
           },
           "name": {
             "type": "string",
-            "description": "Its name as the app shows it: \"Algorithms\", \"System design\"."
+            "description": "Its name as the app shows it: \"Algorithms\", \"System design\", \"Data engineering\"."
           },
           "packs": {
             "type": "array",

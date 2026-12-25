@@ -121,20 +121,28 @@ pub fn add_example_pack(data: &Path) {
     add_fixture_pack(data, "example");
 }
 
-/// Copies a pack of the judge's fixtures into `data`'s user packs.
-pub fn add_fixture_pack(data: &Path, name: &str) {
-    fn copy(from: &Path, to: &Path) {
-        std::fs::create_dir_all(to).unwrap();
-        for entry in std::fs::read_dir(from).unwrap() {
-            let entry = entry.unwrap();
-            let target = to.join(entry.file_name());
-            if entry.file_type().unwrap().is_dir() {
-                copy(&entry.path(), &target);
-            } else {
-                std::fs::copy(entry.path(), target).unwrap();
-            }
+fn copy(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).unwrap();
         }
     }
+}
+
+/// Copies the two packs of the same topics, of System design and Data engineering, into `data`'s
+/// user packs: both paths have the topics Foundations and Case studies.
+pub fn add_packs_of_the_same_topics(data: &Path) {
+    let packs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/same-topics");
+    copy(&packs, &DataDir::new(data).packs_dir());
+}
+
+/// Copies a pack of the judge's fixtures into `data`'s user packs.
+pub fn add_fixture_pack(data: &Path, name: &str) {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../morecode-judge/tests/fixtures");
     copy(
         &fixtures.join(name),

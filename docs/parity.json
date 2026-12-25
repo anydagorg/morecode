@@ -168,7 +168,7 @@
     },
     {
       "id": "subjects",
-      "what": "List the subjects the installed packs teach (Algorithms, and System design when a pack teaches it), each with its packs, its topics and pages and how many are done and read, and its problems and how many are solved",
+      "what": "List the subjects the installed packs teach (Algorithms, and System design and Data engineering when a pack teaches them), each with its packs, its topics and pages and how many are done and read, and its problems and how many are solved",
       "status": "done",
       "rest": ["GET /api/subjects"],
       "cli": ["subjects"],

@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use morecode_judge::check::{CheckJob, CheckRun, CheckRunner, Observed, Verdict, check};
 use morecode_judge::harness::{Harness, Outcome, RunOptions, run};
-use morecode_judge::pack::{self, Difficulty, Problem, WikiPage, visual_references};
+use morecode_judge::pack::{self, Difficulty, Problem, Subject, WikiPage, visual_references};
 use morecode_judge::runtime::Runtime;
 use pulldown_cmark::{CodeBlockKind, Event, Parser, Tag, TagEnd};
 use serde_json::Value as Json;
@@ -211,14 +211,13 @@ fn wiki_pages() -> Vec<WikiPage> {
     pages
 }
 
-/// The wiki pages of the packs that teach code. The System design wiki is prose lessons, with no
-/// Python examples, visuals or templates, so the tests of those read only this list.
+/// The wiki pages of the packs that teach code, Algorithms'. The wiki of any other subject is prose
+/// lessons, with no Python examples, visuals or templates, so the tests of those read only this list.
 fn algorithm_wiki_pages() -> Vec<WikiPage> {
     let mut pages = Vec::new();
     for dir in all_packs() {
         let manifest = std::fs::read_to_string(dir.join(pack::PACK_FILE)).unwrap();
-        let table: toml::Table = manifest.parse().unwrap();
-        if table.get("subject").and_then(toml::Value::as_str) == Some("system-design") {
+        if pack::Manifest::parse(&manifest).unwrap().subject != Subject::Algorithms {
             continue;
         }
         let (found, diagnostics) = pack::load_wiki(&dir);
@@ -564,16 +563,70 @@ fn every_wiki_link_to_a_section_names_a_heading_of_its_page() {
     }
 }
 
+/// The topics of the packs' paths that have no overview or several, among the pages of their own
+/// subject: two subjects may have a topic of the same name, each with its overview.
+fn topics_without_one_overview(packs: &[pack::Pack]) -> Vec<String> {
+    let mut topics: BTreeMap<(Subject, &str), Vec<&str>> = BTreeMap::new();
+    for pack in packs {
+        for topic in pack.roadmaps.iter().flat_map(|file| &file.roadmap.topics) {
+            topics
+                .entry((pack.manifest.subject, &topic.name))
+                .or_default();
+        }
+    }
+    for pack in packs {
+        for page in pack.wiki.iter().filter(|page| page.overview.is_some()) {
+            let topic = page
+                .topics
+                .first()
+                .map(|name| (pack.manifest.subject, &**name));
+            if let Some(overviews) = topic.and_then(|topic| topics.get_mut(&topic)) {
+                overviews.push(&page.slug);
+            }
+        }
+    }
+    topics
+        .into_iter()
+        .filter(|(_, overviews)| overviews.len() != 1)
+        .map(|((subject, topic), overviews)| format!("{}/{topic}: {overviews:?}", subject.as_str()))
+        .collect()
+}
+
+#[test]
+fn a_topic_s_overview_is_counted_within_its_subject() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/same-topics");
+    let load = |name: &str| pack::load(&root.join(name)).unwrap();
+    let mut packs = [load("system-design-small"), load("data-engineering-small")];
+    assert_eq!(topics_without_one_overview(&packs), [""; 0]);
+
+    // The overview of the other subject's Foundations does not stand in for a missing one.
+    packs[1].wiki.retain(|page| page.slug != "de-foundations");
+    assert_eq!(
+        topics_without_one_overview(&packs),
+        ["data-engineering/Foundations: []"]
+    );
+    // And a second one in the same subject is still too many.
+    let again = packs[0].wiki[0].clone();
+    assert!(again.overview.is_some(), "{}", again.slug);
+    packs[0].wiki.push(again);
+    assert_eq!(topics_without_one_overview(&packs).len(), 2);
+}
+
 #[test]
 fn each_roadmap_topic_has_one_overview_and_every_page_lists_its_problems_easiest_first() {
     let pages = wiki_pages();
+    let packs: Vec<pack::Pack> = all_packs()
+        .iter()
+        .map(|dir| pack::load(dir).unwrap_or_else(|d| panic!("{}: {d:#?}", dir.display())))
+        .collect();
+    assert!(
+        packs.iter().any(|pack| !pack.roadmaps.is_empty()),
+        "no pack has a roadmap"
+    );
+    assert_eq!(topics_without_one_overview(&packs), [""; 0]);
+
     let mut difficulties = BTreeMap::new();
-    let mut topics = Vec::new();
-    for dir in all_packs() {
-        let pack = pack::load(&dir).unwrap_or_else(|d| panic!("{}: {d:#?}", dir.display()));
-        for file in pack.roadmaps {
-            topics.extend(file.roadmap.topics.into_iter().map(|topic| topic.name));
-        }
+    for pack in packs {
         for problem in pack.problems {
             let rank = match problem.meta.difficulty {
                 Difficulty::Easy => 0,
@@ -582,15 +635,6 @@ fn each_roadmap_topic_has_one_overview_and_every_page_lists_its_problems_easiest
             };
             difficulties.insert(problem.slug, rank);
         }
-    }
-    assert!(!topics.is_empty(), "no pack has a roadmap");
-    for topic in &topics {
-        let overviews: Vec<&str> = pages
-            .iter()
-            .filter(|page| page.overview.is_some() && page.topics.first() == Some(topic))
-            .map(|page| page.slug.as_str())
-            .collect();
-        assert_eq!(overviews.len(), 1, "{topic}: {overviews:?}");
     }
     for page in &pages {
         let ranks: Vec<u8> = page

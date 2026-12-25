@@ -1,0 +1,5 @@
+[[cards]]
+id = "de-case"
+part = "de-case-studies"
+question = "What does each pipeline start from?"
+answer = "The questions it must answer."
