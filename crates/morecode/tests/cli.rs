@@ -1830,9 +1830,15 @@ fn pages_in(wiki: &Path) -> usize {
         .count()
 }
 
+/// How many topics a learning path's file names.
+fn topics_in(roadmap: &Path) -> usize {
+    let file = std::fs::read_to_string(roadmap).unwrap();
+    file.lines().filter(|line| *line == "[[topics]]").count()
+}
+
 /// A debug build, with no `$MORECODE_PACKS`, loads the checkout's packs and its sample pack.
 #[test]
-fn a_debug_build_teaches_system_design_from_the_shipped_pack_and_the_sample_pack() {
+fn a_debug_build_teaches_the_subjects_of_the_shipped_packs_and_the_sample_pack() {
     if !has_runtime() {
         return;
     }
@@ -1856,11 +1862,24 @@ fn a_debug_build_teaches_system_design_from_the_shipped_pack_and_the_sample_pack
     let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let shipped = pages_in(&checkout.join("packs/system-design-core/wiki"));
     let count = shipped + pages_in(&checkout.join("testdata/dev-packs/system-design/wiki"));
+    // The columns are as wide as the longest subject, so only the words are compared.
+    let listed = run(&["subjects"]);
+    let words = listed.split_whitespace().collect::<Vec<_>>().join(" ");
     contains(
-        &run(&["subjects"]),
+        &words,
         &[&format!(
-            "\n  System design  system-design  0 of 2 topics done, 0 of {count} pages read"
+            "System design system-design 0 of 2 topics done, 0 of {count} pages read"
         )],
+    );
+
+    // Data engineering comes after it, with the topics and pages written so far.
+    assert_eq!(subjects[2]["id"], "data-engineering", "{subjects}");
+    assert_eq!(subjects[2]["packs"], json!(["data-engineering-core"]));
+    let data = checkout.join("packs/data-engineering-core");
+    assert_eq!(subjects[2]["pages"], pages_in(&data.join("wiki")));
+    assert_eq!(
+        subjects[2]["topics"],
+        topics_in(&data.join("roadmaps/data-engineering.toml"))
     );
 
     // The bundled pack's path comes before the sample pack's.

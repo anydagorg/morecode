@@ -435,5 +435,6 @@ The problems build on the work of others, with thanks:
 solutions and lists, [openleetcode](https://github.com/mbucko/openleetcode) (MIT) for statements and
 test cases, and [LeetCodeDataset](https://huggingface.co/datasets/newfacade/LeetCodeDataset)
 (Apache-2.0) for test inputs. Each pack's `NOTICE` says what came from where:
-[starter](packs/starter/NOTICE), [neetcode-150](packs/neetcode-150/NOTICE). The System design pack is
-original material under the same licence. MoreCode is not affiliated with NeetCode or LeetCode.
+[starter](packs/starter/NOTICE), [neetcode-150](packs/neetcode-150/NOTICE). The System design and
+Data engineering packs are original material under the same licence. MoreCode is not affiliated with
+NeetCode or LeetCode.

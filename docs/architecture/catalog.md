@@ -64,7 +64,7 @@ loaded pack teaches, in `Subject::ALL`'s order (Algorithms first), each with its
 and its counts: the topics on its [learning path](#the-learning-path) and how many are done, its
 wiki pages and how many are read, its problems and how many are solved. A subject no loaded pack
 teaches is not listed, so with the starter pack alone there is Algorithms alone (S2); the shipped
-`system-design-core` pack adds System design, a pack of Data engineering adds that, and a debug build
+`system-design-core` pack adds System design, `data-engineering-core` adds Data engineering, and a debug build
 also loads the sample pack.
 `Catalog::has_subject` says whether one is loaded.
 

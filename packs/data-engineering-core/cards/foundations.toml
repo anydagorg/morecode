@@ -1,0 +1,31 @@
+# Foundations deck: 5 cards for each lesson, in the order of the lessons.
+
+[[cards]]
+id = "data-column-layout"
+part = "row-vs-column-storage"
+question = "How do a row store and a column store put the same table on disk?"
+answer = "A row store writes all the values of one row side by side, then the next row. A column store writes all the values of one column side by side, then the next column. Every column keeps the same order of rows, so the third value of each column belongs to the third row."
+
+[[cards]]
+id = "data-column-bytes"
+part = "row-vs-column-storage"
+question = "A table of 20 columns, all about the same size, takes 16 GB. A query uses 3 of them on every row. How much does a row store read, and how much a column store?"
+answer = "The row store reads all 16 GB, as it can't load one value without the rest of its row. The column store reads 3 of 20 columns, about 2.4 GB, and less once they are compressed."
+
+[[cards]]
+id = "data-column-runs"
+part = "row-vs-column-storage"
+question = "What is run-length encoding, and why does sorting the table help it?"
+answer = "It stores a value once with how many times it repeats in a row: `DE × 5`. Sorting puts equal values side by side, so there are fewer and longer runs. The first columns of the sort order gain the most."
+
+[[cards]]
+id = "data-column-writes"
+part = "row-vs-column-storage"
+question = "Why do you load a column store in batches and not one row at a time?"
+answer = "One new row touches every column, and the columns are sorted and compressed. A batch does that work once for many rows: a few large writes in place of very many small ones. The price is that new data shows up later."
+
+[[cards]]
+id = "data-column-choice"
+part = "row-vs-column-storage"
+question = "Which work belongs in a row store, and which in a column store?"
+answer = "A row store suits work on a few whole rows, with changes all day: a checkout, a profile, one order. A column store suits questions that read a few columns of very many rows: reports, dashboards, trends. Many companies run both and copy from the first to the second."
