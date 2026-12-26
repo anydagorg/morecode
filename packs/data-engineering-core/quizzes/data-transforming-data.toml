@@ -46,7 +46,7 @@ why = "Berlin is an hour ahead of UTC in November, so the moment is 23:10 on 2 N
 part = "transforming-data#one-order-two-days"
 
 [[questions]]
-question = "`daily_revenue` reads `clean_orders`, which reads `raw_orders`. You fix how `clean_orders` writes countries. What has to be built again?"
+question = "`daily_revenue` reads `clean_orders`, which reads `raw_orders`. You fix a wrong rule for repeated orders in `clean_orders`. What has to be built again?"
 choices = [
   { text = "`raw_orders`, loaded from the shop again" },
   { text = "`clean_orders`, and then what reads from it", right = true },

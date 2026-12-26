@@ -8,7 +8,7 @@ still(
         records(
             ["it uses", "twice gives", "instead"],
             [
-                ["now()", "another day", "run's date"],
+                ["now()", "another day", "a given day"],
                 ["append", "two rows", "replace"],
                 ["random id", "two ids", "fixed id"],
                 ["an email", "two emails", "a record"],

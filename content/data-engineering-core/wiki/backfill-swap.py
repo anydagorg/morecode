@@ -15,7 +15,7 @@ def show(say, live, spare, **drawn):
     step(say, records(["day", "live", "spare"], rows, **drawn))
 
 
-show("`daily_revenue` has been too high since 5 August: vouchers were not taken off. Reports read **live**.", LIVE, None, bad=REDONE)
+show("`daily_revenue` has been too high since 5 August: vouchers were not taken off. Reports read **live**.", LIVE, None, now=REDONE)
 show("The backfill writes a **spare** table. 4 August was right and is copied, later days are computed again.", LIVE, NEW, now=REDONE)
 show("**Check** it first: no day missing, 4 August the same, and the computed days lower, not higher.", LIVE, NEW, done=[0, *REDONE])
 show("**Swap** the names. Reports read the new figures, and the old table is there for the way back.", NEW, LIVE, focus="live")

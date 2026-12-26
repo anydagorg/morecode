@@ -8,7 +8,7 @@ order = 5
 
 A job is **idempotent** when running it twice leaves the same as running it once. A **backfill** runs a job again for days in the past, so it needs exactly that.
 
-- **Idempotent**: the same input gives the same result, however often.
+- **Idempotent**: run it again on the same input, and nothing changes.
 - **Backfill**: running past days again, after a bug or a new column.
 - **Jobs run again**: after a failure, by hand, or for a whole quarter.
 
@@ -22,13 +22,14 @@ A job is **idempotent** when running it twice leaves the same as running it once
 
 These four make the second run differ from the first. Each has a way out.
 
-- **`now()`**: hand the job the date of its run instead.
+- **`now()`**: hand the job the day that it should work on.
 - **Append**: replace the day, or merge by key.
 - **A random id**: make the id from the row's own values, such as a hash of its key.
-- **An email or a payment** can't be taken back: record what was sent, and look before sending.
+- **An email or a payment** can't be taken back: record it and look first, or use a key.
 
 > **More detail.**
 >
+> - A job can stop after sending and before recording, so only a key that the service checks rules out a second one.
 > - A service can take an **idempotency key** with a request and act only once for each key, as in [Methods and idempotency](wiki:api-design#methods-and-idempotency).
 > - Appending is safe only with a record of what has been loaded, as in [Loading](wiki:loading-data#a-load-that-runs-twice).
 

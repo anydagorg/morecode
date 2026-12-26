@@ -6,7 +6,7 @@ order = 3
 
 ![One day's three orders loaded three ways: appending lists two orders twice, replacing and merging don't, and replacing from a file of only the changes loses an order](visuals/load-ways.json)
 
-The last step of a pipeline writes rows into a table of the warehouse. There are three basic ways: **append** them, **replace** a part of the table, or **merge** them into it row by row.
+Loading writes a pipeline's rows into a table of the warehouse. There are three basic ways: **append** them, **replace** a part of the table, or **merge** them into it row by row.
 
 - **Append**: add the rows, and leave what is there.
 - **Replace**: delete a day's rows, or the whole table, and write them anew.
@@ -23,7 +23,7 @@ The last step of a pipeline writes rows into a table of the warehouse. There are
 
 A load can stop after its rows are in and before anyone has written that down. Then it runs again. With append the table has the rows twice, and no error says so.
 
-- **Replace** and **merge** end with the same table when a batch runs again straight away.
+- **Replace**, and a **merge** that sets values, end the same after a second run.
 - **Append** needs a memory of what has been loaded.
 - **Plan for two runs**: one day a job will run again, so make that harmless.
 
@@ -82,7 +82,7 @@ Each statement costs something whatever it holds: it has to be sent, planned and
 
 - **Collect rows** and write thousands at once.
 - **A column store** [wants large batches](wiki:row-vs-column-storage#new-rows-come-in-batches): small inserts leave small pieces to tidy up.
-- **It can be a limit**: jobs can write to a plain BigQuery table 1,500 times a day.
+- **It can be a limit**: a plain BigQuery table takes 1,500 load jobs a day.
 
 > **More detail.**
 >
@@ -91,11 +91,11 @@ Each statement costs something whatever it holds: it has to be sent, planned and
 
 ## Which way for which table
 
-![Of four tables, page views are appended, daily revenue is replaced a day at a time, orders are merged and products are replaced whole](visuals/load-choose.json)
+![Of four tables, parcel scans are appended, daily revenue is replaced a day at a time, orders are merged and products are replaced whole](visuals/load-choose.json)
 
 Ask what changes in the source, and how large the table is.
 
-- **Only new rows**, such as page views: append, and make sure nothing is loaded twice.
+- **Only new rows**, such as scans of parcels: append, and make sure nothing is loaded twice.
 - **A figure computed again**, such as a day's revenue: replace the day.
 - **Rows that change**, such as orders: merge, by their key.
 - **A small table**, such as 5,000 products: replace it whole. It's the simplest.

@@ -112,7 +112,7 @@ answer = "Cleaning is right whatever the question: duplicates, types, spellings.
 id = "data-transform-incremental"
 part = "transforming-data"
 question = "What does an incremental model do, and why rebuild a whole day rather than add the new orders to its old sum?"
-answer = "It redoes only what changed since its last run, such as the days whose orders changed. A day rebuilt from all its orders also takes in cancellations, and comes out the same when run twice. Adding to the old sum misses changes and can count rows twice."
+answer = "It redoes only what changed since its last run, such as the days whose revenue may have changed. A day rebuilt from all its orders also takes in cancellations, and comes out the same when run twice. Adding to the old sum misses changes and can count rows twice."
 
 [[cards]]
 id = "data-transform-timezone"
@@ -130,7 +130,7 @@ answer = "Running it twice leaves the same as running it once. Jobs do run again
 id = "data-backfill-breaks"
 part = "idempotency-and-backfills"
 question = "Name four things that make a job give something else on its second run, and a fix for each."
-answer = "`now()`: pass the day in as input. Appending: replace the day, or merge by key. A random id: make the id from the row's own values. An outside action such as an email: record what was sent, and look before sending."
+answer = "`now()`: pass the day in as input. Appending: replace the day, or merge by key. A random id: make the id from the row's own values. An outside action such as an email: record it and look before sending, or send a key that the service checks."
 
 [[cards]]
 id = "data-backfill-date"

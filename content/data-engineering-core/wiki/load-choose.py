@@ -8,10 +8,10 @@ still(
         records(
             ["table", "changes", "load"],
             [
-                ["page_views", "new rows", "append"],
-                ["daily_revenue", "old days", "replace"],
-                ["orders", "old rows", "merge"],
-                ["products", "all of it", "replace"],
+                ["parcel_scans", "new rows", "append"],
+                ["daily_revenue", "whole days", "replace"],
+                ["orders", "new, old", "merge"],
+                ["products", "a few rows", "replace"],
             ],
         )
     ),

@@ -62,7 +62,7 @@ def show(say, file, table, written=()):
     step(say, s.draw(values=values, filled=filled | {f"after{n}": 1 for n in written}))
 
 
-show("The table has two of Monday's orders. Tonight's file has **all** of Monday's orders, as they are now.", FULL, BEFORE)
+show("Picture a Monday with just three orders. Two are in the table, and the file has **all three**.", FULL, BEFORE)
 show("**Append** adds every row of the file. Orders 5101 and 5102 are now in the table **twice**.", FULL, append(BEFORE, FULL), written=[2, 3, 4])
 show("Start again. **Replace** deletes Monday's rows and writes the file: three orders, each once.", FULL, replace(BEFORE, FULL), written=[0, 1, 2])
 show("Or **merge**, row by row: 5101 is changed, 5103 is added, 5102 is the same. Each order once, too.", FULL, merge(BEFORE, FULL), written=[0, 2])

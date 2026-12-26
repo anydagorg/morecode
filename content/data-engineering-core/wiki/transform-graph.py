@@ -1,4 +1,4 @@
-"""Models that read other models: a graph, each with a test."""
+"""Models that read other models: a graph, each built one with a test."""
 
 from visuals import at, column, scene, still
 
@@ -20,6 +20,6 @@ s.wire("d", "clean_customers", "customer_totals")
 s.wire("e", "clean_orders", "customer_totals", points=[(400, 86), (400, 105), (530, 105), (530, 124)], narrow={"points": [(140, 200), (140, 224), (220, 224), (220, 248)]})
 
 still(
-    "Each box is a table built by a query kept as code. An arrow means that the second reads the first.",
+    "Raw tables are loaded, the others built by queries. An arrow: the second reads the first.",
     column(s.draw(values={name: said for name, (_, _, said) in MODELS.items()})),
 )

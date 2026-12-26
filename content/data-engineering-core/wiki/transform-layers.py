@@ -1,4 +1,4 @@
-"""Monday's rows as loaded, cleaned, and added up to the day's revenue, which leaves delivery out."""
+"""Two of Monday's orders as loaded, cleaned, and added up to their revenue, which leaves delivery out."""
 
 from visuals import at, go, scene, step
 
@@ -31,7 +31,7 @@ for n, ((order, *_), wide, narrow) in enumerate(zip(RAW, (220, 390, 560), (58, 1
     block(f"r{n}", f"order {order}", wide, narrow, "raw")
 for order, wide, narrow in zip(clean, (305, 475), (100, 240)):
     block(f"c{order}", f"order {order}", wide, narrow, "clean")
-block("day", "Mon 2 Nov", 390, 170, "day")
+block("day", "two orders", 390, 170, "day")
 s.wire("clean", "r1", "c5201", points=[(390, 74), (390, 106)], narrow={"points": [(170, 92), (170, 128)]})
 s.wire("add", "c5202", "day", points=[(390, 174), (390, 206)], narrow={"points": [(170, 196), (170, 232)]})
 
@@ -44,10 +44,10 @@ def show(say, cleaned=False, added=False, lit=(), **drawn):
     step(say, s.draw(values=values, filled={part: 1 for part in lit}, hidden=hidden, **drawn))
 
 
-show("Monday's rows as loaded, goods + delivery: order 5201 **twice**, and `de` in small letters in 5202.", lit=["r0", "r1", "r2"])
+show("Two of Monday's orders as loaded, goods + delivery: 5201 **twice**, `de` in small letters in 5202.", lit=["r0", "r1", "r2"])
 show("**Clean**: keep one row for each order, and write every country the same way.", cleaned=True, lit=["c5201", "c5202"], moves=[go("clean", tag="2 orders")])
 show(
-    "**Model**: add up the day's revenue. Delivery doesn't count at Quillby, so €20 + €39 = **€59**.",
+    "**Model**: add up the two orders. Delivery doesn't count at Quillby, so €20 + €39 = **€59**.",
     cleaned=True, added=True, lit=["day"], moves=[go("add", tag="€59")],
 )
 show(

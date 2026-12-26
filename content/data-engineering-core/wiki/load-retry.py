@@ -27,7 +27,7 @@ def show(say, a, r, note, **drawn):
 
 
 ROWS = [go("to_a", tag=f"{ONCE} rows"), go("to_r", tag=f"{ONCE} rows")]
-show("The load writes Monday's three sales, €67, once by appending and once by replacing Monday.", 0, 0, "no")
+show("Take a Monday with only three sales, €67. The load appends them once, and once replaces Monday.", 0, 0, "no")
 show("The rows arrive. Then the script **stops**, before it can note that Monday is done.", 1, 1, ("no", "bad"), moves=ROWS, bad="job", badges={"job": ("stopped", "bad")})
 show("Nothing says Monday was loaded, so it **runs again**, with the same three sales.", 1, 1, "no", now="job")
 show(

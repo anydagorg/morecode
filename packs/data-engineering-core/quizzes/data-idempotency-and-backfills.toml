@@ -17,7 +17,7 @@ question = "A job gives each row a random id and merges the rows by that id. Whi
 choices = [
   { text = "Merging the rows in smaller batches" },
   { text = "A longer random id, so that two never clash" },
-  { text = "An id made from the row's order and date, so it is the same on each run", right = true },
+  { text = "An id made from the row's order and product, so it is the same on each run", right = true },
   { text = "Counting the rows after each run" },
 ]
 why = "A merge can only find a row that it wrote before if the row has the same id again. A random one is new each time, so the second run adds every row once more."

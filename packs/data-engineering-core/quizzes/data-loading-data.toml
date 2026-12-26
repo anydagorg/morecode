@@ -2,7 +2,7 @@ title = "Loading: append, replace, merge"
 topic = "Pipelines"
 
 [[questions]]
-question = "A load appends Monday's three sales, €67 in all. Its script stops after the rows are in and before it records that, so it runs again. What does the table say for Monday?"
+question = "A Monday has only three sales, €67 in all. A load appends them, stops before it records that, and runs again. What does the table say for Monday?"
 choices = [
   { text = "€67, as the warehouse skips rows that it already has" },
   { text = "€134, and no error says that something is wrong", right = true },
@@ -24,7 +24,7 @@ why = "Two rows of the batch that match one row of the table don't settle which 
 part = "loading-data#updates-and-deletes-keep-the-last"
 
 [[questions]]
-question = "Each night the pipeline gets the whole `products` table of the shop, 5,000 rows. Products are sometimes removed. How do you load it?"
+question = "Each night the pipeline gets the shop's whole `products` table, 5,000 rows. The warehouse should list only what the shop sells now. How do you load it?"
 choices = [
   { text = "Append the 5,000 rows each night" },
   { text = "Merge by product id: update the known ones, add the new ones" },
@@ -35,7 +35,7 @@ why = "Replacing writes exactly what the shop has now, so removed products go. A
 part = "loading-data#which-way-for-which-table"
 
 [[questions]]
-question = "A load empties `products` and then writes it from 5 files, each in a transaction of its own. A report reads the table after two of them. What does it get?"
+question = "A load empties `products` and writes its 5,000 rows from 5 files of 1,000, each in a transaction of its own. A report reads after two files. What does it get?"
 choices = [
   { text = "Yesterday's 5,000 products, until the load has ended" },
   { text = "An error, until all five files are in" },

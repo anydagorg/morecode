@@ -4,7 +4,7 @@ topics = ["Pipelines"]
 order = 4
 +++
 
-![Monday's rows are loaded with one order twice, cleaned to one row for each order, and added up to a revenue of €59](visuals/transform-layers.json)
+![Two of Monday's orders are loaded, one of them twice, then cleaned to one row each and added up to a revenue of €59](visuals/transform-layers.json)
 
 What a pipeline loads is raw. **Transforming** turns it, step by step, into tables that people can trust: first clean it, then model it.
 
@@ -50,12 +50,13 @@ WHERE rn = 1;
 
 Cleaning makes a value right, whatever the question. Modeling decides what a figure means, and that takes someone who knows the business.
 
-- **Cleaning**: duplicates, types, spellings and missing values.
+- **Cleaning**: duplicates, types and spellings.
 - **Modeling**: what counts as revenue, and which day an order is on.
 - **Keep them apart**, so that a new rule doesn't mean cleaning again.
 
 > **More detail.**
 >
+> - How to fill a missing value is often a rule of the business.
 > - A rule written in one model is used by every report that reads it. The same rule copied into five reports will differ one day.
 > - How to shape the modeled tables is what [Data modeling](wiki:dimensional-modeling) is about.
 > - Don't repair values by hand in the raw table. The next load brings the old ones back, and nobody knows what was changed.
@@ -66,7 +67,7 @@ Cleaning makes a value right, whatever the question. Modeling decides what a fig
 
 Building a model again from all 1,000 days, every night, is slow. An **incremental** model redoes only what has changed since its last run.
 
-- **Find the changed days** from the rows that changed.
+- **Find the changed days**: those whose revenue may have changed.
 - **Rebuild each one whole**, from all its orders, and replace it.
 - **Keep a full rebuild** possible, for when a rule changes.
 
@@ -94,9 +95,9 @@ A moment is the same everywhere, but the day that it falls on isn't. An order ju
 
 ## Models build on models
 
-![Two raw tables are cleaned, and daily_revenue and customer_totals are built from the cleaned ones, each table with a test](visuals/transform-graph.json)
+![Two raw tables are cleaned, and daily_revenue and customer_totals are built from the cleaned ones, each built table with a test](visuals/transform-graph.json)
 
-Each table is built by a query kept as code, which can read other models. Together they make a graph, and a tool builds them in the right order.
+Each model is a table built by a query kept as code, which can read other models. Together they make a graph, and a tool builds them in the right order.
 
 - **In order**: a model is built after the ones that it reads.
 - **Tested**: a key is there and unique, and each build checks it.

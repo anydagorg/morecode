@@ -1,6 +1,6 @@
 {
   "caption": "What changes in a table says how to load it. Small ones like `products` are written whole.",
   "columns": [
-    {"pictures": [{"kind": "records", "cols": ["table", "changes", "load"], "rows": [["page_views", "new rows", "append"], ["daily_revenue", "old days", "replace"], ["orders", "old rows", "merge"], ["products", "all of it", "replace"]]}]}
+    {"pictures": [{"kind": "records", "cols": ["table", "changes", "load"], "rows": [["parcel_scans", "new rows", "append"], ["daily_revenue", "whole days", "replace"], ["orders", "new, old", "merge"], ["products", "a few rows", "replace"]]}]}
   ]
 }

@@ -30,5 +30,5 @@ def show(say, asked, figures, on=None, later="kept", **drawn):
 
 show("The job is **told which day** to work on. Early on Wednesday 4 November it runs for 3 November.", "for 3 Nov", ["written", "none yet"], on=0, later="none yet", moves=[go("read0", "write0", tag="3 Nov")])
 show("On Tuesday 15 December a bug is found in what it wrote for 3 November.", "idle", ["wrong", "written"])
-show("The same job runs for 3 November again. It reads that day and **replaces** that day.", "for 3 Nov", ["fixed", "written"], on=0, moves=[go("read0", "write0", tag="3 Nov")])
+show("The bug is fixed and the job runs for 3 November again: it reads that day and **replaces** it.", "for 3 Nov", ["fixed", "written"], on=0, moves=[go("read0", "write0", tag="3 Nov")])
 show("A job that takes “yesterday” from `now()` would do **14 December**, and 3 November would stay wrong.", "uses now()", ["wrong", "done again"], on=1, moves=[go("read1", "write1", tag="14 Dec")])
