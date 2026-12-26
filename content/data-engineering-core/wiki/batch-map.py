@@ -42,5 +42,5 @@ show(
     "**Ten machines** read a tenth each, at the same time. That takes under 3 minutes.",
     ["160 GB", "160 GB", "8 × 160 GB"], READ, moves=[go(wire, ms=1600) for wire in READ],
 )
-show("Each has clicks on every product. So they **swap rows**, until each product is in one place.", ["500 products"] * 2 + ["8 × 500"], SWAP, moves=[go(wire, ms=1600) for wire in SWAP])
+show("Each has clicks on every product. So they **swap rows**, and each ends up with some products.", ["about 500"] * 2 + ["8 × about 500"], SWAP, moves=[go(wire, ms=1600) for wire in SWAP])
 show("The answer is small: a row for each of the **5,000 products**, for a report to show.", ["done"] * 3, [*PUT, "show"], badges={"table": ("5,000 rows", "done")}, moves=[go(wire) for wire in PUT])

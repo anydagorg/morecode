@@ -15,7 +15,7 @@ still(
     column(
         bars(
             ("200 partitions, the default", size[200] / 1e9, "8 GB", "file", "bad"),
-            ("Memory for one task", 2, "2 GB", "server"),
+            ("Memory for one task, assumed", 2, "2 GB", "server"),
             ("8,000 partitions", size[8_000] / 1e9, "200 MB", "file", "done"),
             ("800,000 partitions", size[800_000] / 1e9, "2 MB", "file", "bad"),
         )

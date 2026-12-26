@@ -9,13 +9,13 @@ order = 1
 To count something in more data than one machine can take, share the counting. **MapReduce** does it in three steps: **map**, **shuffle**, **reduce**. Spark came later and can do far more, but the same three steps are inside it.
 
 - **Map**: each machine works on its own part, and waits for nobody.
-- **Shuffle**: everything about one word comes together on one machine.
+- **Shuffle**: everything about one word comes together on one machine. A hash of the word picks it.
 - **Reduce**: each machine finishes its words alone.
 
 > **More detail.**
 >
 > - You write two functions, map and reduce. Hadoop does the rest: it cuts up the files, starts the tasks, moves the pairs and tries again after a failure.
-> - A hash of the word picks its machine. So every machine sends `good` to the same place without asking the others. The picture uses the hash of Hadoop itself.
+> - Every machine works out the same hash. So all of them send `good` to the same place without asking each other. The picture uses the hash of Hadoop itself.
 > - Map writes its pairs to the local disk, and they are sorted by word. Reduce then gets each word with all its ones.
 > - New jobs are rarely written in MapReduce today. You meet it in older systems, and in the words that Spark took over from it.
 
