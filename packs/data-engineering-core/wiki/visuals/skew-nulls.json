@@ -1,0 +1,8 @@
+{
+  "caption": "Five clicks, two by visitors who aren't signed in, so their customer is NULL. Profiles give a country.",
+  "columns": [
+    {"title": "Inner join", "pictures": [{"kind": "records", "cols": ["click", "in"], "rows": [["Ana pen", "DE"], ["Ben ink", "FR"], ["Cleo pad", "IT"]]}], "note": "The same 3 rows, NULLs dropped or not."},
+    {"title": "Left, dropped", "pictures": [{"kind": "records", "cols": ["click", "in"], "rows": [["Ana pen", "DE"], ["Ben ink", "FR"], ["Cleo pad", "IT"], ["NULL pad", "lost"], ["NULL pen", "lost"]], "marks": {"3": "bad", "4": "bad"}}], "note": "2 of 5 rows are lost. Wrong."},
+    {"title": "Left, set aside", "pictures": [{"kind": "records", "cols": ["click", "in"], "rows": [["Ana pen", "DE"], ["Ben ink", "FR"], ["Cleo pad", "IT"], ["NULL pad", "—"], ["NULL pen", "—"]], "marks": {"3": "done", "4": "done"}}], "note": "Join the rest, then add the 2 back."}
+  ]
+}

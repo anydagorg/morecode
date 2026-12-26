@@ -357,6 +357,14 @@ section teaches. `dimensional-modeling.md` introduces what is new:
 | Count by product | at most 60 million partial counts (12,000 × 5,000); by customer 3.0 billion |
 | Sort by customer | 1.6 TB through the shuffle: 8 GB each in 200 partitions, 200 MB each in 8,000 |
 | A pair of products | 16 bytes: 51 GB for all clicks, 154 GB as three copies in HDFS |
+| Joins | `products` 5,000 rows of 200 bytes, 1 MB; `customers` 2 million rows, 40 MB for two columns (4 MB for the German ones); two columns of the clicks of a join, 16 bytes a click |
+| `segments`, broadcast by a hint | 100 bytes a row: 20,000 rows (2 MB), 2 million (200 MB), then 60 million (6 GB), with a driver of 4 GB |
+| The reseller | a program that makes 22 of the 100 clicks a second: 694 million a year, 347 GB, and 6 GB for each of 200 tasks of the rest |
+| `profiles` | 2 million rows of 2 KB, 4 GB: 20 MB for each of 200 partitions |
+| Speeds, besides disks and network | a task sorts and joins 100 MB a second; opening a file takes 10 ms of a core |
+| Clicks as Parquet | a quarter of the JSON, 10 equal columns: 1.08 GB a day, 394 GB a year; 216 MB for 2 columns of one day |
+| Loads | one every 5 minutes, 10 files of 375 KB: 2,880 files a day, compacted to 8 of 135 MB; a folder for each customer gets 29,800 files a load |
+| A slow query | 90 days by product and country: 226 s as JSON, then 80, 22, 19 and 3 s after Parquet, day folders, a broadcast and compaction |
 
 **Streaming goes on with Quillby**, and with the clicks on its site and in its app. `streaming.md`
 introduces them. These numbers are assumptions too:

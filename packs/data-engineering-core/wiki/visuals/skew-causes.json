@@ -1,0 +1,8 @@
+{
+  "caption": "Rows with the same key go to one task. A usual customer has 1,200 clicks a year, and some keys have millions.",
+  "columns": [
+    {"title": "A huge customer", "pictures": [{"kind": "records", "cols": ["clicked", "key"], "rows": [["Ana", "Ana"], ["reseller", "reseller"], ["reseller", "reseller"], ["reseller", "reseller"]], "marks": {"1": "now", "2": "now", "3": "now"}}], "note": "The reseller: 694 million clicks."},
+    {"title": "No value", "pictures": [{"kind": "records", "cols": ["clicked", "key"], "rows": [["Ana", "Ana"], ["visitor", "NULL"], ["visitor", "NULL"], ["visitor", "NULL"]], "marks": {"1": "now", "2": "now", "3": "now"}}], "note": "Not signed in, so no customer."},
+    {"title": "A default value", "pictures": [{"kind": "records", "cols": ["clicked", "key"], "rows": [["Ana", "Ana"], ["guest", "-1"], ["guest", "-1"], ["guest", "-1"]], "marks": {"1": "now", "2": "now", "3": "now"}}], "note": "Every guest is stored as -1."}
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "caption": "Which join Spark uses depends on the sizes, and on whether the join keeps rows that find no match.",
+  "columns": [
+    {"title": "By size", "pictures": [{"kind": "records", "cols": ["the tables", "Spark does"], "rows": [["one under 10 MB", "broadcast"], ["both large", "sort-merge"], ["small, over 10 MB", "hint broadcast"], ["bucketed alike", "no shuffle"]]}]},
+    {"title": "By join type", "pictures": [{"kind": "records", "cols": ["join", "may be copied"], "rows": [["inner", "either side"], ["left outer", "the right one"], ["right outer", "the left one"], ["full outer", "neither"]]}], "note": "The side whose unmatched rows must be kept is never the copy."}
+  ]
+}

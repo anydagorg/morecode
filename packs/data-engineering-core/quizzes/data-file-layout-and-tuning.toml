@@ -1,0 +1,57 @@
+title = "File layout and query tuning"
+topic = "Batch processing"
+
+[[questions]]
+question = "A year of clicks is partitioned by day. A query filters on the product only. Which folders does it read?"
+choices = [
+  { text = "One, the folder of the newest day" },
+  { text = "All 365, as the day isn't filtered", right = true },
+  { text = "Those of the days that product sold" },
+  { text = "None, as the product is not a folder" },
+]
+why = "Folders are skipped by a filter on the column they are named after. The folder names say the day and nothing of the product, so Spark has to look in all 365."
+part = "file-layout-and-tuning#a-folder-for-each-day"
+
+[[questions]]
+question = "Most of Quillby's queries ask for some days of clicks. By which column do you partition the table?"
+choices = [
+  { text = "By customer, as there are 2 million of them" },
+  { text = "By the exact time of the click" },
+  { text = "By the day of the click", right = true },
+  { text = "By the click's web address" },
+]
+why = "The day is what the queries filter on, and it has few values with plenty of rows each. Customers, times and addresses have millions of values, which makes millions of tiny folders."
+part = "file-layout-and-tuning#too-many-folders"
+
+[[questions]]
+question = "A folder has 40,000 files of 100 KB each, and every query on it is slow. What do you do?"
+choices = [
+  { text = "Rewrite them as files of a few hundred MB", right = true },
+  { text = "Split each file into two smaller ones" },
+  { text = "Add one folder level for each hour" },
+  { text = "Set more shuffle partitions" },
+]
+why = "Opening 40,000 files and reading their footers costs far more than reading their 4 GB. Compaction rewrites them as a few large files with the same rows."
+part = "file-layout-and-tuning#small-files-then-compaction"
+
+[[questions]]
+question = "The files of a day are sorted by customer. Which query gains from the lowest and highest values noted for each file?"
+choices = [
+  { text = "All clicks on one product" },
+  { text = "All clicks of one customer", right = true },
+  { text = "The number of clicks of each product" },
+  { text = "All clicks made on a phone" },
+]
+why = "Sorted by customer, each file holds a narrow range of customers, so most files can't hold the one asked for and are skipped. Products and phones are spread over all files."
+part = "file-layout-and-tuning#order-inside-the-files"
+
+[[questions]]
+question = "A query reads 3 of 10 columns for one day, from a year of JSON files with no folders. Which layout cuts what it reads the most?"
+choices = [
+  { text = "The same JSON, in one folder for each day" },
+  { text = "Parquet files, still with no folders" },
+  { text = "JSON files sorted by customer" },
+  { text = "Parquet files in one folder for each day", right = true },
+]
+why = "Folders let it read 1 day of 365, and a column format lets it read 3 columns of 10. Each alone gains much, and both together gain the most. An order by customer helps no filter on the day."
+part = "file-layout-and-tuning#one-fix-at-a-time"
