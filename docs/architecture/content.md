@@ -301,6 +301,17 @@ Requirements, Sources and scale, Data model, Pipeline design, Quality and operat
 | Countries, customers, products | 10, 2 million, 5,000 |
 | A disk | reads 1 GB a second |
 
+**Pipelines goes on with Quillby**, and with the `orders` table of the shop's own database.
+`pipelines.md` introduces it. These numbers are assumptions too:
+
+| What | How much |
+|---|---|
+| `orders` | 1,000 days: 40 million rows of 250 bytes, 10 GB |
+| Changed in a day | 120,000 orders, 30 MB: 40,000 placed, 40,000 shipped, 40,000 delivered |
+| The run | every night at 02:00, by `updated_at` |
+| Payments, behind an API | 40,000 a day, 100 a page, 60 calls a minute |
+| The database's log | 2 GB an hour, for all its tables; 60 GB of disk free |
+
 `crates/morecode-judge/tests/data_engineering_pack.rs` holds all of this and has the tables above as
 its `PLAN`. It shares its checks with `system_design_pack.rs` (`tests/lesson_pack_common/`), and
 nothing in it changes for a new lesson: a page that is there has to be in its place, and one that is
