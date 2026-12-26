@@ -11,3 +11,8 @@ group = "Foundations"
 name = "Pipelines"
 group = "Pipelines"
 after = ["Foundations"]
+
+[[topics]]
+name = "Batch processing"
+group = "Batch processing"
+after = ["Foundations"]

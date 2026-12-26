@@ -312,6 +312,20 @@ Requirements, Sources and scale, Data model, Pipeline design, Quality and operat
 | Payments, behind an API | 40,000 a day, 100 a page, 60 calls a minute |
 | The database's log | 2 GB an hour, for all its tables; 60 GB of disk free |
 
+**Batch processing goes on with Quillby**, and with a year of the clicks on its products.
+`batch-processing.md` introduces them and the cluster. These numbers are assumptions too:
+
+| What | How much |
+|---|---|
+| Clicks | 100 a second, 365 days: 3.2 billion (3.15), one line of JSON text of 500 bytes each, 1.6 TB (1.58) |
+| The cluster | 10 machines, each with 16 cores, 64 GB of memory and disks that read 1 GB a second: 160 cores, 160 s to read it all |
+| The network | 1.25 GB a second for each machine |
+| An executor | one on each machine, 54 GB: about 2 GB of working memory for each of 16 tasks |
+| Partitions to read | 12,000 of up to 128 MB (2^27 bytes): 1,200 for each machine, 75 for each core |
+| Count by product | at most 60 million partial counts (12,000 × 5,000); by customer 3.0 billion |
+| Sort by customer | 1.6 TB through the shuffle: 8 GB each in 200 partitions, 200 MB each in 8,000 |
+| A pair of products | 16 bytes: 51 GB for all clicks, 154 GB as three copies in HDFS |
+
 `crates/morecode-judge/tests/data_engineering_pack.rs` holds all of this and has the tables above as
 its `PLAN`. It shares its checks with `system_design_pack.rs` (`tests/lesson_pack_common/`), and
 nothing in it changes for a new lesson: a page that is there has to be in its place, and one that is
