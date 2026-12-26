@@ -1,0 +1,7 @@
+{
+  "caption": "One sale of 6 values, the 2 pens of order 1042. The sizes are one row's, before any compression.",
+  "columns": [
+    {"title": "Text", "pictures": [{"kind": "records", "cols": ["format", "CSV", "JSON"], "rows": [["layout", "lines", "lines"], ["schema", "none", "names"], ["one sale", "28 B", "91 B"], ["good for", "exports", "APIs, logs"]]}], "note": "Anyone can open and read it. A CSV value has no type."},
+    {"title": "Binary", "pictures": [{"kind": "records", "cols": ["format", "Avro", "Parquet"], "rows": [["layout", "rows", "columns"], ["schema", "at start", "at end"], ["one sale", "14 B", "in groups"], ["good for", "records", "analytics"]]}], "note": "Smaller, and the file carries its own schema: the fields and their types."}
+  ]
+}

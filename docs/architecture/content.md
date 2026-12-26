@@ -312,6 +312,11 @@ below, and brings its cards in `cards/case-studies.toml` and its line in `data-c
 | `sales` | 20 columns of 8 bytes on average: 16 GB raw, 800 MB a column |
 | Countries, customers, products | 10, 2 million, 5,000 |
 | A disk | reads 1 GB a second |
+| A sale in a file | the pen line of order 1042, 6 values: 28 bytes as CSV, 91 as JSON, 14 as an Avro row |
+| The Parquet file | 40 days of sales, 1 October to 9 November 2026, sorted by day: 4 row groups of 1 million rows, 160 MB each before compression |
+| Orders in the examples | 4301: 2 bottles of `ink, blue` for €16; 4410: Mia's, with gift wrap; 4502: 2 pads for €6, quantity written `two` |
+| The lake folder | Sunday 1 November €800,000, corrected to €780,000; Monday €1,000,000 in 4 files of €250,000 |
+| Versions of `sales` | 1 Sunday, 2 adds Monday, 3 corrects Sunday, 4 a load in cents (Monday reads €100,000,000), 5 restores 3 |
 
 **Data modeling goes on with Quillby**, as its grain, one product in one order, is the first thing the
 section teaches. `dimensional-modeling.md` introduces what is new:

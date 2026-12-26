@@ -1,0 +1,57 @@
+title = "Warehouse, lake and lakehouse"
+topic = "Foundations"
+
+[[questions]]
+question = "A partner's files go into a lake as they arrive. Every Monday another report breaks on a bad row. What fixes this for all reports?"
+choices = [
+  { text = "Give each report its own copy of the partner's files, so that one can't break another" },
+  { text = "Have each report skip the rows that it can't read, and carry on with the rest of them" },
+  { text = "Check rows against a schema on their way into a table, and set bad ones aside", right = true },
+  { text = "Keep the files for longer, so that a broken report can be run again once someone has looked" },
+]
+why = "With schema on read every report meets every bad row. Checking once, as the data is written into the table, deals with it for all of them. Skipping in each report gives reports that can disagree."
+part = "warehouse-lake-lakehouse#schema-on-write-or-on-read"
+
+[[questions]]
+question = "A job writes 10 files into a plain folder of a lake, and a dashboard now and then shows about 60% of the day. What fixes it?"
+choices = [
+  { text = "Write through a table format, so that the 10 files appear in one commit", right = true },
+  { text = "Have the job write 2 large files in place of 10 small ones" },
+  { text = "Refresh the dashboard less often, say once an hour" },
+  { text = "Write Parquet files in place of CSV files" },
+]
+why = "The dashboard lists the folder while the job is writing. With a table format, readers see the table before the commit or after it. Fewer files or fewer reads only make the bad moment rarer."
+part = "warehouse-lake-lakehouse#a-folder-is-not-a-table"
+
+[[questions]]
+question = "A table's log lists files A and C. File B, removed last week, is still in the folder. What does a query on the table read?"
+choices = [
+  { text = "A, B and C, as all three are in the folder" },
+  { text = "C alone, as it was written last" },
+  { text = "A and C", right = true },
+  { text = "All three, and then it drops the rows that appear twice" },
+]
+why = "The log says which files are the table. A removed file stays on disk so that older versions can be read, until a clean-up deletes it."
+part = "warehouse-lake-lakehouse#data-files-and-a-log"
+
+[[questions]]
+question = "A load rewrote every file of a Delta table 20 days ago. `VACUUM` ran yesterday with its default settings. Can you still read the version from before the load?"
+choices = [
+  { text = "Yes, as the log history is kept for 30 days, longer than that" },
+  { text = "Yes, as the log still has the list of that version's files" },
+  { text = "No, as a table can only ever be taken back by one version" },
+  { text = "No, as `VACUUM` has deleted that version's files", right = true },
+]
+why = "Reading a version needs its log entries and its files. The log is still there, but its files left the table 20 days ago, and by default `VACUUM` deletes files removed over 7 days ago."
+part = "warehouse-lake-lakehouse#time-travel"
+
+[[questions]]
+question = "A cleaning rule turns out to have been wrong for a month. What do you need to build the right tables for that month?"
+choices = [
+  { text = "The ready-to-use tables, corrected by hand one by one" },
+  { text = "The raw data of that month, as it arrived", right = true },
+  { text = "An old version of the cleaned table, read with time travel" },
+  { text = "A fresh copy of the source database as it is today" },
+]
+why = "The rule is applied to raw data, so run the right rule on the raw data again. Old cleaned versions were made with the wrong rule, and the source may have changed since."
+part = "warehouse-lake-lakehouse#raw-cleaned-ready-to-use"

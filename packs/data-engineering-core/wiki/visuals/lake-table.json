@@ -1,0 +1,7 @@
+{
+  "caption": "The folder holds 6 files. The log says that 5 of them are the table now: `sun` was removed.",
+  "columns": [
+    {"title": "Data files", "pictures": [{"kind": "records", "cols": ["file", "in table"], "rows": [["sun", "no"], ["sun-fixed", "yes"], ["mon-1", "yes"], ["mon-2", "yes"], ["mon-3", "yes"], ["mon-4", "yes"]], "marks": {"0": "bad"}, "notes": {"0": "removed"}}], "note": "Ordinary files. The old Sunday file is still on disk."},
+    {"title": "The log", "pictures": [{"kind": "records", "cols": ["version", "adds", "removes"], "rows": [["1", "sun", "—"], ["2", "mon-1 to 4", "—"], ["3", "sun-fixed", "sun"]], "marks": {"2": "now"}}], "note": "One entry for each commit. Read in order, they give the table."}
+  ]
+}

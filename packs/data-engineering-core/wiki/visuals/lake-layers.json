@@ -1,0 +1,8 @@
+{
+  "caption": "Order 1042 in three layers: rows as they arrived, one clean row, and a table for one question.",
+  "columns": [
+    {"title": "1. Raw", "pictures": [{"kind": "records", "cols": ["from", "says"], "rows": [["shop", "1042 placed"], ["shop", "1042 sent"], ["courier", "P-31: 6 Nov"]]}], "note": "As it arrived: the shop's rows and the courier's file for parcel P-31."},
+    {"title": "2. Cleaned", "pictures": [{"kind": "records", "cols": ["order", "to door"], "rows": [["1042", "2–6 Nov"]], "marks": {"0": "now"}}], "note": "One row for each order, dates of one kind, joined to its parcel."},
+    {"title": "3. Ready to use", "pictures": [{"kind": "records", "cols": ["country", "days"], "rows": [["DE", "3.8"], ["FR", "4.1"]]}], "note": "Days from order to door, by country. These two averages are made up."}
+  ]
+}
