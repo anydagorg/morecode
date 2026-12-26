@@ -6,7 +6,7 @@ order = 6
 
 ![The dashboard at 20:41:12: 3,000 orders and €75,000 in the last hour, 8 orders so far this minute, and Tuesday's €1,075,000 from the books](visuals/live-screen.json)
 
-Operations wants the orders and revenue of the last hour, a few seconds old, and equal to the books the next day. The shop is [Quillby's](wiki:data-case-studies#the-shops-in-these-designs), on the web. The two wishes pull in different directions, and the design has to say how each is kept.
+Operations wants the orders and revenue of the last hour, a few seconds old, and equal to the books the next day. The shop is [Quillby's](wiki:data-case-studies#the-shops-in-these-designs), on the web. These two wishes pull apart, and the design has to keep both.
 
 ## Requirements
 
@@ -157,7 +157,7 @@ The books win, and nobody copies numbers by hand: for a past day, the API reads 
 > - Compare the orders as well as the euros. Two faults can cancel out in one of them.
 > - A usual cause is the day itself: one program cuts it in UTC and the other in Berlin. In winter that moves an hour of orders.
 > - This is the [price of two paths](wiki:lambda-vs-kappa#the-price-the-logic-twice). Keep the rule for revenue in one place that both read, if your tools allow it.
-> - If the run is late, Wednesday stays live and provisional. The live rows are kept for three days, so two failed nights do no harm.
+> - If the run is late, Wednesday stays live and provisional. The live rows are kept for three days, today included, so one failed night does no harm.
 
 ### The whole design
 

@@ -1,0 +1,57 @@
+title = "Design a real-time dashboard"
+topic = "Case studies"
+
+[[questions]]
+question = "A job counts tickets sold for each minute. It writes a row, crashes, and after its restart writes the same row again. Which way of writing leaves the right number?"
+choices = [
+  { text = "\"Add 1 to 18:30\"" },
+  { text = "\"Add a new row for 18:30\", and the screen adds up the rows" },
+  { text = "\"18:30 has 26\"", right = true },
+  { text = "None of them, as the row was written twice" },
+]
+why = "A total can be written again and says the same. The other two count the ticket a second time."
+part = "design-realtime-dashboard#pipeline-design"
+
+[[questions]]
+question = "At 04:00 a taxi firm's live screen says that the newest ride is 12 minutes old. The test change, sent every 5 seconds, is 3 seconds old. What is going on?"
+choices = [
+  { text = "Rides are rare at this hour, and the stream works", right = true },
+  { text = "The stream has stopped" },
+  { text = "The test change is broken" },
+  { text = "The screen hasn't been loaded again for 12 minutes" },
+]
+why = "The test change takes the same way as the rides and has just come through. So the way is open, and there was no ride to send."
+part = "design-realtime-dashboard#quality-and-operations"
+
+[[questions]]
+question = "Sales may arrive up to 20 seconds late, so the watermark is 20 seconds behind the newest sale. The newest sale is of 09:15:12. What should the screen say about the minute 09:14?"
+choices = [
+  { text = "Complete, as the clock has passed 09:15:00" },
+  { text = "Complete, as a newer sale has come in" },
+  { text = "Nothing, until the nightly run" },
+  { text = "\"So far\"", right = true },
+]
+why = "The watermark is at 09:14:52, before the end of the minute. A sale of 09:14:55 can still arrive. From a sale of 09:15:20 on, the minute is complete."
+part = "design-realtime-dashboard#windows-that-are-still-open"
+
+[[questions]]
+question = "A hotel counts revenue in the hour of the booking. A booking of 11:00 for €200 is lowered to €150 at 13:00 and cancelled at 16:00. By how much does the hour from 11:00 change at 16:00?"
+choices = [
+  { text = "Not at all, as 16:00 loses it" },
+  { text = "It loses €150", right = true },
+  { text = "It loses €200" },
+  { text = "It loses €350" },
+]
+why = "At 13:00 that hour already lost €50. What it still counts of the booking is €150, and that goes now. For this the job has to remember what it counted last."
+part = "design-realtime-dashboard#windows-that-are-still-open"
+
+[[questions]]
+question = "A cinema's live screen said 5,040 tickets at midnight, and the books made at 03:00 say 5,010. Tickets can be given back until noon. What do you do first?"
+choices = [
+  { text = "Write 5,010 over the live rows" },
+  { text = "Look for a fault in the nightly run" },
+  { text = "Compare the books with the live number of 03:00", right = true },
+  { text = "Show the average of the two" },
+]
+why = "Tickets given back between midnight and 03:00 may explain all 30. Only a gap that is left at the same moment points to a fault, and then in either of the two."
+part = "design-realtime-dashboard#live-numbers-against-the-nightly-ones"

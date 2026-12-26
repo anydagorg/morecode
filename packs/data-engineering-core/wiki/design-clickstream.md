@@ -12,7 +12,7 @@ A shop wants to know how visitors move through its site, and where they leave. T
 
 ![Four questions to answer, and three to leave out](visuals/clicks-scope.json)
 
-These answers steer the shop, and nobody is paid by them. So a figure may be a little off, as long as it is off in the same way every day. Ask that first, because it makes the whole design cheaper.
+These answers steer the shop, and nobody is paid by them. So a figure may be a little off, as long as it is off in the same way every day. Ask that first: it makes the design cheaper.
 
 - **Fresh**: yesterday, by 07:00.
 - **Exact**: within a few percent. Money comes from the orders.
@@ -39,7 +39,7 @@ The clicks come through a log, [as in the lessons](wiki:streaming#the-clicks-in-
 > - 100 clicks a second less 22 and 8 leave 70: 6.05 million a day, 2.2 billion a year.
 > - The **visitor id** is a random number that the site keeps in a cookie, or the app in its own storage. It stands for a browser or a phone, and not for a person.
 > - Parquet is assumed to take a quarter of the JSON. See [file formats](wiki:file-formats).
-> - 40,000 orders for 1,008,000 sessions are 4 for each 100.
+> - 40,000 orders are more than the 36,000 sessions that ordered. Some visits order twice, take a shortcut past a step, or can't be measured.
 
 ## Data model
 
@@ -96,7 +96,7 @@ Missing clicks look like missing visitors, and no run fails. But every order sho
 
 ![Ella's four clicks make two sessions, until a fifth from between them arrives and joins them into one](visuals/clicks-gap.json)
 
-No click says "I am leaving". So a rule decides: 30 quiet minutes end a visit. That is a habit and not a law, and Google Analytics has it as its default. Choose a number, write it down, and keep it.
+No click says "I am leaving". So a rule decides: 30 quiet minutes end a visit. That is a habit and not a law, and the default of Google Analytics. Choose a number and keep it.
 
 ```sql
 WITH gaps AS (
@@ -163,10 +163,10 @@ Two rows that look alike can be one click sent twice, or two real clicks. Only a
 
 ![Four sessions with the time of each step, and a year's funnel that reads 15 GB of sessions in place of 1.6 TB of clicks](visuals/clicks-funnel.json)
 
-A funnel has an **order** and a **time limit**. Here a step counts only after the one before it, and within the same visit. Work that out once, when the session is cut, and a year's funnel becomes a sum over one table.
+A funnel has an **order** and a **time limit**. Here a step counts only after the one before it, and within the same visit. Work that out once, as the session is cut, and a year's funnel is a sum over one table.
 
 - **The cost**: the steps are fixed. A new step means going back to `clicks`.
-- **A shortcut** isn't a loss. "Order again" skips the product page.
+- **A shortcut** breaks the order: "Order again" skips the product page. Count those visits apart.
 
 ![Visitors of three days add up to five, although only three people came](visuals/clicks-visitors.json)
 

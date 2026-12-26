@@ -12,7 +12,7 @@ euros = [round(h * HOUR, 2) for h in (NIGHT, LOADS, STREAM)]
 assert euros == [0.6, 1.44, 14.4]
 
 still(
-    "Machine hours a day. Assumed: 10 machines at night, 1 for each load, 2 for the stream, and €0.30 an hour.",
+    "Machine hours a day. Assumed: 10 machines at night, 1 for a minute per load, 2 for the stream, €0.30 an hour.",
     column(
         bars(
             ("Once a night: a day old", NIGHT, "2.0 h, €0.60", "clock"),

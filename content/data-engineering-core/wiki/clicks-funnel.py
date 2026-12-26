@@ -14,8 +14,8 @@ reached = {name: sum(t is not None for t in times) for name, *times in TIMES}
 assert reached == {"A": 4, "B": 1, "C": 1, "D": 3}
 
 still(
-    "Session C had filled a basket at 20:31, before it opened a product. That is the wrong order, so the step stays empty.",
-    column(records(["id", "view", "basket", "checkout", "order"], [[name, *(t or "—" for t in times)] for name, *times in TIMES], now=2), title="Four rows of sessions"),
+    "The third session filled a basket at 20:31, before it opened a product: the wrong order, so that step stays empty.",
+    column(records(["view", "basket", "checkout", "order"], [[t or "—" for t in times] for _, *times in TIMES], now=2), title="Four rows of sessions"),
     column(
         bars(("All clicks, as JSON", json / 1e9, "1.6 TB", "file"), ("Clicks, 4 columns of Parquet", parquet / 1e9, "158 GB", "table"), ("Sessions, 5 columns", rows / 1e9, "15 GB", "table", "now")),
         title="Read for a year's funnel",

@@ -13,5 +13,5 @@ s.wire("cut", "clicks", "sessions", points=[(218, 76), (253, 76)], narrow={"poin
 s.wire("count", "sessions", "days", points=[(447, 76), (479, 76)], narrow={"points": [(170, 208), (170, 252)]})
 still(
     "3.2 billion clicks a year become 368 million sessions, and these 7,300 rows for a chart.",
-    column(s.draw(filled={"clicks": 1}, values={"clicks": "row = one event", "sessions": "row = one visit", "days": "per day, country"})),
+    column(s.draw(filled={"clicks": 1}, values={"clicks": "row = one event", "sessions": "row = one visit", "days": "numbers of a day"})),
 )
