@@ -1,0 +1,7 @@
+{
+  "caption": "The window 12:00 to 12:05 has 30,000 clicks. How many come in time is assumed here.",
+  "columns": [
+    {"title": "Clicks still missing", "pictures": [{"kind": "bars", "bars": [{"name": "Don't wait", "value": 3000, "text": "3,000"}, {"name": "Wait 1 minute", "value": 600, "text": "600"}, {"name": "Wait 10 minutes", "value": 60, "text": "60"}]}], "note": "Waiting longer finds more of them."},
+    {"title": "When you see the result", "pictures": [{"kind": "bars", "bars": [{"name": "Don't wait", "value": 0, "text": "12:05"}, {"name": "Wait 1 minute", "value": 1, "text": "12:06"}, {"name": "Wait 10 minutes", "value": 10, "text": "12:15"}]}], "note": "Waiting longer makes it older."}
+  ]
+}

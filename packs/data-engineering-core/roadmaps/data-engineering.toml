@@ -16,3 +16,8 @@ group = "Data modeling"
 name = "Pipelines"
 group = "Pipelines"
 after = ["Foundations"]
+
+[[topics]]
+name = "Streaming"
+group = "Streaming"
+after = ["Foundations"]
