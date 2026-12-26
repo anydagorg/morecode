@@ -1,0 +1,6 @@
+{
+  "caption": "Six orders of Thursday 5 November, as the warehouse has them on Sunday. Each should have come once, on Friday.",
+  "columns": [
+    {"pictures": [{"kind": "records", "cols": ["order", "total", "from", "came", "fault"], "rows": [["7101", "€34", "1", "Fri", ""], ["7102", "€12", "2", "Fri", ""], ["7102", "€12", "2", "Fri", "repeated"], ["7103", "none", "none", "no", "missing"], ["7104", "−€16", "1", "Fri", "wrong"], ["7105", "€27", "7", "Fri", "orphaned"], ["7106", "€9", "2", "Sun", "late"]], "marks": {"2": "bad", "3": "bad", "4": "bad", "5": "bad", "6": "bad"}, "focus": 4}]}
+  ]
+}

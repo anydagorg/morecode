@@ -1,0 +1,7 @@
+{
+  "caption": "What a normal week and a normal morning look like at Quillby. Both are assumptions.",
+  "columns": [
+    {"title": "Orders placed", "pictures": [{"kind": "records", "cols": ["day", "orders"], "rows": [["Monday", "40,000"], ["Tuesday", "44,000"], ["Wednesday", "44,000"], ["Thursday", "43,000"], ["Friday", "41,000"], ["Saturday", "36,000"], ["Sunday", "32,000"]]}], "note": "40,000 a day on average."},
+    {"title": "A morning", "pictures": [{"kind": "records", "cols": ["time", "what"], "rows": [["02:00", "the run starts"], ["02:40", "usually ready"], ["07:00", "the team's target"], ["08:00", "promised to readers"]]}], "note": "The report shows yesterday."}
+  ]
+}

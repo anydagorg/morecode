@@ -1,0 +1,61 @@
+# Quality and operations deck: 5 cards for each lesson, in the order of the lessons.
+
+[[cards]]
+id = "data-quality-questions"
+part = "data-quality-checks"
+question = "Name five things to check in a table that was just loaded, each with an example for orders."
+answer = "**Complete**: every order of the source is here. **Unique**: no order id is there twice. **Valid**: the values can be true, such as a total that is not below zero. **Consistent**: tables agree, such as a warehouse that is in the list of warehouses. **Fresh**: the newest order is recent enough."
+
+[[cards]]
+id = "data-quality-publish"
+part = "data-quality-checks"
+question = "How do you keep a bad load away from the people who read the table?"
+answer = "Write the new day into a staging table that nobody reads, check it there, and publish it in one step only if it passes. If it fails, the readers keep the last good day, with its date on the report. This is called write, audit, publish."
+
+[[cards]]
+id = "data-quality-severity"
+part = "data-quality-checks"
+question = "A data quality check fails. When should it stop the load, and when only warn?"
+answer = "Ask which is worse for the reader: no new data, or new data with this fault. Stop when figures would be wrong, such as orders counted twice. Warn when it is odd but the figures hold, and have someone look at it. One check can have a limit for each: a few bad rows warn, many stop."
+
+[[cards]]
+id = "data-quality-quarantine"
+part = "data-quality-checks"
+question = "What does it mean to quarantine bad rows, and what does it need to work?"
+answer = "The good rows are loaded, and the bad ones are kept in a table of their own with the rule they broke. The report says how many are left out. Someone owns that table, repairs the cause, and loads the rows again through the same checks. Above a limit, stop the load instead."
+
+[[cards]]
+id = "data-quality-usual-range"
+part = "data-quality-checks"
+question = "A shop has about 40,000 orders on a Monday and 32,000 on a Sunday. How do you check that a day's load is complete when you can't ask the source?"
+answer = "Compare the number of rows with the same weekday of past weeks, with a margin on both sides, such as 10%. For a Monday that is 36,000 to 44,000. One range for all days would have to let 32,000 pass, even on a Monday. A holiday can fall outside too, so it is often a warning."
+
+[[cards]]
+id = "data-fresh-green"
+part = "monitoring-and-freshness"
+question = "Every task of last night's run succeeded, and the report is still a day old. How can that be, and what would have noticed it?"
+answer = "The source had nothing new to give, for example because a copy of the database stopped following it. Reading 0 rows is no error. A freshness check notices it: it asks the table how old its newest order is. A check on the number of new rows would too."
+
+[[cards]]
+id = "data-fresh-clocks"
+part = "monitoring-and-freshness"
+question = "What is the difference between the age of a table's last load and the age of its newest event?"
+answer = "The last load says when rows were last written. The newest event says how far the data itself reaches. If a source sends yesterday's file again, the load is fresh and the newest event is old. If both are old, nothing was loaded at all."
+
+[[cards]]
+id = "data-fresh-run-time"
+part = "monitoring-and-freshness"
+question = "A nightly run takes 40 minutes and gets 4 minutes slower each night. How do you notice before it misses its deadline?"
+answer = "Keep the run time of each night, and alert when it leaves its usual range, for example at twice the usual time. Here that is after 11 nights, at 84 minutes, long before a deadline six hours after the start. Then look for a step that reads more every night."
+
+[[cards]]
+id = "data-fresh-promise"
+part = "monitoring-and-freshness"
+question = "What are SLI, SLO and SLA for a daily report?"
+answer = "The **SLI** is what you measure: the share of mornings on which the report was ready by a certain time. The **SLO** is your own target for it, such as 95 of 100 by 07:00. The **SLA** is a promise to the readers, such as 98 of 100 by 08:00, with a consequence if it is broken. The SLO is the tighter one, so you miss it first."
+
+[[cards]]
+id = "data-fresh-alert"
+part = "monitoring-and-freshness"
+question = "One missing file makes seven jobs and reports fail or grow old. What should the alert look like?"
+answer = "One message, not seven. It names the first cause (the missing file), says who waits for it and until when, gives the first step, and goes to the team that owns it. The jobs and reports that only wait for the file are listed inside it."
