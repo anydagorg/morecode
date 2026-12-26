@@ -34,7 +34,7 @@ def show(say, first, second, on=(), **drawn):
     step(say, s.draw(values=values, hidden=[w for w in ("w1", "w2") if w not in on], now=list(on), **drawn))
 
 
-show("Two pads are sold, on **30 November** and on **1 December**. Both say only code 2004.", "code 2004", "code 2004", filled={"v1": 1, "v2": 1})
+show("Pads sell on **30 November** and on **1 December**. Both orders say only code 2004.", "code 2004", "code 2004", filled={"v1": 1, "v2": 1})
 show("30 November is before 1 December, so order 6101 gets **key 140**, Paper.", "key 140", "code 2004", ["w1"], filled={"v1": 1, "v2": 1}, moves=[go("w1", tag="30 Nov", ms=1600)])
 show("1 December is not before it. Order 6102 gets **key 5002**, Drawing.", "key 140", "key 5002", ["w2"], filled={"v1": 1, "v2": 1}, moves=[go("w2", tag="1 Dec", ms=1600)])
-show("Each sale now holds one key for good. A report only joins on it, with no dates.", "key 140", "key 5002", filled={"v1": 1, "v2": 1, "s1": 1, "s2": 1})
+show("Each sale now holds its key. A report only joins on it, with no dates.", "key 140", "key 5002", filled={"v1": 1, "v2": 1, "s1": 1, "s2": 1})

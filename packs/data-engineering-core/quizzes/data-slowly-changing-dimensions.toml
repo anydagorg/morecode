@@ -46,7 +46,7 @@ why = "With both columns in the product's row, any sale can be grouped by either
 part = "slowly-changing-dimensions#type-3-keep-the-value-before-in-a-column"
 
 [[questions]]
-question = "A dimension has 2 million customers. A column for how often each one orders changes several times a year, and reports need its value as it was at each sale. What is the best fix?"
+question = "A dimension has 2 million customers. How often each one orders changes several times a year, and reports need it roughly, as it was at each sale, without new customer rows. What fits?"
 choices = [
   { text = "Overwrite the column in the customer's row each time it changes" },
   { text = "Group it in bands, in a small table that each sale points to", right = true },

@@ -20,7 +20,7 @@ A fact that arrives late is not a new event. Give it the keys of the versions th
 
 > **More detail.**
 >
-> - If Finance has closed that month, keep two date keys: the day it happened and the day it was booked.
+> - A closed month is another case: count the sale where Finance books it, and keep the day it was made in a second date key.
 > - A load that only rewrites today would miss it. Summaries of the old day have to be built again, with a [backfill](wiki:idempotency-and-backfills).
 > - Events that come late in a stream are another matter: see [Event time, windows and late data](wiki:event-time-and-windows).
 
@@ -37,6 +37,7 @@ Sometimes the fact comes first. Rather than hold it back, add a row for that cus
 > **More detail.**
 >
 > - Microsoft's documentation for Fabric calls such a row an **inferred member**.
+> - In a type 2 table, let its valid from be early enough to cover that first sale.
 > - The next sale of customer 931 must find this row, or a second one is made.
 > - A placeholder that is never filled points to a fault in the source. Count them and look.
 
@@ -47,14 +48,15 @@ Sometimes the fact comes first. Rather than hold it back, add a row for that cus
 A change can be learned long after it happened. Cut the version that held then, give the rest of its days to a new row, and move the facts of those days to the new key.
 
 - **The old row ends** where the change began.
-- **Later versions** take the new value too, if it still held then.
+- **Later versions** take the new value too, if it was still true when they began.
 - **Facts move**: those dated inside the new row's days get its key.
 - **Not type 1**: the old supplier was right until 1 October, and stays until then.
 
 > **More detail.**
 >
 > - Updating fact rows is the costly part, as a warehouse may have to rewrite large blocks of them.
-> - To repeat an older report as it was, keep two pairs of dates: when a value was true and when you learned it. This is called **bitemporal**.
+> - Totals by supplier for those days have to be built again, those of row 5003 too.
+> - To repeat an older report as it was, keep two pairs of dates, when a value was true and when you learned it (**bitemporal**), and the facts' old keys.
 > - A dbt snapshot only closes the current version and adds a new one. Databricks' `AUTO CDC` can insert a late change into type 2 history, but the keys in facts are still yours to move.
 
 ## One order for two classes
@@ -108,7 +110,7 @@ JOIN category_bridge b ON b.below = p.category
 WHERE b.above = 'Writing';
 ```
 
-- **Pick one category above**, or a sale counts once for each category over it.
+- **Pick one category above**, or a sale counts once for its own category and once for each one over it.
 - **Any depth**, with the same query.
 - **The pipeline rebuilds it** when the tree changes.
 - **A fixed depth** needs no bridge: a column for each level is simpler.

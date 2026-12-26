@@ -5,8 +5,8 @@ from itertools import product
 from visuals import at, column, records, scene, still
 
 SPEND = ["under €50", "€50 to €199", "€200 to €499", "€500 or more"]
-LAST = ["this month", "this quarter", "longer ago"]
-BANDS = [(key, spend, last) for key, (spend, last) in enumerate(product(SPEND, LAST), 1)]
+ORDERS = ["once a year", "2 to 5 times", "6 times or more"]
+BANDS = [(key, spend, orders) for key, (spend, orders) in enumerate(product(SPEND, ORDERS), 1)]
 CUSTOMERS, CHANGES_A_YEAR = 2_000_000, 4  # assumed
 assert len(BANDS) == 12 and CUSTOMERS * CHANGES_A_YEAR == 8_000_000
 
@@ -19,11 +19,11 @@ s.wire("b", "sales", "band", points=[(236, 102), (310, 102), (310, 130), (392, 1
 still(
     "A band changes often. It gets a small table of its own, and each sale points to the band of its day.",
     column(
-        s.draw(now="b", values={"sales": "two keys", "cust": "name, country", "band": "spend, recency"}, filled={"band": 1}),
+        s.draw(now="b", values={"sales": "two keys", "cust": "name, country", "band": "spend, frequency"}, filled={"band": 1}),
         note="Assumed: each customer changes band 4 times a year. As type 2, that is 8M new customer rows a year.",
     ),
     column(
-        records(["key", "spend", "last order"], [BANDS[0], BANDS[1], BANDS[3], BANDS[11]]),
-        title="4 of the 12 rows", note="4 spend bands × 3 for the last order.",
+        records(["key", "spend", "orders a year"], [BANDS[0], BANDS[1], BANDS[3], BANDS[11]]),
+        title="4 of the 12 rows", note="4 spend bands × 3 for how often they order.",
     ),
 )

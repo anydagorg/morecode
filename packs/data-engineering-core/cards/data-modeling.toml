@@ -166,7 +166,7 @@ answer = "Add a placeholder row with the customer's source id, a new surrogate k
 id = "data-latedim-split"
 part = "late-arriving-data"
 question = "You learn today that a type 2 attribute changed on a day in the past. How do you correct the dimension and the facts?"
-answer = "End the version that held on that day at that day, and add a new version from there to where the old one ended. Give later versions the new value if it still held then. Move the facts dated inside the new version to its key."
+answer = "End the version that held on that day at that day, and add a new version from there to where the old one ended. Give later versions the new value if it was still true when they began. Move the facts dated inside the new version to its key."
 
 [[cards]]
 id = "data-latedim-bridge"

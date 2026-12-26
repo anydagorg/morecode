@@ -21,7 +21,7 @@ The row is updated in place. It is the simplest way, and history changes with it
 > **More detail.**
 >
 > - A table of totals built on that column has to be worked out again.
-> - One table can have type 1 and type 2 columns. A type 1 change is then written to every row of that product.
+> - A product's name can be type 1 while its category is type 2. A mended typo then goes into old versions as well as the current one.
 
 ## Type 2: add a row for each version
 
@@ -46,7 +46,7 @@ The old row stays as it was, and a new one takes over from the day of the change
 
 ![A sale of 30 November gets the pad's old key, and a sale of 1 December the new one](visuals/scd-lookup.json)
 
-The version is chosen once, when the sale is loaded: the row with the sale's code that held on the sale's day. The sale keeps that key, so no report has to compare dates again.
+The version is chosen when the sale is loaded: the row with the sale's code that held on the sale's day. The sale keeps that key, so no report has to compare dates again.
 
 ```sql
 SELECT s.order_number, p.product_key
@@ -63,6 +63,7 @@ JOIN product p
 
 > **More detail.**
 >
+> - A [correction to history](wiki:late-arriving-data#a-correction-splits-a-version) is the case where a sale's key changes later.
 > - Where two systems share codes, as Quillby and Lune do, join on the system's name too.
 > - A sale that [arrives late](wiki:late-arriving-data#a-late-sale-takes-the-old-version) is looked up in the same way, by the day it was made.
 
@@ -83,7 +84,7 @@ Type 3 adds a column for the old value. Every sale, old and new, can be grouped 
 A whole table has no single type. Ask of each column what an old report should show after a change, and let the business answer.
 
 - **Type 0**: the first value stays, such as the day a product was first sold.
-- **Type 1** when the old value was just wrong, **type 2** when it was true at the time.
+- **Type 1** for a mistake or a value nobody looks back on, **type 2** when reports need the old one.
 - **Type 3** when every sale must be counted in both the old and the new grouping.
 - **Write it down** for each column, so that the pipeline and the reports agree.
 
@@ -91,7 +92,7 @@ A whole table has no single type. Ask of each column what an old report should s
 
 ![Each sale points to the customer and to a small table of 12 spending bands](visuals/scd-mini.json)
 
-A column that changes every few weeks would add rows to a large dimension all year. Move such columns into a **mini-dimension**: a row for each mix of values, and a key to it in each sale.
+A column that changes several times a year would add rows to a large dimension each time. Move such columns into a **mini-dimension**: a row for each mix of values, and a key to it in each sale.
 
 - **Few rows**, as amounts are grouped into bands and not kept exact.
 - **History comes free**: each sale points to the band of the day it was made.
@@ -99,6 +100,7 @@ A column that changes every few weeks would add rows to a large dimension all ye
 
 > **More detail.**
 >
+> - Some call this type 4.
 > - Like a [junk dimension](wiki:dimension-tables#small-flags-share-one-table), it has a row for each mix.
 > - To know every customer's band at the end of each month, keep a [periodic snapshot](wiki:fact-tables#events-leave-gaps-snapshots-dont) as well.
 > - The extra key costs 8 bytes × 100 million sales = 800 MB before compression.

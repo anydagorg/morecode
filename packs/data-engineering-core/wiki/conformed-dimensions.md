@@ -26,12 +26,12 @@ Build the customer table once, and let every fact table use its keys. A report c
 
 - **One owner** loads it and decides what its columns mean.
 - **One table**, or copies with the same keys, names and values.
-- **A cut-down version** conforms too, such as a month table made from the date table.
+- **A cut-down version** conforms too, such as a category table made from the product table.
 
 > **More detail.**
 >
-> - A cut-down table takes its words from the full one: the same month names and fiscal quarters. Targets set by month can then stand beside sales.
-> - Dates, products and customers are the dimensions most often shared.
+> - A cut-down table takes its words from the full one: the same category names. Targets set by category can then stand beside sales.
+> - Dates, products and customers are often shared.
 > - Numbers that are compared need one definition too. If two teams treat delivery differently, call their columns by two names, not both `revenue`.
 
 ## Drilling across
@@ -78,7 +78,7 @@ A customer key is on many rows of each fact table. Joining the two tables on it 
 
 > **More detail.**
 >
-> - In the tables above, an inner join on the customer returns 6 rows, all Ana's. Ben's sale and Cleo's ticket are gone.
+> - In the three tables of [One dimension for both](#one-dimension-for-both), an inner join on the customer returns 6 rows, all Ana's. Ben's sale and Cleo's ticket are gone.
 > - A direct join repeats no row when the join key is unique on both sides, such as one row for each order in each table.
 
 ## The bus matrix
@@ -94,7 +94,7 @@ List the business processes down the side and the dimensions across the top, and
 
 > **More detail.**
 >
-> - The name comes from the bus in a computer: a shared line that parts plug into.
+> - "Bus" is borrowed from hardware: every process connects to the same dimensions.
 > - Quillby's stock snapshot also has a warehouse dimension. It is left out here, as only stock uses it.
 
 ## Matching one customer in two systems

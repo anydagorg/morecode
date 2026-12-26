@@ -38,7 +38,7 @@ def show(say, sale, row, on=(), **drawn):
     step(say, s.draw(values=values, hidden=[w for w in ("point", "fill", "fill2") if w not in on], now=list(on), **drawn))
 
 
-NONE = ["no row", "931", "—", "—"]
+NONE = ["no row", "—", "—", "—"]
 EMPTY = [str(KEY), "931", "not known", "not known"]
 FULL = [str(KEY), "931", "Mia", "France"]
 show("Mia signs up and buys at once. Sales load all day, the customer list only **at night**.", "no. 931", NONE, badges={"list": "tonight"})

@@ -4,10 +4,10 @@ from datetime import date
 
 from visuals import at, go, scene, step
 
-FIRST, LABEL, NEVER = date(2024, 1, 1), date(2026, 11, 1), date(9999, 12, 31)
+FIRST, CATEGORY, NEVER = date(2024, 1, 1), date(2026, 11, 1), date(9999, 12, 31)
 SINCE, LEARNED = date(2026, 10, 1), date(2026, 11, 10)
 OLD, LATER, ADDED = 92, 5003, 5004
-rows = [[OLD, "Marsh", FIRST, LABEL], [LATER, "Marsh", LABEL, NEVER]]
+rows = [[OLD, "Marsh", FIRST, CATEGORY], [LATER, "Marsh", CATEGORY, NEVER]]
 SALES = {date(2026, 9, 20): OLD, date(2026, 10, 12): OLD}
 
 
@@ -25,7 +25,7 @@ def correct(rows, since, supplier, key):
 
 
 fixed = correct(rows, SINCE, "Reed", ADDED)
-assert fixed == [[OLD, "Marsh", FIRST, SINCE], [ADDED, "Reed", SINCE, LABEL], [LATER, "Reed", LABEL, NEVER]]
+assert fixed == [[OLD, "Marsh", FIRST, SINCE], [ADDED, "Reed", SINCE, CATEGORY], [LATER, "Reed", CATEGORY, NEVER]]
 
 
 def version(day):
@@ -63,7 +63,7 @@ def show(say, table, sales, **drawn):
 
 first, later = rows
 cut = [first[0], first[1], first[2], SINCE]
-show("Gold ink has two rows, both with supplier **Marsh**. A new label made the second one.", [first, None, later], [OLD, OLD])
+show("Gold ink has two rows, both with supplier **Marsh**. A move of category made the second one.", [first, None, later], [OLD, OLD])
 show("10 November: the invoices show that **Reed** has supplied it since **1 October**.", [first, None, later], [OLD, OLD], badges={"news": "since 1 Oct"})
 show("The first row now ends on **1 October**.", [cut, None, later], [OLD, OLD], filled={"v02": 1})
 show("A new row, **5004**, holds Reed from 1 October until the next version begins.", [cut, fixed[1], later], [OLD, OLD], filled=dict.fromkeys(["v10", "v11", "v12"], 1))
