@@ -1,0 +1,57 @@
+title = "Full vs incremental extraction"
+topic = "Pipelines"
+
+[[questions]]
+question = "A table of 5,000 products changes a few times a day. Some products are deleted. The nightly report needs today's list. How do you extract it?"
+choices = [
+  { text = "By `updated_at`, with an overlap of 10 minutes" },
+  { text = "A full copy every night", right = true },
+  { text = "By the highest product id of the last run" },
+  { text = "A full copy once, then only the new products" },
+]
+why = "5,000 rows are read in a moment, and a full copy gets the changes and the deletes right with nothing to remember. The other three all miss the deleted products."
+part = "incremental-extraction#copy-everything"
+
+[[questions]]
+question = "A run reads the changed orders, moves its mark to the latest `updated_at`, and then fails while it loads the rows. What does the next run do?"
+choices = [
+  { text = "It reads the same orders again and loads them" },
+  { text = "It finds no orders and stops with an error" },
+  { text = "It skips the orders that were not loaded", right = true },
+  { text = "It copies the whole table, as the mark is lost" },
+]
+why = "The mark says that those orders are done, so the next run asks only for later ones, and no error tells you. Move the mark last, once the rows are loaded. Then a failed run is simply read again."
+part = "incremental-extraction#copy-only-what-changed"
+
+[[questions]]
+question = "The shop has 100 orders fewer than the warehouse, which is loaded by `updated_at`. Every run was green. What is the most likely reason?"
+choices = [
+  { text = "Orders were deleted in the shop", right = true },
+  { text = "Orders were placed after the last run" },
+  { text = "The overlap is too short" },
+  { text = "Orders were changed without a new `updated_at`" },
+]
+why = "A deleted row is in no answer, so the warehouse keeps it. New orders and a short overlap would leave the warehouse with too few orders, and a forgotten `updated_at` with an old version of the same number."
+part = "incremental-extraction#what-the-mark-never-sees"
+
+[[questions]]
+question = "Transactions in the shop take up to 5 minutes, and `updated_at` is the time they start. A run every hour asks for rows after the mark. Which change stops it from losing rows that commit late?"
+choices = [
+  { text = "Run it every 5 minutes in place of every hour" },
+  { text = "Set the mark to the time the run started" },
+  { text = "Ask for rows from 1 minute before the mark" },
+  { text = "Ask for rows from 10 minutes before the mark", right = true },
+]
+why = "The overlap has to be longer than the longest transaction, so 10 minutes will do and 1 minute won't. Running more often leaves the same hole at each run, and the start of the run is an even later mark."
+part = "incremental-extraction#the-row-that-commits-late"
+
+[[questions]]
+question = "An API gives 100 records a page and allows 60 calls a minute. You need 30,000 new records a day. After 200 pages the API answers `503`. What do you do?"
+choices = [
+  { text = "Start again from page 1, so that nothing is missing" },
+  { text = "Wait a little, then ask for the same page again", right = true },
+  { text = "Go on with the next page, and note the gap" },
+  { text = "Send the 100 calls that are left at once, to save time" },
+]
+why = "The pages you have are fine, so go on from the saved place. Starting again costs 200 calls, more than 3 minutes of the limit. Skipping the page loses 100 records, and 100 calls at once go over 60 a minute."
+part = "incremental-extraction#reading-an-api"

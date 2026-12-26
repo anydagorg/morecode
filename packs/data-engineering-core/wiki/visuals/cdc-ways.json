@@ -1,0 +1,6 @@
+{
+  "caption": "Three ways to find the changes in a table. The query is one on `updated_at`. Every change means deletes too.",
+  "columns": [
+    {"pictures": [{"kind": "records", "cols": ["Way", "Finds", "Costs"], "rows": [["Query", "last version", "one query"], ["Triggers", "every change", "each write"], ["Log", "every change", "upkeep"]], "marks": {"2": "now"}}]}
+  ]
+}

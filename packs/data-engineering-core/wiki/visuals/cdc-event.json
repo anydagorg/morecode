@@ -1,0 +1,7 @@
+{
+  "caption": "The event for change 502: order 2042 ships.",
+  "columns": [
+    {"title": "What happened", "pictures": [{"kind": "records", "cols": ["about it", "value"], "rows": [["operation", "update"], ["table", "orders"], ["position", "502"], ["time", "16:30:07"]]}], "note": "The position says where to go on after a stop."},
+    {"title": "The row", "pictures": [{"kind": "records", "cols": ["column", "before", "after"], "rows": [["order_id", "2042", "2042"], ["status", "placed", "shipped"], ["total", "24.50", "24.50"]], "marks": {"1": "now"}}], "note": "An insert has no before, and a delete has no after."}
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "caption": "One night at Quillby: the same table, copied in two ways.",
+  "columns": [
+    {"title": "Full copy", "pictures": [{"kind": "scene", "wide": {"width": 320, "height": 134, "places": {"shop": {"x": 46, "y": 56, "badge": {"x": 40, "y": -31}, "value": {"x": 4, "y": 64}}, "copy": {"x": 270, "y": 56, "badge": {"x": 46, "y": -24}, "value": {"x": -4, "y": 64}}}, "routes": {"go": {"points": [{"x": 90, "y": 56}, {"x": 220, "y": 56}], "label": {"x": 136, "y": 60.5}}}}, "parts": [{"id": "shop", "icon": "database", "name": "Shop"}, {"id": "copy", "icon": "table", "name": "Warehouse"}], "wires": [{"id": "go", "label": "10 GB", "width": 30}], "values": {"shop": {"text": "40M orders"}, "copy": {"text": "gets 40M"}}}], "note": "All 40 million orders, changed or not."},
+    {"title": "Incremental", "pictures": [{"kind": "scene", "wide": {"width": 320, "height": 134, "places": {"shop": {"x": 46, "y": 56, "badge": {"x": 40, "y": -31}, "value": {"x": 4, "y": 64}}, "copy": {"x": 270, "y": 56, "badge": {"x": 46, "y": -24}, "value": {"x": -4, "y": 64}}}, "routes": {"go": {"points": [{"x": 90, "y": 56}, {"x": 220, "y": 56}], "label": {"x": 132, "y": 46}}}}, "parts": [{"id": "shop", "icon": "database", "name": "Shop"}, {"id": "copy", "icon": "table", "name": "Warehouse"}], "wires": [{"id": "go", "label": "30 MB", "width": 2}], "marks": {"go": "now"}, "values": {"shop": {"text": "40M orders"}, "copy": {"text": "gets 120,000"}}}], "note": "The 120,000 orders that changed that day."}
+  ]
+}

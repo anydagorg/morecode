@@ -1,0 +1,61 @@
+# Pipelines deck: 5 cards for each lesson, in the order of the lessons.
+
+[[cards]]
+id = "data-extract-full"
+part = "incremental-extraction"
+question = "What does a full extraction do well, and when do you give it up?"
+answer = "It copies the whole table each time. It is simple, needs no memory of the last run, drops deleted rows by itself and repairs old mistakes. You give it up when the table is so large that the copy takes too long or slows down the source, as it reads every row to find the few that changed."
+
+[[cards]]
+id = "data-extract-mark"
+part = "incremental-extraction"
+question = "What is a high-water mark in an incremental extraction, and when do you move it?"
+answer = "The latest `updated_at` (or id) that the pipeline has loaded. The next run asks only for rows after it. Move it once the rows are loaded, to the highest value among them. If a run fails before that, the next one reads the same rows again and none is lost."
+
+[[cards]]
+id = "data-extract-misses"
+part = "incremental-extraction"
+question = "Which two kinds of change does a query on `updated_at` miss, and what helps?"
+answer = "Deleted rows, as they are no longer there to be found, and rows changed without a new `updated_at`. Marking rows as deleted instead of removing them helps with the first, letting the database set the time with the second. A full copy now and then repairs both, and reading the database's log finds both."
+
+[[cards]]
+id = "data-extract-late"
+part = "incremental-extraction"
+question = "A row has an `updated_at` of 01:58, but its transaction commits at 02:01. Why can a run at 02:00 lose it for good, and what do you do?"
+answer = "At 02:00 the row isn't committed, so the run doesn't see it. If the run reads another row of 01:59, the mark moves past 01:58, and later runs only ask for rows after the mark. Start each run a little before the mark, by more than the longest transaction, and replace rows by their id when you load, as some are read twice."
+
+[[cards]]
+id = "data-extract-api"
+part = "incremental-extraction"
+question = "You extract data from another company's API. Which three things does the pipeline have to handle?"
+answer = "**Pages**: ask for the next one until there is none, and save the place. **Rate limits**: slow down on a `429`, and wait as long as `Retry-After` says if it is there. **Failures**: ask for the same page again after a wait that grows each time. Ask only for what is new, as the limit makes a full copy slow."
+
+[[cards]]
+id = "data-cdc-log"
+part = "change-data-capture"
+question = "What does change data capture from the log see that a nightly query on `updated_at` doesn't?"
+answer = "Deleted rows, and every change between two runs: a query finds a row only as it is now. The log has each committed insert, update and delete in order, so the copy is seconds behind and not a night."
+
+[[cards]]
+id = "data-cdc-event"
+part = "change-data-capture"
+question = "What is in a change event?"
+answer = "The operation (insert, update or delete), the table and the key of the row, the row before and after, the position in the log and the time. An insert has no before and a delete no after. The position gives the order, and the place to go on from after a stop."
+
+[[cards]]
+id = "data-cdc-snapshot"
+part = "change-data-capture"
+question = "You start CDC on a table that is years old. How do you get all of it without losing a change?"
+answer = "The log doesn't go back that far, so you need a snapshot first. Note the log's position, copy the table as it was at that position, then follow the log from there. If you start from the log's end after the copy instead, you lose what changed while it ran."
+
+[[cards]]
+id = "data-cdc-dual"
+part = "change-data-capture"
+question = "What is a dual write, and why is it a problem?"
+answer = "An app writes the same change to two systems by itself, such as its database and a queue. Nothing makes both succeed or both fail. If it stops between them, the two differ from then on, and no error says so. Write once to the database and let CDC pass it on, or put the message in an outbox table in the same transaction."
+
+[[cards]]
+id = "data-cdc-disk"
+part = "change-data-capture"
+question = "A CDC reader stops and nobody notices. What happens in PostgreSQL, and what in MySQL?"
+answer = "In PostgreSQL its replication slot keeps the log, by default without a limit, until the disk is full and the database can shut down. `max_slot_wal_keep_size` limits it. MySQL deletes its binary log by age, after 30 days by default, whether it was read or not. Once the log it needs is gone, the reader needs a new snapshot."
