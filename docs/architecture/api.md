@@ -85,9 +85,9 @@ at `/api/openapi.json`. What is worth saying beyond it:
   `sort=path` lists them in the [learning path's](catalog.md#the-learning-path) order.
 - `GET /api/subjects`: the [subjects](catalog.md#subjects) the installed packs teach, Algorithms
   first, each `{ id, name, packs, topics, topics_done, pages, pages_read, problems, solved }`. A
-  subject's `id`, what every `subject` below takes, is `algorithms`, `system-design` or
-  `data-engineering`, and two subjects may have a topic of the same name: a topic is read with its
-  subject. The bundled packs teach Algorithms, System design (`system-design-core`) and Data engineering
+  subject's `id`, what every `subject` below takes, is `algorithms`, `system-design`,
+  `data-engineering` or `machine-learning`, and two subjects may have a topic of the same name: a
+  topic is read with its subject. The bundled packs teach Algorithms, System design (`system-design-core`) and Data engineering
   (`data-engineering-core`); a debug build also loads the sample pack from `testdata/dev-packs/`.
 - `GET /api/quizzes`: the [quizzes](core.md#quizzes), of `subject` (every subject's when left out;
   one no installed pack teaches is 404 `unknown_subject`) and of `topic` (named in any case), each
@@ -233,7 +233,7 @@ at `/api/openapi.json`. What is worth saying beyond it:
   A problem that left its pack counts only in the weeks, and an empty history answers zeros.
 - `GET /api/today`: what to do today, [as the core says](core.md#today): `{areas: [{id, name,
   solved, total, solved_this_week, cards, cards_known, steps}]}`, an area per subject an installed
-  pack teaches, `algorithms` first and always there (`system-design` and `data-engineering` have no
+  pack teaches, `algorithms` first and always there (`system-design`, `data-engineering` and `machine-learning` have no
   problems: their counts of them are 0). Each step is tagged by its `kind`, in this order and each left out when there is
   none: `review` (`problems`, the `today` list of `GET /api/reviews`, in Algorithms' area only;
   `decks`, the area's decks with cards due in the queue's order; and `estimate_seconds`), `continue` (`problem`,

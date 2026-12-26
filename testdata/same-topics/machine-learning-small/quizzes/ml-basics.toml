@@ -1,0 +1,11 @@
+title = "Machine learning basics"
+topic = "Foundations"
+
+[[questions]]
+question = "Which data scores a model fairly?"
+choices = [
+  { text = "Data it never trained on", right = true },
+  { text = "Data it trained on" },
+]
+why = "A model remembers what it trained on, so only new data shows what it learned."
+part = "ml-features"

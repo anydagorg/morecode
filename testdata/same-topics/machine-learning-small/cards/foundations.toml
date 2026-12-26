@@ -1,0 +1,23 @@
+[[cards]]
+id = "ml-example"
+part = "ml-foundations"
+question = "What does a model learn from?"
+answer = "Examples of the data it will see."
+
+[[cards]]
+id = "ml-split"
+part = "ml-features"
+question = "Which data scores a model fairly?"
+answer = "Data it never trained on."
+
+[[cards]]
+id = "ml-leak"
+part = "ml-features"
+question = "What is a feature that holds the answer?"
+answer = "A leak."
+
+[[cards]]
+id = "ml-scale"
+part = "ml-features"
+question = "Why scale a feature?"
+answer = "So no feature counts more only for its units."

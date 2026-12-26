@@ -1614,57 +1614,99 @@ fn an_agent_lists_reads_checks_and_submits_a_quiz() {
     mcp.close();
 }
 
-/// Data engineering through every tool that takes a subject, beside a pack of System design whose
-/// topics have the same names. With no `subject`, a deck is still System design's.
+/// Data engineering and Machine learning through every tool that takes a subject, beside a pack of
+/// System design whose topics have the same names. With no `subject`, a deck is still System
+/// design's.
 #[test]
-fn data_engineering_answers_on_every_tool_that_takes_a_subject() {
+fn each_subject_answers_on_every_tool_that_takes_a_subject() {
     if !has_runtime() {
         return;
     }
-    let home = Home::new();
-    let packs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/same-topics");
-    copy_dir(&packs, &home.path().join("packs"));
-    let (mut mcp, _) = Mcp::start(&home);
-    let subject = "data-engineering";
+    /// A subject's place in `list_subjects`, its id and name, the prefix of its slugs, the second
+    /// part of its Foundations lesson, and the cards of its Foundations deck.
+    struct Case {
+        place: usize,
+        subject: &'static str,
+        name: &'static str,
+        prefix: &'static str,
+        second: &'static str,
+        cards: &'static [&'static str],
+    }
+    let cases = [
+        Case {
+            place: 2,
+            subject: "data-engineering",
+            name: "Data engineering",
+            prefix: "de",
+            second: "columns",
+            cards: &["de-source", "de-column", "de-row"],
+        },
+        Case {
+            place: 3,
+            subject: "machine-learning",
+            name: "Machine learning",
+            prefix: "ml",
+            second: "features",
+            cards: &["ml-example", "ml-split", "ml-leak", "ml-scale"],
+        },
+    ];
+    for Case {
+        place,
+        subject,
+        name,
+        prefix,
+        second,
+        cards,
+    } in cases
+    {
+        let home = Home::new();
+        let packs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/same-topics");
+        copy_dir(&packs, &home.path().join("packs"));
+        let (mut mcp, _) = Mcp::start(&home);
 
-    let subjects = mcp.ok("list_subjects", json!({}));
-    assert_eq!(subjects[2]["id"], subject);
-    assert_eq!(subjects[2]["name"], "Data engineering");
-    let path = mcp.ok("get_path", json!({"subject": subject}));
-    assert_eq!(path["subject"], subject);
-    assert_eq!(path["current"], "foundations");
-    let pages = mcp.ok("list_wiki_pages", json!({"subject": subject}));
-    assert_eq!(
-        slugs(&pages),
-        ["de-foundations", "de-columns", "de-case-studies"]
-    );
-    let decks = mcp.ok("list_decks", json!({"subject": subject}));
-    assert_eq!(decks.as_array().unwrap().len(), 2);
-    let topic = json!({"topic": "foundations"});
-    let deck = mcp.ok(
-        "get_deck",
-        json!({"topic": "foundations", "subject": subject}),
-    );
-    assert_eq!(deck["deck"]["cards"], 3);
-    assert_eq!(mcp.ok("get_deck", topic)["deck"]["cards"], 2);
-    let quizzes = mcp.ok(
-        "list_quizzes",
-        json!({"subject": subject, "topic": "Foundations"}),
-    );
-    assert_eq!(slugs(&quizzes), ["de-basics"]);
+        let subjects = mcp.ok("list_subjects", json!({}));
+        assert_eq!(subjects[place]["id"], subject);
+        assert_eq!(subjects[place]["name"], name);
+        let path = mcp.ok("get_path", json!({"subject": subject}));
+        assert_eq!(path["subject"], subject);
+        assert_eq!(path["current"], "foundations");
+        let pages = mcp.ok("list_wiki_pages", json!({"subject": subject}));
+        assert_eq!(
+            slugs(&pages),
+            [
+                format!("{prefix}-foundations"),
+                format!("{prefix}-{second}"),
+                format!("{prefix}-case-studies")
+            ]
+        );
+        let decks = mcp.ok("list_decks", json!({"subject": subject}));
+        assert_eq!(decks.as_array().unwrap().len(), 2);
+        let topic = json!({"topic": "foundations"});
+        let deck = mcp.ok(
+            "get_deck",
+            json!({"topic": "foundations", "subject": subject}),
+        );
+        assert_eq!(deck["deck"]["cards"], cards.len());
+        assert_eq!(mcp.ok("get_deck", topic)["deck"]["cards"], 2);
+        let quizzes = mcp.ok(
+            "list_quizzes",
+            json!({"subject": subject, "topic": "Foundations"}),
+        );
+        assert_eq!(slugs(&quizzes), [format!("{prefix}-basics")]);
 
-    let session = mcp.ok(
-        "start_card_session",
-        json!({"topic": "foundations", "subject": subject, "every_card": true}),
-    );
-    assert_eq!(session["subject"], subject);
-    mcp.ok(
-        "answer_card",
-        json!({"session": session["id"], "card": "de-source", "right": false}),
-    );
-    let refused = mcp.refused("start_due_card_session", json!({}));
-    assert_eq!(refused["code"], "nothing_due");
-    let due = mcp.ok("start_due_card_session", json!({"subject": subject}));
-    assert_eq!(due["left"], json!(["de-source"]));
-    mcp.close();
+        let session = mcp.ok(
+            "start_card_session",
+            json!({"topic": "foundations", "subject": subject, "every_card": true}),
+        );
+        assert_eq!(session["subject"], subject);
+        mcp.ok(
+            "answer_card",
+            json!({"session": session["id"], "card": cards[0], "right": false}),
+        );
+        let refused = mcp.refused("start_due_card_session", json!({}));
+        assert_eq!(refused["code"], "nothing_due");
+        let due = mcp.ok("start_due_card_session", json!({"subject": subject}));
+        assert_eq!(due["left"], json!([cards[0]]));
+        mcp.close();
+    }
 }

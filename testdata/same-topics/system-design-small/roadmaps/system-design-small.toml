@@ -1,7 +1,7 @@
-# One of two small packs whose paths have topics of the same names (docs/architecture/content.md,
+# One of three small packs whose paths have topics of the same names (docs/architecture/content.md,
 # "The packs of the same topics"). Only tests load them.
 title = "System design"
-description = "A small path, for the tests of two subjects with topics of the same name."
+description = "A small path, for the tests of three subjects with topics of the same name."
 
 [[topics]]
 name = "Foundations"

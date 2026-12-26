@@ -134,7 +134,7 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
-/// Copies the two packs of the same topics, of System design and Data engineering, into `data`'s
+/// Copies the three packs of the same topics, of System design, Data engineering and Machine learning, into `data`'s
 /// user packs: both paths have the topics Foundations and Case studies.
 pub fn add_packs_of_the_same_topics(data: &Path) {
     let packs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/same-topics");

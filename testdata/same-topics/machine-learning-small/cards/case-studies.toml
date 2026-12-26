@@ -1,0 +1,5 @@
+[[cards]]
+id = "ml-case"
+part = "ml-case-studies"
+question = "What does each model start from?"
+answer = "The decision it must help to make."

@@ -551,12 +551,12 @@ and the tests load it, beside the shipped pack: a pack with `subject = "system-d
 
 ### The packs of the same topics
 
-`testdata/same-topics/` holds two very small packs, `system-design-small` and
-`data-engineering-small`. Both paths have the topics Foundations and Case studies, each with an
-overview and a deck, and Foundations with a second part and a quiz of one question. The tests of every
-layer use them to hold that [two topics of the same name](catalog.md#subjects) stay apart. Nothing
+`testdata/same-topics/` holds three very small packs, `system-design-small`,
+`data-engineering-small` and `machine-learning-small`. Their paths all have the topics Foundations and Case studies, each with
+an overview and a deck, and Foundations with a second part and a quiz of one question. The tests of every
+layer use them to hold that [topics of the same name](catalog.md#subjects) stay apart. Nothing
 but the tests loads them, not even a debug build, and no package ships them. Their slugs and card ids
-start with `sd-` and `de-`, since those are unique across packs.
+start with `sd-`, `de-` and `ml-`, since those are unique across packs.
 
 ## Building packs
 
@@ -880,7 +880,7 @@ format = 1                     # the pack format; this build reads 1
 name = "example"               # a slug, equal to the directory name
 version = "0.1.0"              # MAJOR.MINOR.PATCH
 licence = "AGPL-3.0-only"      # SPDX, for the pack's own content
-subject = "algorithms"         # optional: `algorithms`, `system-design` or `data-engineering`
+subject = "algorithms"         # optional: `algorithms`, `system-design`, `data-engineering` or `machine-learning`
 problems = ["two-sum"]         # optional: the display order, by slug
 
 [[sources]]                    # optional, one per upstream source; feeds NOTICE
@@ -891,7 +891,7 @@ provides = "tests"             # optional: what the pack took from it
 ```
 
 `subject` is what the pack teaches (`pack::Subject`): `algorithms`, problems and the lessons on
-their patterns, `system-design` or `data-engineering`. A pack that names none is `algorithms`, as every pack made
+their patterns, `system-design`, `data-engineering` or `machine-learning`. A pack that names none is `algorithms`, as every pack made
 before 0.7.0 is; any other value is an error. Packs of a subject are listed together, each subject
 with its own learning path ([catalog](catalog.md#subjects)), whose topics may be named as another
 subject's are; a subject shows only when an installed

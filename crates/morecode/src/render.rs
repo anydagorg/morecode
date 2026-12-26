@@ -574,11 +574,9 @@ fn short_date(iso: &str) -> String {
 
 /// A subject's name, as `GET /api/subjects` gives it, from its id.
 fn subject_name(id: &str) -> &str {
-    match id {
-        "algorithms" => "Algorithms",
-        "system-design" => "System design",
-        "data-engineering" => "Data engineering",
-        other => other,
+    match morecode_judge::pack::Subject::parse(id) {
+        Some(subject) => subject.name(),
+        None => id,
     }
 }
 

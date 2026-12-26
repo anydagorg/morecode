@@ -20,31 +20,36 @@ pub enum Subject {
     SystemDesign,
     /// Moving, modelling and storing data: lessons, cards and quizzes.
     DataEngineering,
+    /// Learning from data: lessons, cards and quizzes.
+    MachineLearning,
 }
 
 impl Subject {
     /// Every subject, in the order the app lists them.
-    pub const ALL: [Subject; 3] = [
+    pub const ALL: [Subject; 4] = [
         Subject::Algorithms,
         Subject::SystemDesign,
         Subject::DataEngineering,
+        Subject::MachineLearning,
     ];
 
-    /// The slug `pack.toml` writes: `algorithms`, `system-design`, `data-engineering`.
+    /// The slug `pack.toml` writes: `algorithms`, `system-design`, `data-engineering`, `machine-learning`.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Algorithms => "algorithms",
             Self::SystemDesign => "system-design",
             Self::DataEngineering => "data-engineering",
+            Self::MachineLearning => "machine-learning",
         }
     }
 
-    /// Its name as the app shows it: "Algorithms", "System design", "Data engineering".
+    /// Its name as the app shows it: "Algorithms", "System design", "Data engineering", "Machine learning".
     pub fn name(self) -> &'static str {
         match self {
             Self::Algorithms => "Algorithms",
             Self::SystemDesign => "System design",
             Self::DataEngineering => "Data engineering",
+            Self::MachineLearning => "Machine learning",
         }
     }
 
