@@ -1,0 +1,57 @@
+title = "Catalog and lineage"
+topic = "Quality and operations"
+
+[[questions]]
+question = "A new analyst finds two tables that both hold revenue per day. What in their catalog entries best tells them which one to use?"
+choices = [
+  { text = "How many rows each of them has" },
+  { text = "What each is for, and who owns it", right = true },
+  { text = "The types of the columns in each" },
+  { text = "Which of the two was made first" },
+]
+why = "Rows and types don't say what a table is meant for. That is a business fact, which a person has written down, with an owner to ask."
+part = "catalog-and-lineage#what-an-entry-holds"
+
+[[questions]]
+question = "A report reads `daily_revenue`, which is built from `sales`, which is built from orders and products. The report and `daily_revenue` are wrong, and `sales` is right. Where is the fault?"
+choices = [
+  { text = "In the step that builds `daily_revenue`", right = true },
+  { text = "In `products`, which `sales` is built from" },
+  { text = "In the orders, the source of it all" },
+  { text = "In the report, which shows the figure" },
+]
+why = "`sales` is right, so what came before it did its job. The first wrong table is made from a right one, so the step between them holds the fault."
+part = "catalog-and-lineage#a-wrong-number-go-upstream"
+
+[[questions]]
+question = "The values of `country` change from names to codes. Which of these breaks, and can be missed by dbt's column lineage?"
+choices = [
+  { text = "A model that copies `country` into its own table" },
+  { text = "A model that selects `country` under a new name" },
+  { text = "A model that only uses `country` in a `WHERE`", right = true },
+  { text = "A model that selects only the customer's name" },
+]
+why = "Column lineage follows what is selected. A filter makes no new column, yet it stops finding rows. A model that selects only the name is not affected at all."
+part = "catalog-and-lineage#before-a-change-go-downstream"
+
+[[questions]]
+question = "A task runs your own Python, which reads one table and writes another. It uses no hook that reports. What may lineage built from task reports show of it?"
+choices = [
+  { text = "Both tables, because the orchestrator runs the task" },
+  { text = "The table that is written, and not the one that is read" },
+  { text = "An error, and the task fails until it is declared" },
+  { text = "Neither table, although data went from one to the other", right = true },
+]
+why = "A scheduler knows that a task ran, not what your code did inside it. Declare the two tables yourself, or take the lineage from the warehouse's query history."
+part = "catalog-and-lineage#where-lineage-comes-from"
+
+[[questions]]
+question = "You want to drop an old table, and the lineage graph of your dbt project shows nothing built from it. What do you do first?"
+choices = [
+  { text = "Look in the query history, and ask its owner", right = true },
+  { text = "Drop it, since nothing is built from it" },
+  { text = "Drop it, and restore it if someone complains" },
+  { text = "Run the whole project and see whether it passes" },
+]
+why = "The graph holds what the project declares. A dashboard, a script or a person can read the table without being in it, and running the project doesn't run them."
+part = "catalog-and-lineage#where-lineage-comes-from"

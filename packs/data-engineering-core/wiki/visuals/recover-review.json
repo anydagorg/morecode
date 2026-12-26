@@ -1,0 +1,7 @@
+{
+  "caption": "The review of the bad deploy: what happened, why it was missed, and one change with an owner and a date.",
+  "columns": [
+    {"title": "What happened", "pictures": [{"kind": "records", "cols": ["what", "answer"], "rows": [["deployed", "8 March"], ["found", "15 March"], ["found by", "a reader"], ["harm", "a week wrong"]]}]},
+    {"title": "What changes", "pictures": [{"kind": "records", "cols": ["next", "answer"], "rows": [["missed", "no check saw it"], ["new check", "sum vs shop"], ["owner", "data team"], ["by", "29 March"]], "marks": {"1": "now"}}]}
+  ]
+}

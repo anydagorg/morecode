@@ -1,0 +1,7 @@
+{
+  "caption": "Quillby has five tables called `customers`. The catalog entry of one says that reports read that one.",
+  "columns": [
+    {"title": "Five tables, one name", "pictures": [{"kind": "records", "cols": ["table", "holds"], "rows": [["shop.customers", "accounts now"], ["raw.customers", "copy of shop"], ["warehouse.customers", "with history"], ["support.customers", "help desk"], ["scratch.customers", "old export"]], "marks": {"2": "now"}}], "note": "Any of them answers a query."},
+    {"title": "Its catalog entry", "pictures": [{"kind": "records", "cols": ["field", "entry"], "rows": [["use it for", "reports"], ["not for", "sending mail"], ["one row", "a customer version"], ["owner", "data team"], ["loaded", "every night"]]}], "note": "The entry of `warehouse.customers`."}
+  ]
+}
