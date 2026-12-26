@@ -1,0 +1,57 @@
+title = "Design a retail sales warehouse"
+topic = "Case studies"
+
+[[questions]]
+question = "A bakery chain keeps one row for each product, shop and day. Which question can it not answer?"
+choices = [
+  { text = "Which shop sold the most rye bread in May" },
+  { text = "How often butter was bought together with rye bread", right = true },
+  { text = "Whether rye bread sells better on Saturdays" },
+  { text = "What rye bread and butter brought in last week, added up" },
+]
+why = "A daily total no longer knows which things were on one receipt. The other three questions only need the product, the shop and the day, and those can be added up from the rows."
+part = "design-retail-sales#which-grain"
+
+[[questions]]
+question = "On Tuesday red ink was on offer in a shop, and `shop_sales` has no red ink for that shop and day. What does that tell you by itself?"
+choices = [
+  { text = "Red ink had run out" },
+  { text = "A till has not sent its file" },
+  { text = "Customers didn't like the offer" },
+  { text = "That no sale of it has been loaded", right = true },
+]
+why = "A sale that didn't happen has no row, and neither has one that is still to come. The tills' files say whether the day is complete, and the stock says whether there was red ink to buy."
+part = "design-retail-sales#what-was-on-offer-and-didnt-sell"
+
+[[questions]]
+question = "A till's file for Monday is loaded on Wednesday. By mistake the same file is sent again on Thursday, under the same name. Which way of loading keeps Monday right?"
+choices = [
+  { text = "Build Monday again from its raw files each time", right = true },
+  { text = "Add the lines of each file that arrives to `shop_sales`" },
+  { text = "Add the lines to the day on which the file arrives" },
+  { text = "Add the file's total to Monday's summary" },
+]
+why = "The second file replaces the first among the raw files, and Monday is replaced as a whole, so nothing is counted twice. Each of the other ways adds the same sales a second time."
+part = "design-retail-sales#what-if-a-till-sends-its-day-late"
+
+[[questions]]
+question = "You want pen revenue of the shops and of the web shop in one report. The shops have 4 lines of pens that day, the web has 5. What do you do?"
+choices = [
+  { text = "Join the two tables on product and day, then add up both revenues" },
+  { text = "Join them on product and day, and divide the result by two" },
+  { text = "Add up each table by product and day, then join the two results", right = true },
+  { text = "Join them on the receipt number and the order number" },
+]
+why = "Joined line by line, 4 and 5 lines make 20 rows. Each shop line then counts 5 times and each web line 4 times. Added up first, each side has one row for pens."
+part = "design-retail-sales#shops-and-web-together"
+
+[[questions]]
+question = "A chain has 1,000,000 sales lines a day, 500 shops, 30 categories, and sells 1,600 different products a day in each shop. Which daily summary shortens the table the most?"
+choices = [
+  { text = "By product and shop" },
+  { text = "By category and shop", right = true },
+  { text = "By receipt, with 4 lines on each" },
+  { text = "By product, shop and promotion" },
+]
+why = "Category and shop give at most 30 × 500 = 15,000 rows. Product and shop give 1,600 × 500 = 800,000, promotions can only add to that, and receipts are 250,000."
+part = "design-retail-sales#how-do-the-summaries-stay-equal-to-the-detail"

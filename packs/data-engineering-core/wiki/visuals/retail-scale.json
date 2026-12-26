@@ -1,0 +1,7 @@
+{
+  "caption": "Three small lists, and one table that grows by 300,000 rows a day. All numbers are assumptions.",
+  "columns": [
+    {"title": "Four sources", "pictures": [{"kind": "records", "cols": ["from", "tells", "rows"], "rows": [["800 tills", "what was sold", "300,000"], ["products", "its category", "5,000"], ["shops", "town, country", "400"], ["offer plan", "what, where", "100,000"]], "marks": {"0": "now"}}], "note": "For the tills, rows a day. For the offer plan, Ink week: 250 inks in 400 shops."},
+    {"title": "The shops", "pictures": [{"kind": "records", "cols": ["a normal day", "how much"], "rows": [["receipts", "100,000"], ["lines", "300,000"], ["revenue", "€1.5M"], ["kept", "1,000 days"], ["lines kept", "300M, 24 GB"]]}], "note": "250 receipts a shop, 3 lines each, €5 a line."}
+  ]
+}

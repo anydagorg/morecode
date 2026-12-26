@@ -1,0 +1,7 @@
+{
+  "caption": "€33 in all. The shop and the day belong to the whole receipt, the product and the offer to one line.",
+  "columns": [
+    {"title": "Receipt 417", "pictures": [{"kind": "records", "cols": ["product", "pieces", "offer", "paid"], "rows": [["pen", "1", "none", "€15"], ["blue ink", "2", "Ink week", "€12"], ["pad", "3", "3 for 2", "€6"]]}], "note": "Lisbon, till 2, Thursday 12 November 2026, 17:42."},
+    {"title": "What the chain asks by", "pictures": [{"kind": "records", "cols": ["sales by", "found in", "here"], "rows": [["shop", "the receipt", "Lisbon"], ["day", "the receipt", "12 Nov"], ["product", "each line", "3 products"], ["promotion", "each line", "2 offers"]]}], "note": "Two of the four differ from line to line."}
+  ]
+}

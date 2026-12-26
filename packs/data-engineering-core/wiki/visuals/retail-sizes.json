@@ -1,0 +1,6 @@
+{
+  "caption": "Rows of one day. That a shop sells 450 different products a day is an assumption.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "The lines themselves", "value": 300000, "text": "300,000", "icon": "table"}, {"name": "By product, shop and day", "value": 180000, "text": "180,000", "icon": "table"}, {"name": "By category, shop and day", "value": 8000, "text": "at most 8,000", "icon": "table", "mark": "now"}, {"name": "By product and day", "value": 5000, "text": "at most 5,000", "icon": "table", "mark": "now"}]}]}
+  ]
+}

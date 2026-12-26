@@ -1,0 +1,6 @@
+{
+  "caption": "Each file ends with the total that the till **said** it took. Two tills agree, one lost a line of €15, and one has sent nothing.",
+  "columns": [
+    {"pictures": [{"kind": "records", "cols": ["till", "said", "loaded", "gap"], "rows": [["Lisbon 1", "€1,910", "€1,910", "€0"], ["Lisbon 2", "€1,742", "€1,742", "€0"], ["Ghent 1", "€1,806", "€1,791", "−€15"], ["Ghent 2", "?", "nothing", "no file"]], "marks": {"0": "done", "1": "done", "2": "now", "3": "now"}, "focus": 3}]}
+  ]
+}

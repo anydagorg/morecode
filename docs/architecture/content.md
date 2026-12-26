@@ -286,8 +286,20 @@ read `row-vs-column-storage` first, in the app and as files. It brings, all at o
 - its line in the topic's overview, `- [Title](wiki:<page>): what it is about.`, in the table's order.
 
 A topic's first lesson also brings the topic in `roadmaps/data-engineering.toml`, its overview and its
-deck. A case study follows [Writing a case study](#writing-a-case-study) with six headings of its own:
-Requirements, Sources and scale, Data model, Pipeline design, Quality and operations, Deep dives.
+deck. A case study follows [Writing a case study](#writing-a-case-study) with six headings of its own,
+in this order, which the pack's test holds (its `STEPS`):
+
+| Heading | What it answers |
+|---|---|
+| Requirements | who asks what, how fresh, how exact and how far back, and what is left out |
+| Sources and scale | what each source sends, and how many rows and bytes that makes |
+| Data model | what one row of each table is, and how the tables go together |
+| Pipeline design | what runs when, and why a second run does no harm |
+| Quality and operations | how a wrong or missing load is noticed, and what happens then |
+| Deep dives | the question's hard parts, one `###` heading each; the last one is "The whole design" |
+
+`###` headings may also go inside Data model and Pipeline design. A case study starts from the shops
+below, and brings its cards in `cards/case-studies.toml` and its line in `data-case-studies.md`.
 
 **The example of Foundations is Quillby**, a made-up online shop for pens, ink and paper.
 `data-foundations.md` introduces it, and its numbers are assumptions:
@@ -359,6 +371,28 @@ introduces them. These numbers are assumptions too:
 | Ben's late click | the pen's page, at 12:03 in a tunnel; it arrives at 12:11. Cleo's, on ink, is of 12:06 |
 | Clicks on the pen, 12:00 to 12:05 | 12:01, 12:02 and 12:04 in time, and Ben's too late: 3, corrected to 4 |
 | Windows | 5 minutes, with a watermark 3 minutes behind the newest click |
+
+**Case studies go on with Quillby**, which gets 400 shops beside its web shop. The web shop's numbers
+stay as they are above: its orders, its €1 million a day and its two warehouses.
+`data-case-studies.md` introduces the shops. These numbers are assumptions too:
+
+| What | How much |
+|---|---|
+| Shops | 400 in the same 10 countries, 2 tills each, all 5,000 products; Lisbon is shop 118 |
+| A normal day | 100,000 receipts (250 a shop), 300,000 lines (3 a receipt), €1.5 million (€5 a line); an average till has 375 lines, €1,875 |
+| `shop_sales`, a row for each line of a receipt | 1,000 days: 300 million rows, 10 columns, 24 GB raw: keys to date, shop, product and promotion, then receipt, line, quantity, revenue, discount, cost |
+| Different products a shop sells in a day | 450, so 180,000 rows by product, shop and day; by category and shop at most 8,000 |
+| The nightly run | at 02:00, from 800 files (one a till); reports at 07:00 |
+| The examples' week | Monday 9 to Sunday 15 November 2026. Ink week: ink 25% off (€8 is €6), all 250 inks, shops only. Pads (key 305): 3 for the price of 2 |
+| Receipt 417 | Lisbon, till 2, Thursday 12 November, 17:42: 1 pen €15, 2 blue inks €12, 3 pads €6, so €33 |
+| The late till | Ghent, till 2: Thursday's file comes on Saturday at 09:00; until then Thursday has €1,498,125 in place of €1,500,000 |
+| Places that hold stock | 403: 400 shops, 2 warehouses, and the road between them |
+| `stock_evenings`, a row for each product, place and evening | 2,015,000 an evening, 2.0 billion in 1,000 days, 4 columns, 64 GB raw; 200,000 differ from the evening before |
+| A day, for sales and stock in a shop | the shop's own time zone; for the web shop and both warehouses `Europe/Berlin`, as above |
+| `stock_moves`, a row for each movement | 500,000 a day: 300,000 lines in shops, 100,000 on the web, 25,000 transfer lines of 4 movements |
+| `stock_ranges`, a row for each change | for evenings older than 100 days: 0.4 billion rows with the 100 days |
+| Pads in Lisbon, Monday to Sunday | 31, 20, 12, 0, 0, 48, 43; 60 leave Berlin on Wednesday and arrive on Saturday (transfer T-212) |
+| Inks in Lisbon, Wednesday and Thursday evening | blue 23 and 14, red 26 and 22, green 0 and 0, gold 6 and 6 |
 
 `crates/morecode-judge/tests/data_engineering_pack.rs` holds all of this and has the tables above as
 its `PLAN`. It shares its checks with `system_design_pack.rs` (`tests/lesson_pack_common/`), and

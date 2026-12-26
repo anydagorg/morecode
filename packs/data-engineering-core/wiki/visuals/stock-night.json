@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"say": "Friday, 02:00. The run starts from **Wednesday evening**, which is finished. Four products are shown.", "picture": {"kind": "records", "cols": ["in Lisbon", "Wed", "moved", "Thu"], "rows": [["pad", "12", "…", "…"], ["blue ink", "23", "…", "…"], ["green ink", "0", "…", "…"], ["gold ink", "6", "…", "…"]], "focus": 1}},
+    {"say": "It adds up **Thursday's movements** for each product. The pads were sold three times, 12 in all.", "picture": {"kind": "records", "cols": ["in Lisbon", "Wed", "moved", "Thu"], "rows": [["pad", "12", "−12", "…"], ["blue ink", "23", "−9", "…"], ["green ink", "0", "no row", "…"], ["gold ink", "6", "no row", "…"]], "focus": 2}},
+    {"say": "Wednesday plus the movements is **Thursday evening**: 12 − 12 = 0 pads, and 23 − 9 = 14 blue inks.", "picture": {"kind": "records", "cols": ["in Lisbon", "Wed", "moved", "Thu"], "rows": [["pad", "12", "−12", "0"], ["blue ink", "23", "−9", "14"], ["green ink", "0", "no row", "…"], ["gold ink", "6", "no row", "…"]], "marks": {"0": "now", "1": "now"}, "focus": 3}},
+    {"say": "Nothing moved the other two. They get a row all the same, **with the number they had**.", "picture": {"kind": "records", "cols": ["in Lisbon", "Wed", "moved", "Thu"], "rows": [["pad", "12", "−12", "0"], ["blue ink", "23", "−9", "14"], ["green ink", "0", "no row", "0"], ["gold ink", "6", "no row", "6"]], "marks": {"2": "now", "3": "now"}, "focus": 3}},
+    {"say": "The pads have a row too. **A zero says there were none**, and a missing row would say nothing.", "picture": {"kind": "records", "cols": ["in Lisbon", "Wed", "moved", "Thu"], "rows": [["pad", "12", "−12", "0"], ["blue ink", "23", "−9", "14"], ["green ink", "0", "no row", "0"], ["gold ink", "6", "no row", "6"]], "marks": {"0": "done", "1": "done", "2": "done", "3": "done"}, "focus": 3}}
+  ]
+}
