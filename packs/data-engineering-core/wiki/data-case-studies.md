@@ -10,7 +10,7 @@ Each case study is one interview question: here is a business, design its data. 
 
 - **Try it first.** Take 45 minutes and a blank page before you read on.
 - **Say what one row is.** Do it aloud, before you name a tool or draw a column.
-- **Look for the bad day.** The deep dives are about what comes late, comes twice or doesn't agree.
+- **Look for the bad day.** Ask what happens when data comes late, comes twice or doesn't agree.
 
 > **More detail.**
 >

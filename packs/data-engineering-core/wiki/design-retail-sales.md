@@ -55,9 +55,9 @@ One row is **one line of one receipt**. The four words of the question become fo
 
 > **More detail.**
 >
-> - Our tills start again at receipt 1 every morning. So a line is found by its day, shop, receipt (`2-417`: till 2, number 417) and line number together.
-> - The price of one piece is not stored. It is revenue divided by quantity, and can't be [added up](wiki:fact-tables#what-may-be-added-up).
-> - Our tills give a line one offer at most. If a line could have two, make a promotion for each mix that occurs, as with [small flags](wiki:dimension-tables#small-flags-share-one-table).
+> - Our tills number receipts from 1 to 9999, then start again. So a line is found by its day, shop, receipt (`2-417`: till 2, number 417) and line number together.
+> - The price paid for one piece is not stored. It is revenue divided by quantity, and can't be [added up](wiki:fact-tables#what-may-be-added-up).
+> - Our tills give a line one offer at most. If a line could have two, give the pair a row of its own among the promotions, as with [small flags](wiki:dimension-tables#small-flags-share-one-table).
 
 ### Shops and web together
 
@@ -68,6 +68,7 @@ The web shop has its own fact table, `sales`. The two share their dates, product
 > **More detail.**
 >
 > - They stay two tables because their rows differ. A web order has a customer and a delivery, a receipt has a till.
+> - Use a full outer join for that, or a product that sold on one side only drops out.
 > - A view that puts the rows of both under each other (`UNION ALL`), with only the columns they share, is right as well.
 > - Dimensions that several fact tables share are called **conformed**.
 
@@ -77,7 +78,7 @@ The web shop has its own fact table, `sales`. The two share their dates, product
 
 Everything works on **one day at a time**. Loading a day replaces all of it, so a run that failed half-way, or [ran twice](wiki:idempotency-and-backfills), does no harm. The files stay as they came, and any day can be built from them again.
 
-- **Raw first**: a mistake in our code is repaired from the files.
+- **Raw first**: keep one file for each till and day, so a bug is fixed from the files and a file sent twice counts once.
 - **Codes to keys**: an unknown code gets the ["unknown" row](wiki:dimension-tables#a-row-for-unknown), and a line is never dropped.
 - **Lists before lines**, or today's new product isn't known yet.
 
@@ -93,7 +94,7 @@ Everything works on **one day at a time**. Loading a day replaces all of it, so 
 
 The tills count for themselves, so use that. Compare each till's own total with what was loaded, before the reports open. One total for the whole chain could hide two gaps that cancel out, and never says which till it was.
 
-- **A gap**: hold back that till's day, and look at the file.
+- **A gap**: hold back that till's day, count it as missing on the report, and look at the file.
 - **No file**: open the reports, and write "799 of 800 tills" on them.
 - **Unknown codes**: count them, and warn when there are more than usual.
 
@@ -118,10 +119,10 @@ Take the line. It has the most rows, but a row for each product, shop and day wo
 > **More detail.**
 >
 > - "What do people buy with ink?" needs lines and receipt numbers. Nobody asked for it, but somebody will.
-> - An offer that starts at noon would split a day's total in two. A line has its own offer and doesn't care.
+> - With no offer in the row for a day, an offer that starts at noon leaves one row with two prices in it, and no one offer to give it.
 > - 180,000 rows come from an assumption: a shop sells 450 of its 5,000 products on a normal day.
 
-### What was on offer and didn't sell?
+### Which offers sold nothing?
 
 ![Four inks were on offer, two sold, and of the other two one had run out](visuals/retail-unsold.json)
 
@@ -134,21 +135,21 @@ A sale that didn't happen has no row. So keep a second table, `offers`: what was
 > **More detail.**
 >
 > - Ink week has 250 inks in 400 shops: 100,000 rows, with a first and a last day. A row for each day would make 700,000 of the same.
-> - "Did the offer work?" is a harder question. More ink sold in Ink week, but would some of it have sold the week after? Compare with shops that didn't take part.
+> - "Did the offer work?" is a harder question. More ink sold in Ink week, but would some of it have sold the week after? Compare with the same weeks a year before, or next time leave a few shops out of the offer.
 > - [Design inventory snapshots](wiki:design-inventory-snapshots) builds the stock table.
 
 ### What if a till sends its day late?
 
 ![Ghent's file for Thursday arrives on Saturday, and Thursday is built again from all 800 files](visuals/retail-late.json)
 
-The receipt decides the day, not the arrival. A late file goes to the raw files of its own day, and that day is built again. No special code is needed, because it is the same job as every night.
+The date on the receipt, in the shop's own time, decides the day, not the arrival. A late file goes to the raw files of its own day, and that day is built again. No special code is needed, because it is the same job as every night.
 
 - **Which days?** [Those that changed](wiki:transforming-data#rebuild-only-the-days-that-changed): they got a new file since the last run.
 - **Say it**: a number that people saw on Friday is different on Sunday.
 
 > **More detail.**
 >
-> - Adding only the late lines looks cheaper. But then the same file sent twice counts twice.
+> - Adding only the late lines looks cheaper. Appended, a file sent twice counts twice. A [merge](wiki:loading-data) on day, shop, receipt and line would not, but it leaves in a line that a corrected file no longer has.
 > - Set a limit with finance, such as the tenth of the next month. After it a month is closed, and a late file is shown as a correction in the month that is still open.
 > - The till's clock can be wrong. A receipt from next year is a fault to look at, and not a sale of next year.
 > - This is late data in batches. [Event time and windows](wiki:event-time-and-windows) has the same problem in a stream.
@@ -167,17 +168,17 @@ Then never write to one directly. Each is made from the lines, for a whole day, 
 >
 > - Some warehouses keep a summary up to date by themselves, as a **materialized view**. BigQuery can answer from one even if the query names the big table. In Snowflake such a view reads a single table, so it can't join the category in.
 > - Don't add up the number of receipts over categories. Receipt 417 has a pen, an ink and a pad, so it is in three of them.
-> - When a product moves to another category, summaries by category change for old days too, unless you keep the old category.
+> - When a product moves to another category, a stored summary keeps the old one for old days until you build it again, while the joined lines show the new one. Decide which you want.
 
 ### The whole design
 
 ![The final design: raw files, a pipeline that builds one day at a time, a star, and summaries made from it](visuals/retail-design.json)
 
-One table of lines is the truth, and everything beside it can be thrown away and built again.
+One table of lines answers the questions. With the raw files kept, it and the summaries can be thrown away and built again.
 
 > **More detail.**
 >
 > - **What to say in order**: the questions, the line as the grain, a day as the unit of loading, the tills' totals as the check, and few summaries.
 > - **Expect a follow-up on changes**: a shop moves to another region, and last year's report should still show the old one.
-> - **Expect a follow-up on customers**: with a loyalty card, add a customer key. Older lines and those without a card point to "unknown".
+> - **Expect a follow-up on today**: have the tills send each receipt as it is printed, for a first number, and let the night's files correct it.
 > - **If the night gets too long**, load shops side by side. No shop's lines depend on another's.

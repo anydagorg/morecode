@@ -17,6 +17,6 @@ still(
             done=[0, 1, 2, 3], bad=4,
         ),
         title="Five questions",
-        note="154 pads were never there. The same ones are counted every evening.",
+        note="154 pads were never there. A pad that stays on the shelf is counted again every evening.",
     ),
 )
