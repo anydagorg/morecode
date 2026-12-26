@@ -149,7 +149,7 @@ The visitor id is of a browser, and the customer is of a person. When a customer
 Two rows that look alike can be one click sent twice, or two real clicks. Only a number that the app gives each click can tell. For robots there is no such proof, so use rules, and keep what they mark.
 
 - **Says so**: many crawlers name themselves in the browser field.
-- **Known**: the reseller's program signs in.
+- **Known**: the [reseller's program](wiki:data-skew#where-skew-comes-from) signs in.
 - **Too fast**: over 600 clicks an hour, say, for a whole hour.
 
 > **More detail.**
