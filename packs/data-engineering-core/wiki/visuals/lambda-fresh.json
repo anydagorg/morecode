@@ -1,0 +1,6 @@
+{
+  "caption": "Ask who reads the number and how old it may be. Then take the simplest way that is fresh enough.",
+  "columns": [
+    {"pictures": [{"kind": "records", "cols": ["who asks", "how old", "use"], "rows": [["finance", "a day", "batch"], ["dashboard", "minutes", "micro-batch"], ["shop page", "seconds", "stream"], ["alarm", "< 1 minute", "stream"]]}]}
+  ]
+}

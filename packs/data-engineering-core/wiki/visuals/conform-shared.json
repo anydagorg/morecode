@@ -1,0 +1,8 @@
+{
+  "caption": "One `customer` table serves both fact tables: key 8 means Ana in sales and in tickets.",
+  "columns": [
+    {"title": "sales", "pictures": [{"kind": "records", "cols": ["item", "key", "revenue"], "rows": [["pen", "8", "€30"], ["ink", "8", "€8"], ["pad", "8", "€12"], ["ink", "7", "€8"]], "marks": {"0": "now", "1": "now", "2": "now"}}]},
+    {"title": "customer", "pictures": [{"kind": "records", "cols": ["key", "name", "country"], "rows": [["8", "Ana", "Germany"], ["7", "Ben", "France"], ["9", "Cleo", "Italy"]], "marks": {"0": "now"}}]},
+    {"title": "tickets", "pictures": [{"kind": "records", "cols": ["ticket", "about", "key"], "rows": [["T-501", "late", "8"], ["T-502", "leak", "8"], ["T-503", "ship", "9"]], "marks": {"0": "now", "1": "now"}}]}
+  ]
+}

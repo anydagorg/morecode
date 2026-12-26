@@ -39,4 +39,6 @@ Data engineering takes the data a company makes and brings it to the people who 
 - [What a data engineer builds](wiki:data-engineer-role): the stages data goes through, who does what, and what makes a pipeline good.
 - [Transactions vs analytics](wiki:transactions-vs-analytics): why the app's database is not the place for every question.
 - [Row vs column storage](wiki:row-vs-column-storage): why a sum over millions of rows wants another kind of store than a checkout.
+- [File formats and schema evolution](wiki:file-formats): what is inside CSV, JSON, Avro and Parquet, and how a schema changes without breaking readers.
+- [Warehouse, lake and lakehouse](wiki:warehouse-lake-lakehouse): where data is kept, and what turns a folder of files into a table.
 - [ETL vs ELT](wiki:etl-vs-elt): transform the data before it reaches the warehouse, or inside it.

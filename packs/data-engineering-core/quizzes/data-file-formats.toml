@@ -1,0 +1,57 @@
+title = "File formats and schema evolution"
+topic = "Foundations"
+
+[[questions]]
+question = "A history table has 30 columns. Each query adds up one of them over many millions of rows. Which file format fits best?"
+choices = [
+  { text = "CSV, as it has no field names taking up room in each row" },
+  { text = "JSON Lines, as a large file can be split between machines" },
+  { text = "Parquet, as a reader can take one column and leave the rest", right = true },
+  { text = "Avro, as it is binary and carries its schema with it" },
+]
+why = "Parquet stores each column by itself, so a query reads only the column it names. CSV, JSON Lines and Avro keep rows together, so the reader goes through all 30 values of each row."
+part = "file-formats#inside-a-parquet-file"
+
+[[questions]]
+question = "A CSV load stops because `quantity` says `A4`. The product's name is `paper, A4`. What fixes the cause?"
+choices = [
+  { text = "The sender puts quotes around values with commas, and the loader reads CSV quotes", right = true },
+  { text = "The loader declares `quantity` as text, so that any value can be loaded into it" },
+  { text = "The sender adds a header line, so that the loader knows which column is which" },
+  { text = "The sender compresses the file, so that no value can be split on the way" },
+]
+why = "The comma inside the name was taken as a separator. Quotes tell the reader that it belongs to the value. A header names columns but does not change where a line is split."
+part = "file-formats#csv-has-no-types"
+
+[[questions]]
+question = "A Parquet file is sorted by country, so each row group has one or two countries, and every group has all the days. Which row groups can `WHERE day = '2026-11-02'` skip?"
+choices = [
+  { text = "All groups but one, as only one of them holds that day" },
+  { text = "All of them, as the footer already has the totals" },
+  { text = "Those whose countries come late in the alphabet" },
+  { text = "None, as each group's range of days includes it", right = true },
+]
+why = "A group is skipped only if its lowest and highest day rule the day out. Every group runs over all the days, so each may hold it. Sorting by country helps filters on country."
+part = "file-formats#skipping-row-groups"
+
+[[questions]]
+question = "A team adds the field `gift_wrap` to orders, with no default. Which reading breaks, under Avro's rules?"
+choices = [
+  { text = "An old reader reading new orders" },
+  { text = "A new reader reading orders written before the change", right = true },
+  { text = "Both of them, as the two schemas no longer match" },
+  { text = "Neither, as a reader ignores whatever it lacks" },
+]
+why = "An old order has no `gift_wrap` and there is no default to use, so the new reader fails. An old reader just skips the field it does not know. The change is forward compatible only."
+part = "file-formats#a-new-field"
+
+[[questions]]
+question = "A schema change is backward compatible but not forward compatible. In what order do you upgrade?"
+choices = [
+  { text = "The writers first, and each reader when its team has time" },
+  { text = "Writers and readers in any order, as old data stays readable" },
+  { text = "The readers first, and the writers once all readers have moved", right = true },
+  { text = "Rewrite the old files first, then upgrade the writers" },
+]
+why = "Backward compatible means that new readers can read old data. So readers can move first. Old readers cannot read new data here, so writers must wait until the readers have moved."
+part = "file-formats#a-new-field"

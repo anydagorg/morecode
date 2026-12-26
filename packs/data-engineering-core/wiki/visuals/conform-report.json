@@ -1,0 +1,6 @@
+{
+  "caption": "Revenue and help desk tickets by country, side by side: both reports use one customer table.",
+  "columns": [
+    {"pictures": [{"kind": "records", "cols": ["country", "revenue", "tickets"], "rows": [["Germany", "€50", "2"], ["France", "€8", "0"], ["Italy", "€0", "1"]], "focus": 0}], "note": "A few rows of Quillby's data, not all of it."}
+  ]
+}
