@@ -8,8 +8,8 @@ ASKS = [
     ("german", "Germany", "which customer", "customer", "country", "2M rows"),
     ("month", "November", "which month", "date", "month", "3,653 rows"),
 ]
-s = scene(wide=(680, 262), narrow=(340, 470))
-X, Y = [86, 256, 426, 596], [30, 144, 258, 372]
+s = scene(wide=(680, 262), narrow=(340, 480))
+X, Y = [86, 256, 426, 596], [28, 148, 268, 388]
 for i, (id, word, asks, table, column, _) in enumerate(ASKS):
     s.part(id, "block", at(X[i], 34, size=(150, 54)), at(78, Y[i], size=(136, 54)), name=asks)
     s.part(f"t{i}", "table", at(X[i], 158, badge=(0, 82)), at(272, Y[i], 0.9, badge=(0, 79)), name=table, note=column)
