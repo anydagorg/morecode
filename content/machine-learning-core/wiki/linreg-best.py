@@ -31,7 +31,7 @@ assert [loss(w) for w in (0, -35, -45, -55)] == [21_330, 2_850, 1_890, 2_850]
 
 def picture(w, mark="now"):
     curve = line(loss)
-    return plot(("slope w (€ a year)", -90, 0), ("mean squared error", 0, 24_000), points=[point(w, loss(w), label=f"w = {w}", mark=mark)], lines=[curve])
+    return plot(("slope w (€ a year)", -90, 0), ("mean squared error", 0, 24_000), points=[point(w, loss(w), label=f"w = {w}".replace("-", "−"), mark=mark)], lines=[curve])
 
 
 step("Each slope w is tried with its best bias b. The flat line, w = 0, has a mean squared error of **21,330**.", picture(0))

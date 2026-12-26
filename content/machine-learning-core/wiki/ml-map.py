@@ -6,7 +6,7 @@ from visuals import at, go, scene, step
 s = scene(wide=(680, 260), narrow=(340, 370))
 s.part("seller", "person", at(60, 70), at(60, 70), name="Seller")
 s.part("listing", "phone", at(330, 70, badge=(0, -46)), at(250, 70, badge=(0, -46)), name="Listing")
-s.part("price", "server", at(600, 70, badge=(0, -46)), at(60, 250, badge=(84, -40)), name="Price model")
+s.part("price", "server", at(600, 70, badge=(0, -46)), at(60, 250, badge=(98, -40)), name="Price model")
 s.part("sold", "table", at(330, 200, badge=(-110, 0)), at(250, 250, badge=(0, 84)), name="Sold bikes")
 s.wire("list", "seller", "listing")
 s.wire("ask", "listing", "price", narrow={"points": [(220, 132), (220, 170), (60, 170), (60, 210)]})

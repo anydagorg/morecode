@@ -35,12 +35,12 @@ Here n is how many bikes there are (10), ŷᵢ is the line's price for bike i, a
 
 - **Error**: ŷ − y for one bike, in euros, above or below.
 - **Squared**: so that errors above and below can't cancel out, and big ones count more.
-- **Mean squared error**: 21,330 for the flat line, 2,850 for the tilted one.
+- **Mean squared error**: 21,330 for the flat line, 2,850 for the tilted one, in euros squared.
 
 > **More detail.**
 >
 > - The plain errors of the flat line add up to exactly 0: €300 too high on one bike is balanced by misses below on others. A plain sum can't tell a good line from a bad one.
-> - The mean squared error is in euros squared, which means little to a person. Its square root, the RMSE, is in euros again ([below](#how-good-the-line-is)).
+> - Euros squared mean little to a person. The square root, the RMSE, is in euros again ([below](#how-good-the-line-is)).
 > - **Loss, error and measure are three things.** An error is one gap, the loss is what training makes small, and a measure is what you report. The mean squared error can be both a loss and a measure.
 > - Many books write the loss with ½ in front. That halves every number, but the same line is best.
 
@@ -58,26 +58,23 @@ Every line has its loss, and one line has the lowest: the **least-squares** line
 >
 > - The formula is the **normal equation**. It solves for all the weights together, and its work grows fast with the number of features.
 > - The steps are **gradient descent**, the next lesson. It also fits models that have no such formula, such as neural networks.
-> - scikit-learn's `LinearRegression` solves it directly, with a least-squares solver of SciPy. Its `SGDRegressor` fits the same kind of model step by step.
 > - The bottom is a single line as long as the ages are not all the same. Ten bikes of one age give no slope.
 
 ## One bike far off
 
-![One more bike, 10 years old and sold for €760: with squared error the line tilts towards it, with absolute error it hardly moves](visuals/linreg-far-off.json)
+![One more bike, 10 years old and sold for €760: with squared error the line tilts towards it, with absolute error it moves little](visuals/linreg-far-off.json)
 
 Squaring makes a big error count for very much, so one bike far from the rest pulls the whole line. With the absolute error, a gap counts only as much as it is long, and the line keeps to most of the bikes.
 
 - **Squared error**: a gap of 300 counts 900 times one of 10.
 - **Absolute error**: the gap itself, 30 times one of 10.
-- **Look at the bike first**: an extra zero typed in a price is a fix to the data, not to the loss.
+- **Look at the bike first**: three bikes sold together and recorded as one are a mistake to fix in the data, not in the loss.
 - **Choose by what a miss costs**: if one big miss is much worse than many small ones, keep the square.
 
 > **More detail.**
 >
-> - With the extra bike, the squared-error line is ŷ = 573 − 23x, and the absolute-error line ŷ = 612 − 41x.
 > - For each age, least squares aims at the mean price of such bikes, and least absolute error at their median. A few rare, expensive bikes move a mean, not a median.
-> - The **Huber loss** is squared for small gaps and absolute for big ones. scikit-learn has it as `HuberRegressor`.
-> - A line of least absolute error can always be found through two of the points, which is how the picture's source finds it.
+> - The **Huber loss** is squared for small gaps and absolute for big ones. It is a common choice between the two.
 
 ## What a weight means
 
@@ -92,8 +89,8 @@ A weight says how much ŷ changes when its feature goes up by one and the others
 
 > **More detail.**
 >
-> - Features that say *nearly* the same are called **collinear**. Their weights then swing far with a little noise in the prices, while the predictions barely change.
-> - The predictions stay good, so a model used only to predict may keep both. What you can't do is explain it with its weights.
+> - Features that say the same, or nearly, are called **collinear**. When it is nearly, a little noise in the prices swings their weights far, while the predictions barely change.
+> - So a model used only to predict may keep both. What you can't do is explain it with its weights.
 > - Comparing two weights needs features in comparable units: a weight for each year and one for each gram are not on one scale.
 > - A weight describes the data, not a cause. These bikes are also older models, and more worn.
 > - A penalty on large weights also settles them. That is **regularization**, a lesson of Classical models.
@@ -113,5 +110,5 @@ Once a line is fitted, say how far off its predictions are. MAE and RMSE are in 
 >
 > - The RMSE is never below the MAE. They are equal only when every miss is the same size.
 > - R² is 1 minus the line's mean squared error divided by the average's: 1 − 1,890 / 21,330 = 0.91.
-> - On new bikes R² can be below 0, when the model does worse than the average. scikit-learn's `r2_score` says so too.
+> - On new bikes R² can be below 0, when the line does worse than guessing those bikes' average price.
 > - For people, say it in euros: "the suggested price is about €36 off".

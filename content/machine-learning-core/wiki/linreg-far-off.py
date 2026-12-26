@@ -1,4 +1,4 @@
-"""One bike far off: the line of least squared error tilts towards it, the line of least absolute error hardly moves."""
+"""One bike far off: the line of least squared error tilts towards it, the line of least absolute error moves little."""
 
 from itertools import combinations
 
@@ -32,9 +32,6 @@ assert least_squares(AGES, PRICES) == (-45, 640)
 sq, ab = least_squares(ages, prices), least_absolute(ages, prices)
 assert round(sq[0]) == -23 and round(sq[1]) == 573
 assert round(ab[0]) == -41 and round(ab[1]) == 612
-# Without the far bike, the absolute error's line is near the old one too.
-assert abs(least_absolute(AGES, PRICES)[0] + 45) < 5
-
 
 
 def drawn(w, b, title):
@@ -52,7 +49,7 @@ def drawn(w, b, title):
 
 
 still(
-    "One more bike: 10 years old, sold for €760. With the squared error, the line tilts to −€23 a year to come near it. With the absolute error, it stays at −€41.",
+    "One more bike: 10 years old, sold for €760. The −€45 a year of before becomes −€23 with the squared error, and only −€41 with the absolute error.",
     drawn(*sq, "Squared error"),
     drawn(*ab, "Absolute error"),
 )

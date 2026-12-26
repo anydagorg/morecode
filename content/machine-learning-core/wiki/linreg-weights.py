@@ -15,18 +15,19 @@ for w_age, w_year, b in FITS:
     for age, year in zip(AGES, YEARS):
         assert w_age * age + w_year * year + b == W * age + B  # the same prediction for every bike
 
-step_from, step_to = 7, 8  # one year more, from 7 to 8, where no bike is drawn
+step_from, step_to = 3, 7  # four years more
+assert W * (step_to - step_from) == -180
 still(
-    "Alone, age has the weight −45: one year more, €45 less. With model year beside it, which says the same, three sets of weights give the same price for every bike.",
+    "Alone, age has the weight −45: 4 years more, 4 × €45 = €180 less. With model year beside it, which says the same, three sets of weights give the same price for every bike.",
     column(
         plot(
             ("age (years)", 0, 12),
             ("price (€)", 0, 800),
-            points=[point(x, y) for x, y in zip(AGES, PRICES)] + [point(step_to, W * step_to + B, label="−€45", mark="now")],
+            points=[point(x, y) for x, y in zip(AGES, PRICES)],
             lines=[
                 line(lambda x: W * x + B, name="ŷ"),
                 line([(step_from, W * step_from + B), (step_to, W * step_from + B)], dashed=True),
-                line([(step_to, W * step_from + B), (step_to, W * step_to + B)], dashed=True),
+                line([(step_to, W * step_to + B), (step_to, W * step_from + B)], name="−€180", dashed=True),
             ],
         ),
         title="Age alone",

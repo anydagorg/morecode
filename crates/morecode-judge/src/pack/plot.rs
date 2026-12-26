@@ -22,7 +22,7 @@ const TEXTS: usize = 12;
 const NAME: usize = 12;
 const AXIS: usize = 20;
 const GROUP: usize = 16;
-/// Of `from` and `to` as they are written.
+/// Of `from` and `to` as they are written, with commas from 10,000.
 const NUMBER: usize = 6;
 /// How much longer one axis may be than the other with `equal`.
 const ASPECT: RangeInclusive<f64> = 0.5..=2.0;
@@ -31,7 +31,7 @@ const ASPECT: RangeInclusive<f64> = 0.5..=2.0;
 /// over the axes for their numbers and names, the most the axes may be high, and how long they are
 /// across for each one up without `equal`.
 const WIDTH: f64 = 320.0;
-const LEFT: f64 = 46.0;
+const LEFT: f64 = 50.0;
 const RIGHT: f64 = 14.0;
 const TOP: f64 = 30.0;
 const HIGHEST: f64 = 300.0;
@@ -48,6 +48,9 @@ const LINE_HEIGHT: f64 = 14.0;
 const GAP: f64 = 2.0;
 /// From the end of a line to the middle of a name that is over or under it.
 const CLEAR: f64 = 13.0;
+/// From a point or its ring to a label over or under it, and the room a label keeps from a line.
+const OVER: f64 = 3.0;
+const TOUCH: f64 = 1.0;
 
 /// Up to three groups of points, each with a shape and a fill of its own, lines and areas, on a pair
 /// of axes that may begin below 0. Points, lines and areas are matched from one step to the next by
@@ -91,7 +94,7 @@ pub struct PlotPoint {
     /// The name of its group; without one it is a plain grey dot.
     #[serde(default)]
     pub group: Option<String>,
-    /// Written beside it.
+    /// Written beside it, or where a line goes through that, over it, under it or on its other side.
     #[serde(default)]
     pub label: Option<String>,
     /// Drawn larger: the center of a cluster.
@@ -130,6 +133,16 @@ pub struct PlotArea {
     pub points: Vec<Spot>,
     #[serde(default)]
     pub group: Option<String>,
+}
+
+/// How many characters `Plot.tsx` writes the end of an axis with: commas from 10,000, as 2026 may be
+/// a year.
+fn written_length(end: f64) -> usize {
+    let commas = match end.abs() {
+        size if size >= 1e4 => (size.log10().floor() as usize) / 3,
+        _ => 0,
+    };
+    end.to_string().chars().count() + commas
 }
 
 /// A text as it is drawn on a narrow page: from `left` to `right` and `top` to `bottom`.
@@ -246,7 +259,7 @@ impl PlotPicture {
                 fine = false;
             }
             for end in [axis.from, axis.to] {
-                if end.to_string().chars().count() > NUMBER {
+                if written_length(end) > NUMBER {
                     found.say(format!(
                         "the axis `{}` has {end} at an end, over {NUMBER} characters written",
                         axis.name
@@ -299,27 +312,89 @@ impl PlotPicture {
         )
     }
 
+    /// Every line, as the places it goes through on a narrow page.
+    fn ways(&self) -> Vec<Vec<(f64, f64)>> {
+        self.lines
+            .iter()
+            .map(|line| {
+                let first = line.points.first().filter(|_| line.closed);
+                line.points
+                    .iter()
+                    .chain(first)
+                    .map(|p| self.place(p.x, p.y))
+                    .collect()
+            })
+            .collect()
+    }
+
+    /// The label of a point at `x`, `y`, clear of every line: beside it, else over it, under it or on
+    /// its other side, and beside it again where a line goes through all four.
+    fn label<'a>(
+        &self,
+        text: &'a str,
+        (x, y): (f64, f64),
+        half: f64,
+        ways: &[Vec<(f64, f64)>],
+    ) -> Written<'a> {
+        let long = text.chars().count() as f64 * LETTER;
+        let away = half + 4.0;
+        let up = half + OVER + LINE_HEIGHT / 2.0;
+        let (right, left) = (x + away, x - away - long);
+        let on_right = right + long <= WIDTH - GAP;
+        let at = |left: f64, y: f64| Written {
+            text,
+            left,
+            right: left + long,
+            top: y - LINE_HEIGHT / 2.0,
+            bottom: y + LINE_HEIGHT / 2.0,
+        };
+        let (low, bottom) = self.place(self.across.from, self.up.from);
+        let first = at(if on_right { right } else { left }, y);
+        let others = [
+            at(x - long / 2.0, y - up),
+            at(x - long / 2.0, y + up),
+            at(left, y),
+        ]
+        .into_iter()
+        .filter(|one| {
+            one.left >= low
+                && one.right <= WIDTH - GAP
+                && one.top >= TOP - LINE_HEIGHT / 2.0
+                && one.bottom <= bottom
+        });
+        let clear = |one: &Written| {
+            !ways
+                .iter()
+                .any(|way| way.windows(2).any(|part| one.crossed(part[0], part[1])))
+        };
+        if clear(&first) {
+            return first;
+        }
+        others.into_iter().find(clear).unwrap_or(first)
+    }
+
     /// The labels of points and the names of lines, none over another on a narrow page.
     fn check_texts(&self, found: &mut Found) {
+        let ways = self.ways();
         let labels = self.points.iter().filter_map(|point| {
             let half =
                 if point.big { BIG } else { DOT } + if point.mark.is_some() { RING } else { 0.0 };
-            Some((point.label.as_deref()?, point.x, point.y, half, None))
+            Some(self.label(
+                point.label.as_deref()?,
+                self.place(point.x, point.y),
+                half,
+                &ways,
+            ))
         });
         let names = self.lines.iter().filter_map(|line| {
             let (end, rest) = line.points.split_last()?;
             let before = rest.last().unwrap_or(end);
-            Some((line.name.as_deref()?, end.x, end.y, END, Some(before.y)))
+            let (_, bottom) = self.place(end.x, self.up.from);
+            let (_, before) = self.place(end.x, before.y);
+            let (x, y) = self.place(end.x, end.y);
+            Some(name_of_line(line.name.as_deref()?, x, y, before, bottom))
         });
-        let texts: Vec<Written> = labels
-            .chain(names)
-            .map(|(text, x, y, half, before)| {
-                let (_, bottom) = self.place(x, self.up.from);
-                let before = before.map(|before| self.place(x, before).1);
-                let (x, y) = self.place(x, y);
-                written(text, x, y, half, before, bottom)
-            })
-            .collect();
+        let texts: Vec<Written> = labels.chain(names).collect();
         if texts.len() > TEXTS {
             found.say(format!(
                 "has {} labels and names of lines, over {TEXTS}",
@@ -344,20 +419,41 @@ impl PlotPicture {
     }
 }
 
-/// A text beside what is at `x`, `y`, whose half is `half`: on its right, or on its left where the
-/// right has no room. The name of a line that came from the height `before` is on the left clear of
-/// it: over one that rises and under one that falls, unless the axis at `bottom` is there.
-fn written(text: &str, x: f64, y: f64, half: f64, before: Option<f64>, bottom: f64) -> Written<'_> {
+impl Written<'_> {
+    /// Whether the straight way from `a` to `b` goes through it, or nearer than `TOUCH`.
+    fn crossed(&self, a: (f64, f64), b: (f64, f64)) -> bool {
+        let (mut from, mut to) = (0.0_f64, 1.0_f64);
+        for (start, way, low, high) in [
+            (a.0, b.0 - a.0, self.left - TOUCH, self.right + TOUCH),
+            (a.1, b.1 - a.1, self.top - TOUCH, self.bottom + TOUCH),
+        ] {
+            if way == 0.0 {
+                if start < low || start > high {
+                    return false;
+                }
+            } else {
+                let (one, two) = ((low - start) / way, (high - start) / way);
+                from = from.max(one.min(two));
+                to = to.min(one.max(two));
+            }
+        }
+        from <= to
+    }
+}
+
+/// The name of a line that ends at `x`, `y` and came from the height `before`: on the right of its
+/// end, or where the right has no room on the left, clear of the line: over one that rises and under
+/// one that falls, unless the axis at `bottom` is there.
+fn name_of_line(text: &str, x: f64, y: f64, before: f64, bottom: f64) -> Written<'_> {
     let long = text.chars().count() as f64 * LETTER;
-    let away = half + 4.0;
+    let away = END + 4.0;
     let on_right = x + away + long <= WIDTH - GAP;
     let left = if on_right { x + away } else { x - away - long };
-    let y = match before {
-        Some(before) if !on_right => {
-            let under = before < y && y + CLEAR + LINE_HEIGHT / 2.0 <= bottom;
-            if under { y + CLEAR } else { y - CLEAR }
-        }
-        _ => y,
+    let under = before < y && y + CLEAR + LINE_HEIGHT / 2.0 <= bottom;
+    let y = match (on_right, under) {
+        (true, _) => y,
+        (false, true) => y + CLEAR,
+        (false, false) => y - CLEAR,
     };
     Written {
         text,

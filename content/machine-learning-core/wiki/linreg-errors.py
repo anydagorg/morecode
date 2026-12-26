@@ -30,18 +30,18 @@ assert sum(errors) == 0  # the errors of the average cancel out: a plain sum say
 
 step("A first guess: every bike is worth the average price, **€415**. The line ŷ is flat.", picture(0, average, gaps=False))
 step(
-    "Each dashed gap is an error, ŷ − y. The ringed bike, 11 years old, sold for €115: the guess is €300 too high.",
+    "Each dashed gap is an error, ŷ − y. For the ringed bike, sold for €115, the guess is €300 too high.",
     picture(0, average, labels={far: "+300"}),
 )
 step(
-    "Squared, no error is below 0, and big ones count far more: 300 becomes 90,000, and 10 becomes 100.",
+    "Squared, no error is below 0 and big ones count far more: 300 becomes 90,000, 10 becomes 100.",
     picture(0, average, labels={far: "90,000", near: "100"}),
 )
 step(
-    "The ten squared errors added up and divided by 10 are the **mean squared error**: 21,330 for the flat line.",
+    "The ten squared errors, added up and divided by 10, are the **mean squared error**: 21,330.",
     picture(0, average, name="MSE 21,330"),
 )
 step(
-    "Tilt the line to ŷ = 590 − 35x: the gaps get shorter, and the mean squared error falls to **2,850**.",
-    picture(-35, 590),
+    "Tilt the line to ŷ = 590 − 35x: the gaps get shorter, and the error falls to **2,850**.",
+    picture(-35, 590, name=None),
 )

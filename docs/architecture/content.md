@@ -1713,7 +1713,7 @@ two groups, centers that move, a path down a loss.
 | `across`, `up` | `{name, from, to}`: what the axis measures, where it begins (below 0 if need be) and where it ends |
 | `equal` | one step across is as long as one step up, as a circle, a right angle or a projection needs |
 | `groups` | up to 3 names. The first are filled circles in the primary colour, the second open squares, the third filled triangles in ink, so that they differ in grey too. A legend under the plot shows each shape, on its area's fill |
-| `points` | up to 60 `{x, y, group, label, big, mark}`. Without a `group` a point is a plain grey dot; `label` is written beside it, on the right unless the right has no room; `big` draws the center of a cluster; a marked one has a ring around it |
+| `points` | up to 60 `{x, y, group, label, big, mark}`. Without a `group` a point is a plain grey dot; `label` is written beside it, on the right unless the right has no room, and where a line goes through that, over it, under it or on its other side; `big` draws the center of a cluster; a marked one has a ring around it |
 | `lines` | up to 30 `{points, name, dashed, closed, arrow, mark}`: points joined in order, any way and anywhere inside the axes. `name` is written at the last point, on its right, or where there is no room over a line that rises and under one that falls; `closed` joins it to the first, thin and grey (a ring of a bowl), `arrow` puts a head there. A dashed line is thin and grey: the gap between a point and a line |
 | `areas` | up to 6 `{points, group}`: corners, drawn behind everything else in order. The first group's area is soft, the second's hatched, the third's dotted, and one without a group is light grey (a margin) |
 
@@ -1788,7 +1788,7 @@ room for their boxes between them; 4 keys and 8 arcs. A `plot` has 3 groups, 60 
 2 to 120 points and 800 in all, 6 areas of 3 to 120 corners, and 12 labels and names of lines, of
 12 characters, none over another at 320 px (a letter is 7 px wide and a line 14 px high); every
 point, line and area is inside the axes, whose names have up to 20 characters and whose ends up to
-6 as they are written (`-0.25`); with `equal` one axis is at most twice as long as the other. Those sizes are in `pack/plot.rs` and
+6 as they are written (`-0.25`, `24,000`: a comma from 10,000); with `equal` one axis is at most twice as long as the other. Those sizes are in `pack/plot.rs` and
 `Plot.tsx`, and have to be the same. Every step has the shape of the first: the
 same number of cells, the same names, the same nodes, the same axes and groups of a plot. The `edges` of a `graph` may change from step
 to step, as the links of a list do, and the drawing keeps still. In a `directed` graph two edges may
