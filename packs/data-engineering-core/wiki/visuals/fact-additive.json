@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"say": "Every evening Quillby counts the **pens in stock**, in each of its two warehouses.", "picture": {"kind": "records", "cols": ["evening", "Berlin", "Lyon", "both"], "rows": [["Mon", "50", "30", "…"], ["Tue", "50", "30", "…"], ["Wed", "48", "26", "…"], ["Mon to Wed", "…", "…", "…"]]}},
+    {"say": "On one evening, add the warehouses up: **80 pens on Monday**. That is right.", "picture": {"kind": "records", "cols": ["evening", "Berlin", "Lyon", "both"], "rows": [["Mon", "50", "30", "80"], ["Tue", "50", "30", "80"], ["Wed", "48", "26", "74"], ["Mon to Wed", "…", "…", "…"]], "marks": {"0": "done", "1": "done", "2": "done"}, "focus": 3}},
+    {"say": "Add up the evenings and you get **234 pens**. Quillby never had that many.", "picture": {"kind": "records", "cols": ["evening", "Berlin", "Lyon", "both"], "rows": [["Mon", "50", "30", "80"], ["Tue", "50", "30", "80"], ["Wed", "48", "26", "74"], ["Mon to Wed", "…", "…", "234"]], "marks": {"3": "bad"}, "notes": {"3": "same pens again"}, "focus": 3}},
+    {"say": "Over time, take the **average** of the evenings, 234 / 3 = 78, or the last one, 74.", "picture": {"kind": "records", "cols": ["evening", "Berlin", "Lyon", "both"], "rows": [["Mon", "50", "30", "80"], ["Tue", "50", "30", "80"], ["Wed", "48", "26", "74"], ["Mon to Wed", "…", "…", "78"]], "marks": {"3": "done"}, "notes": {"3": "234 / 3"}, "focus": 3}}
+  ]
+}

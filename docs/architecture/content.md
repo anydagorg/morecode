@@ -301,6 +301,31 @@ Requirements, Sources and scale, Data model, Pipeline design, Quality and operat
 | Countries, customers, products | 10, 2 million, 5,000 |
 | A disk | reads 1 GB a second |
 
+**Data modeling goes on with Quillby**, as its grain, one product in one order, is the first thing the
+section teaches. `dimensional-modeling.md` introduces what is new:
+
+| What | How much |
+|---|---|
+| Order 1042 | Ana, in Germany, on Monday 2 November 2026: 2 pens for €30 (cost €18), 1 ink for €8, 4 pads for €12, and €6 for delivery |
+| Its way | placed on the 2nd, packed on the 3rd, sent from Berlin on the 4th, delivered on the 6th |
+| A sale | €10 on average, so €1 million a day |
+| `sales`, the fact table | 10 columns, 8 GB raw: keys to date, product, customer, promotion and flags, then order number, quantity, revenue, cost, discount |
+| Product categories | 20, of 250 products each |
+| Warehouses | 2, Berlin and Lyon: 10,000 rows of stock an evening, 10 million in 1,000 days |
+| `date` | 2024 to 2033, 3,653 rows; the fiscal year begins on 1 February |
+| Lune | a small shop Quillby buys; both use product code 1007 (keys 71 and 5001) |
+
+**Pipelines goes on with Quillby**, and with the `orders` table of the shop's own database.
+`pipelines.md` introduces it. These numbers are assumptions too:
+
+| What | How much |
+|---|---|
+| `orders` | 1,000 days: 40 million rows of 250 bytes, 10 GB |
+| Changed in a day | 120,000 orders, 30 MB: 40,000 placed, 40,000 shipped, 40,000 delivered |
+| The run | every night at 02:00, by `updated_at` |
+| Payments, behind an API | 40,000 a day, 100 a page, 60 calls a minute |
+| The database's log | 2 GB an hour, for all its tables; 60 GB of disk free |
+
 **Streaming goes on with Quillby**, and with the clicks on its site and in its app. `streaming.md`
 introduces them. These numbers are assumptions too:
 
