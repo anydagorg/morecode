@@ -26,7 +26,7 @@ Y, SLIM = [38, 104, 170, 236], [204, 276, 348, 420]
 NAMES = ["piece 1", "piece 2", "piece 3", "55 more"]
 for i, name in enumerate(NAMES):
     s.part(f"p{i}", "block", at(512, Y[i], size=(260, 58)), at(196, SLIM[i], size=(220, 62)), name=name)
-    s.wire(f"w{i}", "big", f"p{i}", points=[(177, 96 + i * 8), (250 + i * 14, 96 + i * 8), (250 + i * 14, Y[i] - 10), (381, Y[i] - 10)], narrow={"points": [(54, 20 + i * 12), (10 + i * 10, 20 + i * 12), (10 + i * 10, SLIM[i] - 12), (84, SLIM[i] - 12)]})
+    s.wire(f"w{i}", "big", f"p{i}", points=[(177, 96 + i * 8), (250 + i * 14, 96 + i * 8), (250 + i * 14, Y[i] - 10), (381, Y[i] - 10)], narrow={"points": [(54, 56 - i * 12), (40 - i * 10, 56 - i * 12), (40 - i * 10, SLIM[i] - 12), (84, SLIM[i] - 12)]})
     s.wire(f"c{i}", "prof", f"p{i}", points=[(177, 214 + i * 8), (350 - i * 14, 214 + i * 8), (350 - i * 14, Y[i] + 12), (381, Y[i] + 12)], narrow={"points": [(289, 142 - i * 12), (318 + i * 6, 142 - i * 12), (318 + i * 6, SLIM[i] + 12), (308, SLIM[i] + 12)]})
 CUTS, COPIES = [f"w{i}" for i in range(4)], [f"c{i}" for i in range(4)]
 

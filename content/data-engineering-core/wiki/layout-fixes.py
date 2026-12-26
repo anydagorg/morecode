@@ -42,7 +42,7 @@ def show(say, upto):
     step(say, bars(*[(name, round(times[i]) if i <= upto else 0, TEXTS[i] if i <= upto else "to come", icon, "done" if i == upto else None) for i, (name, icon) in enumerate(NAMES)]))
 
 
-show("The clicks of 90 days, by product and the customer's country, take **226 seconds**.", 0)
+show("At assumed speeds, 90 days of clicks by product and country take **226 seconds**.", 0)
 show("Store them as **Parquet**, and read 3 columns of 10: 80 seconds.", 1)
 show("Put each **day in its folder**, and read 90 days of 365: 22 seconds.", 2)
 show("**Copy** 40 MB of customers, in place of shuffling 12.5 GB: 19 seconds.", 3)

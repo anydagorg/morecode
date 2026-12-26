@@ -30,7 +30,7 @@ def shown(rows):
 
 still(
     "Five clicks, two by visitors who aren't signed in, so their customer is NULL. Profiles give a country.",
-    column(records(["click", "in"], shown(join(CLICKS))), title="Inner join", note="The same 3 rows, NULLs dropped or not."),
-    column(records(["click", "in"], shown(join(known, left=True)) + [["NULL pad", "lost"], ["NULL pen", "lost"]], bad=[3, 4]), title="Left, dropped", note="2 of 5 rows are lost. Wrong."),
-    column(records(["click", "in"], shown(join(known, left=True) + empty), done=[3, 4]), title="Left, set aside", note="Join the rest, then add the 2 back."),
+    column(records(["click", "country"], shown(join(CLICKS))), title="Inner join", note="The same 3 rows, NULLs dropped or not."),
+    column(records(["click", "country"], shown(join(known, left=True)) + [["NULL pad", "lost"], ["NULL pen", "lost"]], bad=[3, 4]), title="Left, dropped", note="2 of 5 rows are lost. Wrong."),
+    column(records(["click", "country"], shown(join(known, left=True) + empty), done=[3, 4]), title="Left, set aside", note="Join the rest, then add the 2 back."),
 )

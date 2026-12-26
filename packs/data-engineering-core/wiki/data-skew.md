@@ -42,7 +42,7 @@ Adaptive query execution, on by default, knows the sizes after a shuffle. In a j
 
 - **Skewed** means over 5 times the median and over 256 MB.
 - **Left join**: only the left side can be cut. **Full outer**: neither side.
-- **Joins only**: it doesn't cut a skewed group-by or window.
+- **Not group-bys or windows**: their skewed partitions stay whole.
 
 > **More detail.**
 >
@@ -58,7 +58,7 @@ Where Spark doesn't cut a partition, split the key yourself. Give each row of th
 
 - **One key becomes ten**, with a tenth of the rows each.
 - **Copy** the other side's rows for the key, once for each salt.
-- **Only if unmatched copies are not kept**: an inner join, or the right side of a left join.
+- **Copy a side that drops unmatched rows**: either one in an inner join, the right one in a left join.
 
 > **More detail.**
 >

@@ -33,7 +33,7 @@ def show(say, table, driver, held, on=(), **drawn):
 
 show("`products` is **1 MB**. Each machine reads its own share of the clicks.", "5,000 rows, 1 MB", "empty", CLICKS)
 show("Spark first gathers the **whole** small table at the driver.", "5,000 rows, 1 MB", "1 MB", CLICKS, ["read"], moves=[go("read", tag="1 MB", ms=1400)])
-show("The driver sends **a copy to every machine**: 10 copies, 10 MB.", "5,000 rows, 1 MB", "1 MB", BOTH, ALL, moves=[go(w, tag="1 MB", ms=1600) for w in ALL])
+show("**Every machine gets a copy**, in pieces from the driver and each other: 10 MB.", "5,000 rows, 1 MB", "1 MB", BOTH, ALL, moves=[go(w, tag="1 MB", ms=1600) for w in ALL])
 show(
     "Each task looks up the products of its clicks in memory. **No click moves.**",
     "5,000 rows, 1 MB", "1 MB", BOTH, done=["m0", "m1", "m2", "m3"],

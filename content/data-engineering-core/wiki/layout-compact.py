@@ -31,6 +31,6 @@ def show(say, small, big, on=(), **drawn):
 
 show("A load every five minutes writes **10 files of 375 KB** into the folder of the day.", "10 files", "nothing yet", ["add"], moves=[go("add", ms=1400)])
 show("By noon the folder holds **1,440 files**, and by midnight 2,880.", "2,880 files", "nothing yet", ["add"], moves=[go("add", ms=1400)])
-show("A query opens every one. For this day, **opening takes longer than reading**.", "2,880 files", "nothing yet", badges={"small": ("slow", "bad")})
+show("At an assumed 10 ms a file, **opening takes longer than reading** this day.", "2,880 files", "nothing yet", badges={"small": ("slow", "bad")})
 show("At night, **compaction** rewrites them as 8 files of 135 MB, with the same rows.", "2,880 files", "8 files", ["pack"], moves=[go("pack", ms=1800)])
-show("The table now means the 8 new files. The old ones are **deleted later**.", "old, not read", "8 files")
+show("In a table format the table is now the 8 new files. The old ones are **deleted later**.", "old, not read", "8 files")

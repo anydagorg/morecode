@@ -31,7 +31,7 @@ def show(say, load, folders, on=(), query="none yet", **drawn):
 EMPTY = ["empty"] * 3 + ["2M folders"]
 show("This time there is one folder **for each customer**: 2 million folders.", "30,000 clicks", EMPTY)
 show("One load of five minutes has 30,000 clicks, from about **29,800 customers**.", "30,000 clicks", EMPTY, open="load")
-show("So it writes about **29,800 tiny files**, one into the folder of each.", "29,800 files", ["1 tiny file", "1 tiny file", "1 tiny file", "1 file each"], ["w0", "w1", "w2", "w3"], moves=[go(f"w{i}", ms=1600) for i in range(4)])
-show("A day has 288 loads: **8.6 million files**, where folders by day would have 2,880.", "8.6M files a day", ["many tiny files"] * 3 + ["millions"])
-show("**One customer's** clicks are quick to find: Spark opens one folder.", "8.6M files a day", ["read", "skipped", "skipped", "skipped"], query="one customer", filled={"d0": 1})
-show("A query for **one day** can't skip any folder: it has to look in all 2 million.", "8.6M files a day", ["searched", "searched", "searched", "all searched"], query="one day", filled={f"d{i}": 1 for i in range(4)})
+show("So it writes about **29,800 tiny files**, one into the folder of each.", "29,800 files", ["1 tiny file", "1 tiny file", "1 tiny file", "1 file in some"], ["w0", "w1", "w2", "w3"], moves=[go(f"w{i}", ms=1600) for i in range(4)])
+show("A day has 288 loads: **8.6 million files**, where folders by day would have 2,880.", "29,800 files", ["many tiny files"] * 3 + ["millions"])
+show("**One customer's** clicks are quick to find: Spark opens one folder.", "29,800 files", ["read", "skipped", "skipped", "skipped"], query="one customer", filled={"d0": 1})
+show("A query for **one day** can't skip any folder: it has to look in all 2 million.", "29,800 files", ["searched", "searched", "searched", "all searched"], query="one day", filled={f"d{i}": 1 for i in range(4)})

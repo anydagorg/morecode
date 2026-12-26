@@ -29,6 +29,6 @@ def show(say, clicks, tasks, customers, on=(), **drawn):
 
 EMPTY, IDLE = ["empty"] * BUCKETS, ["waits"] * BUCKETS
 show("Both tables are about to be written **once**, in buckets by customer.", EMPTY, IDLE, EMPTY)
-show("A hash of the customer picks the bucket, and **both use 3**. So Ana is in bucket 1 twice.", CLICKS, IDLE, CLICKS, done=["c0", "p0"])
+show("A hash of the customer picks the bucket, and **both use 3**. So Ana is in bucket 1 on both sides.", CLICKS, IDLE, CLICKS, done=["c0", "p0"])
 show("For the join, task 1 reads bucket 1 of each side. **Nothing is shuffled.**", CLICKS, ["bucket 1", "bucket 2", "bucket 3"], CLICKS, ALL, moves=[go(w, ms=1600) for w in ALL])
 show("Tomorrow's join by customer does the same. The work was paid at the write.", CLICKS, ["done"] * 3, CLICKS, done=["t0", "t1", "t2"])

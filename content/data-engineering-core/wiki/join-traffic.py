@@ -33,6 +33,6 @@ still(
             ("last year: copy it", big_copy / 1e9, "16 TB", "table", "bad"),
             ("last year: shuffle both", big_both / 1e9, "2.8 TB", "queue", "done"),
         ),
-        note="By default Spark refuses to copy 8 GB or more, so the third bar is only the sum.",
+        note="By default Spark refuses to copy 8 GB or more, so the third bar is only on paper.",
     ),
 )

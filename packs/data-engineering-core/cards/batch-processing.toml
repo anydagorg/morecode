@@ -87,7 +87,7 @@ answer = "Write both in buckets by customer, with the same number of buckets. A 
 [[cards]]
 id = "data-join-outer"
 part = "joins-at-scale"
-question = "In a left, a right and a full outer join, which side can Spark broadcast, and why?"
+question = "In a left, a right and a full outer join on equal keys, which side can Spark broadcast, and why?"
 answer = "Never a side whose unmatched rows must be kept. In a left join only the right table can be copied, in a right join only the left one, in a full outer join neither. A machine with a copy can't know whether a row without a match found one on another machine."
 
 [[cards]]
@@ -130,19 +130,19 @@ answer = "A table partitioned by a column has a folder for each value. A query t
 id = "data-layout-column"
 part = "file-layout-and-tuning"
 question = "Why is partitioning 2 million customers' clicks by customer a bad idea?"
-answer = "Each folder holds very little, each load writes a tiny file into thousands of folders, and a query that doesn't filter on the customer has to go through all 2 million. Partition by day, and sort or cluster by customer inside it."
+answer = "Each folder holds very little, each load writes a tiny file into thousands of folders, and a query that doesn't filter on the customer has to go through all 2 million. Partition by day, and sort by customer inside it."
 
 [[cards]]
 id = "data-layout-small"
 part = "file-layout-and-tuning"
 question = "Why do many small files make a query slow, and what fixes it?"
-answer = "Each file has to be listed, opened and its footer read, whatever its size, and thousands of them can take longer than the reading. Compaction rewrites them as a few large files with the same rows, on a schedule or by the table format."
+answer = "Each file has to be listed, opened and its footer read, whatever its size, and thousands of them can take longer than the reading. Compaction rewrites them as a few large files with the same rows, on a schedule or by Delta Lake's auto compaction."
 
 [[cards]]
 id = "data-layout-skip"
 part = "file-layout-and-tuning"
 question = "How can a query skip a file inside a folder, and what makes that work well?"
-answer = "The lowest and highest value of each column are noted for each file. A file whose range can't hold the wanted value is skipped. Sorting by the filtered column gives narrow ranges. For two columns, Z-order or clustering shares the gain between them."
+answer = "A table format notes the lowest and highest value of columns for each file. A file whose range can't hold the wanted value is skipped. Sorting by the filtered column gives narrow ranges. For two columns, Z-order or clustering shares the gain between them."
 
 [[cards]]
 id = "data-layout-slow"

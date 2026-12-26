@@ -45,9 +45,9 @@ A column with millions of values makes a poor partition. Each folder holds very 
 
 > **More detail.**
 >
-> - Assumed: 2 million customers, spread evenly. A load of 30,000 clicks then comes from 29,800 of them.
+> - Assumed here: 2 million customers, spread evenly, with no reseller. A load of 30,000 clicks then comes from 29,800 of them.
 > - Databricks advises not to partition a table under 1 TB at all, and to cluster it. Quillby's year of clicks in Parquet is 394 GB.
-> - To serve queries for one customer, sort or cluster by customer inside the day folders.
+> - To serve queries for one customer, sort or Z-order by customer inside the day folders.
 
 ## Small files, then compaction
 
@@ -56,13 +56,13 @@ A column with millions of values makes a poor partition. Each folder holds very 
 Loads that run often leave thousands of small files. Each has to be listed, opened and its footer read, whatever its size. **Compaction** rewrites many small files as a few large ones, with the same rows.
 
 - **Causes**: frequent loads, or many tasks that write at once.
-- **Fix**: compact on a schedule, or let the table format do it.
-- **Size**: defaults lie between 128 MB and 1 GB a file.
+- **Fix**: compact on a schedule, or turn on Delta Lake's auto compaction.
+- **Size**: Delta Lake and Iceberg default to between 128 MB and 1 GB a file.
 
 > **More detail.**
 >
 > - Delta Lake: `OPTIMIZE clicks` aims at 1 GB by default, and auto compaction, once on, at 128 MB.
-> - Iceberg writes files of 512 MB by default, and rewrites small ones with the `rewrite_data_files` procedure.
+> - Iceberg aims at files of up to 512 MB by default, and rewrites small ones with the `rewrite_data_files` procedure.
 > - The old files stay until a clean-up (`VACUUM` in Delta Lake, expiring snapshots in Iceberg), so they take room for a while.
 > - A [table format](wiki:warehouse-lake-lakehouse#data-files-and-a-log) shows a reader the old files or the new ones. In a [plain folder](wiki:warehouse-lake-lakehouse#a-folder-is-not-a-table) a reader may see both, and count rows twice.
 > - 10 ms to open a file is assumed: 2,880 × 10 ms ÷ 160 cores = 0.18 s. Reading 1.08 GB at 10 GB a second takes 0.11 s.
@@ -99,6 +99,7 @@ Change one thing, measure, and go on. Here reading less came first and gained th
 > **More detail.**
 >
 > - Assumed: each of 10 machines reads 1 GB a second and receives 1.25 GB, a task sorts and joins 100 MB a second on each of 160 cores, and opening a file takes 10 ms of a core.
+> - A lookup in a copied table is assumed to take no time of its own.
 > - As it is: 158 s to read 1.6 TB, 66 s to open 1 million files and 3 s for the join.
 > - The join shuffles 12.5 GB: two columns of 90 days of clicks, and 40 MB of customers. A hint copies the 40 MB instead, as Spark's own limit is 10 MB.
 

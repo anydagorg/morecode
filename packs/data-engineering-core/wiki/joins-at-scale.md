@@ -19,7 +19,7 @@ A **join** puts the rows of two tables side by side where a key matches. The two
 
 ## Broadcast the small table
 
-![The driver gathers products, 1 MB, and sends a copy to each of 10 machines. Each task looks up its own clicks in it](visuals/join-broadcast.json)
+![The driver gathers products, 1 MB, and each of 10 machines gets a copy. Each task looks up its own clicks in it](visuals/join-broadcast.json)
 
 When one table is small, send it to the data. Spark gathers it at the driver and sends a copy to every machine, where each task looks up its own rows. The large table is not shuffled.
 
@@ -101,7 +101,7 @@ If two large tables are joined by the same key again and again, write each in **
 
 ![The planner expects 40 MB and plans a sort-merge join. After the shuffle it measures 4 MB and switches to a broadcast join](visuals/join-planner.json)
 
-Spark picks a join from what it expects each side to weigh. That starts from file sizes and statistics, and by default doesn't reckon what a filter leaves. **Adaptive query execution**, on by default, measures after a shuffle and can still change the join.
+Spark picks a join from what it expects each side to weigh. That starts from file sizes and statistics, and by default doesn't reckon what a filter inside the files leaves. **Adaptive query execution**, on by default, measures after a shuffle and can still change the join.
 
 - **Before the run**: file sizes, and statistics from `ANALYZE TABLE`.
 - **During the run**: real sizes, after each shuffle stage.

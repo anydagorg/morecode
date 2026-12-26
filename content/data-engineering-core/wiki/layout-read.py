@@ -12,7 +12,7 @@ assert round(JSON / 1e12, 1) == 1.6 and round(PARQUET / 1e9) == 394 and round(DA
 assert round(columns / 1e9) == 79 and round(day / 1e6) == 216
 
 still(
-    "One query: the clicks on each product on Thursday 12 November. How the files lie decides how much is read.",
+    "One query: clicks by product on Thursday 12 November. Parquet is assumed a quarter of the JSON.",
     column(
         bars(
             ("JSON files, no folders", JSON / 1e9, "1.6 TB", "file", "bad"),

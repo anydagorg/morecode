@@ -34,6 +34,6 @@ def show(say, table, driver, held, on=(), **drawn):
 copies = lambda what: [what] * 4
 show("A query joins the clicks with `segments`, and says `BROADCAST(segments)`.", "2 MB, 20k rows", "2 MB", copies("2 MB"), ["read", *ALL], moves=[go("read"), *[go(w) for w in ALL]])
 show("Quillby grows to 2 million customers: **200 MB**. The hint copies it anyway, 2 GB in all.", "200 MB, 2M rows", "200 MB", copies("200 MB"), ["read", *ALL], moves=[go("read", ms=1600), *[go(w, ms=1600) for w in ALL]])
-show("Then it keeps a row for each customer and day of a month: **60 million rows, 6 GB**.", "6 GB, 60M rows", "empty", copies("no copy"))
-show("The driver has to hold all of it, in **4 GB** of memory. It can't: the job **fails**.", "6 GB, 60M rows", "6 GB: full", copies("no copy"), ["read"], bad="driver", badges={"driver": ("failed", "bad")}, moves=[go("read", tag="6 GB", ms=1600)])
+show("Then `segments` keeps a row for each customer and day of a month: **60 million, 6 GB**.", "6 GB, 60M rows", "empty", copies("no copy"))
+show("The driver has to hold all of it, in **4 GB** of memory. It can't: the job **fails**.", "6 GB, 60M rows", "out of memory", copies("no copy"), ["read"], bad="driver", badges={"driver": ("failed", "bad")}, moves=[go("read", tag="6 GB", ms=1600)])
 show("Without the hint Spark would see 6 GB, and shuffle both tables instead.", "6 GB, 60M rows", "not needed", copies("no copy"), done=["table"])

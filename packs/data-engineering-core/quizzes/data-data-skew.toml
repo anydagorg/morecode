@@ -13,7 +13,7 @@ why = "All rows of one key go to one task, however many partitions there are. Mo
 part = "data-skew#where-skew-comes-from"
 
 [[questions]]
-question = "In a join, adaptive execution finds one partition of 300 GB where the median is 5 GB. What does it do by itself?"
+question = "In an inner join, adaptive execution finds one partition of 300 GB where the median is 5 GB. What does it do by itself?"
 choices = [
   { text = "Adds salt to the key and runs the shuffle once more" },
   { text = "Turns the join into a broadcast of the large side" },
