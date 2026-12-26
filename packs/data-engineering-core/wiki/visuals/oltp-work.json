@@ -1,0 +1,6 @@
+{
+  "caption": "Typical of the two kinds of work, with Quillby's numbers. OLTP serves the shop, OLAP the questions.",
+  "columns": [
+    {"pictures": [{"kind": "records", "cols": ["work", "OLTP", "OLAP"], "rows": [["who asks", "Ana", "finance"], ["rows read", "3", "100M"], ["writes", "each order", "at night"], ["old values", "replaced", "kept"]], "focus": 2}]}
+  ]
+}

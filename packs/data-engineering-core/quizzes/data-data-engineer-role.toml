@@ -1,0 +1,57 @@
+title = "What a data engineer builds"
+topic = "Foundations"
+
+[[questions]]
+question = "Which of these jobs at Quillby is mainly a data engineer's?"
+choices = [
+  { text = "Work out why more parcels than usual were late in November" },
+  { text = "Predict which of tomorrow's orders are likely to arrive late" },
+  { text = "Bring the courier's file into the warehouse every night", right = true },
+  { text = "Add a field for a delivery note to the checkout page" },
+]
+why = "A data engineer builds and runs what carries data. The first job is an analyst's, the second a data scientist's, and the checkout page belongs to the app team."
+part = "data-engineer-role#who-does-what"
+
+[[questions]]
+question = "Two dashboards count late parcels differently: one counts a parcel that came on the due day, the other doesn't. What is the best fix?"
+choices = [
+  { text = "Define `late` once, in a table that both dashboards read", right = true },
+  { text = "Copy the courier's file twice a day, so that both see newer data" },
+  { text = "Let each dashboard keep its rule, and explain the difference when someone asks" },
+  { text = "Let the app team change the column names in the shop's database" },
+]
+why = "The numbers differ because the rule differs, not the data. When the rule lives in one shared table, every dashboard gives the same number. Agreeing on such meanings is an analytics engineer's work."
+part = "data-engineer-role#who-does-what"
+
+[[questions]]
+question = "The shop's database knows when each order is due, and the courier's file when each parcel arrived. Both have the parcel number. A manager wants late orders for each week. What do you build?"
+choices = [
+  { text = "A copy of the shop's `orders` table in the warehouse, new every night" },
+  { text = "A copy of the courier's file in the warehouse, exactly as it came in" },
+  { text = "A chart of how many parcels the courier delivered in each week" },
+  { text = "A table with one row for each order: the day it was due and the day it arrived", right = true },
+]
+why = "Lateness needs both days side by side. A pipeline joins the two sources by the parcel number, and after that the manager's question is a simple count."
+part = "data-engineer-role#a-question-the-raw-tables-cant-answer"
+
+[[questions]]
+question = "Last night's run stopped half-way. You run it again, and Monday now shows 150,000 sales in place of 100,000. What should change?"
+choices = [
+  { text = "Give it a bigger machine, so that a run is done sooner" },
+  { text = "Make a run replace Monday's rows, not add to them", right = true },
+  { text = "Start it later, when the shop is less busy" },
+  { text = "Point the dashboard straight at the shop's database" },
+]
+why = "A pipeline must be repeatable: running it again leaves the same result. Here the second run added rows that the first one had already loaded."
+part = "data-engineer-role#what-makes-a-pipeline-good"
+
+[[questions]]
+question = "A dashboard is opened at 08:00. The run starts at 02:00 and now takes seven hours, and its numbers are correct. Which of the four qualities is missed?"
+choices = [
+  { text = "Right, as the dashboard shows other numbers than the shop" },
+  { text = "Repeatable, as the run is slower than it was" },
+  { text = "On time, as the tables are ready at 09:00, after they are needed", right = true },
+  { text = "Affordable, as a long run costs too much" },
+]
+why = "02:00 plus seven hours is 09:00, an hour after the dashboard is opened. A run can be right and still be late."
+part = "data-engineer-role#what-makes-a-pipeline-good"

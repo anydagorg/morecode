@@ -1,6 +1,66 @@
 # Foundations deck: 5 cards for each lesson, in the order of the lessons.
 
 [[cards]]
+id = "data-role-engineer"
+part = "data-engineer-role"
+question = "What does a data engineer build?"
+answer = "What carries data from where it is made to where it is read: pipelines that copy it, and tables ready for questions. The data engineer also keeps them running, right and on time."
+
+[[cards]]
+id = "data-role-stages"
+part = "data-engineer-role"
+question = "Name the five stages data goes through, from where it is made to where it is used."
+answer = "Sources, where it is made. Ingestion, bringing a copy in. Storage, keeping it. Transformation, cleaning and joining it. Serving, handing the result to dashboards, people and programs."
+
+[[cards]]
+id = "data-role-prepared"
+part = "data-engineer-role"
+question = "A shop knows when each order was due, and its courier knows when each parcel arrived. Why build one table that joins them?"
+answer = "Neither source can say which orders were late. A pipeline joins them once into a table with one row for each order, so that everyone asks a simple question and gets the same answer."
+
+[[cards]]
+id = "data-role-titles"
+part = "data-engineer-role"
+question = "Data engineer, analytics engineer, analyst, data scientist: what does each mainly hand over?"
+answer = "Data engineer: pipelines and tables that run on time. Analytics engineer: clean, tested tables with one meaning for each number. Analyst: answers and dashboards. Data scientist: models that predict, and experiments. In small teams one person may do several."
+
+[[cards]]
+id = "data-role-good"
+part = "data-engineer-role"
+question = "Which four things make a pipeline good?"
+answer = "It is right (it says what the source says), on time (ready before it is needed), repeatable (running it again leaves the same result) and affordable (it costs less than the answers are worth)."
+
+[[cards]]
+id = "data-oltp-olap"
+part = "transactions-vs-analytics"
+question = "What is the difference between transaction processing (OLTP) and analytics (OLAP)?"
+answer = "OLTP fetches and changes a few rows at a time, by key, for the people using an app. OLAP reads very many rows, often a few columns of them, to add up and compare, for people deciding something."
+
+[[cards]]
+id = "data-oltp-report"
+part = "transactions-vs-analytics"
+question = "Why can a big report slow down a shop's checkout when both run on one database?"
+answer = "They share one disk, processor and memory. A report that needs every row takes much of them for a while, and checkouts wait. In PostgreSQL this happens without any lock, as reading does not block writing."
+
+[[cards]]
+id = "data-oltp-history"
+part = "transactions-vs-analytics"
+question = "An app replaces a customer's address when they move. How can a warehouse still say where they lived last year?"
+answer = "Only if a pipeline copied the old value before it was replaced and the warehouse keeps each version. A warehouse can't bring back what nobody copied."
+
+[[cards]]
+id = "data-oltp-replica"
+part = "transactions-vs-analytics"
+question = "When is a read copy of the app's database enough for reports, and when is it not?"
+answer = "Enough when a few reports use the app's own tables and may be a moment old. Not enough when they need data from other systems or old values, or when sums stay too slow, as the copy stores rows the same way."
+
+[[cards]]
+id = "data-oltp-two-stores"
+part = "transactions-vs-analytics"
+question = "Why does the same sum over 100 million sales run much faster in a warehouse than in the app's database?"
+answer = "A column-store warehouse reads only the columns that the question names, and many warehouses split the work over several machines. The app's database keeps whole rows, so it reads them all."
+
+[[cards]]
 id = "data-column-layout"
 part = "row-vs-column-storage"
 question = "How do a row store and a column store put the same table on disk?"
@@ -29,3 +89,33 @@ id = "data-column-choice"
 part = "row-vs-column-storage"
 question = "Which work belongs in a row store, and which in a column store?"
 answer = "A row store suits work on a few whole rows, with changes all day: a checkout, a profile, one order. A column store suits questions that read a few columns of very many rows: reports, dashboards, trends. Many companies run both and copy from the first to the second."
+
+[[cards]]
+id = "data-elt-order"
+part = "etl-vs-elt"
+question = "What is the difference between ETL and ELT?"
+answer = "ETL extracts, transforms the data on a system of its own, and loads the result. ELT extracts, loads the data as it is, and transforms it inside the warehouse, where the raw data stays."
+
+[[cards]]
+id = "data-elt-why"
+part = "etl-vs-elt"
+question = "Why did ELT become common?"
+answer = "Storage became cheap, so the raw data can be kept. Cloud warehouses can give a job many machines for a short time and take them back. So transforming inside the warehouse became practical, and analysts can write it in SQL."
+
+[[cards]]
+id = "data-elt-redefine"
+part = "etl-vs-elt"
+question = "A metric's definition changes. What can ELT do that ETL without a raw copy can't?"
+answer = "Rebuild the tables from the raw data in the warehouse. Without a raw copy you must extract from the source again, which only works for the data the source still has, unchanged."
+
+[[cards]]
+id = "data-elt-etlt"
+part = "etl-vs-elt"
+question = "What is EtLT, and when is it used?"
+answer = "A small transform before the load, then ELT. It is used when something must not arrive in the warehouse as it is, such as an email: it is replaced or removed, or a format is converted. It applies no business rules."
+
+[[cards]]
+id = "data-elt-choose"
+part = "etl-vs-elt"
+question = "When would you still transform before loading (ETL)?"
+answer = "When the data may not be stored as it is, when the work suits code better than SQL (such as odd file formats or images), or when the target can't do the transforming."

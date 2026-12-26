@@ -1,0 +1,7 @@
+{
+  "steps": [
+    {"say": "**How many items did each country buy?** The app's database keeps each row whole, so it reads **all 16 GB**.", "picture": {"kind": "bars", "bars": [{"name": "App's database, 1 machine", "value": 16.0, "text": "16 s", "mark": "now"}, {"name": "Warehouse, 1 machine", "value": 0, "text": "not asked"}, {"name": "Warehouse, 8 machines", "value": 0, "text": "not asked"}]}},
+    {"say": "A warehouse keeps each column apart. It reads `country` and `quantity` only: **1.6 GB**.", "picture": {"kind": "bars", "bars": [{"name": "App's database, 1 machine", "value": 16.0, "text": "16 s"}, {"name": "Warehouse, 1 machine", "value": 1.6, "text": "1.6 s", "mark": "now"}, {"name": "Warehouse, 8 machines", "value": 0, "text": "not asked"}]}},
+    {"say": "It can also share the work: **8 machines** read 0.2 GB each, at the same time.", "picture": {"kind": "bars", "bars": [{"name": "App's database, 1 machine", "value": 16.0, "text": "16 s"}, {"name": "Warehouse, 1 machine", "value": 1.6, "text": "1.6 s"}, {"name": "Warehouse, 8 machines", "value": 0.2, "text": "0.2 s", "mark": "now"}]}}
+  ]
+}
