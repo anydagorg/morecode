@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"say": "The reader was away so long that **the log it needed is gone**. Three orders changed meanwhile.", "picture": {"kind": "records", "cols": ["order", "new copy", "orders_now", "pos"], "rows": [["9010", "…", "placed", "941"], ["9011", "…", "placed", "943"], ["9012", "…", "no row", "—"]]}},
+    {"say": "A new copy starts, at **position 950**. It holds what the shop has now, so 9011 is not in it.", "picture": {"kind": "records", "cols": ["order", "new copy", "orders_now", "pos"], "rows": [["9010", "shipped", "placed", "941"], ["9011", "not there", "placed", "943"], ["9012", "shipped", "no row", "—"]], "marks": {"1": "now"}}},
+    {"say": "Merged, 9010 and 9012 are right. But 9011 **still says placed**: no change came to say otherwise.", "picture": {"kind": "records", "cols": ["order", "new copy", "orders_now", "pos"], "rows": [["9010", "shipped", "shipped", "950"], ["9011", "not there", "placed", "943"], ["9012", "shipped", "shipped", "950"]], "marks": {"0": "done", "1": "now", "2": "done"}}},
+    {"say": "Everything in the copy is at 950 now. So an order **still below 950** is gone from the shop: mark it.", "picture": {"kind": "records", "cols": ["order", "new copy", "orders_now", "pos"], "rows": [["9010", "shipped", "shipped", "950"], ["9011", "not there", "deleted", "943"], ["9012", "shipped", "shipped", "950"]], "marks": {"0": "done", "1": "now", "2": "done"}}},
+    {"say": "The table is right again. **The steps in between are lost**, such as when 9012 was placed.", "picture": {"kind": "records", "cols": ["order", "new copy", "orders_now", "pos"], "rows": [["9010", "shipped", "shipped", "950"], ["9011", "not there", "deleted", "943"], ["9012", "shipped", "shipped", "950"]], "marks": {"0": "done", "1": "done", "2": "done"}}}
+  ]
+}

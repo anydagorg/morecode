@@ -1,0 +1,57 @@
+title = "Design bank account balances"
+topic = "Case studies"
+
+[[questions]]
+question = "An account has €90 on Monday evening. On Tuesday €40 comes in and €15 goes out, and on Wednesday nothing happens. What does the table of daily balances have for Wednesday?"
+choices = [
+  { text = "No row" },
+  { text = "A row with €0" },
+  { text = "A row with €115", right = true },
+  { text = "Two rows, with €40 and €15" },
+]
+why = "One row is one account on one evening, also when nothing happened. The balance is still Tuesday's: 90 + 40 − 15 = 115. The €40 and the €15 are entries."
+part = "design-bank-balances#data-model"
+
+[[questions]]
+question = "The total of all balances agrees with the core system to the cent. What does that say about each single account?"
+choices = [
+  { text = "Each one is right too" },
+  { text = "At most one of them is wrong" },
+  { text = "The wrong ones are off by less than a cent" },
+  { text = "Nothing certain, as two mistakes can cancel each other out", right = true },
+]
+why = "One account can be €75 too high and another €75 too low, and the total is still right. That is why every account is compared, and not only the total."
+part = "design-bank-balances#quality-and-operations"
+
+[[questions]]
+question = "Each night you read the entries first and the balances two minutes later. One night the balances are €300 lower than the entries say, the next €80 higher. What do you change first?"
+choices = [
+  { text = "Read both in one transaction that sees a single moment", right = true },
+  { text = "Read the balances first, and the entries after them" },
+  { text = "Allow a gap of up to €500" },
+  { text = "Round both to whole euros" },
+]
+why = "Payments go on between the two reads, so the gap is different each time. Another order has the same two moments. Read as of one moment, the two should agree, and a gap that is left is a real one."
+part = "design-bank-balances#do-the-entries-and-the-balance-agree"
+
+[[questions]]
+question = "Three accounts: €200 with two holders, €500 with one, €100 with three. Somebody joins them to their holders and adds up the balances. What comes out?"
+choices = [
+  { text = "€800" },
+  { text = "€1,200", right = true },
+  { text = "€1,600" },
+  { text = "€4,800" },
+]
+why = "The join repeats each balance for each holder: 2 × 200 + 1 × 500 + 3 × 100 = 1,200. The accounts hold €800."
+part = "design-bank-balances#joint-accounts-counted-once"
+
+[[questions]]
+question = "Account 77 had €310 on the evening of 14 May. On 20 May an entry of +€60 is booked that counts for 14 May. What is the balance of 14 May, as known on 16 May?"
+choices = [
+  { text = "€250" },
+  { text = "€310", right = true },
+  { text = "€370" },
+  { text = "None, as that version was replaced" },
+]
+why = "On 16 May nobody knew of the €60. The first version stays, with €310. As known on 20 May, the balance of 14 May is €370."
+part = "design-bank-balances#a-correction-to-a-closed-day"

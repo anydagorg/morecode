@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"say": "Monday, 10:05. One change is here, so there is one version. It holds **until now**.", "picture": {"kind": "records", "cols": ["pos", "status", "total", "from", "to"], "rows": [["904", "placed", "€40", "10:02", "now"], ["…", "…", "…", "…", "…"], ["…", "…", "…", "…", "…"]], "marks": {"0": "now"}}},
+    {"say": "Say that 915 arrives **before 907**. The first version ends when the next one starts: at 15:10.", "picture": {"kind": "records", "cols": ["pos", "status", "total", "from", "to"], "rows": [["904", "placed", "€40", "10:02", "15:10"], ["915", "shipped", "€25", "15:10", "now"], ["…", "…", "…", "…", "…"]], "marks": {"1": "now"}}},
+    {"say": "For a while the history is wrong: it says that the order was worth **€40 when it shipped**.", "picture": {"kind": "records", "cols": ["pos", "status", "total", "from", "to"], "rows": [["904", "placed", "€40", "10:02", "15:10"], ["915", "shipped", "€25", "15:10", "now"], ["…", "…", "…", "…", "…"]], "marks": {"0": "now"}}},
+    {"say": "907 arrives and **takes its place** between the two. The ends are worked out again from the changes.", "picture": {"kind": "records", "cols": ["pos", "status", "total", "from", "to"], "rows": [["904", "placed", "€40", "10:02", "10:09"], ["907", "placed", "€25", "10:09", "15:10"], ["915", "shipped", "€25", "15:10", "now"]], "marks": {"1": "now"}}},
+    {"say": "Now it is right, and nobody repaired a row. At noon the order was **placed, and worth €25**.", "picture": {"kind": "records", "cols": ["pos", "status", "total", "from", "to"], "rows": [["904", "placed", "€40", "10:02", "10:09"], ["907", "placed", "€25", "10:09", "15:10"], ["915", "shipped", "€25", "15:10", "now"]], "marks": {"0": "done", "1": "done", "2": "done"}}}
+  ]
+}

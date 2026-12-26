@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"say": "00:40:00. The load reads the **entries** of Jonas's account. Added up, they make €325.", "picture": {"kind": "records", "cols": ["account 6043", "in the bank", "we read"], "rows": [["its entries", "€325", "€325"], ["its balance", "€325", "…"]], "marks": {"0": "now"}}},
+    {"say": "00:40:10. Jonas **pays €60**. In the bank, the entry and the balance change together.", "picture": {"kind": "records", "cols": ["account 6043", "in the bank", "we read"], "rows": [["its entries", "€265", "€325"], ["its balance", "€265", "…"]]}},
+    {"say": "00:40:20. Now the load reads the **balance**: €265. We are €60 apart, and nobody made a mistake.", "picture": {"kind": "records", "cols": ["account 6043", "in the bank", "we read"], "rows": [["its entries", "€265", "€325"], ["its balance", "€265", "€265"]], "marks": {"1": "now"}}},
+    {"say": "So do both reads in **one transaction**, which sees the bank as it was at 00:40:00.", "picture": {"kind": "records", "cols": ["account 6043", "in the bank", "we read"], "rows": [["its entries", "€265", "€325"], ["its balance", "€265", "€325"]], "marks": {"0": "now", "1": "now"}}},
+    {"say": "Our two numbers **belong to the same moment**. The €60 come with the next load.", "picture": {"kind": "records", "cols": ["account 6043", "in the bank", "we read"], "rows": [["its entries", "€265", "€325"], ["its balance", "€265", "€325"]], "marks": {"0": "done", "1": "done"}}}
+  ]
+}

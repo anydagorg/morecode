@@ -1,0 +1,7 @@
+{
+  "caption": "Wednesday, 02:00. One order of Monday is here and not in the shop: its delete never arrived.",
+  "columns": [
+    {"title": "Each night: count both sides", "pictures": [{"kind": "records", "cols": ["placed on", "shop", "here", "gap"], "rows": [["Sun 22", "32,000", "32,000", "0"], ["Mon 23", "40,000", "40,001", "+1"], ["Tue 24", "44,000", "44,000", "0"]], "marks": {"0": "done", "1": "now", "2": "done"}}]},
+    {"title": "All day: how far behind", "pictures": [{"kind": "records", "cols": ["watched", "now", "alert at"], "rows": [["reader behind", "2 s", "2 min"], ["newest change", "4 min", "10 min"], ["log kept", "0.1 GB", "10 GB"]], "marks": {"0": "done", "1": "done", "2": "done"}}]}
+  ]
+}
