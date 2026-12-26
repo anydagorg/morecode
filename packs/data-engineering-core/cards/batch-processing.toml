@@ -1,0 +1,61 @@
+# Batch processing deck: 5 cards for each lesson, in the order of the lessons.
+
+[[cards]]
+id = "data-spark-steps"
+part = "mapreduce-to-spark"
+question = "Three machines count the words of many reviews with MapReduce. What happens in map, in shuffle and in reduce?"
+answer = "**Map**: each machine notes a 1 for every word of its own reviews. **Shuffle**: all the notes about one word go to the same machine, picked by a hash of the word. **Reduce**: each machine adds up the ones of its words."
+
+[[cards]]
+id = "data-spark-memory"
+part = "mapreduce-to-spark"
+question = "A question needs two shuffles. What does Spark do between them that MapReduce doesn't, and does Spark use no disk at all?"
+answer = "MapReduce needs two jobs, and the first writes its result to HDFS for the second to read. Spark runs one job and hands the rows on in memory. It still uses disks: each shuffle writes files to the local disks, and a task that runs out of memory spills."
+
+[[cards]]
+id = "data-spark-lazy"
+part = "mapreduce-to-spark"
+question = "What does it mean that Spark is lazy, and what is gained by it?"
+answer = "Transformations such as `where` or `groupBy` only add a step to a plan. Work starts at an action, such as `collect()` or writing a table. As Spark knows all the steps by then, it can filter early and read only the columns it needs."
+
+[[cards]]
+id = "data-spark-parts"
+part = "mapreduce-to-spark"
+question = "In Spark, what are the driver, an executor, a job, a stage and a task?"
+answer = "The **driver** runs the program, plans the work and hands it out. An **executor** is a process on a worker machine that runs tasks. An action starts a **job**. Shuffles cut a job into **stages**. A **task** is the work of a stage on one partition, done by one core."
+
+[[cards]]
+id = "data-spark-lost"
+part = "mapreduce-to-spark"
+question = "A worker machine dies in the middle of a Spark job. What is lost, and how does the job get it back?"
+answer = "Its running tasks, its cached partitions and the shuffle files on its disk are lost. The driver knows the lineage: which input and which steps made each partition. So other machines run just those tasks again. The input has to be there still. If the driver dies, the job is lost."
+
+[[cards]]
+id = "data-shuffle-wide"
+part = "partitions-and-shuffles"
+question = "What is the difference between a narrow and a wide operation? Name two of each."
+answer = "**Narrow**: each new partition comes from one old one, so no rows have to move, as in `where` and `select`. **Wide**: a new partition can need rows from many old ones, which takes a shuffle, as in `groupBy` and `orderBy`. In Spark, a new stage begins after each shuffle."
+
+[[cards]]
+id = "data-shuffle-partial"
+part = "partitions-and-shuffles"
+question = "How do partial sums make a shuffle smaller, and when do they hardly help?"
+answer = "Each task adds up its own rows first and sends one row for each key it has seen, not one for each input row. That saves a lot when there are few different keys. With so many keys that a task seldom sees one twice, it still sends nearly as many rows as it read."
+
+[[cards]]
+id = "data-shuffle-count"
+part = "partitions-and-shuffles"
+question = "1.6 TB go through a shuffle, and a task has 2 GB of memory. How do you choose the number of partitions, and what does Spark use if you don't?"
+answer = "Divide the data by a size that fits well into a task's memory: 1.6 TB ÷ 200 MB = 8,000 partitions. Without a choice, Spark SQL makes 200, so 8 GB each, far too much here. When unsure, take a few too many: adaptive execution can merge small ones."
+
+[[cards]]
+id = "data-shuffle-spill"
+part = "partitions-and-shuffles"
+question = "What is a spill in Spark, what does it cost, and what do you try first against it?"
+answer = "A task's data doesn't fit into its memory, so it writes sorted pieces to the local disk and merges them later. The answer stays right, but the data is written and read once more. First try more partitions, so that each is smaller. Then give each task more memory."
+
+[[cards]]
+id = "data-shuffle-plan"
+part = "partitions-and-shuffles"
+question = "How do you find the shuffles of a Spark query before you run it?"
+answer = "Print its plan with `EXPLAIN` or `.explain()`, and read it from the bottom up. Each `Exchange hashpartitioning(key, n)` is a shuffle by that key into n partitions. In a count or a sum there is a `HashAggregate` below it, for the partial results, and one above it, for the totals."
