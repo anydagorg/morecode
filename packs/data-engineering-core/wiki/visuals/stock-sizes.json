@@ -1,0 +1,6 @@
+{
+  "caption": "Rows kept for 1,000 days, if 200,000 of them change each day.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "A row for every evening", "value": 2015000000, "text": "2.0 billion rows", "icon": "table"}, {"name": "100 days of evenings, and ranges before them", "value": 383515000, "text": "0.4 billion rows", "icon": "table", "mark": "now"}, {"name": "Ranges for all 1,000 days", "value": 202015000, "text": "0.2 billion rows", "icon": "table"}]}]}
+  ]
+}

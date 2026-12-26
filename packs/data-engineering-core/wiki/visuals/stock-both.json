@@ -1,0 +1,6 @@
+{
+  "caption": "Rows to read for the stock of every product in every place, after 1,000 days.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "Now, from the movements alone", "value": 500000000, "text": "500M rows", "icon": "file"}, {"name": "Now, from last evening and today's movements", "value": 2515000, "text": "up to 2.5M rows", "icon": "table", "mark": "now"}, {"name": "On one past evening, from its snapshot", "value": 2015000, "text": "2.0M rows", "icon": "table", "mark": "now"}]}]}
+  ]
+}

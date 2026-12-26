@@ -1,0 +1,7 @@
+{
+  "caption": "Pads in Lisbon. Three movements lead from Wednesday evening to Thursday evening: 12 − 5 − 4 − 3 = 0.",
+  "columns": [
+    {"title": "stock_moves", "pictures": [{"kind": "records", "cols": ["Thursday", "what", "pieces"], "rows": [["10:15", "sold", "−5"], ["13:05", "sold", "−4"], ["17:42", "sold", "−3"]]}], "note": "A row for each movement. The last one is receipt 417."},
+    {"title": "stock_evenings", "pictures": [{"kind": "records", "cols": ["evening", "product", "left"], "rows": [["Wed 11 Nov", "pad", "12"], ["Thu 12 Nov", "pad", "0"]], "marks": {"1": "now"}}], "note": "A row for each product, place and evening, even with none left."}
+  ]
+}

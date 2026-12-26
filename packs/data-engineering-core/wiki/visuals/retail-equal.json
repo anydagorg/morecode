@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"say": "On Sunday morning three days are loaded. Before Ghent's file, **both tables agree** on each of them.", "picture": {"kind": "records", "cols": ["day", "lines", "summary"], "rows": [["Thu 12 Nov", "€1,498,125", "€1,498,125"], ["Fri 13 Nov", "€1,612,400", "€1,612,400"], ["Sat 14 Nov", "€1,905,700", "€1,905,700"]], "marks": {"0": "done", "1": "done", "2": "done"}}},
+    {"say": "Now the late file goes into the lines only. **Thursday has two totals**, €1,875 apart.", "picture": {"kind": "records", "cols": ["day", "lines", "summary"], "rows": [["Thu 12 Nov", "€1,500,000", "€1,498,125"], ["Fri 13 Nov", "€1,612,400", "€1,612,400"], ["Sat 14 Nov", "€1,905,700", "€1,905,700"]], "marks": {"0": "now"}}},
+    {"say": "So whatever rewrites a day of lines **builds that day's summaries too**, from the new lines.", "picture": {"kind": "records", "cols": ["day", "lines", "summary"], "rows": [["Thu 12 Nov", "€1,500,000", "€1,500,000"], ["Fri 13 Nov", "€1,612,400", "€1,612,400"], ["Sat 14 Nov", "€1,905,700", "€1,905,700"]], "marks": {"0": "now"}}},
+    {"say": "A check compares the two for **each day**, every night. A day that differs is built again.", "picture": {"kind": "records", "cols": ["day", "lines", "summary"], "rows": [["Thu 12 Nov", "€1,500,000", "€1,500,000"], ["Fri 13 Nov", "€1,612,400", "€1,612,400"], ["Sat 14 Nov", "€1,905,700", "€1,905,700"]], "marks": {"0": "done", "1": "done", "2": "done"}}}
+  ]
+}
