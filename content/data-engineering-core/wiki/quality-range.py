@@ -42,13 +42,14 @@ for id, count in (("n32", FIRST), ("n40", WHOLE)):
     s.wire(f"{id}_line", id, "sun", plain=True, points=[(x(count, WIDE), 56), (x(count, WIDE), 248)], narrow={"points": [(x(count, SLIM), 106), (x(count, SLIM), 318)]})
 
 
-def show(say, loaded, line="n32", band=None, **drawn):
-    now = [line, f"{line}_line"] + ([f"{band}_band"] if band else [])
-    step(say, s.draw(values={"day": f"{loaded:,} orders"}, now=now, hidden=[f"{other}_line" for other in ("n32", "n40") if other != line], **drawn))
+def show(say, loaded, line="n32", band=None, wrong=False, **drawn):
+    marker = [line, f"{line}_line"]
+    now = ([] if wrong else marker) + ([f"{band}_band"] if band else [])
+    step(say, s.draw(values={"day": f"{loaded:,} orders"}, now=now, bad=marker if wrong else None, hidden=[f"{other}_line" for other in ("n32", "n40") if other != line], **drawn))
 
 
 show("The run has loaded **32,000** orders for Monday 9 November. Is that all of them?", FIRST)
 show("One range for **any day** has to fit a quiet Sunday and a busy Tuesday. 32,000 is inside, so it passes.", FIRST, band="all")
-show("The range for **Mondays** begins at 36,000: 10% either side of the usual 40,000. Now 32,000 stands out.", FIRST, band="mon", bad="mon")
+show("The range for **Mondays** begins at 36,000, 10% under the usual 40,000. So 32,000 stands out.", FIRST, band="mon", wrong=True)
 show("A **Sunday** with 32,000 is normal. So compare a day with the same day of other weeks.", FIRST, band="sun")
 show("Someone looks: one of the day's 5 files was not loaded. With it, Monday has **40,000**.", WHOLE, line="n40", band="mon", done="mon")

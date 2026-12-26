@@ -47,8 +47,8 @@ def show(say, nights, **drawn):
     step(say, s.draw(values={f"d{i}": ENDS[i] for i in range(nights)}, hidden=[f"run{i}" for i in range(nights, len(NIGHTS))], now=f"run{nights - 1}" if not drawn else None, **drawn))
 
 
-show("A new step ranks products by **all** their clicks since 7 December. The first run is ready at 02:40, as ever.", 1)
-show("Every night has one more day of clicks, and takes 4 minutes longer. After 11 nights the run takes **twice as long**.", 2)
+show("A new step ranks products by **all** clicks since 7 December. The first run ends at 02:40, as ever.", 1)
+show("Each night has one more day to read: 4 minutes more. After 11 nights the run takes **twice as long**.", 2)
 show("In January it is ready at 05:16. Nobody notices, as the reports are there when people come in.", 3)
 show("On 11 February it is ready at 07:04. That is after the **team's target** of 07:00.", 4)
 show("On 26 February it misses **08:00**, and people wait. No task failed on any of these nights.", 5, bad="run4")

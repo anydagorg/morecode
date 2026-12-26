@@ -65,7 +65,7 @@ A run rarely becomes late in one night. This one gave ten weeks of notice, and n
 >
 > - The 4 minutes for a day of clicks are an assumption. 84 minutes on 18 December are 40 + 11 × 4.
 > - Keep the time of each step, and not only of the whole run. Otherwise you know that it is slower, but not what is.
-> - Airflow 3 removed the old SLA setting. Since 3.1 it has **deadline alerts**, still marked as experimental: a time after a point such as the start of the run, and what to do when it isn't done by then.
+> - Airflow 3 removed the old SLA setting. Since 3.1 it has **deadline alerts**, still marked as experimental: a time counted from a point such as when the run was queued, and what to do when the run isn't done by then.
 
 ## A promise, and a tighter target
 

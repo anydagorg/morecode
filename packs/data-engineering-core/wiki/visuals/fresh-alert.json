@@ -1,7 +1,7 @@
 {
   "caption": "The courier's file is missing, in two alerts. One sends you searching, and the other tells you what to do.",
   "columns": [
-    {"title": "An alert that a task sends", "pictures": [{"kind": "records", "cols": ["question", "it says"], "rows": [["what", "task 3 failed"], ["who waits", "not said"], ["until", "not said"], ["first step", "not said"], ["owner", "not said"]], "marks": {"1": "bad", "2": "bad", "3": "bad", "4": "bad"}}], "note": "You open the logs and start to look."},
-    {"title": "An alert written for a person", "pictures": [{"kind": "records", "cols": ["question", "it says"], "rows": [["what", "courier's file missing"], ["who waits", "4 reports"], ["until", "08:00 today"], ["first step", "ask the courier"], ["owner", "deliveries team"]], "marks": {"0": "done", "1": "done", "2": "done", "3": "done", "4": "done"}}], "note": "You call the courier."}
+    {"title": "An alert that a task sends", "pictures": [{"kind": "records", "cols": ["question", "it says"], "rows": [["what", "task 3 failed"], ["who waits", "not said"], ["until", "not said"], ["first step", "not said"], ["owner", "not said"]]}], "note": "You open the logs and start to look."},
+    {"title": "An alert written for a person", "pictures": [{"kind": "records", "cols": ["question", "it says"], "rows": [["what", "courier's file missing"], ["who waits", "4 reports"], ["until", "08:00 today"], ["first step", "ask the courier"], ["owner", "deliveries team"]]}], "note": "You call the courier."}
   ]
 }

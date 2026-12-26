@@ -2,15 +2,15 @@
 
 from visuals import at, go, scene, step
 
-s = scene(wide=(680, 262), narrow=(340, 404))
-s.part("run", "server", at(60, 62, badge=(0, -48)), at(60, 52, badge=(76, -18)), name="Nightly run")
-s.part("aside", "block", at(244, 62, size=(150, 56)), at(250, 52, size=(140, 56)), name="staging")
-s.part("check", "shield", at(420, 62, badge=(0, -48)), at(250, 162, badge=(0, -46)), name="Checks")
+s = scene(wide=(680, 284), narrow=(340, 400))
+s.part("run", "server", at(60, 62, badge=(0, -48)), at(60, 62, badge=(4, -48)), name="Nightly run")
+s.part("aside", "block", at(244, 62, size=(150, 56)), at(250, 62, size=(140, 56)), name="staging")
+s.part("check", "shield", at(420, 62, badge=(0, -48)), at(250, 162, badge=(48, -36)), name="Checks")
 s.part("table", "block", at(594, 62, size=(150, 56)), at(80, 162, size=(140, 56)), name="orders")
-s.part("report", "browser", at(594, 192, value=(0, 62)), at(80, 304, value=(0, 62)), name="Report")
+s.part("report", "browser", at(594, 192, value=(0, 74)), at(80, 304, value=(0, 74)), name="Report")
 s.part("watch", "clock", at(244, 192, badge=(0, -44)), at(250, 304, badge=(0, -46)), name="Monitor")
-s.wire("load", "run", "aside", points=[(96, 62), (162, 62)], narrow={"points": [(96, 52), (173, 52)]})
-s.wire("test", "aside", "check", points=[(326, 62), (384, 62)], narrow={"points": [(250, 87), (250, 104)]})
+s.wire("load", "run", "aside", points=[(96, 62), (162, 62)], narrow={"points": [(96, 62), (173, 62)]})
+s.wire("test", "aside", "check", points=[(326, 62), (384, 62)], narrow={"points": [(250, 97), (250, 118)]})
 s.wire("publish", "check", "table", points=[(456, 62), (512, 62)], narrow={"points": [(212, 162), (157, 162)]})
 s.wire("read", "table", "report", points=[(594, 97), (594, 150)], narrow={"points": [(80, 197), (80, 262)]})
 s.wire("ask", "watch", "report", label="how old?", points=[(280, 192), (548, 192)], narrow={"points": [(214, 304), (126, 304)], "label_at": (136, 292)})

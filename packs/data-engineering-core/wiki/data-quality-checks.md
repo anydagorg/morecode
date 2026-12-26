@@ -31,7 +31,7 @@ Each question finds a fault that the others pass over. On Friday, order 7106 is 
 >
 > - In dbt, a test is a query for the rows that break a rule. `unique`, `not_null`, `accepted_values` and `relationships` come built in. The last one finds an order like 7105, whose warehouse isn't in the list.
 > - An order like 7105 is called an **orphan**. Many warehouses let you declare a foreign key but don't enforce it, so the check is yours to make.
-> - Compare sums too, such as the day's revenue here and in the shop. The number of rows can agree while an amount is wrong.
+> - Compare sums too, such as the day's revenue here and in the shop. The number of rows can agree while an amount is wrong. The shops' tills count for themselves, which makes [such a check](wiki:design-retail-sales#quality-and-operations) easy.
 > - A total can be valid and still false: €21 instead of €12 passes every check on this page that doesn't look at the order's lines.
 
 ## Check before you publish

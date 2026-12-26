@@ -33,5 +33,5 @@ def cells(order, total, place, came):
 
 still(
     "Six orders of Thursday 5 November, as the warehouse has them on Sunday. Each should have come once, on Friday.",
-    column(records(["order", "total", "from", "came", "fault"], [[*cells(*row), what] for row, what in zip(ROWS, faults)], focus="fault", bad=[i for i, what in enumerate(faults) if what])),
+    column(records(["order", "total", "from", "came", "fault"], [[*cells(*row), what] for row, what in zip(ROWS, faults)], focus="fault", now=[i for i, what in enumerate(faults) if what])),
 )

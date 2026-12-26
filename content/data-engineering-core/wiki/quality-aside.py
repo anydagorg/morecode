@@ -12,12 +12,12 @@ SAID, LINES = 2_400, 24  # order 7203
 assert SAID / 100 == LINES
 assert BAD * EACH * 100 - BAD * EACH == 61_875  # what the wrong totals would add to a day of €1,000,000
 
-s = scene(wide=(680, 270), narrow=(340, 372))
+s = scene(wide=(680, 290), narrow=(340, 372))
 s.part("day", "block", at(94, 62, size=(160, 60)), at(84, 44, size=(152, 60)), name="Monday's orders")
 s.part("check", "shield", at(318, 62, badge=(0, -48)), at(262, 44, badge=(-52, -26)), name="Check")
 s.part("orders", "block", at(566, 62, size=(190, 60)), at(84, 172, size=(152, 60)), name="orders")
 s.part("aside", "block", at(318, 214, size=(200, 60)), at(256, 172, size=(152, 60)), name="orders_set_aside")
-s.part("report", "browser", at(566, 194, value=(0, 62)), at(84, 282, value=(0, 62)), name="Report")
+s.part("report", "browser", at(566, 194, value=(0, 74)), at(84, 282, value=(0, 74)), name="Report")
 s.part("fix", "person", at(94, 200, badge=(0, -46)), at(256, 288, badge=(0, -46)), name="Engineer")
 s.wire("in", "day", "check", points=[(181, 62), (282, 62)], narrow={"points": [(166, 44), (228, 44)]})
 s.wire("good", "check", "orders", points=[(354, 62), (464, 62)], narrow={"points": [(228, 60), (200, 60), (200, 100), (84, 100), (84, 135)]})

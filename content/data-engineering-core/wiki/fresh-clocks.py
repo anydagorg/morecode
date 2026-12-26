@@ -26,13 +26,13 @@ s.part("h1", "none", at(330, 12), at(86, 12), name="Last load")
 s.part("h2", "none", at(560, 12), at(254, 12), name="Newest delivery")
 badges = {}
 for i, (id, name, note, load, event) in enumerate(MORNINGS):
-    y, slim = 66 + i * 74, 48 + i * 98
+    y, slim = 66 + i * 74, 46 + i * 100
     s.part(id, "none", at(100, y - 9), at(170, slim), name=name, note=note)
     for kind, minutes, limit, wide, narrow in (("l", load, LIMITS[0], 330, 86), ("e", event, LIMITS[1], 560, 254)):
-        s.part(f"{id}{kind}", "block", at(wide, y, size=(200, 54), badge=(76, -27)), at(narrow, slim + 52, size=(156, 44), badge=(50, 0)), name=age(minutes))
+        s.part(f"{id}{kind}", "block", at(wide, y, size=(200, 54), badge=(0, 13)), at(narrow, slim + 52, size=(156, 50), badge=(0, 12)), name=age(minutes))
         badges[f"{id}{kind}"] = ("fresh", "done") if minutes <= limit else ("old", "bad")
 
 still(
-    "How old is the table of deliveries at 07:00? Three mornings, by two clocks: when we last loaded, and when the last parcel arrived.",
+    "The table of deliveries at 07:00 on three mornings: hours since the last load, and since the last parcel arrived.",
     column(s.draw(badges=badges)),
 )
