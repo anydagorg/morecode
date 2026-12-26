@@ -53,7 +53,7 @@ Write each feature down once, and let that one definition fill two stores. Each 
 
 > **More detail.**
 >
-> - A definition has a name, an owner, the query, how old a value may be, and what an empty one means. The list of them is a catalog: before you build a feature, look whether it is there.
+> - A definition has a name, an owner, the query, how old a value may be, and what an empty one means. The list of them is a [catalog](wiki:catalog-and-lineage): before you build a feature, look whether it is there.
 > - A changed definition is a new feature with a new name, such as `orders_90d_v2`. A model must go on getting what it learned with.
 > - Values from a stream go into a table of the same form, with a row for each new number.
 > - A feature about products or shops has a table of its own, with the product or the shop as its key.
