@@ -34,6 +34,9 @@ Data engineering takes the data a company makes and brings it to the people who 
 > - 100 million rows × 20 columns × 8 bytes = 16 billion bytes. One column is 800 MB.
 > - Real values are not all 8 bytes long. An average is enough to compare two designs, as in [back-of-the-envelope estimation](wiki:back-of-the-envelope).
 
-## What this lesson covers
+## What these lessons cover
 
+- [What a data engineer builds](wiki:data-engineer-role): the stages data goes through, who does what, and what makes a pipeline good.
+- [Transactions vs analytics](wiki:transactions-vs-analytics): why the app's database is not the place for every question.
 - [Row vs column storage](wiki:row-vs-column-storage): why a sum over millions of rows wants another kind of store than a checkout.
+- [ETL vs ELT](wiki:etl-vs-elt): transform the data before it reaches the warehouse, or inside it.

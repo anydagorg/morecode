@@ -11,7 +11,7 @@ assert days == 4 and [day.strftime("%a") for _, day in STAGES] == ["Mon", "Tue",
 TOTAL = "days"
 CELLS = ["order", *(name for name, _ in STAGES), TOTAL]
 s = scene(wide=(680, 206), narrow=(340, 330))
-s.part("shop", "database", at(340, 40, badge=(104, -8)), at(170, 40, badge=(100, -8)), name="Shop's orders")
+s.part("shop", "database", at(340, 40, badge=(104, -8)), at(170, 40, badge=(100, -8)), name="Shop and courier")
 for i, name in enumerate(CELLS):
     x, slim_x, slim_y = 60 + i * 112, 84 + i % 2 * 172, 156 + i // 2 * 66
     s.part(name, "block", at(x, 172, size=(108, 56)), at(slim_x, slim_y, size=(148, 56)), name=name)

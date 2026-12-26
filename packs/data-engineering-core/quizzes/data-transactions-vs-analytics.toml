@@ -1,0 +1,57 @@
+title = "Transactions vs analytics"
+topic = "Foundations"
+
+[[questions]]
+question = "Which of these is transaction processing (OLTP)?"
+choices = [
+  { text = "Finding the ten products that sold best last year" },
+  { text = "Marking order 1042 as paid and taking two pens off the stock", right = true },
+  { text = "Comparing revenue by country for the last 36 months" },
+  { text = "Counting how many customers ordered more than once" },
+]
+why = "It reads and changes a few rows, found by their keys, while someone waits. The other three read very many rows to add up or count."
+part = "transactions-vs-analytics#two-kinds-of-work"
+
+[[questions]]
+question = "A month-end report only reads, yet checkouts on the same PostgreSQL database slow down while it runs. What is the likely reason?"
+choices = [
+  { text = "Reading a row locks it, so each checkout waits until the report ends" },
+  { text = "The report is in SQL, and a database runs one SQL query at a time" },
+  { text = "The report first copies every table, and checkouts wait for the copy" },
+  { text = "It uses the same disk, processor and memory, and takes much of them", right = true },
+]
+why = "In PostgreSQL reading does not block writing. The report slows the shop because it needs all the rows, and that uses the machine that the checkouts need too."
+part = "transactions-vs-analytics#a-report-can-slow-down-the-checkout"
+
+[[questions]]
+question = "Reports take a few seconds, use only the shop's own tables and need today's orders. Their one problem is that they slow the shop. What is the simplest fix?"
+choices = [
+  { text = "Run them on a read replica of the shop's database", right = true },
+  { text = "Load a warehouse once a night and run them there" },
+  { text = "Add an index to each column that a report adds up" },
+  { text = "Have the app write every order into a second database itself" },
+]
+why = "A replica takes the reports off the shop's disk, has today's orders a moment later, and needs no pipeline. A nightly load would miss today's orders."
+part = "transactions-vs-analytics#when-a-read-copy-is-enough"
+
+[[questions]]
+question = "A report must set each order beside what the courier charged for it, which only the courier's files say. Is a read replica of the shop's database enough?"
+choices = [
+  { text = "Yes, as long as the replica has a big enough server of its own" },
+  { text = "Yes, once the replica has an index on the order number" },
+  { text = "No: the charges are in no table of the shop, so they are not in its copy", right = true },
+  { text = "No: a replica is too far behind the shop to hold last month's orders" },
+]
+why = "A replica holds what the shop's database holds, and nothing from elsewhere. Data from two systems has to be brought together first, for example by a pipeline into a warehouse."
+part = "transactions-vs-analytics#when-a-read-copy-is-enough"
+
+[[questions]]
+question = "The same `SUM` over 100 million sales takes 16 s on the app's database and 1.6 s on one warehouse machine. It needs 2 of 20 equal columns. Why the difference?"
+choices = [
+  { text = "The warehouse has worked out the answer in advance" },
+  { text = "The warehouse reads only those 2 columns, a tenth of the bytes", right = true },
+  { text = "The warehouse skips 90 of every 100 rows" },
+  { text = "The app's database can't add numbers without locking the table" },
+]
+why = "A column store keeps each column apart, so it reads 2 columns of 20: 1.6 GB in place of 16. The app's database keeps whole rows and reads them all."
+part = "transactions-vs-analytics#the-same-question-on-both"

@@ -325,6 +325,12 @@ section teaches. `dimensional-modeling.md` introduces what is new:
 | The run | every night at 02:00, by `updated_at` |
 | Payments, behind an API | 40,000 a day, 100 a page, 60 calls a minute |
 | The database's log | 2 GB an hour, for all its tables; 60 GB of disk free |
+| An average order | €25 of goods, so a day of 40,000 makes €1,000,000; delivery is not revenue |
+| Writing rows | 10 ms a statement and 10 µs a row |
+| `products` | 5,000 rows, written from 5 files |
+| A day, in a report | cut at midnight in `Europe/Berlin` |
+| The backfill | vouchers counted as revenue from 5 August to 2 November 2026: 90 days of 4 minutes, 3 at a time, beside tonight's run |
+| Orders in the examples | 5101–5105 for loading, 5201–5207 for transforming |
 
 **Batch processing goes on with Quillby**, and with a year of the clicks on its products.
 `batch-processing.md` introduces them and the cluster. These numbers are assumptions too:

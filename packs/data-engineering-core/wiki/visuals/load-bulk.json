@@ -1,0 +1,6 @@
+{
+  "caption": "Time to write 100,000 sales, if a statement costs 10 ms and each row in it 10 µs more.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "1 row per statement", "value": 1001.0, "text": "17 minutes", "mark": "bad"}, {"name": "1,000 rows per statement", "value": 2.0, "text": "2 seconds"}, {"name": "all in one load", "value": 1.01, "text": "1 second", "mark": "done"}]}]}
+  ]
+}

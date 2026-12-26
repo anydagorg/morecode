@@ -1,0 +1,7 @@
+{
+  "caption": "Two costs that fell: keeping the raw data, and having many machines for a short time.",
+  "columns": [
+    {"title": "Keeping everything", "pictures": [{"kind": "scene", "wide": {"width": 320, "height": 148, "places": {"table": {"x": 48, "y": 56, "badge": {"x": 46, "y": -24}}, "price": {"x": 215, "y": 52, "badge": {"x": 14, "y": 0}}}, "routes": {}}, "parts": [{"id": "table", "icon": "table", "name": "16 GB", "note": "raw sales"}, {"id": "price", "icon": "none", "name": "$0.34", "note": "a month to keep", "big": true}]}], "note": "At a list price of $0.023 a GiB a month."},
+    {"title": "Transforming it", "pictures": [{"kind": "bars", "bars": [{"name": "1 machine", "value": 8, "text": "ready 10:00", "icon": "server", "mark": "bad"}, {"name": "8 machines", "value": 1.0, "text": "ready 03:00", "icon": "server", "mark": "done"}]}], "note": "Say the job is 8 machine-hours. Both start at 02:00, and rented by use they cost about the same."}
+  ]
+}
