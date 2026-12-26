@@ -1,0 +1,57 @@
+title = "Grain and the star schema"
+topic = "Data modeling"
+
+[[questions]]
+question = "A taxi company wants tables for its rides. It has agreed that the process is \"a ride\". What do you settle next?"
+choices = [
+  { text = "Which columns the reports will need" },
+  { text = "Which numbers to add up, such as the fare" },
+  { text = "What one row of the fact table stands for", right = true },
+  { text = "Which dimensions to split into smaller tables" },
+]
+why = "The grain comes right after the process. Whether one row is a ride, a passenger or a day decides which dimensions and numbers fit, so choosing columns first is guessing."
+part = "grain-and-star-schema#four-steps-in-this-order"
+
+[[questions]]
+question = "To save space, a shop keeps only its revenue for each day and country. Which question can it no longer answer?"
+choices = [
+  { text = "Which product brought in the most in France last week", right = true },
+  { text = "Which country brought in the most last month" },
+  { text = "How revenue on Mondays compares with Sundays" },
+  { text = "How much Germany brought in this year" },
+]
+why = "The product is gone, and a total can't be split again. The other three only add up or compare rows of a day and a country."
+part = "grain-and-star-schema#the-finest-grain-answers-the-most"
+
+[[questions]]
+question = "An order has 4 products and one delivery fee of €5. Someone writes the fee on each of the 4 rows of `sales`. What does `SUM(delivery_fee)` give for this order?"
+choices = [
+  { text = "€5, as the four values are the same" },
+  { text = "€1.25, as the fee is shared by the rows" },
+  { text = "An error, as the rows have different products" },
+  { text = "€20, as the fee is counted on every row", right = true },
+]
+why = "The fee belongs to the order, and the rows are products. Repeated on 4 rows, €5 adds up to €20. Share it out over the rows, or keep it in a table with one row for each order."
+part = "grain-and-star-schema#one-grain-in-each-table"
+
+[[questions]]
+question = "In Quillby's star, a report shows the revenue by brand in 2026. The brand is a column of `product`. What does the query use each table for?"
+choices = [
+  { text = "`sales` for the brand, `product` for the revenue, `date` for the year" },
+  { text = "`product` for the brand, `date` for the year, `sales` for the revenue", right = true },
+  { text = "`sales` for all three, as it has a row for each sale" },
+  { text = "`product` for the brand and the revenue, `date` for the year" },
+]
+why = "Words to filter and split by come from dimensions: the brand from `product`, the year from `date`. The number to add up comes from the fact table."
+part = "grain-and-star-schema#a-question-is-filters-and-a-sum"
+
+[[questions]]
+question = "A category is renamed. There are 20 categories, 5,000 products and 100 million sales. Where are the most rows changed?"
+choices = [
+  { text = "In a snowflake, as it has the most tables" },
+  { text = "In a star, as the name is repeated for each product" },
+  { text = "In one wide table, as the name is in every sale", right = true },
+  { text = "The same in all three, as it is one name" },
+]
+why = "The wide table has the name in every sale of that category, which is about 5 million rows if the sales are spread evenly. The star changes about 250 products, and the snowflake one row."
+part = "grain-and-star-schema#star-snowflake-or-one-wide-table"

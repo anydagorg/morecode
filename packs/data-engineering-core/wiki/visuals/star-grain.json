@@ -1,0 +1,8 @@
+{
+  "caption": "Order 1042 at three grains. Only the finest still knows what was in it.",
+  "columns": [
+    {"title": "A row for each product in an order", "pictures": [{"kind": "records", "cols": ["order", "item", "€"], "rows": [["1042", "pen", "30"], ["1042", "ink", "8"], ["1042", "pad", "12"]], "marks": {"1": "now"}}], "note": "100M rows. By product, customer, order or day."},
+    {"title": "A row for each order", "pictures": [{"kind": "records", "cols": ["order", "€"], "rows": [["1042", "50"], ["1043", "18"], ["1044", "9"]]}], "note": "40M rows. No longer by product."},
+    {"title": "A row for each day", "pictures": [{"kind": "records", "cols": ["day", "€"], "rows": [["2 Nov", "1.0M"], ["3 Nov", "0.9M"], ["4 Nov", "1.1M"]]}], "note": "1,000 rows. By day, and by nothing else."}
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "caption": "Order 1042 is placed on 2 November and leaves Berlin on the 4th. Three kinds of table tell of it.",
+  "columns": [
+    {"title": "Transaction", "pictures": [{"kind": "records", "cols": ["day", "item", "sold"], "rows": [["2 Nov", "pen", "2"], ["2 Nov", "ink", "1"], ["2 Nov", "pad", "4"]]}], "note": "A row for each event, written once."},
+    {"title": "Periodic snapshot", "pictures": [{"kind": "records", "cols": ["day", "item", "stock"], "rows": [["2 Nov", "pen", "50"], ["3 Nov", "pen", "50"], ["4 Nov", "pen", "48"]], "marks": {"2": "now"}}], "note": "A row for each evening: stock. Two pens have left."},
+    {"title": "Accumulating snapshot", "pictures": [{"kind": "records", "cols": ["no.", "start", "sent"], "rows": [["1042", "2 Nov", "4 Nov"], ["1043", "2 Nov", "3 Nov"], ["1044", "2 Nov", "—"]], "marks": {"0": "now"}}], "note": "A row for each order, changed as it moves."}
+  ]
+}

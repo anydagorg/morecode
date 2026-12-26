@@ -1,0 +1,7 @@
+{
+  "caption": "No column to add up in either. You count the rows, or look for those with no sale.",
+  "columns": [
+    {"title": "Who came to a class", "pictures": [{"kind": "records", "cols": ["day", "class", "customer"], "rows": [["2 Nov", "lettering", "Ana"], ["2 Nov", "lettering", "Ben"], ["3 Nov", "drawing", "Ana"]]}], "note": "A row for each visit. Three rows, so three visits."},
+    {"title": "What was for sale", "pictures": [{"kind": "records", "cols": ["day", "for sale"], "rows": [["5 Nov", "pen"], ["5 Nov", "ink"], ["5 Nov", "pad"]], "marks": {"1": "bad"}, "notes": {"0": "sold", "1": "no sale", "2": "sold"}}], "note": "That day has no sale of ink. Only this table shows it could be bought."}
+  ]
+}

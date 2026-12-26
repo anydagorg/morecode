@@ -8,6 +8,11 @@ name = "Foundations"
 group = "Foundations"
 
 [[topics]]
+name = "Data modeling"
+after = ["Foundations"]
+group = "Data modeling"
+
+[[topics]]
 name = "Pipelines"
 group = "Pipelines"
 after = ["Foundations"]

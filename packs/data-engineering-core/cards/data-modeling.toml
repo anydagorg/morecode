@@ -1,0 +1,91 @@
+# Data modeling deck: 5 cards for each lesson, in the order of the lessons.
+
+[[cards]]
+id = "data-star-parts"
+part = "grain-and-star-schema"
+question = "What is a star schema?"
+answer = "One fact table with dimension tables around it. The fact table has the numbers of a process, such as quantity and revenue, and a key to each dimension. The dimensions have the words that describe a row: which product, which day, which customer."
+
+[[cards]]
+id = "data-star-steps"
+part = "grain-and-star-schema"
+question = "Which four steps design a star schema, and in what order?"
+answer = "1. Choose the process, such as sales. 2. Declare the grain: what one row is. 3. Choose the dimensions: what has a single value for such a row. 4. Choose the facts: the numbers measured for such a row. The grain comes before the columns because it decides which of them fit."
+
+[[cards]]
+id = "data-star-grain"
+part = "grain-and-star-schema"
+question = "What is the grain of a fact table, and why do you usually keep the finest one?"
+answer = "The grain is what one row stands for, such as one product in one order. Fine rows can be added up in any way later. A total can't be split again, so a table with one row for each day can't tell which product sold."
+
+[[cards]]
+id = "data-star-mixed-grain"
+part = "grain-and-star-schema"
+question = "A fact table has a row for each product in an order, and also a row with the order's total. What goes wrong, and how do you fix it?"
+answer = "A `SUM` counts the same money twice: three products for €50 and their total of €50 make €100. Keep one grain in each table: take the totals out, and work them out or store them in a table of their own."
+
+[[cards]]
+id = "data-star-shapes"
+part = "grain-and-star-schema"
+question = "How do a star, a snowflake and one wide table differ?"
+answer = "A star has one table for each dimension, so one join to each. A snowflake splits dimensions into more tables: each word is stored once, but questions need more joins. One wide table has the dimensions' columns in every row: no joins, but a changed word is changed in very many rows. A star is a good default."
+
+[[cards]]
+id = "data-fact-kinds"
+part = "fact-tables"
+question = "What are the three kinds of fact table, and what is one row in each?"
+answer = "Transaction: one row for each event, such as a sale. Periodic snapshot: one row for each thing at each regular point in time, such as a product's stock every evening. Accumulating snapshot: one row for each thing that goes through stages, such as an order, updated as it moves."
+
+[[cards]]
+id = "data-fact-progress"
+part = "fact-tables"
+question = "When does an accumulating snapshot fit, and what is unusual about loading it?"
+answer = "It fits work with a beginning, an end and known stages, such as an order that is placed, packed, sent and delivered. One row has a date for each stage, so times between stages are easy to compare. Unlike other fact tables, its rows are updated again and again, not only added."
+
+[[cards]]
+id = "data-fact-additive"
+part = "fact-tables"
+question = "What do additive, semi-additive and non-additive mean? Give an example of each."
+answer = "Additive: may be summed across every dimension, such as quantity sold. Semi-additive: across some and not others, mostly not over time, such as stock or an account's balance. Non-additive: across none, such as a percentage or a unit price."
+
+[[cards]]
+id = "data-fact-ratio"
+part = "fact-tables"
+question = "How do you store a profit margin in a fact table, and why?"
+answer = "Store its parts, revenue and cost. For any group of rows, add up both and then divide: (revenue − cost) / revenue. An average of stored percentages is wrong, as a €10 sale would count as much as a €90 one."
+
+[[cards]]
+id = "data-fact-none"
+part = "fact-tables"
+question = "What is a factless fact table? Name two uses."
+answer = "A fact table with keys and no number: the row itself is the fact, and you count rows. It can record events, such as who came to a class. It can also record what was possible, such as which products were for sale on a day. Leaving out those with a sale that day gives what did not sell."
+
+[[cards]]
+id = "data-dim-keys"
+part = "dimension-tables"
+question = "What is the difference between a surrogate key and a natural key?"
+answer = "A natural key comes from the source system, such as the shop's product code. A surrogate key is made by the warehouse and means nothing by itself. Fact tables join on the surrogate key, and the dimension keeps the natural key to look rows up by."
+
+[[cards]]
+id = "data-dim-surrogate"
+part = "dimension-tables"
+question = "Why not join facts to dimensions on the source system's own code?"
+answer = "The code is out of your hands: two systems can use the same one for different things, and a code can change or be used again. A surrogate key keeps such rows apart. It also allows several versions of one product. The cost is a lookup when facts are loaded."
+
+[[cards]]
+id = "data-dim-date"
+part = "dimension-tables"
+question = "Why have a date dimension, when a database already has date functions?"
+answer = "A function knows the weekday and the month, but not the company's holidays, sales weeks or fiscal year. The date dimension has one row for each day with all of that worked out, so every report uses the same meaning of \"Q4\"."
+
+[[cards]]
+id = "data-dim-roles-junk"
+part = "dimension-tables"
+question = "What are a role-playing, a junk and a degenerate dimension?"
+answer = "Role-playing: one dimension joined several times under different names, such as the date as placed date and sent date. Junk: a small table with the mixes of a few flags, so that the fact table needs one key. Degenerate: a number with no table of its own, such as the order number, kept in the fact table."
+
+[[cards]]
+id = "data-dim-unknown"
+part = "dimension-tables"
+question = "A sale has no known customer. What do you put in its customer key, and why?"
+answer = "The key of a special \"Unknown\" row in the customer dimension, often -1 or 0. With an empty key, an inner join would drop the sale, and the total by customer would be too low. With the row, totals agree and the report shows how much is unknown."
