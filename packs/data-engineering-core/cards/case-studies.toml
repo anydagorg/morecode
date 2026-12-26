@@ -1,0 +1,61 @@
+# Case studies deck: 5 cards for each design, in learning-path order.
+
+[[cards]]
+id = "data-retail-grain"
+part = "design-retail-sales"
+question = "Which grain do you choose for the sales of a chain of shops, and what do coarser ones lose?"
+answer = "One line of one receipt. A row for each receipt loses the product and the promotion. A row for each product, shop and day loses which things were bought together. Lines can be added up to both."
+
+[[cards]]
+id = "data-retail-unsold"
+part = "design-retail-sales"
+question = "How do you find the offers of a chain of shops that sold nothing?"
+answer = "Keep a second table of what was on offer: product, shop, promotion, first and last day. Take away each product and shop that has a sale in those days. The sales table alone can't tell, as a product that sold nothing has no row there."
+
+[[cards]]
+id = "data-retail-late-till"
+part = "design-retail-sales"
+question = "A till's file for Thursday arrives on Saturday. What do you do with it?"
+answer = "Keep it with Thursday's raw files, as the date on the receipts decides the day. Then build Thursday again from all its files, replacing its rows, and Thursday's summaries too. Because the day is replaced and not added to, a second run changes nothing."
+
+[[cards]]
+id = "data-retail-check"
+part = "design-retail-sales"
+question = "How do you check that every sale of a chain of shops reached the warehouse?"
+answer = "Each till sends its own total with its lines. Compare that total with what was loaded, till by till and day by day. Also compare the files that came with the list of tills that should have sent one, so that a silent till is noticed."
+
+[[cards]]
+id = "data-retail-summaries"
+part = "design-retail-sales"
+question = "When is a summary table worth having, and how does it stay equal to the detail?"
+answer = "When it leaves out most of the rows. By category, shop and day can be almost 40 times smaller, while by product, shop and day may save less than half. Build it only from the detail rows, a whole day at a time, each time that day is loaded or loaded again."
+
+[[cards]]
+id = "data-stock-two-tables"
+part = "design-inventory-snapshots"
+question = "Why keep both the movements and the daily snapshots of a stock?"
+answer = "Movements say why the stock changed, but must be added up from the start to say how much there is. A snapshot gives the stock of any evening at once, and can't explain it. The stock now is the last snapshot plus the movements since."
+
+[[cards]]
+id = "data-stock-days"
+part = "design-inventory-snapshots"
+question = "How do you get the average stock of a week for several warehouses together?"
+answer = "Add up the warehouses for each evening, then divide by all the evenings of the week, also those with no row. A plain `AVG` over the rows gives the average of one warehouse on one evening, and leaves out evenings with no row."
+
+[[cards]]
+id = "data-stock-road"
+part = "design-inventory-snapshots"
+question = "60 pads leave one warehouse on Wednesday and reach another on Saturday. How do you keep the total right in between?"
+answer = "Make \"on the road\" a place of its own. Leaving is two movements, −60 in the first warehouse and +60 on the road. Arriving is two more, −60 on the road and +60 in the second warehouse. All four add up to zero."
+
+[[cards]]
+id = "data-stock-ranges"
+part = "design-inventory-snapshots"
+question = "A daily stock snapshot has billions of rows, and few change from day to day. How do you store it smaller, and what does that cost?"
+answer = "Write a row only when the number changes, with the first and last day on which it was true. Any past day can still be answered. The cost is harder repairs: a late movement can split a range, and changes the ones after it. So keep recent days as full snapshots and only older ones as ranges."
+
+[[cards]]
+id = "data-stock-count"
+part = "design-inventory-snapshots"
+question = "People count 457 bottles on the shelf, and your tables say 460. No movement is late. What do you do?"
+answer = "Book a movement of −3 in the stock system, on the day of the count, marked as a count. It reaches your tables like any movement, the next snapshot says 457, and both agree. If you edit the snapshot instead, building it again brings 460 back."

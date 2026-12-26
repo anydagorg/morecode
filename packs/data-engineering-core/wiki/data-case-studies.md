@@ -1,0 +1,40 @@
++++
+title = "Case studies"
+topics = ["Case studies"]
+overview = "Whole data designs, from the questions people ask to the checks at night"
++++
+
+![The six steps of a data case study, from the requirements to the deep dives](visuals/studies-map.json)
+
+Each case study is one interview question: here is a business, design its data. They all take the same six steps, so after a few you only have to learn what is new in each.
+
+- **Try it first.** Take 45 minutes and a blank page before you read on.
+- **Say what one row is.** Do it aloud, before you name a tool or draw a column.
+- **Look for the bad day.** Ask what happens when data comes late, comes twice or doesn't agree.
+
+> **More detail.**
+>
+> - The case studies use what the other sections teach, and link back to them.
+> - They differ from those of [System design](wiki:case-studies), which build the app itself. Here the app exists, and the question is what its data can tell.
+> - Your design can differ from ours and still be right. Compare the reasons.
+
+## The shops in these designs
+
+![Quillby's web shop has 40,000 orders and €1.0M a day, and its 400 shops 100,000 receipts and €1.5M](visuals/studies-quillby.json)
+
+[Quillby](wiki:data-foundations#the-shop-in-these-lessons), the made-up web shop of the lessons, gets bigger here: it also has 400 shops in the towns of its 10 countries. The web shop's numbers stay as they were.
+
+- **A shop** has two tills and 250 receipts a day, with three lines each.
+- **The same products**: all 5,000, on the web and in every shop.
+- **The same week**: most examples are from 9 to 15 November 2026.
+
+> **More detail.**
+>
+> - 400 shops × 250 receipts × 3 lines = 300,000 lines a day. At €5 a line, that is €1.5M.
+> - Stock lies in the two warehouses, Berlin and Lyon, and in the stock rooms of the shops.
+> - Real shops are not all alike. Even numbers make the sums easy to follow.
+
+## The designs
+
+- [Design a retail sales warehouse](wiki:design-retail-sales): what one row is, what didn't sell, and a till that sends its day late.
+- [Design inventory snapshots](wiki:design-inventory-snapshots): a number that can't be added up over days, in rows that hardly change.

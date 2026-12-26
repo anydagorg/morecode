@@ -1,0 +1,7 @@
+{
+  "caption": "Gold ink in Lisbon for a week. One bottle is sold on Friday, and only then is there something new to write.",
+  "columns": [
+    {"title": "A row for each evening", "pictures": [{"kind": "records", "cols": ["evening", "left"], "rows": [["9 Nov", "6"], ["10 Nov", "6"], ["11 Nov", "6"], ["12 Nov", "6"], ["13 Nov", "5"], ["14 Nov", "5"], ["15 Nov", "5"]], "marks": {"4": "now"}}], "note": "7 rows, and 5 of them repeat the one before."},
+    {"title": "A row for each change", "pictures": [{"kind": "records", "cols": ["from", "to", "left"], "rows": [["9 Nov", "12 Nov", "6"], ["13 Nov", "15 Nov", "5"]], "marks": {"1": "now"}}], "note": "2 rows. Wednesday the 11th lies in the first."}
+  ]
+}

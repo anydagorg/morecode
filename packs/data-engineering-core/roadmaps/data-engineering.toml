@@ -26,3 +26,8 @@ after = ["Foundations"]
 name = "Streaming"
 group = "Streaming"
 after = ["Foundations"]
+
+[[topics]]
+name = "Case studies"
+group = "Case studies"
+after = ["Foundations"]
