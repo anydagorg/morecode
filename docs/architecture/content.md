@@ -1522,9 +1522,9 @@ A grid has:
 **A shade is where its number is between the two ends of the grid's scale**: paper for the least,
 ink for the most, so a weight between 0 and 1 is shaded as it is, and **a negative number is in the
 paler half**. When a filter's numbers go from -1 to 1 the scale is -1 to 1, 0 is the middle shade, and
--1 is paper: so the number is always written in the cell (`text`, up to 6 characters, with a real
-minus sign), and a `key` says what the ends are. A caption never leans on the shade alone for a
-value it talks about. A hidden cell (`null`) is hatched with a dashed edge, and is neither paper nor
+-1 is paper: so write the number in the cell (`text`, up to 6 characters, with a real minus sign;
+the helper does by default), and give the grid a `key` that says what the ends are. A caption
+never leans on the shade alone for a value it talks about. A hidden cell (`null`) is hatched with a dashed edge, and is neither paper nor
 a zero: a mask hides the words that come later, and an output not yet written is hidden until its
 step. A number is written in ink on the light half and in paper on the dark half, with a halo of
 the other, so that it reads on every shade in both themes. The scale of a grid stays the same from
@@ -1537,8 +1537,8 @@ without written numbers says only its size and names, so say in the caption what
 
 **Every step has the same grids**, with the same titles, names, sizes and keys, and the same signs;
 their numbers, shades, window and marks change. The grids fit a page 320 px wide, where they are one
-under the other: a cell is 40 px at most, or as much as its texts need, and no wider than the page leaves after the names of the
-rows; it must be wide enough for the longest number in it (7 px a character and 6 around) and the
+under the other: a cell is 40 px at most, or as much as its texts need, and no wider than the page
+leaves after the names of the rows; it must be wide enough for the longest number in it (7 px a character and 6 around) and the
 longest name of a column (7 and 4), the two ends of a key must fit under its bar, and the grids and
 the signs between them together are at most 720 px high. Side by side, on a page of 520 px or more,
 all the grids have one cell size, so a filter is smaller than its image; where that size would be too
