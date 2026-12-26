@@ -809,13 +809,22 @@ try {
     assert.ifError(done.error);
     assert.equal(done.status, 0, `morecode subjects: ${done.stderr}`);
     const subjects = JSON.parse(done.stdout);
+    // The subjects of the shipped packs of lessons, `packs/<subject>-core/`, in the order of the
+    // subjects: System design, then those that came after it.
+    const order = ["system-design", "data-engineering", "machine-learning"];
+    const lessons = readdirSync(join(repo, "packs"))
+      .map((name) => readFileSync(join(repo, "packs", name, "pack.toml"), "utf8"))
+      .map((manifest) => manifest.match(/^subject = "(.+)"$/m)[1])
+      .filter((id) => id !== "algorithms")
+      .sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    assert(!lessons.some((id) => !order.includes(id)), `a shipped subject not in ${order}`);
     assert.deepEqual(
       subjects.map(({ id }) => id),
-      ["algorithms", "system-design", "data-engineering"],
+      ["algorithms", ...lessons],
       "a shipped subject is not in a release build",
     );
     // Each has the topics and pages of its pack.
-    for (const id of ["system-design", "data-engineering"]) {
+    for (const id of lessons) {
       const pack = join(repo, `packs/${id}-core`);
       const path = readFileSync(join(pack, `roadmaps/${id}.toml`), "utf8");
       const subject = subjects.find((one) => one.id === id);
@@ -824,10 +833,16 @@ try {
       const pages = readdirSync(join(pack, "wiki")).filter((f) => f.endsWith(".md"));
       assert.equal(subject.pages, pages.length, id);
     }
-    for (const [id, first] of [
-      ["system-design", "foundations"],
-      ["data-engineering", "data-foundations"],
-    ]) {
+    for (const id of lessons) {
+      // The first page listed is the overview of the first topic of its path.
+      const path = readFileSync(join(repo, `packs/${id}-core/roadmaps/${id}.toml`), "utf8");
+      const topic = path.match(/^name = "(.+)"$/m)[1];
+      const first = readdirSync(join(repo, `packs/${id}-core/wiki`))
+        .filter((f) => f.endsWith(".md"))
+        .map((f) => [f.slice(0, -3), readFileSync(join(repo, `packs/${id}-core/wiki`, f), "utf8")])
+        .find(
+          ([, page]) => page.includes(`topics = ["${topic}"]`) && /^overview = /m.test(page),
+        )[0];
       const written = (folder, end) =>
         readdirSync(join(repo, `packs/${id}-core`, folder)).filter((f) => f.endsWith(end));
       const wiki = spawnSync(command, ["--json", "wiki", "--subject", id], {

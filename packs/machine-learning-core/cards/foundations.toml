@@ -1,0 +1,32 @@
+# The deck of Foundations: five cards for each lesson, in the order of the table in
+# docs/architecture/content.md, "The Machine learning pack". Ids start with `ml-`.
+
+[[cards]]
+id = "ml-linreg-model"
+part = "linear-regression"
+question = "What does linear regression predict, and what do its weight and its bias mean?"
+answer = "A number, as ŷ = wx + b: a straight line through the examples. The weight w is how much the prediction changes when the feature x goes up by one. The bias b is the prediction when x is 0. For bike prices by age, w = −45 means €45 less for each year."
+
+[[cards]]
+id = "ml-linreg-loss"
+part = "linear-regression"
+question = "What is the mean squared error of a line, and why are the errors squared?"
+answer = "The mean, over the examples, of (ŷ − y)², the squared gap between the prediction and the true value. Squaring stops errors above and below from cancelling out, and makes big errors count much more. The line with the smallest mean squared error is the least-squares line."
+
+[[cards]]
+id = "ml-linreg-far-off"
+part = "linear-regression"
+question = "Why does one example far from the rest move a least-squares line more than a line fitted to the absolute error?"
+answer = "A squared error grows with the square of the gap, so one gap of 300 counts as much as 900 gaps of 10, and the line tilts to shrink it. An absolute error grows only as fast as the gap, so the line stays with most of the examples."
+
+[[cards]]
+id = "ml-linreg-same-features"
+part = "linear-regression"
+question = "A model has two features that say the same thing, such as a bike's age and its model year. What happens to its weights and to its predictions?"
+answer = "Many sets of weights give exactly the same predictions, so the weights can't be read: one may even say an older bike is worth more. The predictions can still be good. Keeping only one of the two features makes its weight meaningful again."
+
+[[cards]]
+id = "ml-linreg-measures"
+part = "linear-regression"
+question = "What do MAE, RMSE and R² each say about a model's predictions?"
+answer = "MAE is the mean size of a miss, in the label's units. RMSE is the square root of the mean squared error, in the same units, and grows above the MAE when a few misses are big. R² is the share of the spread in the labels that the model explains: 0 for always predicting the average, 1 for no error."

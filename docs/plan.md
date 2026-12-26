@@ -167,6 +167,28 @@ in [`architecture/content.md`](architecture/content.md), "The Data engineering p
 | E6 | What System design teaches already (sharding, indexing, replication, CAP) is linked to, not taught again. |
 | E7 | A data case study has six headings of its own: Requirements, Sources and scale, Data model, Pipeline design, Quality and operations, Deep dives, the last of which ends with "The whole design". |
 
+## Machine learning (agreed 2026-12-26)
+
+Version 0.11.0 adds machine learning as a fourth subject: seven topics, 49 lessons in pictures, 245
+cards and 49 quizzes. It covers the two interviews that carry the name today: models trained on a
+company's own data, and applications built on language models. The plan, the rules of every content
+issue and the order of the work are in [#652](https://github.com/timscave/morecode/issues/652). The
+lessons, with their slugs and orders, are in [`architecture/content.md`](architecture/content.md),
+"The Machine learning pack".
+
+| ID | Decision |
+|---|---|
+| L1 | The subject has the form of System design and Data engineering: topics with an overview and lessons in pictures, each with five cards and a quiz of five questions. Its topics are Foundations, Classical models, Deep learning, Language models, LLM applications, ML in production, and Case studies, in that order. |
+| L2 | Everything ships together in 0.11.0. Nightlies get each topic as it lands. |
+| L3 | 13 of the 49 lessons are about language models and applications on them: enough to explain how one works, build on it, measure it and defend it, not to train one from nothing. |
+| L4 | Exercises that train or fix a model may come later, as problems the judge can run. This round leaves them out, but for a few lines of Python that show an idea. |
+| L5 | Left out for good: proofs, the APIs of single frameworks, and voice agents. Left out for now: image generation (GANs, diffusion), reinforcement learning beyond what alignment needs, state space models, object detection in depth, and Gaussian processes. |
+| L6 | Two picture kinds are added for it, plots of points and a shaded matrix, and formulas in any Markdown the app draws (#654, #655, #656). A picture of an algorithm runs the algorithm, with a fixed seed. |
+| L7 | A formula comes after its picture, with each letter in words, and at most two are outside "More detail". Letters mean the same on every page: `x` a feature, `y` a label, `ŷ` a prediction, `w` a weight, `b` a bias, `η` the learning rate. No mathematics is assumed beyond school. |
+| L8 | A lesson works without knowing a library. scikit-learn, PyTorch and others are named as examples, and what a method or product does is checked in its paper or official documentation. |
+| L9 | What System design or Data engineering teaches already (caching, sharding, queues, the feature store, clickstream, data quality) is linked to, not taught again. |
+| L10 | A machine learning case study has six headings of its own: Problem framing, Metrics, Data and features, Model, Serving and monitoring, Deep dives, the last of which ends with "The whole design". |
+
 ## Repository layout (target)
 
 ```

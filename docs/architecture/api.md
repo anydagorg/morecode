@@ -87,8 +87,8 @@ at `/api/openapi.json`. What is worth saying beyond it:
   first, each `{ id, name, packs, topics, topics_done, pages, pages_read, problems, solved }`. A
   subject's `id`, what every `subject` below takes, is `algorithms`, `system-design`,
   `data-engineering` or `machine-learning`, and two subjects may have a topic of the same name: a
-  topic is read with its subject. The bundled packs teach Algorithms, System design (`system-design-core`) and Data engineering
-  (`data-engineering-core`); a debug build also loads the sample pack from `testdata/dev-packs/`.
+  topic is read with its subject. The bundled packs teach Algorithms, System design (`system-design-core`), Data engineering
+  (`data-engineering-core`) and Machine learning (`machine-learning-core`); a debug build also loads the sample pack from `testdata/dev-packs/`.
 - `GET /api/quizzes`: the [quizzes](core.md#quizzes), of `subject` (every subject's when left out;
   one no installed pack teaches is 404 `unknown_subject`) and of `topic` (named in any case), each
   `{ slug, pack, subject, title, topic, question_count, attempts, best, passed, pass_percent }`,

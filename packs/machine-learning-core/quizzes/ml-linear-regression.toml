@@ -1,0 +1,57 @@
+title = "Linear regression"
+topic = "Foundations"
+
+[[questions]]
+question = "A line misses three bikes by +€20, −€20 and +€40. What is its mean squared error?"
+choices = [
+  { text = "13.3, the mean of the three errors" },
+  { text = "26.7, the mean of their sizes" },
+  { text = "800", right = true },
+  { text = "2,400" },
+]
+why = "Square each error, then take the mean: (400 + 400 + 1,600) / 3 = 800. 13.3 lets +20 and −20 cancel out, 26.7 is the mean absolute error, and 2,400 is the sum before dividing."
+part = "linear-regression#the-errors-of-a-line"
+
+[[questions]]
+question = "On Cranklet's ten bikes, the slopes −35 and −55 both have a mean squared error of 2,850, and −45 has 1,890. Each slope has its best bias. What can you say about the slope −50?"
+choices = [
+  { text = "Its error is above 2,850, as it is further from 0" },
+  { text = "Its error is between 1,890 and 2,850", right = true },
+  { text = "Its error is below 1,890" },
+  { text = "Nothing, without fitting it again" },
+]
+why = "The loss has one bottom, at −45, and grows on both sides of it. −50 lies between the bottom and −55, so its error lies between theirs: 2,130, in fact."
+part = "linear-regression#the-line-with-the-smallest-loss"
+
+[[questions]]
+question = "A few sellers on Cranklet typed an extra zero, so a bike that sold for €450 shows €4,500. You fit a least-squares line to all the sales as they are. What happens?"
+choices = [
+  { text = "Little: a handful of rows among thousands hardly count" },
+  { text = "The line is pulled towards those few sales, and many suggested prices move", right = true },
+  { text = "The line moves less than it would with absolute error" },
+  { text = "The line stays put, as a squared error counts gaps above and below alike" },
+]
+why = "A gap of €4,000 squared counts as much as millions of gaps of a few euros, so the line tilts to shrink it. A typo is fixed in the data first."
+part = "linear-regression#one-bike-far-off"
+
+[[questions]]
+question = "A price model uses both `age` and `model_year`, and age is always 2026 minus the model year. Its weights are +55 for age and +100 for model year. What do you conclude?"
+choices = [
+  { text = "Older bikes sell for more" },
+  { text = "Model year matters about twice as much as age" },
+  { text = "The predictions must be wrong" },
+  { text = "Neither weight can be read by itself, as the two features say the same", right = true },
+]
+why = "With two features that say the same, many sets of weights make the same predictions, and the solver just picked one. Together, +55 for age and +100 for model year still take €45 off for each year. Drop one feature to read the other's weight."
+part = "linear-regression#what-a-weight-means"
+
+[[questions]]
+question = "On the same bikes, model A has an MAE of €36 and an RMSE of €43, and model B an MAE of €36 and an RMSE of €90. What does that tell you?"
+choices = [
+  { text = "B misses by more on a few bikes and by less on the others", right = true },
+  { text = "B is the better one, as its RMSE is higher" },
+  { text = "They are equally good, as the MAE is what counts" },
+  { text = "B was measured on more bikes" },
+]
+why = "With the same mean miss, a much higher RMSE means a few misses are big, as squaring weighs them more. Whether that is worse depends on what a big miss costs."
+part = "linear-regression#how-good-the-line-is"
