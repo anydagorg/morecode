@@ -26,7 +26,7 @@ Five measures show how a night went at Quillby. A team that watches only failed 
 - **Freshness and volume** are about the data. Start with these two.
 - **Run time** is an early sign. A run that is much too short is one, too.
 - **Failures** tell you where to look.
-- **Cost** can jump on a night when all else is fine, such as a query that reads every day again.
+- **[Cost](wiki:data-platform-cost)** can jump on a night when all else is fine, such as a query that reads every day again.
 
 > **More detail.**
 >
@@ -40,7 +40,7 @@ Five measures show how a night went at Quillby. A team that watches only failed 
 
 A table has two ages. The time of the **last load** says that something arrived. The time of the newest **event**, here a parcel at the door, says how far the data reaches. Look at both.
 
-- **Both old**: nothing was loaded. Look at the run, or for the file.
+- **Both old**: nothing was loaded. Look at the run, or [for the file](wiki:orchestration#waiting-for-a-file).
 - **Only the event is old**: the run works, and its source stands still.
 - **Set the limit by the source**: with no deliveries on Sundays, Monday's newest one is from Saturday.
 
@@ -96,7 +96,7 @@ When a source fails, everything built from it fails or grows old as well. If eac
 
 > **More detail.**
 >
-> - To do this, the monitor has to know what is built from what. An orchestrator knows that for its own tasks.
+> - To do this, the monitor has to know [what is built from what](wiki:catalog-and-lineage#before-a-change-go-downstream). An orchestrator knows that for its own tasks.
 > - Prometheus's Alertmanager has both ideas: **grouping** puts alike alerts into one message, and **inhibition** holds back an alert while another one is firing.
 
 ## An alert someone can act on
@@ -112,5 +112,6 @@ Each alert costs someone's attention, and at night their sleep. Write it for a p
 > **More detail.**
 >
 > - After each alert, ask whether it helped. One that is closed every time without any work should go, or a program should do that work.
+> - What to try is often one of three: [retry, run on or restore](wiki:failure-and-recovery).
 > - Link to a page with the steps for this alert, a **runbook**. It is written on a quiet day, for whoever is on duty at 02:00.
 > - In an interview, end a design with one alert: what it measures, its limit, and who gets it.

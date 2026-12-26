@@ -22,7 +22,7 @@ These answers steer the shop, and nobody is paid by them. So a figure may be a l
 >
 > - Ask what "leave" means. Here it is the last step that a visit reached, so somebody who comes back tomorrow is a new visit.
 > - Clicks can't be complete. Some browsers block the script that sends them, and some visitors refuse to be measured.
-> - A visitor's id can be personal data, even as a random number: the GDPR names online identifiers. Settle early what may be collected and for how long, with whoever answers for that.
+> - A visitor's id can be [personal data](wiki:privacy-and-access#what-counts-as-personal-data), even as a random number: the GDPR names online identifiers. Settle early what may be collected and for how long, with whoever answers for that.
 
 ## Sources and scale
 
@@ -140,7 +140,7 @@ The visitor id is of a browser, and the customer is of a person. When a customer
 > - The query above needs one more rule: a click with another customer than the last known one begins a session too.
 > - A click between Omar's sign-out and Lena's sign-in would still count for Omar. Nothing in the data says whose it was.
 > - To count people, take the customer, or the visitor id where there is none. Ella on Monday without signing in and on Tuesday with it is still counted as two.
-> - If a customer asks to be forgotten, their rows have to go from `clicks` and `sessions`. Keep the visitor id out of `funnel_days`, and there is nothing of theirs to find there.
+> - If a customer asks to be forgotten, their rows have to go from `clicks` and `sessions`, and [from old versions and backups](wiki:privacy-and-access#delete-my-data). Keep the visitor id out of `funnel_days`, and there is nothing of theirs to find there.
 
 ### Robots and repeated events
 

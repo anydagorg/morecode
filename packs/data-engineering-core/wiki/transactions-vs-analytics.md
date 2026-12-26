@@ -14,7 +14,7 @@ An app's database is built to fetch and change a few rows, quickly, all day long
 
 A young shop often runs its reports on the very database that takes its orders. There the two share one disk, processor and memory. A report that reads everything takes them from the customers, even in PostgreSQL, where reading never blocks writing.
 
-- **A checkout** needs a few rows, found with an index, in milliseconds.
+- **A checkout** needs a few rows, found with an [index](wiki:database-indexing), in milliseconds.
 - **A report** like this one needs every sale, so an index can't help it skip any.
 - **The times** are assumptions. The pattern is what to remember.
 
@@ -70,4 +70,5 @@ A **read replica** is a second server that gets every change of the first and an
 >
 > - PostgreSQL calls such a server a **hot standby**. By default it follows without making the shop wait, typically less than a second behind when it can keep up.
 > - A report on it can be cancelled when it has held up incoming changes for 30 seconds, the default, even if it has run for less. Settings trade this against a longer lag or more old rows kept on the first server.
+> - How stale an answer may be is a choice of its own: see [levels of consistency](wiki:cap-theorem#levels-of-consistency) in System design.
 > - In an interview, start with a replica if it solves the problem, and say what would make you add a warehouse.

@@ -22,9 +22,9 @@ Many databases keep a **log** of every change, to recover their data or to feed 
 >
 > - PostgreSQL calls it the **write-ahead log** (WAL), and a position is an LSN. In MySQL it is the **binary log** (binlog), which feeds its replicas. After a crash MySQL repairs itself from another one, InnoDB's redo log.
 > - PostgreSQL up to version 18 needs `wal_level = logical` before a reader can follow it, and a restart to set it.
-> - Debezium is a widely used open source reader. It often writes to Kafka, where several systems can read the same changes.
-> - After a crash a reader can send the last changes again. So whoever gets them must be able to take the same change twice.
-> - PostgreSQL passes on changes to rows, and not a change to the table itself, such as a new column.
+> - Debezium is a widely used open source reader. It often writes to [Kafka](wiki:logs-and-kafka), where several systems can read the same changes.
+> - After a crash a reader can send the last changes again. So whoever gets them must be able to take [the same change twice](wiki:delivery-guarantees#a-second-time-without-harm).
+> - PostgreSQL passes on changes to rows, and not a change to the table itself, such as [a new column](wiki:design-orders-pipeline#a-new-column-at-the-source).
 
 ## A change, as an event
 
@@ -104,4 +104,4 @@ Triggers find every change as well: the database runs a bit of code at each writ
 >
 > - A trigger runs in the same transaction as the write. If the trigger fails, the customer's order fails too.
 > - In an interview, start from what is needed. "Yesterday's sales at 8:00" doesn't need CDC. "Stock on the site within a minute" may well.
-> - CDC only brings the changes. Putting them into the warehouse's table is a step of its own.
+> - CDC only brings the changes. Putting them [into the warehouse's table](wiki:loading-data#updates-and-deletes-keep-the-last) is a step of its own. The whole way is in [Design an orders pipeline with CDC](wiki:design-orders-pipeline).

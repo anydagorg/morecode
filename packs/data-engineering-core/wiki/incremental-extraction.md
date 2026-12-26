@@ -62,7 +62,7 @@ The query finds a row only if the row is still there and its `updated_at` moved.
 `updated_at` says when a change was made. The run sees it only when it is **committed**, which can be later. In between, the mark may have moved past it. So each run starts a little before its mark.
 
 - **The overlap** has to be longer than your longest transaction.
-- **It reads some rows twice**, so the load has to replace a row by its id, not add it again.
+- **It reads some rows twice**, so the load has to [replace a row by its id](wiki:loading-data), not add it again.
 - **It costs little**: 10 minutes more of changes, out of a whole day.
 
 > **More detail.**
@@ -85,7 +85,7 @@ Other companies don't let you into their database. You get an API, which hands o
 >
 > - 40 million payments ÷ 100 a page ÷ 60 pages a minute = 6,667 minutes, or 4.6 days.
 > - A page is best asked for by the last id you have (a cursor). With page numbers, a payment added or removed moves the others along, and you can repeat or miss one. See [pagination](wiki:api-design#pagination-filtering-and-sorting).
-> - Wait longer after each failure, and add a random bit, as in [retries and backoff](wiki:networking#timeouts-retries-and-backoff).
+> - Wait longer after each failure, and add a random bit, as in [retries and backoff](wiki:networking#timeouts-retries-and-backoff). [Failure and recovery](wiki:failure-and-recovery#which-failures-to-retry) says which answers are worth a retry.
 > - Keep the answers as they came. If your code read them wrongly, you can read them again without a single call.
 
 ## Which way to choose

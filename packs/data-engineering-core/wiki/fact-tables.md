@@ -32,7 +32,7 @@ No sale means no row in `sales`. A snapshot has a row every evening for each pro
 >
 > - 5,000 products × 2 warehouses = 10,000 rows an evening, or 10 million in 1,000 days.
 > - You could work the stock out from every delivery and sale since the first day. It is slow, and one missing event makes every later number wrong.
-> - To save space, some teams keep only the last evening of each month for old years.
+> - To save space, some teams keep only the last evening of each month for old years. [Design inventory snapshots](wiki:design-inventory-snapshots) weighs this for 403 places.
 > - A snapshot can also add up a period, such as each product's sales in a month.
 
 ## A row that is filled in
@@ -43,7 +43,7 @@ An accumulating snapshot suits work with a beginning, an end and known stages. A
 
 - **One row for each order**, added when the order is placed.
 - **One date for each stage**, "not yet" until it is reached.
-- **Rows change**, so the load has to update as well as add.
+- **Rows change**, so the load has to [update as well as add](wiki:loading-data).
 
 > **More detail.**
 >
@@ -67,6 +67,7 @@ Before you write `SUM`, ask in which direction. Stock adds up across warehouses 
 > - Be careful with `AVG` too. Kept as six rows, one for each evening and warehouse, the stock in the picture averages 39: that is one warehouse on one evening. For all the stock, first add up each evening, then average the evenings: 78.
 > - Revenue is additive in one currency only. Convert it when you load it, or keep the currency beside it and never add across.
 > - Counts of different people don't add up either. A customer who buys on Monday and on Tuesday is one customer, not two.
+> - An account's balance for every evening is the subject of [Design bank account balances](wiki:design-bank-balances).
 
 ## Store the parts of a ratio
 

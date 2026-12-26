@@ -33,7 +33,7 @@ One execution of a DAG is a **run**. Tasks that don't depend on each other can r
 > - By default a task waits for all the tasks before it to succeed (`all_success`). Other **trigger rules** exist, such as `all_done` for a task that cleans up, or `one_failed` for one that raises an alarm.
 > - When a task has failed for good, those that need its success are marked `upstream_failed` and don't run.
 > - Airflow judges a run by its last tasks. A last task with `all_done` that succeeds can make a run look successful although a task in the middle failed.
-> - Retries help with faults that pass. A bug fails the same way each time.
+> - Retries help with faults that pass. A bug fails the same way each time. See [which failures to retry](wiki:failure-and-recovery#which-failures-to-retry).
 
 ## Who does what
 

@@ -69,7 +69,7 @@ The counter can't know whether a click is still on its way. So it works with a g
 > - In Flink, a counter that reads several partitions takes the lowest of their watermarks. One partition without clicks then holds up every window, unless you let Flink leave it out after a while (`withIdleness`).
 > - The [high-water mark](wiki:incremental-extraction#copy-only-what-changed) of a nightly run is a relative: it says how far the loading got, and not what may still come.
 > - If no clicks come at all, the watermark stands still and the last window stays open.
-> - Some tools can also show a number before the window closes: "2 so far".
+> - Some tools can also show a number before the window closes: "2 so far". [Design a real-time dashboard](wiki:design-realtime-dashboard#windows-that-are-still-open) does.
 
 ## A click that comes too late
 
@@ -102,5 +102,6 @@ Waiting longer makes a number more complete, and older. No single wait makes it 
 >
 > - Measure it: for a week, take arrival time minus event time for each click. Then choose the wait that, say, 99% of them make.
 > - The picture assumes that 90% come at once, 98% within a minute and 99.8% within ten.
-> - Waiting costs memory as well, as each open window keeps its counts.
+> - Waiting costs memory as well, as each open window [keeps its counts](wiki:state-and-stream-joins#a-count-is-state).
+> - A nightly job has late rows too, and a simpler way out: it [builds the old day again](wiki:late-arriving-data#a-late-sale-takes-the-old-version).
 > - A full answer in an interview: "Five-minute windows by event time, a watermark one minute behind, corrections for an hour, and the rest by a job at night."

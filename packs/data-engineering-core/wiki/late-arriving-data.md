@@ -39,7 +39,7 @@ Sometimes the fact comes first. Rather than hold it back, add a row for that cus
 > - Microsoft's documentation for Fabric calls such a row an **inferred member**.
 > - In a type 2 table, let its valid from be early enough to cover that first sale.
 > - The next sale of customer 931 must find this row, or a second one is made.
-> - A placeholder that is never filled points to a fault in the source. Count them and look.
+> - A placeholder that is never filled points to a fault in the source. [Count them](wiki:data-quality-checks) and look.
 
 ## A correction splits a version
 

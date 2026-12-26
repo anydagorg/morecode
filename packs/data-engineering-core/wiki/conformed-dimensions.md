@@ -113,4 +113,4 @@ A shared dimension has to know that two records are one person. Clean the values
 > - An order number is a weaker clue than an address: someone can write about a parcel that they sent to a friend.
 > - The mail standard treats the part before the @ as case-sensitive, and discourages relying on that. Lower-casing it is a choice to make for your sources.
 > - If addresses become codes before the load, as in [ETL vs ELT](wiki:etl-vs-elt), clean them first, so that equal addresses still give equal codes.
-> - Matching at scale often scores each pair on name, address and phone, and leaves the doubtful ones for a person to check.
+> - Matching at scale often scores each pair on name, address and phone, and leaves the doubtful ones for a person to check. [Design a customer 360](wiki:design-customer-360) does this for four systems.

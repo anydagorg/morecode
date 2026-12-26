@@ -72,7 +72,7 @@ If stale reads are fine for a short time, keep serving requests. The data conver
 > Common patterns:
 >
 > - **Multiple replicas**: writes are copied to other nodes asynchronously, and any replica can serve reads even when it lags behind.
-> - **Change data capture (CDC)**: the primary database's change log is streamed asynchronously to replicas, caches and downstream services. The primary stays available while updates flow through the system.
+> - **[Change data capture](wiki:change-data-capture) (CDC)**: the primary database's change log is streamed asynchronously to replicas, caches and downstream services. The primary stays available while updates flow through the system.
 > - **Replica placement**: many systems spread replicas across nodes with [consistent hashing](wiki:consistent-hashing-basics). Caches follow the same replication model, as covered in [caching basics](wiki:caching-basics).
 >
 > Typical technologies are Cassandra, DynamoDB in a multi-availability-zone setup, and Redis clusters. Many modern distributed databases support both modes, so the choice often comes down to configuration.

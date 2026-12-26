@@ -15,7 +15,7 @@ A **pipeline** copies data out of one system and makes it useful in another. Eac
 > **More detail.**
 >
 > - In an interview, a pipeline is judged by its bad days. Say what a second run of the same night does, and what happens to a row that comes late.
-> - Extract, load, transform is one order of the steps. Some pipelines transform before they load.
+> - Extract, load, transform is one order of the steps. Some pipelines [transform before they load](wiki:etl-vs-elt).
 
 ## The orders in these lessons
 

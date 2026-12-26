@@ -152,7 +152,7 @@ Split the rows over 16 databases, by pair. Both answers land in the same place, 
 >
 > - Hash the two ids to choose the database. See [choosing a shard key](wiki:sharding#choosing-a-shard-key).
 > - Give each database a copy that confirms every write, so a crash loses no yes.
-> - The worker reads the database's own log of changes (**change data capture**). It sends the push too, so a match is told even if the server stops right after the write.
+> - The worker reads the database's own log of changes ([**change data capture**](wiki:change-data-capture)). It sends the push too, so a match is told even if the server stops right after the write.
 > - It may read a change twice after a restart, which is harmless: the same id is added, the same push replaced.
 
 ### How is a stack ready and still right?

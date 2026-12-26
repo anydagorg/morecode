@@ -67,6 +67,8 @@ A table format is a set of rules, not a server. The data is ordinary files, most
 > - **Delta Lake** keeps numbered JSON files in a `_delta_log` folder. A **checkpoint** sums them up now and then, so a reader need not replay them all.
 > - **Iceberg** keeps a metadata file that lists **snapshots**. Each snapshot has a manifest list, the list names manifest files, and those name the data files.
 > - Iceberg numbers each column, so renaming one rewrites no data.
+> - How large the files should be, and in which order the rows, is in [File layout and query tuning](wiki:file-layout-and-tuning).
+> - The log says which files are the table. What the table is for, and who owns it, is for a [catalog](wiki:catalog-and-lineage).
 
 ## Time travel
 
@@ -77,7 +79,7 @@ Old files stay for a while, so you can ask for the table as it was. After a bad 
 - **Read a version**: in Delta Lake, add `VERSION AS OF 3` to the query.
 - **Restore** makes an old version current again, without copying data.
 - **Clean-up**: Delta's `VACUUM` deletes files removed over 7 days ago, by default.
-- **Not a backup**: the old versions lie in the same storage as the table.
+- **[Not a backup](wiki:failure-and-recovery#a-copy-is-not-a-backup)**: the old versions lie in the same storage as the table.
 
 > **More detail.**
 >

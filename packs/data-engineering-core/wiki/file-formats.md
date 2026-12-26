@@ -70,6 +70,7 @@ A reader compares the query's filter with the footer, and leaves out the row gro
 > - Min and max only say what can't be there. A group that runs from AT to PT may hold no sale from IE, and is still read.
 > - Parquet can also keep min and max for each page, in a **page index**. A reader that uses it skips pages inside a group.
 > - Engines call this row group pruning, or predicate pushdown. It depends on the engine and on the file.
+> - How to lay out many files for this: see [order inside the files](wiki:file-layout-and-tuning#order-inside-the-files).
 
 ## A new field
 

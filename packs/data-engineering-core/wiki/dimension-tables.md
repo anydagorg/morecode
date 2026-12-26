@@ -32,7 +32,8 @@ Codes from a source system can clash, change or be used again years later. A sur
 >
 > - A counting number is short, 4 or 8 bytes, and quick to join on. A code from a source can be a long text.
 > - Some teams compute the key as a hash of the source and the code. Every load then gets the same key with no lookup, but the key is longer. The `generate_surrogate_key` macro of the dbt-utils package does this.
-> - A surrogate key also lets one product have several rows, one for each version of it. The natural key alone can't tell those apart.
+> - One customer in two systems should still get one key: see [Conformed dimensions](wiki:conformed-dimensions#matching-one-customer-in-two-systems).
+> - A surrogate key also lets one product have several rows, [one for each version](wiki:slowly-changing-dimensions#type-2-add-a-row-for-each-version) of it. The natural key alone can't tell those apart.
 
 ## Dates, already worked out
 
@@ -119,6 +120,7 @@ A guest has no customer row, and an inner join drops sales whose key is empty. G
 
 > **More detail.**
 >
+> - A customer who has a number but no details yet is another case, with [a row of its own](wiki:late-arriving-data#a-sale-before-its-customer).
 > - Common keys for such rows are 0 and negative numbers like -1. Which one doesn't matter, as long as every dimension uses the same.
 > - A `LEFT JOIN` keeps the sale as well, but every report has to remember it, and it shows an empty name.
 > - The "not yet" of an order that is not sent is such a row, in the date dimension.

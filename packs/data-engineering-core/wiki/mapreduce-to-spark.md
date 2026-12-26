@@ -79,7 +79,7 @@ The **driver** runs your program and makes the plan. **Executors** do the work, 
 
 - **Tasks of one stage don't wait for each other.** They do the same work on different parts.
 - **The next stage waits** until all tasks of the stage before have finished.
-- **One slow task** can therefore hold up the whole job.
+- **[One slow task](wiki:data-skew)** can therefore hold up the whole job.
 
 > **More detail.**
 >

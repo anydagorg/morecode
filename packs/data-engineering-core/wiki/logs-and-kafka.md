@@ -17,7 +17,7 @@ A **log** is a list of events that only grows at its end. Each reader remembers 
 > - Amazon Kinesis works in much the same way, with other words: a stream has shards, and a record has a sequence number.
 > - Since version 4.0 Kafka only runs in **KRaft** mode, where some of its own servers keep track of the others. Older texts name ZooKeeper, a second system that Kafka needed for this.
 > - By default a producer waits until every copy that is up to date has the event (`acks=all`). If it has to send again after an error, the event isn't written twice (`enable.idempotence`).
-> - A program log, with its lines of errors, is another thing with the same name. Both are written at the end only.
+> - A program log, with its lines of errors, is another thing with the same name. Both are written at the end only. A database has one of its own too, which [change data capture](wiki:change-data-capture) reads.
 
 ## A queue deletes, a log keeps
 
@@ -60,7 +60,7 @@ One log on one server has a limit. So a **topic**, such as `clicks`, is cut into
 Readers with the same group name share a topic. In a **consumer group**, each partition has one reader at a time. When a reader fails, another one goes on from the last offset that was saved.
 
 - **Another group** gets every click too. The loader is a group of its own.
-- **What came after the saved offset is read twice**, so the counter has to cope with it.
+- **What came after the saved offset is read twice**, so the counter has to [cope with it](wiki:delivery-guarantees).
 - **A rebalance** shares the partitions out again when a reader comes or goes.
 
 > **More detail.**

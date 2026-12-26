@@ -30,7 +30,7 @@ A core works on one partition at a time. So the number of partitions says how fi
 
 > **More detail.**
 >
-> - The setting for reading is `spark.sql.files.maxPartitionBytes`. Its 128 MB are 134 million bytes, so 1.6 TB make about 12,000 partitions and not 12,500. Small files are put together into one partition.
+> - The setting for reading is `spark.sql.files.maxPartitionBytes`. Its 128 MB are 134 million bytes, so 1.6 TB make about 12,000 partitions and not 12,500. [Small files](wiki:file-layout-and-tuning#small-files-then-compaction) are put together into one partition.
 > - The setting for the shuffle is `spark.sql.shuffle.partitions`.
 > - A partition of 133 MB takes about 2 seconds to read, when 16 cores share a disk of 1 GB a second. 75 of them one after the other are the 160 seconds of [the overview](wiki:batch-processing#the-clicks-and-the-cluster-in-these-lessons).
 
@@ -41,12 +41,12 @@ A core works on one partition at a time. So the number of partitions says how fi
 Ask where the rows of a new partition come from. If it is one old partition, the operation is **narrow**. If it can be many, it is **wide** and needs a shuffle. Spark runs narrow steps together, and begins a new stage at each wide one.
 
 - **Narrow**: `where`, `select`, `withColumn`, `union`.
-- **Wide**: `groupBy`, `distinct`, `orderBy`, `repartition`, most joins of two large tables.
+- **Wide**: `groupBy`, `distinct`, `orderBy`, `repartition`, most [joins of two large tables](wiki:joins-at-scale).
 - **To make a job quicker**, first count its shuffles, then ask which ones you can drop.
 
 > **More detail.**
 >
-> - A wide operation can do without a shuffle when the rows already lie right. After a shuffle by customer, a second count by customer needs no new one.
+> - A wide operation can do without a shuffle when the rows already lie right. After a shuffle by customer, a second count by customer needs no new one. [Bucketed tables](wiki:joins-at-scale#bucketed-tables-need-no-shuffle) are stored that way.
 > - Filter before you group. The rows that a filter drops never reach the shuffle. Spark often moves the filter forward by itself.
 > - `repartition(8000)` is a shuffle that you ask for. `coalesce(100)` on a DataFrame only puts partitions together, with no shuffle.
 
@@ -86,7 +86,7 @@ After a shuffle you choose the number. Divide the data by a size that fits well 
 > - That merging is part of **adaptive query execution**, on by default since Spark 3.2. It looks at the real sizes after a shuffle and puts small neighbours together. In a group-by or a sort for each customer it doesn't cut up large ones.
 > - The other side of 800,000: each of the 12,000 tasks before the shuffle cuts its output into 800,000 pieces. That makes 9.6 billion.
 > - More partitions than keys are no use. With 10 countries, at most 10 partitions have rows.
-> - This rule assumes that the keys are about the same size. One key with far more rows than the rest needs another cure.
+> - This rule assumes that the keys are about the same size. One key with far more rows than the rest needs [another cure](wiki:data-skew).
 
 ## When memory runs out
 
@@ -129,5 +129,5 @@ AdaptiveSparkPlan isFinalPlan=false
 > - This is the plan of Spark 4.3, a little shortened. Real plans have a number behind each column, as in `product#8`.
 > - `AdaptiveSparkPlan` says that Spark may still change the plan while it runs. After the run, `isFinalPlan` is `true`, and `AQEShuffleRead coalesced` shows that partitions were merged.
 > - `Exchange SinglePartition` sends all rows to one partition. That is fine for one total, and slow for a window over the whole table. A sort of everything shows `Exchange rangepartitioning`.
-> - `BroadcastExchange` is something else. It sends a whole small table to every machine.
+> - `BroadcastExchange` is something else. It sends [a whole small table](wiki:joins-at-scale#broadcast-the-small-table) to every machine.
 > - The same plan is in the SQL tab of Spark's web page, with the rows and bytes of every step.

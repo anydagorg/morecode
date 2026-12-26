@@ -29,7 +29,7 @@ Some faults are over in seconds: a dropped connection, a busy server. The same c
 
 > **More detail.**
 >
-> - In Airflow a task is tried once unless `retries` asks for more, and the pause, `retry_delay`, is 5 minutes. With `retry_exponential_backoff=2` the pauses grow and are spread out, up to `max_retry_delay`.
+> - In Airflow a task is tried once unless `retries` asks for more, and the pause, `retry_delay`, is 5 minutes: see [a run, task by task](wiki:orchestration#a-run-task-by-task). With `retry_exponential_backoff=2` the pauses grow and are spread out, up to `max_retry_delay`.
 > - Retries inside retries multiply: 5 tries in your code, in a task that runs 3 times, can make 15 calls.
 
 ## Which failures to retry
@@ -103,7 +103,7 @@ The **RPO**, recovery point objective, is how much recent data you may lose. The
 
 ![A wrong delete found after three weeks: the replica copied it, old versions reach back 7 days, and a backup kept 35 days still has the rows](visuals/recover-copy.json)
 
-A clean-up job with a wrong date removes November from `sales`. A **replica**, a second copy that follows every change, removes it too, within seconds. A replica guards against a dead machine, not against a wrong command.
+A clean-up job with a wrong date removes November from `sales`. A [**replica**](wiki:transactions-vs-analytics), a second copy that follows every change, removes it too, within seconds. A replica guards against a dead machine, not against a wrong command.
 
 - **What copies changes copies mistakes**: a replica, or a synced folder.
 - **Old versions** of a table reach back a limited time, and can go when the table goes.

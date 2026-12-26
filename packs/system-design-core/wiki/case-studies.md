@@ -16,6 +16,7 @@ Each case study is one interview question, answered from start to finish. They a
 >
 > - The steps are those of the [interview guide](wiki:interview-guide), which gives a time for each.
 > - The case studies use what [Foundations](wiki:foundations) teaches and link back to it.
+> - Here you build the app. Designs about what its data can tell are the [case studies of Data engineering](wiki:data-case-studies).
 
 ## The designs
 

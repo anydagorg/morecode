@@ -24,11 +24,12 @@ Each of the first four finds a fault that the others pass over. On Friday, order
 
 - **Complete** needs something to compare with: the shop's own list.
 - **Count different ids**, not rows: a repeated row can hide a missing one.
-- **Valid and consistent** need someone who knows what the values mean.
+- **Valid and consistent** need someone who knows what the values mean. That can [change without notice](wiki:schema-changes-and-contracts#kinds-of-change).
 
 > **More detail.**
 >
 > - In dbt, a test is a query for the rows that break a rule. `unique`, `not_null`, `accepted_values` and `relationships` come built in. The last one finds an order like 7105, whose warehouse isn't in the list.
+> - An order like 7106 belongs to its own day: see [Late-arriving data](wiki:late-arriving-data#a-late-sale-takes-the-old-version).
 > - An order like 7105 is called an **orphan**. Many warehouses let you declare a foreign key but don't enforce it, so the check is yours to make.
 > - Compare sums too, such as the day's revenue here and in the shop. The number of rows can agree while an amount is wrong. In the [design for Quillby's 400 shops](wiki:design-retail-sales#quality-and-operations) the tills count for themselves, which makes such a check easy.
 > - A total can be valid and still false. If the shop itself saved €21 for €12, the row looks fine and the sums agree. Comparing it with the order's lines would show it.
@@ -40,7 +41,7 @@ Each of the first four finds a fault that the others pass over. On Friday, order
 Load the new day into a [staging table](wiki:loading-data#staging-then-swap), check it there, and publish it only when it passes. Then a day that fails a check delays the report, and stays out of it.
 
 - **Write, check, publish**: three steps, in this order.
-- **A failed check ends the run**, and what comes after it doesn't start.
+- **A failed check ends the run**, and [what comes after it](wiki:orchestration#a-run-task-by-task) doesn't start.
 - **Show the last day** in the report, so that an old one looks old.
 
 > **More detail.**
@@ -79,6 +80,7 @@ When a few rows are bad and the others are fine, there is a third way: **quarant
 > **More detail.**
 >
 > - Left in, the 25 orders would have added €61,875 to a Monday of €1,000,000, at €25 for each order. Left out, they make it €625 too low.
+> - When many rows were already published wrong, [restore and load again](wiki:failure-and-recovery#a-bad-deploy-a-week-later).
 > - Someone has to own the quarantine table. Count what waits in it, and for how long.
 > - Dropping is not the same. In Databricks an expectation can drop a bad row, and then only the count is kept. Its documentation shows how to build a quarantine yourself.
 > - With `store_failures`, dbt saves the failing rows in a table. It doesn't take them out of the table that was tested.

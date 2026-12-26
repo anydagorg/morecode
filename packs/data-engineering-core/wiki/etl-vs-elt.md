@@ -54,7 +54,7 @@ Some data should never arrive as it is, such as an email or a phone number in a 
 > **More detail.**
 >
 > - A plain hash of an email is not enough: anyone can hash likely addresses and compare. Use a keyed hash such as HMAC, and keep the key away from the warehouse's users.
-> - Such a code is still personal data under the EU's GDPR, which calls this pseudonymisation: whoever has the key can link it to the person.
+> - Such a code is still personal data under the EU's GDPR, which calls this pseudonymisation: whoever has the key can link it to the person. [Privacy and access](wiki:privacy-and-access#a-hashed-email-is-not-anonymous) shows how.
 > - A warehouse can also hide a column when it is read. The real value is then stored there all the same.
 
 ## How to choose
@@ -70,5 +70,5 @@ Start with ELT when the warehouse can do the work, as it keeps your options open
 > **More detail.**
 >
 > - Reading odd binary files, or preparing images, is often done with code, for example in Spark, before anything is loaded.
-> - ELT has its own bill: raw data grows, and someone has to decide how long to keep it and who may see it.
+> - ELT has its own bill: raw data grows, and someone has to decide how long to keep it and [who may see it](wiki:privacy-and-access).
 > - Many companies use both, for different sources.

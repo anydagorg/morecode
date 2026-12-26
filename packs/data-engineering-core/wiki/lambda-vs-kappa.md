@@ -62,6 +62,7 @@ The rule for what counts is written twice, in two tools. A change has to reach b
 > **More detail.**
 >
 > - Tools that run one program over stored and arriving data, such as Spark or Flink, can share much of the code. There are still two jobs to run.
+> - A check that finds such a gap is in [Design a real-time dashboard](wiki:design-realtime-dashboard#live-numbers-against-the-nightly-ones).
 > - The batch copy of all events is useful on its own: it is where you go back to.
 
 ## Kappa: one path, and replay

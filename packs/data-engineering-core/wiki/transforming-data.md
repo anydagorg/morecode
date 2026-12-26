@@ -100,11 +100,11 @@ A moment is the same everywhere, but the day that it falls on isn't. An order ju
 Each model is a table built by a query kept as code, which can read other models. Together they make a graph, and a tool builds them in the right order.
 
 - **In order**: a model is built after the ones that it reads.
-- **Tested**: a key is there and unique, and each build checks it.
+- **Tested**: a key is there and unique, and each build [checks it](wiki:data-quality-checks).
 - **Reviewed**: a change goes through version control, like other code.
 
 > **More detail.**
 >
 > - In dbt a data test is a query that looks for wrong rows, and passes when it finds none. `unique`, `not_null`, `accepted_values` and `relationships` come built in.
 > - With `dbt build`, when a test on a model fails, the models that read from it are skipped.
-> - When and how often the graph runs is the job of an orchestrator.
+> - When and how often the graph runs is the job of an [orchestrator](wiki:orchestration).

@@ -29,7 +29,7 @@ These four make the second run differ from the first. Each has a way out.
 
 > **More detail.**
 >
-> - A job can stop after sending and before recording, so only a key that the service checks rules out a second one.
+> - A job can stop after sending and before recording, so only a key that the service checks rules out a second one. [What exactly once covers](wiki:delivery-guarantees#what-exactly-once-covers) says more.
 > - A service can take an **idempotency key** with a request and act only once for each key, as in [Methods and idempotency](wiki:api-design#methods-and-idempotency).
 > - Appending is safe only with a record of what has been loaded, as in [Loading](wiki:loading-data#a-load-that-runs-twice).
 
@@ -46,7 +46,8 @@ The job is told which day to work on, and reads and writes that day only. Then a
 > **More detail.**
 >
 > - A source that only shows how things are now can't be asked how they were on 3 November. That is one reason to keep the raw copies.
-> - What the job looks up can have changed since, such as a price. Read it as it was on that day.
+> - What the job looks up can have changed since, such as a price. Read it [as it was on that day](wiki:slowly-changing-dimensions#a-sale-keeps-the-version-of-its-day).
+> - An orchestrator hands each run [its day](wiki:orchestration#which-day-a-run-is-for).
 
 ## A backfill, a few days at a time
 
