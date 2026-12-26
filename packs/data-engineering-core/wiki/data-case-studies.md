@@ -38,3 +38,5 @@ Each case study is one interview question: here is a business, design its data. 
 
 - [Design a retail sales warehouse](wiki:design-retail-sales): what one row is, what didn't sell, and a till that sends its day late.
 - [Design inventory snapshots](wiki:design-inventory-snapshots): a number that can't be added up over days, in rows that hardly change.
+- [Design an orders pipeline with CDC](wiki:design-orders-pipeline): every change of an order within minutes, in the right order, deletes too.
+- [Design bank account balances](wiki:design-bank-balances): balances that agree with their entries, joint accounts, and a correction to a closed day.

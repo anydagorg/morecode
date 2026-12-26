@@ -1,0 +1,57 @@
+title = "Design an orders pipeline with CDC"
+topic = "Case studies"
+
+[[questions]]
+question = "A booking is made at 09:00 for €50, changed to €35 at 11:00, and marked as cancelled at 16:00. The warehouse copies the table once a night. What does it know the next morning?"
+choices = [
+  { text = "All three states, each with its time" },
+  { text = "One state: cancelled, at €35", right = true },
+  { text = "One state: made, at €50" },
+  { text = "Nothing, as a cancelled booking isn't copied" },
+]
+why = "A copy shows each row as it is at that moment, and by night the row says cancelled and €35. The €50, and the seven hours before the cancellation, were never seen."
+part = "design-orders-pipeline#requirements"
+
+[[questions]]
+question = "The nightly count finds 5,200 of Thursday's orders in the shop and 5,198 in the warehouse. The reader is one second behind. What is the smallest step that puts it right?"
+choices = [
+  { text = "Wait until the reader has caught up" },
+  { text = "Copy the whole table again" },
+  { text = "Add 2 to Thursday's number in the report" },
+  { text = "Compare Thursday's ids, and fetch the two that are missing", right = true },
+]
+why = "The reader has already passed Thursday, so waiting brings nothing. Two rows are missing out of one day: the ids of that day say which. A whole new copy would do far more than is needed."
+part = "design-orders-pipeline#quality-and-operations"
+
+[[questions]]
+question = "A reader lost its place in the log. A new copy, made at position 2,000, is merged into the current table. For which rows do you now write a delete?"
+choices = [
+  { text = "Those with a position still below 2,000", right = true },
+  { text = "Those with position 2,000" },
+  { text = "Those whose status the copy changed" },
+  { text = "None, as the merge has removed them" },
+]
+why = "Every row the shop still has came with the copy and is now at 2,000. A row that stayed below was not in the copy, so the shop has deleted it. A merge of what is there removes nothing."
+part = "design-orders-pipeline#the-first-copy-then-every-change"
+
+[[questions]]
+question = "A parcel's row says 'arrived', from position 640. After a crash the loader reads 633 'sent' and 638 'at the depot' again, in one batch. What should the merge do?"
+choices = [
+  { text = "Write 'at the depot', the last one in the batch" },
+  { text = "Write both, one after the other" },
+  { text = "Leave the row as it is", right = true },
+  { text = "Remove the row until 640 is read again" },
+]
+why = "The last change in the batch is 638, and the row already holds 640. Only a higher position may write, so the parcel stays 'arrived'."
+part = "design-orders-pipeline#updates-deletes-and-changes-out-of-order"
+
+[[questions]]
+question = "A repair is 'asked for' from 09:00 and 'finished' from 14:00. A change to 'started', of 11:00, arrives in the evening, with a position between the two. Until when does 'asked for' now hold in the history?"
+choices = [
+  { text = "09:00" },
+  { text = "11:00", right = true },
+  { text = "14:00" },
+  { text = "The evening, when the change arrived" },
+]
+why = "Each version holds until the next change of the same repair, in the order of the log. That is now 'started', at 11:00. When a change arrived plays no part."
+part = "design-orders-pipeline#the-current-table-and-the-history"
