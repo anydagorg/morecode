@@ -1,0 +1,7 @@
+{
+  "caption": "Right guesses, assumed. 3 in 10 baskets lead to an order, so always saying “no” is right 70 times in 100.",
+  "columns": [
+    {"title": "It learned with Tuesday's 4", "pictures": [{"kind": "bars", "bars": [{"name": "In the test, on old baskets", "value": 94, "text": "94 of 100", "icon": "file"}, {"name": "In the shop, live", "value": 66, "text": "66 of 100", "icon": "browser", "mark": "bad"}]}]},
+    {"title": "It learned with 3", "pictures": [{"kind": "bars", "bars": [{"name": "In the test, on old baskets", "value": 75, "text": "75 of 100", "icon": "file"}, {"name": "In the shop, live", "value": 74, "text": "74 of 100", "icon": "browser", "mark": "done"}]}]}
+  ]
+}

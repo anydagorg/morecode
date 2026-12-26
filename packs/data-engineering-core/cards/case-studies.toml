@@ -179,3 +179,63 @@ id = "data-live-books"
 part = "design-realtime-dashboard"
 question = "The live screen showed 43,097 orders for a day, and the nightly books have 42,980. What do you do?"
 answer = "Compare both as of one moment first: orders cancelled in between may explain much of the gap. What is left is a fault, so look for it by hour and then by order. The books win: past days are read from them, and nobody copies numbers by hand."
+
+[[cards]]
+id = "data-cust-false-match"
+part = "design-customer-360"
+question = "Two records may be one person, and you aren't sure. Support staff read the profiles, and marketing writes to the customers. Do you join the two?"
+answer = "No, not until someone has looked. A wrong join shows one person's purchases to another, and may use one person's consent for both. A missed join leaves one story in two halves, which is easy to repair later, though until then a deletion can miss the other half. For another use, such as finding fraud, the balance can be different."
+
+[[cards]]
+id = "data-cust-links"
+part = "design-customer-360"
+question = "Why keep the matches in a table of their own, instead of merging the matched records into one row?"
+answer = "A match is a guess and can be wrong. With the records left as they came and the match in a table of links, an undo ends one link and begins another, and nothing is lost. If each link has a start, an end and a reason, you can also find the links of a bad rule, and repeat an old report."
+
+[[cards]]
+id = "data-cust-shared"
+part = "design-customer-360"
+question = "Two customer records have the same email address or phone number. Why is that not always the same person, and what do you do?"
+answer = "A family can share a mailbox or a home phone, a phone number can be given to somebody new, and staff may type in the shop's own number. So check that the names don't speak against it, count several fields together, leave doubtful pairs to a person, and ignore values that many records share."
+
+[[cards]]
+id = "data-cust-history"
+part = "design-customer-360"
+question = "A customer profile has an address and the amount bought in the last 90 days. How do you keep the history of each?"
+answer = "The address changes rarely and old reports need it, so each new one gets a version with its dates. The amount changes with every purchase, and again when a purchase drops out of the 90 days. Leave it out of the versions and store it once a month in a table of its own, or nearly every version of the profile is there only because the amount changed."
+
+[[cards]]
+id = "data-cust-deletion"
+part = "design-customer-360"
+question = "A customer asks to be deleted. In which order do you go through the systems, and how do you keep them from coming back?"
+answer = "Use the links to find their records, and search for their email and phone for any that the matching missed. Delete in the source systems first, as the next load would bring the person back. Then the warehouse with old versions and links, then the copies, such as mailing lists. Keep only the numbers of the records on a stop list, which each load and each restore checks. What has to be kept by law is for lawyers to say."
+
+[[cards]]
+id = "data-feature-as-of"
+part = "design-feature-store"
+question = "You build an example for a model from a basket of 8 December, 14:20. Which value of \"orders in the last 90 days\" goes into it?"
+answer = "The newest value that the shop could read at 14:20, so the one from the night before. The value for all of 8 December would count an order made after the basket was opened, which is what the model should guess. So each value needs the time from which it was known, not only the day it counts to."
+
+[[cards]]
+id = "data-feature-leak"
+part = "design-feature-store"
+question = "What does it mean that training data leaks, and how does it show?"
+answer = "An example holds something that wasn't known at the moment of the guess, such as a count with the very order to be guessed. The model is very good in the test, because it reads the answer there, and much worse in real use, where that number isn't there yet."
+
+[[cards]]
+id = "data-feature-two-stores"
+part = "design-feature-store"
+question = "Why does a feature store have an offline and an online store, and what keeps the two in agreement?"
+answer = "Training reads months of values for millions of examples, and a page needs one customer's newest values in milliseconds. One store is rarely good at both. One definition of each feature fills the two, with the same age limit and the same meaning of \"empty\". A nightly comparison of what was served with what the definition gives shows where they still differ."
+
+[[cards]]
+id = "data-feature-fresh"
+part = "design-feature-store"
+question = "A model should know what a customer did in the last ten minutes. What do you build, and what is easily forgotten?"
+answer = "A stream job that counts the clicks as they come and writes each new number to the online store. Easily forgotten: it has to write to the offline store as well, with the time, or there is nothing to train with. And the number has to fall again when old clicks drop out, though no new click comes."
+
+[[cards]]
+id = "data-feature-backfill"
+part = "design-feature-store"
+question = "A new feature is needed for the whole last year. How do you make its past values without cheating?"
+answer = "Work them out from the raw rows, night by night, and use for each night only what had arrived by then. As the time from which a value was known, write when that night's run would have had it ready, and note in another column that it was made later. If the raw rows of a time are gone, that time stays empty."

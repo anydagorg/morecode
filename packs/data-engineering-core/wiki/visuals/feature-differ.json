@@ -1,0 +1,6 @@
+{
+  "caption": "Three features at one moment. The next copy repairs the first, and the other two need a rule for both sides.",
+  "columns": [
+    {"title": "One definition, and two answers", "pictures": [{"kind": "records", "cols": ["what happened", "offline", "online"], "rows": [["copy failed", "3", "2"], ["never ordered", "empty", "0"], ["too old", "1", "unknown"]], "focus": 2}]}
+  ]
+}

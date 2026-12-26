@@ -1,0 +1,6 @@
+{
+  "caption": "A new page works out the average itself, and counts the €6 for delivery too. No run failed. Assumed shares.",
+  "columns": [
+    {"title": "Iris's values, and how many baskets differ", "pictures": [{"kind": "records", "cols": ["feature", "served", "again", "differ"], "rows": [["orders", "3", "3", "0.1%"], ["average", "€31", "€25", "97%"], ["clicks", "3", "3", "2%"]], "marks": {"1": "now"}, "focus": 3}]}
+  ]
+}

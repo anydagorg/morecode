@@ -475,6 +475,18 @@ stay as they are above: its orders, its €1 million a day and its two warehouse
 | Its price | €0.30 a machine hour: once a night 2 hours, every 5 minutes 4.8, always on 48 |
 | Orders 9201 and 9204 | Wednesday 2 December 2026: 9201 at 20:40:48, Germany, €40; 9204 at 20:12 for €60, €45 from 20:31, cancelled at 21:10 |
 | That Wednesday, live and in the books | 44,000 placed, 900 cancelled by midnight and 120 more by 02:00, 3 missed by the job at 14:07: live 43,097 and then 42,977, books 42,980 (€1,074,500), a night later 42,900 (€1,072,500). Tuesday has 43,000 and €1,075,000 |
+| Records of customers, for `design-customer-360` | 2,000,000 web accounts, 900,000 newsletter addresses, 800,000 club cards (new, for the shops) and 300,000 help desk contacts: 4.0 million of 500 bytes, 2.9 million customers. 12,000 records new or changed a night, and 1,200 customers more |
+| Its matching | an exact match on a cleaned email, unless the names differ; then points: name 4 (an initial 1), phone 4, street 3 (another street −2); joined from 10 on, looked at from 6 on; 40 million pairs compared |
+| Its tables | `source_people`, `links`, `customers`, `consents`, and `purchases` with the number each came with; a stop list of record numbers |
+| The Bergs | customer 40, Vera: account 5521 (€64), card 640 (€31), newsletter 302, contact H-415 (ticket T-701). Customer 41, Viktor: account 5790 (€20). Card 880 of "V. Berg" (€59): form filled in on Monday 14 December 2026 in Bonn, customer 42 from the 15th, Vera's from the 16th, Viktor's from the 18th (T-702). Card 655 is another Vera Berg, in Ghent |
+| Vera's answers | newsletter yes and post no on 2 March, newsletter no on 16 December; deleted on Monday 21 December (T-703) |
+| The rule that joined too many | the night to 17 December, not published: 2,881,200 customers in place of 2,901,200, customer 1207 with 412 cards and the shop's own phone number |
+| Profiles that change | 40,000 web orders and 30,000 receipts with a card a day: 51.1 million versions a year of "bought in 90 days", 34.8 million rows once a month, 145,000 new addresses |
+| The model of `design-feature-store` | will this customer order today? If not, free delivery. 60,000 of the 120,000 baskets a day are of signed-in customers, 21.9 million a year; 3 in 10 lead to an order |
+| Its stores | `feature_values`, 730 million rows a year with 20 features (134 GB), and `features_now`, 2 million rows (352 MB); one read takes 5 ms of the 50 for the offer; `served` is what the page has read |
+| Its night | values at 02:20, online and so known from 02:30 |
+| Iris | order 9301 on Monday 7 December 2026 at 20:15; clicks 901 to 903 on Tuesday at 14:12, 14:15 and 14:19; basket at 14:20, order 9302 at 14:31; orders of 90 days 2, 3 and 4 as of Sunday, Monday and Tuesday; €25 on average, €31 with delivery |
+| The new feature | `clicks_7d`, made on Wednesday 16 December: Ella has 4 clicks in the night to 4 December and 5 from the next night on |
 
 **The bank of `design-bank-balances` is Lowmere Bank**, made up as well, with no link to Quillby. Its
 page introduces it. These numbers are assumptions too:

@@ -1,0 +1,7 @@
+{
+  "caption": "Monday 14 December 2026. Four systems each know a part of Vera Berg, under a number of their own.",
+  "columns": [
+    {"title": "Four systems", "pictures": [{"kind": "records", "cols": ["system", "number", "knows"], "rows": [["web shop", "5521", "€64 of orders"], ["club card", "640", "€31 in shops"], ["newsletter", "302", "wants it"], ["help desk", "H-415", "ticket T-701"]]}]},
+    {"title": "One customer", "pictures": [{"kind": "records", "cols": ["customer 40", "Vera Berg"], "rows": [["bought", "€95"], ["open ticket", "T-701"], ["newsletter", "yes"], ["made from", "4 records"]], "marks": {"0": "done", "1": "done", "2": "done", "3": "done"}}]}
+  ]
+}

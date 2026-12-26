@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"say": "Iris's orders of the last 90 days: a row each night, with the time **from which the shop could read it**.", "picture": {"kind": "records", "cols": ["counts to", "orders", "known from"], "rows": [["Sun 6 Dec", "2", "Mon 7 Dec 02:30"], ["Mon 7 Dec", "3", "Tue 8 Dec 02:30"], ["Tue 8 Dec", "4", "Wed 9 Dec 02:30"]]}},
+    {"say": "On Tuesday at 14:20 she opens her basket, and at 14:31 she orders. The **label** is yes.", "picture": {"kind": "records", "cols": ["counts to", "orders", "known from"], "rows": [["Sun 6 Dec", "2", "Mon 7 Dec 02:30"], ["Mon 7 Dec", "3", "Tue 8 Dec 02:30"], ["Tue 8 Dec", "4", "Wed 9 Dec 02:30"]]}},
+    {"say": "Which row goes beside it? The one of **Tuesday** says 4, and that counts the order we want to guess.", "picture": {"kind": "records", "cols": ["counts to", "orders", "known from"], "rows": [["Sun 6 Dec", "2", "Mon 7 Dec 02:30"], ["Mon 7 Dec", "3", "Tue 8 Dec 02:30"], ["Tue 8 Dec", "4", "Wed 9 Dec 02:30"]], "marks": {"2": "now"}}},
+    {"say": "It wasn't known at 14:20. The newest row that was **known by then** says 3.", "picture": {"kind": "records", "cols": ["counts to", "orders", "known from"], "rows": [["Sun 6 Dec", "2", "Mon 7 Dec 02:30"], ["Mon 7 Dec", "3", "Tue 8 Dec 02:30"], ["Tue 8 Dec", "4", "Wed 9 Dec 02:30"]], "marks": {"1": "now"}}},
+    {"say": "For a basket on Tuesday at 01:00 it is **2**. Monday was over, but its row wasn't there yet.", "picture": {"kind": "records", "cols": ["counts to", "orders", "known from"], "rows": [["Sun 6 Dec", "2", "Mon 7 Dec 02:30"], ["Mon 7 Dec", "3", "Tue 8 Dec 02:30"], ["Tue 8 Dec", "4", "Wed 9 Dec 02:30"]], "marks": {"0": "now"}}}
+  ]
+}

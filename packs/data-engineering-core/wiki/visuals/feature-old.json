@@ -1,0 +1,6 @@
+{
+  "caption": "Tuesday, 14:20. The job for returns has failed since Sunday, so its value is Saturday's and too old to use.",
+  "columns": [
+    {"title": "Iris's values in the online store", "pictures": [{"kind": "records", "cols": ["feature", "age", "limit", "read as"], "rows": [["orders", "12 h", "2 days", "3"], ["clicks", "1 min", "10 min", "3"], ["returns", "3 days", "2 days", "unknown"]], "marks": {"2": "now"}, "focus": 3}]}
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "caption": "Vera ended the newsletter on 16 December. She was never asked about calls, so the answer there is no.",
+  "columns": [
+    {"title": "What she said", "pictures": [{"kind": "records", "cols": ["on", "offers by", "answer"], "rows": [["2 Mar", "newsletter", "yes"], ["2 Mar", "post", "no"], ["16 Dec", "newsletter", "no"]], "marks": {"2": "now"}}]},
+    {"title": "So may we?", "pictures": [{"kind": "records", "cols": ["offers by", "12 Dec", "17 Dec"], "rows": [["newsletter", "yes", "no"], ["post", "no", "no"], ["phone", "no", "no"]], "focus": 2}]}
+  ]
+}
