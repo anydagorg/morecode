@@ -1,0 +1,6 @@
+{
+  "caption": "Each count lives 24 hours from the customer's **last view**. Here it is Tuesday, 12:00.",
+  "columns": [
+    {"pictures": [{"kind": "records", "cols": ["customer", "last view", "count"], "rows": [["Ana", "Mon 09:00", "expired"], ["Mia", "Mon 11:00", "expired"], ["Ben", "Tue 08:00", "3"]], "marks": {"0": "bad", "1": "bad"}}]}
+  ]
+}

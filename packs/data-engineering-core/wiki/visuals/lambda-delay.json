@@ -1,0 +1,6 @@
+{
+  "caption": "A click of 12:00:03, three ways, and the machine hours a day for each, which are assumptions.",
+  "columns": [
+    {"pictures": [{"kind": "records", "cols": ["way", "shows up", "hours/day"], "rows": [["nightly", "next 03:00", "10"], ["micro-batch", "12:00:11", "48"], ["each event", "12:00:03", "48"]]}]}
+  ]
+}

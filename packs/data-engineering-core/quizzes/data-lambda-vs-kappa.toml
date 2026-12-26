@@ -1,0 +1,57 @@
+title = "Lambda vs Kappa"
+topic = "Streaming"
+
+[[questions]]
+question = "A Lambda dashboard shows orders since 1 March. The batch view has 9,000 up to the end of 9 March, and the speed view has 700 from 10 March and 800 from 9 March that it has not dropped yet. What should the query answer?"
+choices = [
+  { text = "10,500" },
+  { text = "9,800" },
+  { text = "9,700", right = true },
+  { text = "1,500" },
+]
+why = "The batch view covers 9 March already, so the query takes only 10 March from the speed layer: 9,000 + 700. Adding the old 800 as well counts 9 March twice."
+part = "lambda-vs-kappa#the-batch-result-takes-over"
+
+[[questions]]
+question = "A nightly batch run that should end at 03:00 is still going at 06:00. The dashboard adds the batch view and the speed view. What should happen to the speed layer's counts for yesterday?"
+choices = [
+  { text = "Keep them until the new batch view is in use", right = true },
+  { text = "Drop them at 03:00, as planned" },
+  { text = "Add them into the old batch view" },
+  { text = "Drop them when they are 24 hours old" },
+]
+why = "Until the run finishes, nothing else holds yesterday. Dropping by the clock or by age leaves a gap in the answer."
+part = "lambda-vs-kappa#the-batch-result-takes-over"
+
+[[questions]]
+question = "In a Lambda pipeline, the team changes which clicks count as views, in the stream job only. What will the dashboard show?"
+choices = [
+  { text = "The new rule at once, and for all past days after the next run" },
+  { text = "The new rule everywhere, as the query merges the two" },
+  { text = "No change until the batch job is changed too" },
+  { text = "Today's number by the new rule, which changes back after the nightly run", right = true },
+]
+why = "The speed layer counts by the new rule, so today changes. The nightly run computes by the old rule and replaces the speed result, so the number moves back."
+part = "lambda-vs-kappa#the-price-the-logic-twice"
+
+[[questions]]
+question = "A Kappa pipeline reads a topic that keeps 7 days. A bug in its job has been counting wrongly for a month. What is needed to redo the month?"
+choices = [
+  { text = "Start a new job at the oldest event in the topic" },
+  { text = "Events kept that far back, in the log or in stored files", right = true },
+  { text = "Change the retention to 30 days now, then replay" },
+  { text = "Turn on compaction, so the log keeps everything" },
+]
+why = "A replay can only read what is still there. Changing retention now does not bring back deleted events, and compaction throws away older values of a key."
+part = "lambda-vs-kappa#kappa-one-path-and-replay"
+
+[[questions]]
+question = "Finance reads the month's revenue each morning. The shop page must show within a few seconds that a product is out of stock. Which fits best?"
+choices = [
+  { text = "A stream job for both" },
+  { text = "A nightly batch job for both" },
+  { text = "A batch job for finance, a stream job for the stock", right = true },
+  { text = "A Lambda pipeline for finance, a batch job for the stock" },
+]
+why = "A day-old answer is enough for finance, and a batch job is the simplest for it. A stock that may be a day old would sell what is gone, so it needs a stream."
+part = "lambda-vs-kappa#ask-first-how-fresh"
