@@ -1,8 +1,11 @@
 /* The visuals of the fixture pack, as the server gives them. */
+import bowl from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/bowl.json";
 import cacheMiss from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/cache-miss.json";
 import commonLetters from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/common-letters.json";
 import fewestCoins from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/fewest-coins.json";
 import fewestSteps from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/fewest-steps.json";
+import fitGaps from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/fit-gaps.json";
+import kMeans from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/k-means.json";
 import keyRing from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/key-ring.json";
 import longestWindow from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/longest-window.json";
 import pairsOrLookups from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/pairs-or-lookups.json";
@@ -10,6 +13,7 @@ import readTimes from "../../../crates/morecode-judge/tests/fixtures/example/wik
 import repeatedCalls from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/repeated-calls.json";
 import reverseList from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/reverse-list.json";
 import treeHeight from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/tree-height.json";
+import twoSides from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/two-sides.json";
 import twoWindows from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/two-windows.json";
 import upAndDown from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/up-and-down.json";
 import type { Schemas } from "./client";
@@ -17,7 +21,7 @@ import type { Schemas } from "./client";
 type Picture = Schemas["Picture"];
 
 /** What a pack may leave out, and the server puts in. */
-type Flat = Exclude<Picture["kind"], "scene">;
+type Flat = Exclude<Picture["kind"], "scene" | "plot">;
 const DEFAULTS: { [K in Flat]: Partial<Extract<Picture, { kind: K }>> } = {
   array: { pointers: {}, marks: {} },
   row: { marks: {}, arrows: [] },
@@ -52,13 +56,29 @@ const scene = (one: Scene): object => ({
   })),
 });
 
+type Plot = Schemas["PlotPicture"];
+/** As `DEFAULTS`, for a plot and what is in it. */
+const plot = (one: Plot): object => ({
+  ...{ equal: false, groups: [], points: [], lines: [], areas: [] },
+  ...one,
+  points: (one.points ?? []).map((point) => ({ ...{ big: false }, ...point })),
+  lines: (one.lines ?? []).map((line) => ({
+    ...{ dashed: false, closed: false, arrow: false },
+    ...line,
+  })),
+});
+
 interface Written {
   steps?: { picture: { kind: string } }[];
   columns?: { pictures: { kind: string }[] }[];
 }
 
 const picture = (one: { kind: string }) =>
-  one.kind === "scene" ? scene(one as unknown as Scene) : { ...DEFAULTS[one.kind as Flat], ...one };
+  one.kind === "scene"
+    ? scene(one as unknown as Scene)
+    : one.kind === "plot"
+      ? plot(one as unknown as Plot)
+      : { ...DEFAULTS[one.kind as Flat], ...one };
 
 /** A visual of a pack's file as the server gives it. */
 export const served = (file: Written) =>
@@ -94,5 +114,9 @@ export const visuals: Record<string, Schemas["PageVisual"]> = Object.fromEntries
     "key-ring": keyRing,
     "pairs-or-lookups": pairsOrLookups,
     "read-times": readTimes,
+    "fit-gaps": fitGaps,
+    bowl,
+    "two-sides": twoSides,
+    "k-means": kMeans,
   }).map(([name, file]) => [`visuals/${name}.json`, { visual: served(file) }]),
 );

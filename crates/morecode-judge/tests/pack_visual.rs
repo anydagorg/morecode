@@ -55,6 +55,7 @@ fn kind(picture: &Picture) -> &'static str {
         Picture::Records(_) => "records",
         Picture::Ring(_) => "ring",
         Picture::Curves(_) => "curves",
+        Picture::Plot(_) => "plot",
     }
 }
 
@@ -93,12 +94,13 @@ fn the_example_pack_shows_one_of_each_kind() {
             "graph",
             "graph with calls",
             "scene",
-            "ring"
+            "ring",
+            "plot"
         ])
     );
     assert_eq!(
         still,
-        BTreeSet::from(["array", "graph", "bars", "records", "curves"])
+        BTreeSet::from(["array", "graph", "bars", "records", "curves", "plot"])
     );
     // No fixture is left out of the pages.
     assert_eq!(shown.len(), fixtures().len());
@@ -361,6 +363,146 @@ fn what_is_wrong_with_curves_is_said() {
     );
 }
 
+#[test]
+fn what_is_wrong_with_a_plot_is_said() {
+    let plot = |change: fn(&mut Json)| {
+        reasons("two-sides", |v| change(&mut v["columns"][0]["pictures"][0]))
+    };
+    let at = "column 1, picture 1: ";
+    assert_eq!(plot(|_| ()), [""; 0]);
+    assert_eq!(
+        plot(|p| p["up"]["to"] = json!(0)),
+        [format!(
+            "{at}the axis `hours of sleep` goes from 0 to 0; it must end after it begins"
+        )]
+    );
+    assert_eq!(
+        plot(|p| p["across"]["from"] = json!(-0.0001)),
+        [format!(
+            "{at}the axis `hours of study` has -0.0001 at an end, over 6 characters written"
+        )]
+    );
+    assert_eq!(
+        plot(|p| p["points"][2]["x"] = json!(-0.5)),
+        [format!(
+            "{at}point 3, at -0.5, {}, is outside the axes",
+            fixture("two-sides")["columns"][0]["pictures"][0]["points"][2]["y"]
+        )]
+    );
+    assert_eq!(
+        plot(|p| p["points"][0]["group"] = json!("absent")),
+        [format!("{at}the group `absent` is not in `groups`")]
+    );
+    let renamed = plot(|p| p["groups"][1] = json!("passed"));
+    assert_eq!(renamed[0], format!("{at}two groups are named `passed`"));
+    assert!(
+        renamed[1..]
+            .iter()
+            .all(|reason| *reason == format!("{at}the group `failed` is not in `groups`"))
+    );
+    assert_eq!(
+        plot(|p| p["groups"] = json!(["a", "b", "c", "d"]))[0],
+        format!("{at}groups: 4 groups, expected 0 to 3")
+    );
+    assert_eq!(
+        plot(|p| p["points"] = json!((0..61).map(|_| json!({"x": 1, "y": 1})).collect::<Vec<_>>())),
+        [format!("{at}points: 61 points, expected 0 to 60")]
+    );
+    assert_eq!(
+        plot(|p| p["lines"][0]["points"][1]["y"] = json!(11)),
+        [format!("{at}line 1 leaves the axes")]
+    );
+    assert_eq!(
+        plot(|p| {
+            p["lines"][0]["closed"] = json!(true);
+            p["lines"][0]["arrow"] = json!(true);
+            p["lines"][0]["name"] = json!("edge");
+        }),
+        [
+            format!("{at}the line `edge` is closed, and has no end for an arrow"),
+            format!("{at}the line `edge` is closed, and has under 3 points"),
+        ]
+    );
+    assert_eq!(
+        plot(|p| p["areas"][0]["points"][0]["y"] = json!(-1)),
+        [format!("{at}area 1 leaves the axes")]
+    );
+    assert_eq!(
+        plot(|p| {
+            p["points"] = json!([]);
+            p["lines"] = json!([]);
+        }),
+        [format!("{at}has neither points nor lines")]
+    );
+    // Two labels a little apart meet on a narrow page; farther apart they do not.
+    let labelled = |apart: f64| {
+        let mut json = fixture("two-sides");
+        let p = &mut json["columns"][0]["pictures"][0];
+        p["points"][0] = json!({"x": 1, "y": 5, "label": "king"});
+        p["points"][1] = json!({"x": 1, "y": 5.0 + apart, "label": "queen"});
+        Visual::parse(&json.to_string()).err().unwrap_or_default()
+    };
+    assert_eq!(
+        labelled(0.3),
+        [format!(
+            "{at}`king` and `queen` are written over each other on a page 320 px wide"
+        )]
+    );
+    assert_eq!(labelled(1.0), [""; 0]);
+    // A label with no room on the right is written on the left.
+    let mut json = fixture("two-sides");
+    let p = &mut json["columns"][0]["pictures"][0];
+    p["points"][0] = json!({"x": 6, "y": 5, "label": "far right"});
+    p["points"][1] = json!({"x": 5, "y": 5, "label": "near"});
+    assert_eq!(
+        Visual::parse(&json.to_string()).err().unwrap_or_default(),
+        [format!(
+            "{at}`far right` and `near` are written over each other on a page 320 px wide"
+        )]
+    );
+    // Two lines end together on the right: the name of one that rises is over it, and the name of one
+    // that falls under it, so they meet only when both rise.
+    let named = |second: f64| {
+        let mut json = fixture("two-sides");
+        let p = &mut json["columns"][0]["pictures"][0];
+        p["points"] = json!([]);
+        p["lines"] = json!([
+            {"points": [{"x": 0, "y": 2}, {"x": 6, "y": 5}], "name": "validation"},
+            {"points": [{"x": 0, "y": second}, {"x": 6, "y": 5}], "name": "training"},
+        ]);
+        Visual::parse(&json.to_string()).err().unwrap_or_default()
+    };
+    assert_eq!(named(9.0), [""; 0]);
+    assert_eq!(
+        named(1.0),
+        [format!(
+            "{at}`validation` and `training` are written over each other on a page 320 px wide"
+        )]
+    );
+}
+
+#[test]
+fn a_plot_with_equal_steps_is_not_too_long_one_way() {
+    let mut json = fixture("k-means");
+    for step in json["steps"].as_array_mut().unwrap() {
+        step["picture"]["up"]["to"] = json!(30);
+    }
+    assert_eq!(
+        Visual::parse(&json.to_string()).err().unwrap_or_default()[0],
+        "step 1: with `equal`, `x` is 0.33 times as long as `y`; it may be from 0.5 to 2"
+    );
+    // Every step has the axes and the groups of the first.
+    let mut json = fixture("k-means");
+    json["steps"][2]["picture"]["groups"] = json!(["A", "B", "Z"]);
+    assert!(
+        Visual::parse(&json.to_string()).unwrap_err().contains(
+            &"step 3: its picture has not the same kind, axes, `equal` and `groups` as \
+                        step 1's, so the drawing would jump"
+                .to_owned()
+        )
+    );
+}
+
 /// What is wrong with the scene of the example pack after `change` of its layout `name` in every
 /// step, so that the steps keep one shape.
 fn scene(name: &str, change: impl Fn(&mut Json)) -> Vec<String> {
@@ -572,13 +714,13 @@ fn any_json() -> impl Strategy<Value = Json> {
         any::<bool>().prop_map(Json::from),
         (-2i64..20).prop_map(Json::from),
         Just(json!(1e300)),
-        "(now|done|0|1|0,1|a|a-b|array|row|table|graph|scene|bars|records|ring|curves|app|ask|cache|`|\\*\\*|é\n)".prop_map(Json::from),
+        "(now|done|0|1|0,1|a|a-b|array|row|table|graph|scene|bars|records|ring|curves|plot|passed|app|ask|cache|`|\\*\\*|é\n)".prop_map(Json::from),
     ];
     let key = "(steps|columns|code|say|lines|facts|picture|pictures|kind|cells|window|first|last|\
                 pointers|marks|nodes|edges|id|text|x|y|from|to|rows|cols|names|0|a|\
                 parts|wires|wide|narrow|places|routes|points|moves|along|bars|focus|notes|\
                 size|at|keys|arcs|gone|hidden|title|note|\
-                across|up|lines|most)";
+                across|up|lines|most|plot|groups|group|areas|label|big|dashed|closed|arrow|equal)";
     leaf.prop_recursive(5, 40, 5, move |inner| {
         prop_oneof![
             prop::collection::vec(inner.clone(), 0..5).prop_map(Json::from),

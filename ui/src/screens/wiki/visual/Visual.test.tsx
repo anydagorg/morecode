@@ -8,6 +8,7 @@ import { Markdown } from "../../workspace/Markdown";
 import { graphPlayer, plainPlayer, player, still } from "./arbitrary";
 import { namesAt } from "./Curves";
 import { PictureView } from "./Picture";
+import { besideAt, besideLine, overlapping } from "./Plot";
 import { readMs, STEP_MS } from "./player";
 import { wayOf } from "./Ring";
 import { Visual } from "./Visual";
@@ -384,6 +385,102 @@ test("curves are named where they end, and no name is over another", () => {
       }
     }),
   );
+});
+
+test("two groups differ in shape and fill, their areas too, and the legend shows both", () => {
+  show(fixture("two-sides"));
+  const [straight] = document.querySelectorAll(".mc-plot");
+  if (!straight) throw new Error("no plot");
+  const shape = (group: string) =>
+    [...straight.querySelectorAll(`.mc-plot-drawing .mc-plot-point[data-group="${group}"]`)].map(
+      (point) => point.querySelector(".mc-plot-shape")?.tagName,
+    );
+  expect(new Set(shape("0"))).toEqual(new Set(["circle"]));
+  expect(new Set(shape("1"))).toEqual(new Set(["rect"]));
+  const areas = [...straight.querySelectorAll<SVGPathElement>(".mc-plot-area")];
+  expect(areas.map((area) => area.dataset.group)).toEqual(["0", "1"]);
+  // The second group's area is hatched, so that it differs from the first in grey.
+  expect(areas[0]?.style.fill).toBe("");
+  expect(areas[1]?.style.fill).toMatch(/-hatch/);
+  const legend = [...straight.querySelectorAll(".mc-plot-legend li")];
+  expect(legend.map((item) => item.textContent)).toEqual(["passed", "failed"]);
+  expect(legend.map((item) => item.querySelector(".mc-plot-shape")?.tagName)).toEqual([
+    "circle",
+    "rect",
+  ]);
+  // A reader that does not see it gets the axes and the groups, and the caption says the rest.
+  expect(document.querySelector(".mc-sr-only")?.textContent).toContain(
+    "hours of sleep against hours of study; passed (circles); failed (squares)",
+  );
+  // A point on the wrong side is marked, with a ring around it.
+  expect(straight.querySelectorAll('.mc-plot-point[data-mark="bad"] .mc-plot-halo')).toHaveLength(
+    1,
+  );
+  expect(consoleError).not.toHaveBeenCalled();
+});
+
+test("from one step to the next a point slides, and is not drawn again", () => {
+  show(fixture("k-means"));
+  const centers = () => [...document.querySelectorAll<SVGGElement>(".mc-plot-point[data-big]")];
+  const [first] = centers();
+  const before = first?.style.transform;
+  expect(before).toMatch(/^translate\(/);
+  click("Next");
+  click("Next");
+  expect(centers()[0]).toBe(first);
+  expect(first?.style.transform).not.toBe(before);
+  // The points take the shape of their center.
+  const groups = () =>
+    new Set(
+      [...document.querySelectorAll<SVGGElement>(".mc-plot-point")].map((p) => p.dataset.group),
+    );
+  expect(groups()).toEqual(new Set(["0", "1", "2"]));
+});
+
+test("a label is written on the left where the right has no room", () => {
+  expect(besideAt("king", 100, 4.5, 320)).toEqual({ left: 108.5, anchor: "start", at: 8.5 });
+  expect(besideAt("queen", 300, 4.5, 320)).toEqual({ left: 256.5, anchor: "end", at: -8.5 });
+});
+
+test("the name of a line that ends on the right is clear of it", () => {
+  // Beside its end where there is room; else over a line that rises or is flat, under one that falls.
+  expect(besideLine("start", 200, 100, 280)).toBe(0);
+  expect(besideLine("end", 200, 100, 280)).toBe(-13);
+  expect(besideLine("end", 100, 100, 280)).toBe(-13);
+  expect(besideLine("end", 50, 100, 280)).toBe(13);
+  // The axis is under it.
+  expect(besideLine("end", 50, 275, 280)).toBe(-13);
+});
+
+test("a name on the left ends at its line, whatever scene.css says of the texts of a scene", () => {
+  show(fixture("fit-gaps"));
+  const name = [...document.querySelectorAll<SVGTextElement>(".mc-plot-line .mc-plot-label")][0];
+  expect(name?.textContent).toBe("ŷ");
+  expect(name?.style.textAnchor).toBe("end");
+});
+
+test("no text of a plot of the fixtures is over another, as pack check says", () => {
+  const plots = [...Object.values(visuals)].flatMap(({ visual }) => {
+    const all = visual && "steps" in visual ? visual.steps.map((one) => one.picture) : [];
+    const drawn =
+      visual && "columns" in visual ? visual.columns.flatMap((one) => one.pictures) : [];
+    return [...all, ...drawn].filter((one) => one.kind === "plot");
+  });
+  expect(plots.length).toBeGreaterThan(10);
+  for (const plot of plots) expect(overlapping(plot)).toEqual([]);
+  const [one] = plots;
+  if (!one) throw new Error("no plot");
+  const near = { x: one.across.from, y: one.up.from, big: false, group: null, mark: null };
+  expect(
+    overlapping({
+      ...one,
+      points: [
+        { ...near, label: "king" },
+        { ...near, label: "queen" },
+      ],
+      lines: [],
+    }),
+  ).toEqual([["king", "queen"]]);
 });
 
 test("a drawing of a system says in words what it shows", () => {

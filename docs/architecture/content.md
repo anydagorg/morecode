@@ -1446,6 +1446,7 @@ some; a drawing has a `caption` and one to three `columns` of `pictures`, each c
 | `records` | the rows of a table | `cols`; `rows`; `focus`, the index of the column looked at; `marks` and `notes` by row |
 | `ring` | servers on a hash ring, and keys that walk clockwise to them | `size`, how many places it has, from 0 at the top; `nodes` `{id, name, at}`; `keys` `{at, to}`, which walk when they have a `to`; `arcs` `{from, to, mark}`, stretches of the circle; `marks` by node id; `gone`, the nodes that failed, and `hidden`, those not there yet; `title` and `note`, written in the middle |
 | `curves` | how fast each of some costs grows, drawn once when it is reached | `across` and `up` `{name, most}`, what each axis counts from 0 and where it ends; `lines` `{name, points, mark}`, each `{x, y}` in what the axes count |
+| `plot` | points on a plane, lines through them and the side of a boundary each group has; from step to step they slide | [below](#plots) |
 
 `scene`, `bars`, `records` and `ring` are about a system, not an algorithm.
 
@@ -1472,6 +1473,29 @@ badge appears, when what was on its way is there.
 either layout: parts, their text, badges, values, labels and wires. Those sizes are in
 `pack/scene.rs` and in `sceneGeometry.ts`, and have to be the same.
 
+#### Plots
+
+A `plot` is what a lesson of machine learning draws: data, a line fitted to it, a boundary between
+two groups, centers that move, a path down a loss.
+
+| Key | What |
+|---|---|
+| `across`, `up` | `{name, from, to}`: what the axis measures, where it begins (below 0 if need be) and where it ends |
+| `equal` | one step across is as long as one step up, as a circle, a right angle or a projection needs |
+| `groups` | up to 3 names. The first are filled circles in the primary colour, the second open squares, the third filled triangles in ink, so that they differ in grey too. A legend under the plot shows each shape, on its area's fill |
+| `points` | up to 60 `{x, y, group, label, big, mark}`. Without a `group` a point is a plain grey dot; `label` is written beside it, on the right unless the right has no room; `big` draws the center of a cluster; a marked one has a ring around it |
+| `lines` | up to 30 `{points, name, dashed, closed, arrow, mark}`: points joined in order, any way and anywhere inside the axes. `name` is written at the last point, on its right, or where there is no room over a line that rises and under one that falls; `closed` joins it to the first, thin and grey (a ring of a bowl), `arrow` puts a head there. A dashed line is thin and grey: the gap between a point and a line |
+| `areas` | up to 6 `{points, group}`: corners, drawn behind everything else in order. The first group's area is soft, the second's hatched, the third's dotted, and one without a group is light grey (a margin) |
+
+**A point, a line and an area are matched to those of the step before by their place in their
+list**, and slide to their new place in half a second: keep the points in one order from step to
+step. A line slides when it has as many points as before, and is drawn again otherwise. With reduced
+motion everything is just there.
+
+What a screen reader and a terminal get is the axes, the groups with their shapes, the names of the
+lines and the labels: `price against size; spam (circles); ham (squares); ŷ`. The caption says the
+rest, and names a group by its name or its shape, never by its colour.
+
 #### Limits
 
 So that a visual reads well and fits a page 320 px wide: a file of 256 KiB (`MAX_VISUAL_BYTES`); 2
@@ -1481,8 +1505,13 @@ waiting calls. Texts in cells and nodes are short: the things in a row × (the l
 at most 36 for `array` and `row`, 28 for `table` and 40 for `graph`. Nodes of one row are at least 1
 apart, and an edge does not run over a node. `curves` are up to 6 lines, each to the end of the axis or to the top, where
 their names may not meet. A `ring` has up to 24 nodes, small ones past 8, with
-room for their boxes between them; 4 keys and 8 arcs. Every step has the shape of the first: the
-same number of cells, the same names, the same nodes. The `edges` of a `graph` may change from step
+room for their boxes between them; 4 keys and 8 arcs. A `plot` has 3 groups, 60 points, 30 lines of
+2 to 120 points and 800 in all, 6 areas of 3 to 120 corners, and 12 labels and names of lines, of
+12 characters, none over another at 320 px (a letter is 7 px wide and a line 14 px high); every
+point, line and area is inside the axes, whose names have up to 20 characters and whose ends up to
+6 as they are written (`-0.25`); with `equal` one axis is at most twice as long as the other. Those sizes are in `pack/plot.rs` and
+`Plot.tsx`, and have to be the same. Every step has the shape of the first: the
+same number of cells, the same names, the same nodes, the same axes and groups of a plot. The `edges` of a `graph` may change from step
 to step, as the links of a list do, and the drawing keeps still. In a `directed` graph two edges may
 go opposite ways, one that skips over nodes of its row is an arc around them, and one to another row
 does not leave its row so flat that it runs into the node beside it.
@@ -1544,6 +1573,16 @@ cargo run -p morecode -- pack check <the pack's directory>
   `points` is the whole way. `bars(…)` and `records(…)` are pictures too.
 - **Curves** are `curves(("items", 20), ("steps", 100), {"O(n)": lambda n: n})`: the recorder works out
   the points, and cuts a line where it leaves at the top.
+- **A plot** takes the algorithm's own numbers: `plot(("size", 0, 10), ("price", -2, 10),
+  points=[(1, 2), point(3, 4, "spam", label="a", mark="now")], lines=[line(lambda x: w * x + b,
+  name="ŷ"), line([(x, y), (x, w * x + b)], dashed=True)], areas=[side((w1, w2, b), group="spam")],
+  groups=("spam", "ham"))`. A line is a list of `(x, y)` or a function of x across the whole axis,
+  and is cut where it leaves the axes; a long path is thinned to 120 points. `level(cost, height,
+  center)` is the ring of a bowl at that height around its bottom. An area is `side((a, b, c), …)`,
+  where `a·x + b·y + c >= 0` for each, `box(left=…, top=…)` for a split of a tree, or
+  `under(f)` and `over(f)`. Numbers are kept to a thousandth of their axis. The example's
+  `fit-gaps`, `bowl`, `two-sides` and `k-means` fit a line by gradient descent, walk down its
+  cost, train a logistic regression and a tree, and run k-means.
 - **A hash ring** is `ring((1, 0), (2, 25))`, each server with its place. `.owner(key)` is the server
   a key belongs to, so a caption need not guess it, and `.draw(keys=…, arcs=…)` is the picture.
 - The example pack's sources, [`content/example/wiki/`](../../content/example/wiki/), have one of

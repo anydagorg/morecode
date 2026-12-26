@@ -524,3 +524,201 @@ svg.mc-scene text {
     stroke-dashoffset: 0;
   }
 }
+
+/* ---------------------------------------------------------------- plot */
+
+/* A group is told by its shape and its fill: the first filled circles in the primary colour, the
+   second open squares, the third filled triangles in ink. Their areas are soft, hatched and dotted. */
+
+.mc-plot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+.mc-plot-axes {
+  fill: none;
+  stroke: var(--mc-color-ink);
+  stroke-width: 1.4;
+}
+
+.mc-plot-zero {
+  fill: none;
+  stroke: var(--mc-color-outline);
+  stroke-width: 1.2;
+}
+
+.mc-scene .mc-plot-up {
+  font-weight: 600;
+}
+
+.mc-scene .mc-plot-end {
+  text-anchor: end;
+}
+
+.mc-scene .mc-plot-name {
+  text-anchor: middle;
+  font-weight: 600;
+}
+
+/* As `.mc-plot-key`. */
+.mc-plot-area {
+  fill: var(--main-soft);
+  transition: d 0.5s ease-in-out;
+}
+
+.mc-plot-area[data-group="-1"] {
+  fill: var(--shade);
+  opacity: 0.6;
+}
+
+.mc-plot-ground {
+  fill: var(--mc-color-card);
+}
+
+.mc-plot-hatch {
+  stroke: color-mix(in srgb, var(--mc-color-ink) 32%, transparent);
+  stroke-width: 1.1;
+}
+
+.mc-plot-dots {
+  fill: color-mix(in srgb, var(--mc-color-ink) 40%, transparent);
+}
+
+.mc-plot-stroke {
+  fill: none;
+  stroke: var(--mc-color-ink);
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  transition: d 0.5s ease-in-out;
+}
+
+.mc-plot-line[data-dashed] > .mc-plot-stroke {
+  stroke: var(--mc-color-slate);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+}
+
+/* The rings of a bowl are its map: what walks over them is darker. */
+.mc-plot-line[data-closed] > .mc-plot-stroke {
+  stroke: var(--mc-color-slate);
+  stroke-width: 1.3;
+}
+
+.mc-plot-line[data-mark] > .mc-plot-stroke {
+  stroke: var(--mark);
+}
+
+.mc-plot-head {
+  fill: var(--mc-color-ink);
+  transition: transform 0.5s ease-in-out;
+}
+
+.mc-plot-line[data-mark] > .mc-plot-head {
+  fill: var(--mark);
+}
+
+.mc-plot-moves {
+  transition: transform 0.5s ease-in-out;
+}
+
+/* With the paper around its letters, as a line may run behind them. */
+.mc-scene .mc-plot-label {
+  font-size: 12px;
+  font-weight: 500;
+  stroke: var(--mc-color-card);
+  stroke-width: 4;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+
+.mc-scene .mc-plot-line .mc-plot-label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mc-scene [data-mark] .mc-plot-label {
+  fill: var(--mark);
+}
+
+.mc-plot-shape {
+  fill: var(--mc-color-slate);
+  stroke: var(--mc-color-card);
+  stroke-width: 1.2;
+}
+
+.mc-plot-point[data-group="0"] > .mc-plot-shape {
+  fill: var(--main);
+}
+
+.mc-plot-point[data-group="1"] > .mc-plot-shape {
+  fill: var(--mc-color-card);
+  stroke: var(--mc-color-ink);
+  stroke-width: 2;
+}
+
+.mc-plot-point[data-group="2"] > .mc-plot-shape {
+  fill: var(--mc-color-ink);
+}
+
+.mc-plot-point[data-big] > .mc-plot-shape {
+  stroke: var(--mc-color-ink);
+  stroke-width: 2.5;
+}
+
+.mc-plot-point[data-mark] > .mc-plot-shape {
+  fill: var(--mark);
+}
+
+.mc-plot-point[data-mark][data-group="1"] > .mc-plot-shape {
+  fill: var(--mc-color-card);
+  stroke: var(--mark);
+}
+
+.mc-plot-halo {
+  fill: none;
+  stroke: var(--mark);
+  stroke-width: 2;
+}
+
+.mc-plot-point[data-mark="open"] > .mc-plot-halo {
+  stroke-dasharray: 3 3;
+}
+
+.mc-plot-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 16px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: calc(var(--mc-ui-text-sm) / var(--mc-text-scale));
+}
+
+.mc-plot-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mc-plot-legend svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* A hatched or dotted one has its pattern inline, which wins over this. */
+.mc-plot-key {
+  fill: var(--main-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mc-plot-moves,
+  .mc-plot-head,
+  .mc-plot-stroke,
+  .mc-plot-area {
+    transition: none;
+  }
+}
