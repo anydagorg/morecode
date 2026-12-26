@@ -1,0 +1,7 @@
+{
+  "caption": "Before order 1042 is loaded, the email becomes a code and the note to the courier is dropped.",
+  "columns": [
+    {"title": "Order 1042", "pictures": [{"kind": "records", "cols": ["field", "in the shop", "loaded"], "rows": [["order", "1042", "1042"], ["email", "ana@web.example", "k-7c1e9a"], ["note", "tel. 555-0142", "removed"], ["country", "DE", "DE"]], "marks": {"1": "now", "2": "now"}, "focus": 2}], "note": "The small t changes two fields and leaves the rest as it is."},
+    {"title": "The code still joins", "pictures": [{"kind": "records", "cols": ["order", "email, loaded"], "rows": [["1042", "k-7c1e9a"], ["1187", "k-7c1e9a"], ["1043", "k-02bb41"]], "marks": {"0": "now", "1": "now"}}], "note": "The same email gives the same code, so Ana's two orders are still counted together."}
+  ]
+}

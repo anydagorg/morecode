@@ -1,0 +1,57 @@
+title = "ETL vs ELT"
+topic = "Foundations"
+
+[[questions]]
+question = "Which of these pipelines is ELT?"
+choices = [
+  { text = "The shop's tables are joined on a server, then one finished table is loaded into the warehouse" },
+  { text = "The shop's tables are loaded as they are, then joined with SQL in the warehouse", right = true },
+  { text = "A dashboard reads the shop's database each time someone opens it" },
+  { text = "A script adds up the day's sales and emails the total to finance" },
+]
+why = "In ELT the data is loaded as it is, and the transforming happens inside the warehouse. The first pipeline transforms before the load, which is ETL."
+part = "etl-vs-elt"
+
+[[questions]]
+question = "Finance changes what revenue means. An ETL pipeline kept no raw data, only five years of totals, and its source deletes orders after two years. For which orders can the new revenue still be worked out?"
+choices = [
+  { text = "All of them, by running the new transform on the totals in the warehouse" },
+  { text = "None, as the old rule is already built into every total" },
+  { text = "All of them, as a warehouse keeps every old version" },
+  { text = "Those of the last two years, by extracting them from the source again", right = true },
+]
+why = "The warehouse has only the results of the old rule, which can't be split again. The source can still give the orders of the last two years. Older ones are gone."
+part = "etl-vs-elt#a-definition-changes"
+
+[[questions]]
+question = "A rule says customers' emails must not be stored in the warehouse. The team uses ELT and still wants to count orders for each customer. What should they do?"
+choices = [
+  { text = "Replace each email with a code made with a secret key, before the load", right = true },
+  { text = "Load the emails, and hide the column in the dashboards" },
+  { text = "Load the emails, and delete them in the first transform in the warehouse" },
+  { text = "Give up ELT, and do every transform before the load" },
+]
+why = "The email must not arrive, so it has to change before the load. The same email always gives the same code, so orders can still be counted by customer. The rest stays ELT."
+part = "etl-vs-elt#some-work-comes-before-the-load"
+
+[[questions]]
+question = "A night's transform takes 8 machine-hours. On 1 machine, started at 02:00, it misses the 08:00 report. The work splits evenly and machines are paid by use. What do you do?"
+choices = [
+  { text = "Run 8 machines all day and night, so that they are always ready" },
+  { text = "Run 8 machines for an hour, done at 03:00 for 8 times the cost" },
+  { text = "Run 8 machines for an hour, done at 03:00 for about the same cost", right = true },
+  { text = "Keep 1 machine and move the report to the next day" },
+]
+why = "8 machines for 1 hour are the same 8 machine-hours as 1 machine for 8, so paying by use costs about the same, and the report is ready in time."
+part = "etl-vs-elt#why-elt-became-common"
+
+[[questions]]
+question = "Which team has the best reason to transform before loading, and not inside the warehouse?"
+choices = [
+  { text = "One whose definitions of revenue change every few months" },
+  { text = "One whose analysts write SQL and want to build their own tables" },
+  { text = "One whose payment files hold card numbers that may not be stored", right = true },
+  { text = "One that wants to rebuild old reports from raw data" },
+]
+why = "Data that may not be stored has to be removed or replaced before it arrives. The other three are reasons to load the raw data and transform it in the warehouse."
+part = "etl-vs-elt#how-to-choose"
