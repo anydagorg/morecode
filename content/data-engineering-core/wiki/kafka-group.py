@@ -27,4 +27,4 @@ show("Three counters form one **consumer group**. Kafka gives each of them one p
 show("Counter C crashes. Its clicks go on coming, and nobody reads them.", "nobody reads", ("r0", "r1"), OWN | {"c2": ("crashed", "bad")}, bad="c2")
 show("After 45 seconds without a sign of life, the group gives partition 2 to **counter A**.", f"{NEW:,} new clicks", ("r0", "r1", "over"), TWO | {"c2": ("out", "bad")}, now="over", bad="c2")
 show("A starts where C last **saved** its offset. C had read 100 clicks more, so they come twice.", f"from {SAVED:,}", ("r0", "r1", "over"), TWO | {"c2": ("out", "bad")}, now="over", bad="c2", moves=[go("over", tag="100 again", ms=1800)])
-show("C comes back, and the group shares again. This sharing is called a **rebalance**.", now="r2", badges=OWN | {"c2": ("partition 2", "done")})
+show("C comes back, and the group shares again. Both times it was a **rebalance**.", now="r2", badges=OWN | {"c2": ("partition 2", "done")})

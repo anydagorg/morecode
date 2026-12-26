@@ -52,7 +52,7 @@ still(
         cut("Hopping", "every 5 minutes, 10 long", hopping),
     ),
     column(
-        cut("Sliding", "the 5 before each click", sliding),
+        cut("Sliding", "the 5 up to each click", sliding),
         cut("Session", "until 5 quiet minutes", [(0, min(one) - 0.5, max(one) + 0.5, len(one)) for one in sessions]),
     ),
 )

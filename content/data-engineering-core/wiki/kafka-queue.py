@@ -28,6 +28,6 @@ def show(say, queued, on=(), bad=(), queue=None, log=None, **drawn):
 
 show("The same three clicks are in a **queue** and in a **log**.", True)
 show("The counter reads them from the queue and confirms each one. The queue **deletes** them.", False, ["qc"], moves=[go("qc", tag="3 clicks", ms=1600)])
-show("From the log it reads the same three. They **stay**, and the counter notes how far it got.", False, ["lc"], moves=[go("lc", tag="3 clicks", ms=1600)])
+show("From the log it reads the same three. They **stay** there after it has read them.", False, ["lc"], moves=[go("lc", tag="3 clicks", ms=1600)])
 show("The next day Quillby adds a second reader, for suggestions. The queue has **nothing** for it.", False, bad=["qn"], queue=("empty", "bad"))
 show("The log still has all three. The new reader is told to start **at offset 0**, and does.", False, ["ln"], log=("3 kept", "done"), moves=[go("ln", tag="3 clicks", ms=1600)])

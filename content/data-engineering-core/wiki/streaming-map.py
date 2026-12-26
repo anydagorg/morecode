@@ -25,5 +25,5 @@ OLD = "up to 14:00"
 show("14:03. Mia opens the pen's page on her phone. The app sends a **click**.", ["send"], 2, OLD, badges={"phone": "1 click"}, moves=[go("send", tag="Mia: pen", ms=1200)])
 show("The **log** adds it at the end, behind all the clicks that came before.", ["send"], 2, OLD, badges={"log": ("+ 1 click", "done")})
 show("A **counter** reads the log all the time. Seconds later the dashboard has one more.", ["live", "draw"], 3, OLD, moves=[go("live", "draw", tag="Mia: pen", ms=2200)])
-show("At 15:00 a **loader** reads the same log, for the warehouse. It takes the whole hour.", ["hourly", "load"], 41, "up to 15:00", moves=[go("hourly", "load", tag="1 hour", ms=2200)])
+show("At 15:00 a **loader** reads the same log, for the warehouse: the whole hour at once.", ["hourly", "load"], 41, "up to 15:00", moves=[go("hourly", "load", tag="1 hour", ms=2200)])
 show("Clicks **never end**. So when is a count of them finished? That is the hard part.", [], 41, "up to 15:00", badges={"log": "no end"})

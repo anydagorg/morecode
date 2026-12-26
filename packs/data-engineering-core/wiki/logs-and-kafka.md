@@ -33,8 +33,8 @@ A classic **queue** hands out work, and deletes a message once a reader confirms
 >
 > - A new group of readers in Kafka starts at the end of the log, unless you ask for the beginning with `auto.offset.reset=earliest`.
 > - A queue can serve several systems too, with a queue for each. A new one gets only what is sent from then on.
-> - A log is awkward for single slow jobs. A reader goes through it in order, so one slow click holds up those behind it.
-> - The line between the two is thinner than it was. RabbitMQ also has streams, which are logs. Kafka has **share groups**, ready for production since version 4.2, whose readers confirm one record at a time, as with a queue.
+> - A log is awkward for single slow jobs. While a reader is busy with one, everything after it has to wait.
+> - The line between the two is thinner than it was. RabbitMQ also has streams, which are logs. Kafka has **share groups**, ready for production since version 4.2, whose readers can confirm each record on its own, as with a queue.
 
 ## A topic is cut into partitions
 
@@ -51,7 +51,7 @@ One log on one server has a limit. So a **topic**, such as `clicks`, is cut into
 >
 > - The picture uses the hash of Kafka's own producer. With a fourth partition, `cleo` would move from 2 to 3, and `ben` would stay in 1. Her old clicks don't move, so her order is broken. See [why modulo hashing breaks](wiki:consistent-hashing-basics#why-modulo-hashing-breaks).
 > - Without a key, the producer fills a batch for one partition and then goes on to another.
-> - Each partition usually has copies on other brokers. One of them, the leader, takes the writes. The [ad click counter](wiki:design-ad-click-counter#take-the-click) says how many copies to wait for.
+> - Each partition usually has copies on several brokers. One copy, the leader, takes the writes. The [ad click counter](wiki:design-ad-click-counter#take-the-click) says how many copies to wait for.
 
 ## A group shares the work
 
@@ -93,7 +93,7 @@ The partitions set how many readers of a group can work at once. A fourth counte
 **Lag** is the number of clicks a reader still has in front of it. The log holds them, so a reader can be away for a while and lose nothing. How soon it catches up depends on how much faster it reads than new clicks come in.
 
 - **Time to catch up**: 180,000 ÷ (400 read − 100 new a second) = 600 seconds.
-- **Lag that keeps growing**: the reader is too slow. Add readers, or make each one quicker.
+- **Lag that keeps growing**: the reader is too slow. Add readers, up to one for each partition, or make each one quicker.
 - **Say it in minutes too.** "The dashboard is 30 minutes behind" is clear to everyone.
 
 > **More detail.**
@@ -111,12 +111,12 @@ A log can't grow for ever. Kafka deletes old events, whether anybody has read th
 
 - **By time**: 7 days by default. Choose more than your longest repair can take.
 - **By size**: a limit for each partition, if you set one.
-- **By key**: a new reader finds today's price of every product.
+- **By key**: a reader that starts at the beginning finds the last price of every product.
 
 > **More detail.**
 >
 > - Kafka deletes whole files of the log, so a click can stay a little longer than 7 days.
 > - If a reader's saved offset is already deleted, it jumps to the end of the log by default, and misses what is between.
 > - Compaction runs in the background, and not on the newest part. A reader may still find two prices for the pen, and takes the later one.
-> - To delete a key, write it with an empty value, a **tombstone**. By default Kafka keeps that mark for a day, so that readers see it.
-> - The setting is `cleanup.policy`: `delete`, `compact` or both. Kafka can also move old files to cheaper storage, which is called tiered storage.
+> - To delete a key, write it with no value at all (`null`), a **tombstone**. By default Kafka keeps that mark for a day, so that readers see it.
+> - The setting is `cleanup.policy`: `delete`, `compact` or both. With `delete`, Kafka can also move old files to cheaper storage, which is called tiered storage.

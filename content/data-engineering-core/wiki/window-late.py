@@ -28,5 +28,5 @@ show("12:11. Ben's click of 12:03 arrives. The watermark is past 12:05, so the c
 show("**Drop it**: the result stays 3, and one click is missing. Count how many you drop.", ["to0"], "d0", moves=[go("to0", tag="12:03", ms=1400)])
 result[1] = f"{COUNTED + 1} clicks"
 show("**Correct it**: the counter has kept its count a little longer. It sends a new result, 4.", ["to1", "so1"], "d1", moves=[go("to1", "so1", tag="12:03", ms=2000)])
-result[2] = f"{COUNTED + 1} from tonight"
+result[2] = f"{COUNTED + 1} tomorrow"
 show("**Set it aside**: late clicks go to a table of their own, and a job at night adds them.", ["to2", "so2"], "d2", moves=[go("to2", "so2", tag="12:03", ms=2000)])

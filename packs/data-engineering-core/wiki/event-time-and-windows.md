@@ -6,7 +6,7 @@ order = 2
 
 ![Ben's click of 12:03 waits in a tunnel and arrives at 12:11, after Cleo's of 12:06](visuals/window-tunnel.json)
 
-An event happens at one time and arrives at another. For most clicks the two are a moment apart, but a phone without a network can make it minutes or days. So a count "by the hour" has to say which of the two times it means.
+An event happens at one time and arrives at another. For most clicks the two are a moment apart, but a phone without a network can make it minutes or days. So a count "by the hour" has to say which time it means.
 
 - **Event time**: when it happened. The click carries it along.
 - **Arrival time**: when the log gets it.
@@ -16,7 +16,7 @@ An event happens at one time and arrives at another. For most clicks the two are
 >
 > - Flink and Beam use the words event time and processing time. If the counter keeps up, processing time is close to arrival time.
 > - Each record in Kafka has a time. By default it is the one the producer gives. A topic can be set to use the broker's clock instead (`message.timestamp.type`).
-> - A phone's clock can be wrong. Let the phone also send what its clock says when it sends the click. Compare that with the server's clock, and you know by how much to correct it.
+> - A phone's clock can be wrong. So note the arrival time as well: a click from tomorrow, or one that is a year old, is a clock to distrust.
 > - The [ad click counter](wiki:design-ad-click-counter#what-if-a-click-arrives-late) uses its server's clock, as money depends on it.
 
 ## Count by when it happened
@@ -32,7 +32,6 @@ A chart by arrival shows how the clicks travelled. A chart by event time shows w
 > **More detail.**
 >
 > - 100 clicks a second for 10 minutes are 60,000. A third of them, 20,000, waited on the phones.
-> - A counter that was off for a while makes the same false rush, when it works through its [lag](wiki:logs-and-kafka#lag-how-far-behind-a-reader-is).
 > - Processing time needs no waiting and no memory for old windows. If your events are hardly ever late and a small error does no harm, it is the simpler choice.
 
 ## Four ways to cut time
@@ -49,9 +48,9 @@ A stream has no end, so you count it in pieces, called **windows**. The question
 > **More detail.**
 >
 > - The names differ. Kafka Streams and Flink's SQL say hopping. Beam, Spark and Flink's DataStream API call the same windows sliding. In an interview, give the length and the step.
-> - A window has its first moment and not its last. A click at 12:05:00 is in the window that begins at 12:05.
+> - A tumbling or hopping window has its first moment and not its last. A click at 12:05:00 is in the window that begins at 12:05.
 > - Many tools make a window when its first click comes. So an empty one gives no row, and not a 0.
-> - Days are cut in UTC unless you say otherwise. A day in Paris needs an offset or a time zone.
+> - Many tools cut days in UTC unless you say otherwise. A day in Paris needs an offset or a time zone.
 > - A window of an hour that moves on every second puts each click into 3,600 windows. The [top videos](wiki:design-top-videos#slide-the-window) design has a cheaper way.
 
 ## When is a window finished?
@@ -67,7 +66,7 @@ The counter can't know whether a click is still on its way. So it works with a g
 > **More detail.**
 >
 > - In Flink the rule is `forBoundedOutOfOrderness(Duration.ofMinutes(3))`, in Spark `withWatermark("time", "3 minutes")`.
-> - A counter that reads several partitions takes the lowest of their watermarks. One partition without clicks then holds up every window. Flink can leave it out after a while (`withIdleness`).
+> - In Flink, a counter that reads several partitions takes the lowest of their watermarks. One partition without clicks then holds up every window, unless you let Flink leave it out after a while (`withIdleness`).
 > - If no clicks come at all, the watermark stands still and the last window stays open.
 > - Some tools can also show a number before the window closes: "2 so far".
 
@@ -92,7 +91,7 @@ However long you wait, some phone stays in its tunnel for longer. A click behind
 
 ![Waiting 0, 1 or 10 minutes leaves 3,000, 600 or 60 of 30,000 clicks missing, and shows the result at 12:05, 12:06 or 12:15](visuals/window-wait.json)
 
-Waiting longer makes a number more complete, and older. No setting gives you both. So look at how late your own clicks are, and ask who is waiting for the number.
+Waiting longer makes a number more complete, and older. No single wait makes it both fresh and complete. So look at how late your own clicks are, and ask who is waiting for the number.
 
 - **An alarm** has to be quick, and can do without a few clicks.
 - **A bill** has to be complete, and can wait until tomorrow.
