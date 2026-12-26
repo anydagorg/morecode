@@ -1,0 +1,7 @@
+{
+  "caption": "Order 9006, a test order. A deleted row that is gone can't say that 931 is old. A marked one can.",
+  "columns": [
+    {"title": "The row is removed", "pictures": [{"kind": "records", "cols": ["comes", "then the row is"], "rows": [["931 insert", "placed, 931"], ["935 delete", "no row"], ["931 again", "placed, 931"]], "marks": {"2": "now"}}], "note": "The order is back."},
+    {"title": "The row is marked", "pictures": [{"kind": "records", "cols": ["comes", "then the row is"], "rows": [["931 insert", "placed, 931"], ["935 delete", "deleted, 935"], ["931 again", "deleted, 935"]], "marks": {"2": "done"}}], "note": "931 is below 935."}
+  ]
+}

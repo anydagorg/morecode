@@ -1,0 +1,7 @@
+{
+  "caption": "With a third of account 5120 each, the shares add up to the €1,400. What each person can use has no sum.",
+  "columns": [
+    {"title": "account_holders", "pictures": [{"kind": "records", "cols": ["account", "holder", "share"], "rows": [["3308", "Ida", "all"], ["6043", "Jonas", "all"], ["5120", "Ida", "1 of 3"], ["5120", "Jonas", "1 of 3"], ["5120", "Noor", "1 of 3"]], "marks": {"2": "now", "3": "now", "4": "now"}}]},
+    {"title": "What each one holds", "pictures": [{"kind": "records", "cols": ["holder", "share", "can use"], "rows": [["Ida", "€475", "€1,075"], ["Jonas", "€625", "€1,225"], ["Noor", "€300", "€900"], ["sum", "€1,400", "none"]], "focus": 1}]}
+  ]
+}

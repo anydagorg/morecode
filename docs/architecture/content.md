@@ -299,7 +299,8 @@ in this order, which the pack's test holds (its `STEPS`):
 | Deep dives | the question's hard parts, one `###` heading each; the last one is "The whole design" |
 
 `###` headings may also go inside Data model and Pipeline design. A case study starts from the shops
-below, and brings its cards in `cards/case-studies.toml` and its line in `data-case-studies.md`.
+below (or, if they don't fit, from a made-up company of its own, as the bank does), and brings its
+cards in `cards/case-studies.toml` and its line in `data-case-studies.md`.
 
 **The example of Foundations is Quillby**, a made-up online shop for pens, ink and paper.
 `data-foundations.md` introduces it, and its numbers are assumptions:
@@ -450,6 +451,22 @@ stay as they are above: its orders, its €1 million a day and its two warehouse
 | `stock_ranges`, a row for each change | for evenings older than 100 days: 0.4 billion rows with the 100 days |
 | Pads in Lisbon, Monday to Sunday | 31, 20, 12, 0, 0, 48, 43; 60 leave Berlin on Wednesday and arrive on Saturday (transfer T-212) |
 | Inks in Lisbon, Wednesday and Thursday evening | blue 23 and 14, red 26 and 22, green 0 and 0, gold 6 and 6 |
+| The orders pipeline, on the web shop's `orders` | first copy on Sunday 22 November 2026, 22:00 to 23:07: 40 million rows at 10,000 a second, at log position 900; then 120,000 changes a day, 417 in a load every 5 minutes; 10 minutes behind at most |
+| Its tables | `order_changes`, `orders_now`, `order_versions`; 160 million changes after 1,000 days, 160 GB as events and 40 GB as versions |
+| Its events | about 1 KB each, 120 MB a day, in the topic `shop.public.orders`; alerts at 2 minutes (reader), 8 minutes (newest change) and 10 GB of log (5 hours) |
+| Orders 9001–9012 | log positions 900 to 950. 9004: placed on Monday 23 November at 10:02 for €40, €25 from 10:09, shipped at 15:10, delivered on Wednesday at 11:30; 9006 and 9011 are deleted; 9008 is the first with the new column `speed` |
+
+**The bank of `design-bank-balances` is Lowmere Bank**, made up as well, with no link to Quillby. Its
+page introduces it. These numbers are assumptions too:
+
+| What | How much |
+|---|---|
+| Accounts | 800,000 in euros: 500,000 current (€800 million), 240,000 savings (€1,200 million), 60,000 loans (−€1,800 million) |
+| A day | 1.5 million entries, 300,000 accounts with at least one, 800,000 balances; in 2,000 days 3.0 billion and 1.6 billion (51 GB raw) |
+| Its night | closed at 00:30, loaded at 00:40, built at 02:00, compared at 02:20, published at 02:30; the promise is 06:00 |
+| Tables | `entries` (booked on, counts for), `daily_balances` (day, account, balance, known on), `account_holders`, and `current_days`, `savings_days`, `loan_days` |
+| Account 3308, Ida | Monday 14 September 2026 €500, Tuesday €175, Wednesday €175, Thursday €2,075; on Friday +€25 for Tuesday, so €200, €200 and €2,100 |
+| Other accounts | 5120, held by Ida, Jonas and Noor (€900); 6043, Jonas (€325, pays €60 at 00:40:10); 4417, where a card payment of €20 is missing |
 
 `crates/morecode-judge/tests/data_engineering_pack.rs` holds all of this and has the tables above as
 its `PLAN`. It shares its checks with `system_design_pack.rs` (`tests/lesson_pack_common/`), and

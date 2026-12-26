@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {"say": "Wednesday, 09:59. The orders have no `speed` yet, and 9007 is an order of the day before.", "picture": {"kind": "records", "cols": ["order", "shop has", "event", "here"], "rows": [["9007", "missing", "none", "missing"], ["9008", "…", "…", "…"]]}},
+    {"say": "10:00. The shop adds `speed` for express delivery, by default **standard**. Old orders have it too.", "picture": {"kind": "records", "cols": ["order", "shop has", "event", "here"], "rows": [["9007", "standard", "none", "missing"], ["9008", "…", "…", "…"]], "marks": {"0": "now"}}},
+    {"say": "But **no event says so**. The log passes on changed rows, and no order was changed.", "picture": {"kind": "records", "cols": ["order", "shop has", "event", "here"], "rows": [["9007", "standard", "none", "missing"], ["9008", "…", "…", "…"]], "marks": {"0": "now"}}},
+    {"say": "10:20. Order 9008 is placed, **with express**. Its event brings the new column.", "picture": {"kind": "records", "cols": ["order", "shop has", "event", "here"], "rows": [["9007", "standard", "none", "missing"], ["9008", "express", "express", "waits"]], "marks": {"1": "now"}}},
+    {"say": "The column is added here. 9008 is right, and the **40 million orders** before it are empty.", "picture": {"kind": "records", "cols": ["order", "shop has", "event", "here"], "rows": [["9007", "standard", "none", "empty"], ["9008", "express", "express", "express"]], "marks": {"0": "now", "1": "done"}}},
+    {"say": "So **fill in the same default** here, once. Now both sides agree.", "picture": {"kind": "records", "cols": ["order", "shop has", "event", "here"], "rows": [["9007", "standard", "none", "standard"], ["9008", "express", "express", "express"]], "marks": {"0": "done", "1": "done"}}}
+  ]
+}

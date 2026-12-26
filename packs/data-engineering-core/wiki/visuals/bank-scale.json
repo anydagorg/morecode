@@ -1,0 +1,6 @@
+{
+  "caption": "One day at Lowmere Bank. All numbers are assumptions.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "Entries booked", "value": 1500000, "text": "1,500,000", "icon": "file"}, {"name": "Balances, one for each account", "value": 800000, "text": "800,000", "icon": "table", "mark": "now"}, {"name": "Accounts with an entry that day", "value": 300000, "text": "300,000", "icon": "person"}]}]}
+  ]
+}
