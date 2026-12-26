@@ -1,0 +1,8 @@
+{
+  "caption": "Receipt 417 at three grains. The line has the most rows, and answers the most questions.",
+  "columns": [
+    {"title": "A row for each receipt", "pictures": [{"kind": "records", "cols": ["receipt", "€"], "rows": [["2-416", "9"], ["2-417", "33"], ["2-418", "21"]], "marks": {"1": "now"}}], "note": "100,000 a day. No product, and no offer."},
+    {"title": "A row for each item, shop, day", "pictures": [{"kind": "records", "cols": ["item", "shop", "€"], "rows": [["pen", "Lisbon", "90"], ["ink", "Lisbon", "54"], ["pad", "Lisbon", "27"]], "marks": {"2": "now"}}], "note": "180,000 a day. No longer what was bought together."},
+    {"title": "A row for each line", "pictures": [{"kind": "records", "cols": ["receipt", "item", "€"], "rows": [["2-417", "pen", "15"], ["2-417", "ink", "12"], ["2-417", "pad", "6"]], "marks": {"0": "done", "1": "done", "2": "done"}}], "note": "300,000 a day. Product, offer and receipt."}
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "caption": "A normal day at Quillby, on the web and in the shops. The numbers are assumptions.",
+  "columns": [
+    {"pictures": [{"kind": "records", "cols": ["a day", "web shop", "400 shops"], "rows": [["orders", "40,000", "—"], ["receipts", "—", "100,000"], ["lines", "100,000", "300,000"], ["revenue", "€1.0M", "€1.5M"]], "focus": 2}]}
+  ]
+}

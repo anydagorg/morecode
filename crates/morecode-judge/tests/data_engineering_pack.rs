@@ -215,6 +215,8 @@ fn every_page_is_in_pictures_with_one_under_each_heading_of_a_lesson() {
         let pictures = visual_references(&page.body).len();
         if page.topics[0] == CASE_STUDIES {
             assert_eq!(sections(page), STEPS, "{}.md", page.slug);
+            let last = page.body.lines().rfind(|line| line.starts_with("### "));
+            assert_eq!(last, Some("### The whole design"), "{}.md", page.slug);
             assert!((11..=13).contains(&pictures), "{}: {pictures}", page.slug);
         } else {
             assert!((5..=8).contains(&pictures), "{}: {pictures}", page.slug);

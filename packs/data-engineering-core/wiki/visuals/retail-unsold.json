@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"say": "Ink week in Lisbon. The table `offers` says **what was on offer** on Thursday; four of the inks are here.", "picture": {"kind": "records", "cols": ["ink", "on offer", "sold", "in stock"], "rows": [["blue", "yes", "…", "…"], ["red", "yes", "…", "…"], ["green", "yes", "…", "…"], ["gold", "yes", "…", "…"]], "focus": 1}},
+    {"say": "`shop_sales` has rows for **blue and red**. For the other two it has nothing, not even a zero.", "picture": {"kind": "records", "cols": ["ink", "on offer", "sold", "in stock"], "rows": [["blue", "yes", "9", "…"], ["red", "yes", "4", "…"], ["green", "yes", "no row", "…"], ["gold", "yes", "no row", "…"]], "marks": {"0": "done", "1": "done"}, "focus": 2}},
+    {"say": "On offer, minus sold: **green and gold didn't sell**. `shop_sales` alone could never say so.", "picture": {"kind": "records", "cols": ["ink", "on offer", "sold", "in stock"], "rows": [["blue", "yes", "9", "…"], ["red", "yes", "4", "…"], ["green", "yes", "no row", "…"], ["gold", "yes", "no row", "…"]], "marks": {"2": "now", "3": "now"}, "focus": 2}},
+    {"say": "Why? On Wednesday evening **green had run out**. Gold was there, and nobody bought it.", "picture": {"kind": "records", "cols": ["ink", "on offer", "sold", "in stock"], "rows": [["blue", "yes", "9", "23"], ["red", "yes", "4", "26"], ["green", "yes", "no row", "0"], ["gold", "yes", "no row", "6"]], "marks": {"2": "now", "3": "now"}, "focus": 3}}
+  ]
+}
