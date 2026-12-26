@@ -4,7 +4,7 @@ topics = ["Foundations"]
 order = 5
 +++
 
-![A warehouse keeps tables, a lake any file, and a lakehouse files with a log. They differ in when the schema holds and what you pay for](visuals/lake-three.json)
+![A warehouse keeps tables, a lake any file, and a lakehouse files with a log. They differ in when the schema holds and who bills you](visuals/lake-three.json)
 
 A **data warehouse** is a database for analytics, which keeps tables. A **data lake** is cheap storage for files of any kind. A **lakehouse** is a lake's files with what makes them behave as tables.
 
@@ -39,7 +39,7 @@ A **data warehouse** is a database for analytics, which keeps tables. A **data l
 
 ![A report that lists a folder while two jobs write it counts a total that was never true. With a log it sees only finished commits](visuals/lake-half.json)
 
-In object storage each file appears whole, but nothing makes several files appear or vanish together. A table format adds that: a job's changes take effect when it writes one entry to the **log**.
+In object storage each file appears whole, but nothing makes several files appear or vanish together. A table format adds that: a job's changes take effect all at once, when it commits them to the table's record of files, often called the **log**.
 
 - **Commit**: one entry that lists the files added and the files removed.
 - **Readers** see the table before a commit or after it, never half of it.
@@ -48,6 +48,7 @@ In object storage each file appears whole, but nothing makes several files appea
 > **More detail.**
 >
 > - This is called **optimistic concurrency**: write the files first, then see whether someone else committed meanwhile. Delta Lake adds the next numbered log file. Iceberg swaps the catalog's pointer to a new metadata file.
+> - With open-source Delta Lake on Amazon S3, two clusters that write one table need extra set-up, or writes can be lost.
 > - A "folder" in object storage is a shared start of file names.
 > - A program that lists the folder and ignores the log also reads files that were removed from the table.
 
@@ -69,7 +70,7 @@ A table format is a set of rules, not a server. The data is ordinary files, most
 
 ## Time travel
 
-![A bad load shows a total 100 times too large. The version before is still readable and is restored, until a clean-up removes old files](visuals/lake-travel.json)
+![A bad load shows a total 100 times too large. The version before is still readable and is restored. A later clean-up removes the bad load's file](visuals/lake-travel.json)
 
 Old files stay for a while, so you can ask for the table as it was. After a bad load you compare the two, and put the old one back. This reaches only as far back as the files are kept.
 

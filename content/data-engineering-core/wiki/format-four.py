@@ -37,7 +37,7 @@ still(
         records(
             ["format", "CSV", "JSON"],
             [
-                ["layout", "lines", "lines"],
+                ["layout", "lines", "objects"],
                 ["schema", "none", "names"],
                 ["one sale", f"{len(csv_line)} B", f"{len(json_line)} B"],
                 ["good for", "exports", "APIs, logs"],
@@ -52,7 +52,7 @@ still(
             [
                 ["layout", "rows", "columns"],
                 ["schema", "at start", "at end"],
-                ["one sale", f"{len(avro_row)} B", "in groups"],
+                ["one sale", f"{len(avro_row)} B", "split up"],
                 ["good for", "records", "analytics"],
             ],
         ),

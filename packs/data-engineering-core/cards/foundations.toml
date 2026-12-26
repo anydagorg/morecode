@@ -94,13 +94,13 @@ answer = "A row store suits work on a few whole rows, with changes all day: a ch
 id = "data-format-four"
 part = "file-formats"
 question = "CSV, JSON, Avro, Parquet: which are text, which are binary, and how does each lay out the data?"
-answer = "CSV and JSON are text: a line for each row, and in JSON every record names its fields. Avro and Parquet are binary and carry their schema. Avro writes row after row, Parquet writes column by column."
+answer = "CSV and JSON are text. CSV has a line for each row. JSON names the fields in every record and can nest them. Avro and Parquet are binary, and their files carry the schema: Avro writes row after row, Parquet column by column."
 
 [[cards]]
 id = "data-format-csv"
 part = "file-formats"
 question = "A product named `ink, blue` turns up as two values when a CSV file is read. Why, and what fixes it?"
-answer = "The reader split the line at every comma. The writer must put quotes around the value, and the reader must be a CSV reader that knows quotes. Checking each row against a schema catches what still goes wrong."
+answer = "The reader split the line at every comma. The writer must put quotes around the value, and the reader must be a CSV reader that knows quotes. Checking each row against a schema also stops a line with the wrong number of values, or a word where a number belongs."
 
 [[cards]]
 id = "data-format-parquet"

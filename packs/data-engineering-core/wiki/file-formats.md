@@ -6,7 +6,7 @@ order = 4
 
 ![CSV and JSON are text, Avro and Parquet are binary. One sale of 6 values is 28 bytes as CSV, 91 as JSON and 14 as an Avro row](visuals/format-four.json)
 
-Data between programs travels as files and messages. **CSV** and **JSON** are text that anyone can read. **Avro** and **Parquet** are binary, and carry their own **schema**: the list of fields and their types.
+Data between programs travels as files and messages. **CSV** and **JSON** are text that anyone can read. **Avro** and **Parquet** are binary, and their files carry their own **schema**: the list of fields and their types.
 
 - **CSV**: a line for each row, values between commas. Exports and spreadsheets.
 - **JSON**: every record names its fields, and can nest them. APIs, events and logs.
@@ -67,7 +67,7 @@ A reader compares the query's filter with the footer, and leaves out the row gro
 
 > **More detail.**
 >
-> - Min and max only say what can't be there. A group that runs from AT to PT may hold no sale from PT, and is still read.
+> - Min and max only say what can't be there. A group that runs from AT to PT may hold no sale from IE, and is still read.
 > - Parquet can also keep min and max for each page, in a **page index**. A reader that uses it skips pages inside a group.
 > - Engines call this row group pruning, or predicate pushdown. It depends on the engine and on the file.
 
@@ -83,8 +83,8 @@ Writers and readers are rarely upgraded on the same day, and old files stay. So 
 
 > **More detail.**
 >
-> - An Avro reader takes two schemas: the writer's, and its own. It matches fields by name, ignores those it doesn't know, and fills in defaults for those it misses.
-> - A **schema registry** can refuse a new schema that breaks readers. Confluent's checks for backward compatibility unless it is set otherwise.
+> - An Avro reader takes two schemas: the writer's, and its own. It matches fields by name, ignores those it doesn't know, and fills in defaults for those it misses. A missing field with no default is an error.
+> - A **schema registry** can refuse a new schema that breaks readers. Unless set otherwise, Confluent's checks that new readers can read data of the version before, not of older ones.
 
 ## Safe and breaking changes
 
@@ -93,9 +93,9 @@ Writers and readers are rarely upgraded on the same day, and old files stay. So 
 Before changing a schema, ask who still reads the old shape, and which old data is still around. A field with a default can come and go. A new name or type can break a reader.
 
 - **Safe both ways**: add or drop a field that has a default.
-- **One way only**: a required field, a wider type, a rename with an alias.
+- **One way only**: add or drop a required field (no default), widen a type, rename with an alias.
 - **Neither way**: text that becomes a number.
-- **To rename safely**, add the new field and keep the old one until nothing reads it.
+- **To rename safely**, add the new field with a default, write both, and keep the old one until nothing reads it.
 
 > **More detail.**
 >

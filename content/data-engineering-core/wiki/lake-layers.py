@@ -4,16 +4,21 @@ from datetime import date
 
 from visuals import column, records, still
 
-PLACED, SENT, ARRIVED = date(2026, 11, 2), date(2026, 11, 4), date(2026, 11, 6)
+PLACED, ARRIVED = date(2026, 11, 2), date(2026, 11, 6)
 DAYS = (ARRIVED - PLACED).days
 assert DAYS == 4
+
+
+def day(when):
+    return f"{when.day} Nov"
+
 
 still(
     "Order 1042 in three layers: rows as they arrived, one clean row, and a table for one question.",
     column(
-        records(["from", "says"], [["shop", "1042 placed"], ["shop", "1042 sent"], ["courier", "P-31: 6 Nov"]]),
+        records(["from", "says"], [["shop", f"1042: {day(PLACED)}"], ["shop", "1042: P-31"], ["courier", f"P-31: {day(ARRIVED)}"]]),
         title="1. Raw",
-        note="As it arrived: the shop's rows and the courier's file for parcel P-31.",
+        note="As it arrived: the day of the order, its parcel, and the courier's day for that parcel.",
     ),
     column(
         records(["order", "to door"], [["1042", "2–6 Nov"]], now=0),

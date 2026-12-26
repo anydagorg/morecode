@@ -50,7 +50,7 @@ question = "A schema change is backward compatible but not forward compatible. I
 choices = [
   { text = "The writers first, and each reader when its team has time" },
   { text = "Writers and readers in any order, as old data stays readable" },
-  { text = "The readers first, then the writers", right = true },
+  { text = "The readers first, and the writers once all readers have moved", right = true },
   { text = "Rewrite the old files first, then upgrade the writers" },
 ]
 why = "Backward compatible means that new readers can read old data. So readers can move first. Old readers cannot read new data here, so writers must wait until the readers have moved."

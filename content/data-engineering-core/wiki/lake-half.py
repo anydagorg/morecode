@@ -24,7 +24,7 @@ s.part("log", "block", at(586, 60, size=(150, 54)), at(62, 398, size=(112, 54)),
 s.part("report", "browser", at(590, 206, badge=(0, 68)), at(170, 398, badge=(0, 66)), name="Report")
 s.wire("put1", "night", "m1", points=[(108, 206), (170, 206), (170, 176), (192, 176)], narrow={"points": [(170, 90), (170, 140), (163, 140)]})
 s.wire("put2", "fix", "sun2", points=[(108, 60), (192, 60)], narrow={"points": [(284, 362), (284, 330)]})
-s.wire("list", "report", "m2", points=[(552, 196), (520, 196), (520, 176), (480, 176)], narrow={"points": [(170, 366), (170, 208), (177, 208)]})
+s.wire("list", "report", "m2", points=[(552, 196), (520, 196), (520, 176), (480, 176)], narrow={"points": [(170, 366), (170, 140), (177, 140)]})
 s.wire("ask", "report", "log", points=[(586, 160), (586, 92)], narrow={"points": [(132, 398), (121, 398)]})
 WIRES = ["put1", "put2", "list", "ask"]
 FILES = ["sun", "sun2", "m1", "m2", "m3", "m4"]

@@ -15,7 +15,7 @@ part = "warehouse-lake-lakehouse#schema-on-write-or-on-read"
 [[questions]]
 question = "A job writes 10 files into a plain folder of a lake, and a dashboard now and then shows about 60% of the day. What fixes it?"
 choices = [
-  { text = "Write through a table format, so that the 10 files appear in one commit", right = true },
+  { text = "Write through a table format, in one commit", right = true },
   { text = "Have the job write 2 large files in place of 10 small ones" },
   { text = "Refresh the dashboard less often, say once an hour" },
   { text = "Write Parquet files in place of CSV files" },
@@ -28,7 +28,7 @@ question = "A table's log lists files A and C. File B, removed last week, is sti
 choices = [
   { text = "A, B and C, as all three are in the folder" },
   { text = "C alone, as it was written last" },
-  { text = "A and C", right = true },
+  { text = "A and C, the two files that the log lists", right = true },
   { text = "All three, and then it drops the rows that appear twice" },
 ]
 why = "The log says which files are the table. A removed file stays on disk so that older versions can be read, until a clean-up deletes it."
