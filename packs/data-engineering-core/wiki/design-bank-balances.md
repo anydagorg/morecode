@@ -63,7 +63,7 @@ Money moves from one account to another, so each payment has at least two entrie
 
 The night begins when the core system closes the day. Each evening is built from the one before it, compared, and then published as a whole.
 
-- **Wait for the close**, and not for a time on the clock.
+- **Wait for the close**, and [not for a time on the clock](wiki:orchestration#waiting-for-a-file).
 - **Compare first, publish second.** A late report is better than a wrong total.
 - **Run again**: until it is published, the night's work is [replaced, not added to](wiki:idempotency-and-backfills).
 

@@ -175,7 +175,7 @@ The log passes on rows, and not the change to the table. New orders bring the ne
 
 - **Nothing is lost** in between, as `order_changes` keeps whole events.
 - **No default in the shop?** Then empty is right for old orders, on both sides.
-- **Ask to be told.** The shop's team knows of a new column days before its first event.
+- **Ask to be told**, in a [contract](wiki:schema-changes-and-contracts#a-data-contract). The shop's team knows of a new column days before its first event.
 
 > **More detail.**
 >
@@ -183,7 +183,7 @@ The log passes on rows, and not the change to the table. New orders bring the ne
 > - The connector puts the new field into its events by itself. The tables and the merge don't change: add the column there, and fill it from `order_changes`.
 > - A value filled in by hand is lost when a table is made again. Put the default into the query that makes it, or let one incremental snapshot of the table bring the values. If old orders were given different ones, only the snapshot does.
 > - Some loads drop a column they don't know, without an error. In [Delta Lake](wiki:warehouse-lake-lakehouse#data-files-and-a-log) a merge ignores it unless schema evolution is on.
-> - A renamed or dropped column [is worse](wiki:file-formats#safe-and-breaking-changes), as the old name stops coming.
+> - A renamed or dropped column [is worse](wiki:schema-changes-and-contracts#kinds-of-change), as the old name stops coming.
 
 ### The whole design
 
