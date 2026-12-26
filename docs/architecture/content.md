@@ -349,6 +349,7 @@ section teaches. `dimensional-modeling.md` introduces what is new:
 | A run's day | the run for Tuesday 3 November 2026 starts on Wednesday at 02:00 |
 | A schedule switched off | Friday 27 November 2026 at 12:00 to Monday at 10:00: three runs due |
 | The rename | `total` becomes `goods_total` on Wednesday 9 December 2026 at 15:00; the report is read on Thursday at 07:00; with delivery in it, €25 would be €31 |
+| The contract for `orders` | new orders within 1 minute, and changes told 2 weeks ahead |
 
 **Batch processing goes on with Quillby**, and with a year of the clicks on its products.
 `batch-processing.md` introduces them and the cluster. These numbers are assumptions too:

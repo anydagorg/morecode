@@ -30,8 +30,8 @@ def show(say, time, hidden, extract, file, load, table, **drawn):
 
 
 show("**Cron** starts each script at its own time: the extract at 02:00, the load at 02:15.", "01:59", CRON, "at 02:00", "none yet", "at 02:15", "none yet")
-show(f"Most nights the extract takes {USUAL} minutes, so the file is ready long before the load.", "02:15", CRON, f"done 02:0{USUAL}", "complete", "done", "all", done=["extract", "load"], filled={"extract": 1, "load": 1}, moves=[go("read", "insert", tag="all")])
+show(f"Most nights the extract takes {USUAL} minutes, so the file is ready long before the load.", "02:16", CRON, f"done 02:0{USUAL}", "complete", "done", "all", done=["extract", "load"], filled={"extract": 1, "load": 1}, moves=[go("read", "insert", tag="all")])
 show(f"Tuesday 1 December, after a sale: the extract needs {SLOW} minutes, and at 02:15 it is still writing.", "02:15", CRON, "writing", "half", "at 02:15", "none yet", now=["extract", "write"])
 show("Cron starts the load all the same. It reads **half** a file, and may not even fail.", "02:16", CRON, "writing", "half", "done", "half", bad=["load", "table", "read"], now="extract", badges={"load": ("half", "bad")}, moves=[go("read", "insert", tag="half")])
 show("A **DAG** says: load after extract. It is the order that counts, not the clock.", "02:15", DAG, "writing", "half", "waits", "none yet", now=["extract", "then"])
-show(f"The extract succeeds at 02:{SLOW} and the load starts then, with the **whole** file.", f"02:{SLOW}", DAG, f"done 02:{SLOW}", "complete", "running", "all", done="extract", now=["load", "then"], filled={"extract": 1}, moves=[go("then"), go("read", "insert", tag="all")])
+show(f"The extract succeeds at 02:{SLOW} and the load starts then, with the **whole** file.", f"02:{SLOW + 1}", DAG, f"done 02:{SLOW}", "complete", "done", "all", done=["extract", "load"], now="then", filled={"extract": 1, "load": 1}, moves=[go("then"), go("read", "insert", tag="all")])

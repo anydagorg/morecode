@@ -6,7 +6,7 @@ question = "The shop's team makes four changes. Which one raises no error, wheth
 choices = [
   { text = "`voucher` is renamed to `voucher_code`" },
   { text = "`total` now includes delivery", right = true },
-  { text = "`order_id` changes from a number to text" },
+  { text = "`order_id` changes from `5101` to `A-5101`" },
   { text = "The column `status` is removed" },
 ]
 why = "Its name and type stay the same, so every query still runs. The sums are higher, and nothing says why."
@@ -37,7 +37,7 @@ part = "schema-changes-and-contracts#rename-without-breaking-anyone"
 [[questions]]
 question = "Six models read the copy of `orders` through the view `clean_orders`. The shop renames `total` to `goods_total`. What do you change?"
 choices = [
-  { text = "The view: read `goods_total` too, and still call it `total`", right = true },
+  { text = "The view, so that it still gives `total`", right = true },
   { text = "All six models, so that each reads `goods_total`" },
   { text = "Nothing, as a view finds the new name by itself" },
   { text = "The six dashboards that show the figures" },
@@ -50,7 +50,7 @@ question = "A check in the shop's code compares each change with the contract's 
 choices = [
   { text = "Dropping `total`" },
   { text = "Renaming `total` to `goods_total`" },
-  { text = "Writing `total` in cents, still as a number of the same type", right = true },
+  { text = "Writing `total` in cents, same type", right = true },
   { text = "Turning `total` from a number into text" },
 ]
 why = "The check sees the same name and type. Only the meaning changed, and every amount is now a hundred times too large."

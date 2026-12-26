@@ -171,14 +171,14 @@ answer = "A task that looks again and again until the file is there. While it wa
 [[cards]]
 id = "data-dag-interval"
 part = "orchestration"
-question = "In Airflow, when does the daily run for 3 November start, and what did version 3 change?"
-answer = "On 4 November, when the day is over. With a data interval that run is dated 3 November, as Airflow 2 did for a cron string. By default in Airflow 3 it is dated 4 November, the time it is due, with an empty interval, so it has to work out that it loads the 3rd."
+question = "In Airflow, when does the daily run that loads 3 November start, and what did version 3 change?"
+answer = "On 4 November, once the 3rd is over. With a data interval, as Airflow 2 used for a cron string, that run is dated 3 November. By default in Airflow 3 it is dated 4 November, the time it is due, with an empty interval, so the job takes the day before its date."
 
 [[cards]]
 id = "data-dag-catchup"
 part = "orchestration"
 question = "A daily schedule was off for three days. What does catchup decide, and what is Airflow 3's default?"
-answer = "Whether each missed run is made, or only the latest one. It is off by default in Airflow 3. A job that loads one day a run needs all of them, or a backfill. A job that reads everything since its mark needs one."
+answer = "Whether each missed run is made, or only the latest one. It is off by default in Airflow 3. A job that loads one day a run needs all of them, or a backfill. A job that reads everything since its mark needs just one run."
 
 [[cards]]
 id = "data-contract-kinds"
@@ -208,4 +208,4 @@ answer = "Expand, migrate, contract. Add the new column beside the old one, writ
 id = "data-contract-layer"
 part = "schema-changes-and-contracts"
 question = "How does a view between the raw table and the models limit what a source change breaks?"
-answer = "Only the view reads the raw table and names its columns for the models. After a rename you change the view, not every model. It can't hide a new meaning: the new values pass through."
+answer = "Only the view reads the raw table and names its columns for the models. After a rename you change the view, not every model. It won't notice a new meaning by itself: the new values pass through until someone changes the view."

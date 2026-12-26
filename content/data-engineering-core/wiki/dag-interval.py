@@ -32,4 +32,4 @@ def show(say, a, b, hidden=(), **drawn):
 show("The schedule is every day at 02:00. With a **data interval**, a run stands for those 24 hours.", "not yet", "not yet", hidden=["then"], now="span")
 show("It starts only when they are over. So the run of **3 November** starts on **4 November**.", "dated 3 Nov", "not yet", now=["then", "run_a"])
 show("**Airflow 3's default** for a cron string differs: the run starting then is dated **4 November**.", "dated 3 Nov", "dated 4 Nov", now="run_b")
-show("Both start at the same time and load 3 November. One reads that day off its date; the other takes the day before it.", "loads 3 Nov", "loads 3 Nov", done=["run_a", "run_b"], filled={"run_a": 1, "run_b": 1})
+show("Both start together and load 3 November: one reads it off its date, one takes the day before.", "loads 3 Nov", "loads 3 Nov", done=["run_a", "run_b"], filled={"run_a": 1, "run_b": 1})

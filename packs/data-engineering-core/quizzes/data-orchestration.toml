@@ -35,7 +35,7 @@ why = "By default a cron run is now dated the time it is due, so its logical dat
 part = "orchestration#which-day-a-run-is-for"
 
 [[questions]]
-question = "A daily run replaces the day before it. The schedule, with catchup off, was off from Friday noon to Monday 10:00. It is switched on. Which days are missing?"
+question = "A run at 02:00 each day replaces the day before it. With catchup off, its schedule was off from Friday noon to Monday 10:00, and is now switched on. Which days are missing?"
 choices = [
   { text = "None, as one run reads all the days" },
   { text = "Friday, Saturday and Sunday" },

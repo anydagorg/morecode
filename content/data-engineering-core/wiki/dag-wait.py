@@ -30,4 +30,4 @@ show("A **sensor** is a task that only looks: is the file there? If not, it look
 show("Between two looks it can still hold a worker's **slot**, one of the few places to run a task.", SENSOR, "no file", "sleeping", "waits", badges={"sensor": ("holds a slot", "bad")}, bad="sensor")
 show("A **deferrable** sensor hands the waiting to a small helper program and gives the slot back.", SENSOR, "no file", "deferred", "waits", badges={"sensor": ("slot free", "done")}, open="sensor")
 show(f"02:0{ARRIVES}: the file lands. The next look finds it, the sensor succeeds and the load runs.", SENSOR, "the file", "done", "running", done="sensor", now=["then", "load"], moves=[go("send", "-look", "then")])
-show("With an **event** nothing looks. The file's arrival tells the orchestrator, which starts the load.", EVENT, "the file", "not needed", "running", now=["tell", "start", "load"], moves=[go("send", "tell", "start")])
+show("With an **event** no task looks. The storage reports the file, and the orchestrator starts the load.", EVENT, "the file", "not needed", "running", now=["tell", "start", "load"], moves=[go("send", "tell", "start")])

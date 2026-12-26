@@ -21,7 +21,7 @@ The tables that a pipeline reads belong to other teams, who change them for good
 
 ![A column added, renamed, retyped or given a new meaning, and what the pipeline sees of each](visuals/contract-kinds.json)
 
-Changes differ in how much they break, and how loudly. An added column is usually harmless. A new name or type breaks readers. A new meaning under the same name breaks them without any error.
+Changes differ in how much they break, and how loudly. An added column is usually harmless. A new name breaks readers, and a new type often does. A new meaning under the same name breaks them without any error.
 
 - **Added**: safe for a reader that names the columns it takes.
 - **Renamed or removed**: the old name gives an error, or nothing at all.
@@ -62,10 +62,10 @@ A contract helps most when it stops a change before it is live. The producer's o
 
 > **More detail.**
 >
-> - **dbt** has model contracts: with `contract: {enforced: true}` a model lists every column's name and type, and its build fails if the query gives something else. A constraint such as `not_null` is enforced where the platform can; many cloud warehouses don't enforce `primary_key` or `unique`.
+> - **dbt** has model contracts: with `contract: {enforced: true}` a model lists every column's name and type, and its build fails if the query gives something else, an extra column too. A constraint such as `not_null` is enforced where the platform can; many cloud warehouses don't enforce `primary_key` or `unique`.
 > - A dbt contract is about a model that dbt builds, not about the source tables that feed it.
 > - For events in Kafka, a **schema registry** can refuse a new schema that isn't compatible. Confluent's default, `BACKWARD`, means that a reader with the new schema can read data of the last one. `FORWARD` is the other way round, and `FULL` is both.
-> - Compatible means readable, not right. In Avro, renaming an optional field passes even `FULL`, and a reader of the old name gets its default.
+> - Compatible means readable, not right. In Avro, renaming a field that has a default passes even `FULL`, and a reader of the old name gets its default.
 
 ## Rename without breaking anyone
 
@@ -73,7 +73,7 @@ A contract helps most when it stops a change before it is live. The producer's o
 
 When a column does have to change, take three moves: **expand** by adding the new column beside the old one, **migrate** every reader, then **contract** by removing the old one. Nothing is renamed in place.
 
-- **Expand**: write both, and fill in the old rows.
+- **Expand**: write both, and fill in old rows, in the copies too.
 - **Migrate**: move the readers one at a time.
 - **Contract**: when none reads the old column, stop writing it, then drop it.
 
@@ -98,7 +98,7 @@ FROM raw_orders;
 
 - **One place** knows the names that the source uses.
 - **It names each column** it takes, and never `SELECT *`.
-- **It can't hide a new meaning**: it passes the new numbers on.
+- **It won't notice a new meaning**: the new numbers pass straight through.
 
 > **More detail.**
 >

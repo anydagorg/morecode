@@ -10,8 +10,9 @@ still(
             [
                 ["schema", "total in €, never empty"],
                 ["meaning", "goods only, no delivery"],
-                ["freshness", "a change shows in 1 min"],
+                ["freshness", "new orders within 1 min"],
                 ["owner", "the checkout team"],
+                ["readers", "the data team"],
                 ["changes", "told 2 weeks ahead"],
             ],
         ),

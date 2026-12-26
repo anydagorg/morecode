@@ -32,7 +32,7 @@ One execution of a DAG is a **run**. Tasks that don't depend on each other can r
 > - In Airflow, `retries` sets how often a task is tried again, and `retry_delay` how long it waits, 5 minutes by default.
 > - By default a task waits for all the tasks before it to succeed (`all_success`). Other **trigger rules** exist, such as `all_done` for a task that cleans up, or `one_failed` for one that raises an alarm.
 > - When a task has failed for good, those that need its success are marked `upstream_failed` and don't run.
-> - Airflow judges a run by its last tasks. One with `all_done` that succeeds can make a run look successful although a task in the middle failed.
+> - Airflow judges a run by its last tasks. A last task with `all_done` that succeeds can make a run look successful although a task in the middle failed.
 > - Retries help with faults that pass. A bug fails the same way each time.
 
 ## Who does what
@@ -54,11 +54,11 @@ An orchestrator is a few programs around a database. The state of every task is 
 
 ![A sensor looks for the courier's file every minute and holds a slot. With an event, the arrival of the file starts the load](visuals/dag-wait.json)
 
-Some input comes from outside, at no fixed time. A **sensor** is a task that waits for it by looking again and again. With an **event**, the arrival itself starts the work, and nothing has to look.
+Some input comes from outside, at no fixed time. A **sensor** is a task that waits for it by looking again and again. With an **event**, the arrival itself starts the work, and no task has to look.
 
 - **A sensor** suits a source that can't tell you, such as a folder you only read.
 - **Set a timeout**: in Airflow a sensor waits up to 7 days unless you do.
-- **Free the slot**: sensors that hold them while they wait can stop other tasks.
+- **Free the slot**: waiting sensors that keep their slots can stop other tasks.
 
 > **More detail.**
 >
@@ -81,6 +81,7 @@ Keep tasks in one DAG when they share a schedule and an owner. Otherwise split t
 >
 > - In Airflow, the writing task lists the asset in `outlets`, and the other DAG has it as its `schedule`.
 > - A DAG that waits for several assets runs, by default, when each has been updated since its last run.
+> - A run that an asset starts has no logical date and no data interval. It takes the day from the asset's event, such as from extra information that the writing task attaches.
 > - A sensor can also wait for a task in another DAG, with `ExternalTaskSensor`.
 
 ## Which day a run is for
@@ -113,5 +114,5 @@ When a schedule has been off for a while, the orchestrator can make each run tha
 > **More detail.**
 >
 > - In Airflow it is set for each DAG with `catchup`. Airflow 2 had it on by default.
-> - With catchup on, limit how many runs go at once (`max_active_runs`), so that old ones don't crowd out tonight's. See [a few days at a time](wiki:idempotency-and-backfills#a-backfill-a-few-days-at-a-time).
+> - With catchup on, old runs go first, and tonight's waits behind them for a place under `max_active_runs`. A backfill has a limit of its own, so tonight's run can go beside it. See [a few days at a time](wiki:idempotency-and-backfills#a-backfill-a-few-days-at-a-time).
 > - In an interview, give the schedule, the day that each run loads, the retries, and what happens to a missed night.
