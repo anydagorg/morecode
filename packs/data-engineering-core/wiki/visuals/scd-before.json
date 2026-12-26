@@ -1,0 +1,7 @@
+{
+  "caption": "Type 3 keeps the row and its key, and puts the old value in a column of its own.",
+  "columns": [
+    {"title": "After the move", "pictures": [{"kind": "records", "cols": ["key", "category", "before"], "rows": [["140", "Drawing", "Paper"]], "marks": {"0": "now"}}], "note": "A report can group by `category` or by `before`."},
+    {"title": "If it moved again", "pictures": [{"kind": "records", "cols": ["key", "category", "before"], "rows": [["140", "School", "Drawing"]], "marks": {"0": "now"}}], "note": "Paper is gone. One column holds one step back."}
+  ]
+}
