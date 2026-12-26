@@ -98,7 +98,7 @@ A value that changes has a history. Join with the value of **now** and the answe
 >
 > - In Flink SQL: `JOIN prices FOR SYSTEM_TIME AS OF basket.event_time`. It drops a basket event that comes after the watermark has passed its time.
 > - A compacted topic, as `prices` is, keeps the last value of each key, and can lose old ones. To run this join again from the start, keep the history.
-> - A warehouse has the same question about its dimension tables: these are slowly changing dimensions.
+> - A warehouse has the same question about its dimension tables: these are [slowly changing dimensions](wiki:slowly-changing-dimensions#a-sale-keeps-the-version-of-its-day).
 
 ## State needs an end
 
