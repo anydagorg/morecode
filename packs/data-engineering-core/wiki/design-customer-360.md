@@ -182,5 +182,5 @@ Records are facts, and links are beliefs. Keep them apart, and you may change yo
 >
 > - **What to say in order**: which mistake is worse, records and links apart, exact first and then points, doubts to a person, an undo with its dates, a rule for each field, consent for each purpose, and deletion by the links.
 > - **Expect a follow-up on households**: that is another group of the same records, with links of its own. Don't join the people for it.
-> - **Expect a follow-up on visits**: a visit to the site with a sign-in has the account's number, so it takes the same way. One without stays without a name.
+> - **Expect a follow-up on visits**: a [session](wiki:design-clickstream#a-visitor-who-signs-in-halfway) with a sign-in has the account's number, so it takes the same way. One without stays without a name.
 > - **Expect a follow-up on models**: features for each customer come from here, in [a feature store](wiki:design-feature-store).

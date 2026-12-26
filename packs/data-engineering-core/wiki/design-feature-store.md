@@ -137,7 +137,7 @@ Each feature gets an **age limit**, a time to live. Past it, the page reads "unk
 > **More detail.**
 >
 > - Write every customer every night, also those whose value is the same. Otherwise good values get too old.
-> - "No clicks" is 0, and "the job has stopped" is unknown. The age of the job's last write tells the two apart.
+> - "No clicks" is 0, and "the job has stopped" is unknown. The age of the job's last write tells the two apart, as on the [dashboard](wiki:design-realtime-dashboard#quality-and-operations).
 > - The limits of tools often hold on one side only. In Feast, `ttl` is how far back training looks, and online an older value still comes back, marked `OUTSIDE_MAX_AGE`. In Databricks, `lookback_window` has no limit by default, holds for training and batch, and not for online reads.
 > - Expiry in the store is for tidying up. Redis doesn't return an expired key. DynamoDB deletes expired items within a few days, typically, so look at the time yourself.
 

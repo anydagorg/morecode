@@ -1,0 +1,6 @@
+{
+  "caption": "Thursday 3 December, with assumed numbers. A new version of the app reports only half of its orders.",
+  "columns": [
+    {"pictures": [{"kind": "records", "cols": ["from", "orders", "seen", "share", "usual"], "rows": [["web", "25,800", "24,768", "96%", "96%"], ["app", "17,200", "8,600", "50%", "99%"]], "marks": {"0": "done", "1": "now"}}]}
+  ]
+}

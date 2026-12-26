@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"say": "Ella's clicks in the app, on Thursday evening. One is **still on her phone**, which had no network.", "picture": {"kind": "records", "cols": ["click at", "gap", "session"], "rows": [["19:02", "…", "…"], ["19:11", "…", "…"], ["on the phone", "…", "…"], ["19:59", "…", "…"], ["20:03", "…", "…"]]}},
+    {"say": "For each click, take the time since **her click before it**.", "picture": {"kind": "records", "cols": ["click at", "gap", "session"], "rows": [["19:02", "first", "…"], ["19:11", "9 min", "…"], ["on the phone", "…", "…"], ["19:59", "48 min", "…"], ["20:03", "4 min", "…"]], "marks": {"1": "now", "3": "now", "4": "now"}}},
+    {"say": "After **30 quiet minutes or more**, a new session begins. She has two of them.", "picture": {"kind": "records", "cols": ["click at", "gap", "session"], "rows": [["19:02", "first", "1"], ["19:11", "9 min", "1"], ["on the phone", "…", "…"], ["19:59", "48 min", "2"], ["20:03", "4 min", "2"]], "marks": {"3": "now"}}},
+    {"say": "On Friday her phone sends the click of **19:35**. It is added to Thursday's clicks.", "picture": {"kind": "records", "cols": ["click at", "gap", "session"], "rows": [["19:02", "first", "1"], ["19:11", "9 min", "1"], ["19:35", "…", "…"], ["19:59", "48 min", "2"], ["20:03", "4 min", "2"]], "marks": {"2": "now"}}},
+    {"say": "That night Thursday is cut again. No gap is 30 minutes long now, so it was **one session**.", "picture": {"kind": "records", "cols": ["click at", "gap", "session"], "rows": [["19:02", "first", "1"], ["19:11", "9 min", "1"], ["19:35", "24 min", "1"], ["19:59", "24 min", "1"], ["20:03", "4 min", "1"]], "marks": {"0": "done", "1": "done", "2": "done", "3": "done", "4": "done"}}}
+  ]
+}

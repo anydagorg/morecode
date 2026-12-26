@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"say": "At midnight the screen said **43,097 orders**. The books of 02:00 say 42,980. Which is right?", "picture": {"kind": "records", "cols": ["Wednesday", "live", "books", "gap"], "rows": [["as shown", "43,097", "42,980", "+117"], ["…", "…", "…", "…"], ["…", "…", "…", "…"], ["…", "…", "…", "…"]], "marks": {"0": "now"}}},
+    {"say": "Both. 120 orders were cancelled after midnight, and **at 02:00** the live number is 42,977.", "picture": {"kind": "records", "cols": ["Wednesday", "live", "books", "gap"], "rows": [["as shown", "43,097", "42,980", "+117"], ["at 02:00", "42,977", "42,980", "−3"], ["…", "…", "…", "…"], ["…", "…", "…", "…"]], "marks": {"1": "now"}}},
+    {"say": "At the same moment, **3 orders are missing**, €75. So compare the two hour by hour.", "picture": {"kind": "records", "cols": ["Wednesday", "live", "books", "gap"], "rows": [["as shown", "43,097", "42,980", "+117"], ["at 02:00", "42,977", "42,980", "−3"], ["…", "…", "…", "…"], ["…", "…", "…", "…"]], "marks": {"1": "now"}}},
+    {"say": "All three are of 14:07. A new version of the job was started then, **at the wrong place** in the log.", "picture": {"kind": "records", "cols": ["Wednesday", "live", "books", "gap"], "rows": [["as shown", "43,097", "42,980", "+117"], ["at 02:00", "42,977", "42,980", "−3"], ["14:00 hour", "1,797", "1,800", "−3"], ["other hours", "41,180", "41,180", "0"]], "marks": {"2": "now", "3": "done"}}},
+    {"say": "**The books win.** Wednesday is shown from them now, and the start of the job is repaired.", "picture": {"kind": "records", "cols": ["Wednesday", "live", "books", "gap"], "rows": [["as shown", "43,097", "42,980", "+117"], ["at 02:00", "42,977", "42,980", "−3"], ["14:00 hour", "1,797", "1,800", "−3"], ["other hours", "41,180", "41,180", "0"]], "marks": {"1": "done", "2": "now", "3": "done"}}}
+  ]
+}

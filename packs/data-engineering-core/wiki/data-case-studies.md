@@ -26,7 +26,7 @@ Each case study is one interview question: here is a business, design its data. 
 
 - **A shop** has two tills and 250 receipts a day, with three lines each.
 - **The same products**: all 5,000, on the web and in every shop.
-- **The same week**: most examples are from 9 to 15 November 2026.
+- **The same months**: the examples are from November and December 2026.
 
 > **More detail.**
 >
@@ -40,5 +40,7 @@ Each case study is one interview question: here is a business, design its data. 
 - [Design inventory snapshots](wiki:design-inventory-snapshots): a number that can't be added up over days, in rows that hardly change.
 - [Design an orders pipeline with CDC](wiki:design-orders-pipeline): every change of an order within minutes, in the right order, deletes too.
 - [Design bank account balances](wiki:design-bank-balances): balances that agree with their entries, joint accounts, and a correction to a closed day.
+- [Design clickstream analytics](wiki:design-clickstream): visits made out of single clicks, visitors who sign in halfway, robots, and where people leave.
+- [Design a real-time dashboard](wiki:design-realtime-dashboard): the last hour within seconds, a minute that is still open, and the books that win the next day.
 - [Design a customer 360](wiki:design-customer-360): one person in four systems, a wrong match taken back, consent, and a deletion that lasts.
 - [Design a feature store](wiki:design-feature-store): numbers for a model, as they were known then and as they are now, from one definition.

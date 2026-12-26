@@ -1,0 +1,6 @@
+{
+  "caption": "A busy hour, with assumed numbers. For each order that comes in, the screens ask 72 times.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "Questions from 300 screens, every 5 seconds", "value": 216000, "text": "216,000", "icon": "browser", "mark": "now"}, {"name": "Orders placed", "value": 3000, "text": "3,000", "icon": "database"}, {"name": "Rows for 60 minutes and 10 countries", "value": 600, "text": "600", "icon": "table"}]}]}
+  ]
+}
