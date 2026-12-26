@@ -1,0 +1,6 @@
+{
+  "caption": "Five things that a plain load into a star gets wrong, and what to do for each.",
+  "columns": [
+    {"pictures": [{"kind": "records", "cols": ["what happens", "the answer"], "rows": [["a sale is late", "old version"], ["a sale is early", "placeholder"], ["a change is late", "split a row"], ["two share an order", "bridge table"], ["groups in a tree", "bridge table"]], "focus": 1}]}
+  ]
+}

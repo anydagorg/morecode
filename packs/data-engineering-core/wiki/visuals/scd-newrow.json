@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"say": "The A5 pad has **one row**. `9999` stands for no end yet.", "picture": {"kind": "records", "cols": ["key", "category", "from", "to"], "rows": [["140", "Paper", "1 Jan 24", "9999"], ["—", "no row", "—", "—"]]}},
+    {"say": "On 1 December it moves. The old row gets an **end**: 1 Dec 26, which it no longer covers.", "picture": {"kind": "records", "cols": ["key", "category", "from", "to"], "rows": [["140", "Paper", "1 Jan 24", "1 Dec 26"], ["—", "no row", "—", "—"]], "marks": {"0": "now"}}},
+    {"say": "Then a **new row** is added, with a key of its own, 5002. It holds from that day.", "picture": {"kind": "records", "cols": ["key", "category", "from", "to"], "rows": [["140", "Paper", "1 Jan 24", "1 Dec 26"], ["5002", "Drawing", "1 Dec 26", "9999"]], "marks": {"1": "now"}}},
+    {"say": "Two rows for one pad: **Paper** up to 30 November, **Drawing** from 1 December.", "picture": {"kind": "records", "cols": ["key", "category", "from", "to"], "rows": [["140", "Paper", "1 Jan 24", "1 Dec 26"], ["5002", "Drawing", "1 Dec 26", "9999"]]}}
+  ]
+}

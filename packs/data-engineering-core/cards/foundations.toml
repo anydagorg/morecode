@@ -91,6 +91,66 @@ question = "Which work belongs in a row store, and which in a column store?"
 answer = "A row store suits work on a few whole rows, with changes all day: a checkout, a profile, one order. A column store suits questions that read a few columns of very many rows: reports, dashboards, trends. Many companies run both and copy from the first to the second."
 
 [[cards]]
+id = "data-format-four"
+part = "file-formats"
+question = "CSV, JSON, Avro, Parquet: which are text, which are binary, and how does each lay out the data?"
+answer = "CSV and JSON are text. CSV has a line for each row. JSON names the fields in every record and can nest them. Avro and Parquet are binary, and their files carry the schema: Avro writes row after row, Parquet column by column."
+
+[[cards]]
+id = "data-format-csv"
+part = "file-formats"
+question = "A product named `ink, blue` turns up as two values when a CSV file is read. Why, and what fixes it?"
+answer = "The reader split the line at every comma. The writer must put quotes around the value, and the reader must be a CSV reader that knows quotes. Checking each row against a schema also stops a line with the wrong number of values, or a word where a number belongs."
+
+[[cards]]
+id = "data-format-parquet"
+part = "file-formats"
+question = "What is in a Parquet file, and what does its footer hold?"
+answer = "Row groups, each a slice of the rows, stored as one chunk per column, cut into pages. The footer at the end holds the schema, where each chunk lies, and often each chunk's lowest and highest value."
+
+[[cards]]
+id = "data-format-skip"
+part = "file-formats"
+question = "When can a query skip a row group of a Parquet file, and what makes that happen often?"
+answer = "When the group's lowest and highest value show that no row in it can match the filter. It happens often when the file is sorted by the column in the filter, so that each group covers its own range."
+
+[[cards]]
+id = "data-format-compat"
+part = "file-formats"
+question = "What do backward and forward compatible mean for a schema change?"
+answer = "Backward: a reader with the new schema can read data written with the old one. Forward: a reader with the old schema can read data written with the new one. Full compatibility is both."
+
+[[cards]]
+id = "data-lake-three"
+part = "warehouse-lake-lakehouse"
+question = "Data warehouse, data lake, lakehouse: what does each hold?"
+answer = "A warehouse is a database for analytics, holding tables. A lake is cheap storage for files of any kind. A lakehouse is a lake's files with a table format, whose log makes them behave as tables."
+
+[[cards]]
+id = "data-lake-schema"
+part = "warehouse-lake-lakehouse"
+question = "Schema on write or schema on read: what happens to a bad row in each?"
+answer = "On write, the data is checked as it is stored, so the bad row is refused or set aside then. On read, it is stored as it is, and every reader that meets it later has to deal with it."
+
+[[cards]]
+id = "data-lake-commit"
+part = "warehouse-lake-lakehouse"
+question = "Why can a reader of a plain folder in a lake see a half-written result, and how does a table format stop that?"
+answer = "Each file appears by itself, so a reader may find only some of a job's files. In a table format a file counts once the log lists it, and a job adds all its files in one commit."
+
+[[cards]]
+id = "data-lake-travel"
+part = "warehouse-lake-lakehouse"
+question = "What makes time travel possible in a table format, and what ends it?"
+answer = "A change writes new files and leaves the old ones in place, and the log says which files each version had. It ends for a version once a clean-up has deleted files it needs, or its log history is gone."
+
+[[cards]]
+id = "data-lake-layers"
+part = "warehouse-lake-lakehouse"
+question = "What do the raw, cleaned and ready-to-use layers hold, and why keep the raw one?"
+answer = "Raw: data as it arrived. Cleaned: one row for each thing, in the right types. Ready to use: tables shaped for questions. With the raw data kept, the other layers can be built again when a rule changes or was wrong."
+
+[[cards]]
 id = "data-elt-order"
 part = "etl-vs-elt"
 question = "What is the difference between ETL and ELT?"

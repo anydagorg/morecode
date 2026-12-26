@@ -312,6 +312,11 @@ below, and brings its cards in `cards/case-studies.toml` and its line in `data-c
 | `sales` | 20 columns of 8 bytes on average: 16 GB raw, 800 MB a column |
 | Countries, customers, products | 10, 2 million, 5,000 |
 | A disk | reads 1 GB a second |
+| A sale in a file | the pen line of order 1042, 6 values: 28 bytes as CSV, 91 as JSON, 14 as an Avro row |
+| The Parquet file | 40 days of sales, 1 October to 9 November 2026, sorted by day: 4 row groups of 1 million rows, 160 MB each before compression |
+| Orders in the examples | 4301: 2 bottles of `ink, blue` for €16; 4410: Mia's, with gift wrap; 4502: 2 pads for €6, quantity written `two` |
+| The lake folder | Sunday 1 November €800,000, corrected to €780,000; Monday €1,000,000 in 4 files of €250,000 |
+| Versions of `sales` | 1 Sunday, 2 adds Monday, 3 corrects Sunday, 4 a load in cents (Monday reads €100,000,000), 5 restores 3 |
 
 **Data modeling goes on with Quillby**, as its grain, one product in one order, is the first thing the
 section teaches. `dimensional-modeling.md` introduces what is new:
@@ -326,6 +331,17 @@ section teaches. `dimensional-modeling.md` introduces what is new:
 | Warehouses | 2, Berlin and Lyon: 10,000 rows of stock an evening, 10 million in 1,000 days |
 | `date` | 2024 to 2033, 3,653 rows; the fiscal year begins on 1 February |
 | Lune | a small shop Quillby buys; both use product code 1007 (keys 71 and 5001) |
+| A5 pad, product code 2004 | key 140, in Paper from 1 January 2024; key 5002, in Drawing from 1 December 2026. Valid-to is the first day a row no longer holds, 9999 for no end |
+| The pad's sales around the move | orders 1042 (2 November, €12) and 6101 (30 November, €6) take key 140, so November has €18; 6102 (1 December, €3) takes 5002 |
+| Spend and frequency bands | 4 × 3, a mini-dimension of 12 rows. As type 2, 2 million customers changing 4 times a year would be 8 million rows |
+| Customers | 7 Ben in France, 8 Ana in Germany, 9 Cleo in Italy; 10, new, for the help desk contact that matches nobody |
+| Sales and tickets together | 4 sales (€58) and 3 tickets: Germany €50 and 2, France €8 and 0, Italy €0 and 1. Ana's 3 sales joined to Ana's 2 tickets are 6 rows and €100 |
+| Bus matrix | sales, stock, purchases and tickets: 4 use the date, 3 the product, 2 the customer |
+| Ben's account | private (key 7), a teacher's (key 21) from 5 November 2026; a school fair's sale of 3 November arrives on the 6th and takes key 7 |
+| Mia | customer no. 931, order 8002, in France; loaded first as a placeholder, key 22 |
+| Gold ink's supplier | Marsh (key 92; key 5003 from 1 November, a new category). Learned on 10 November: Reed from 1 October, so key 5004 until 1 November. A sale of 12 October moves from 92 to 5004, one of 20 September stays |
+| School order 8003 | €120, 40 notebooks for classes 4A (30, weight 0.75, €90) and 4B (10, 0.25, €30) |
+| Category tree | Writing above Pens and Refills, Refills above Ink: a bridge of 8 rows; order 1042 has €38 under Writing |
 
 **Pipelines goes on with Quillby**, and with the `orders` table of the shop's own database.
 `pipelines.md` introduces it. These numbers are assumptions too:
@@ -366,7 +382,7 @@ section teaches. `dimensional-modeling.md` introduces what is new:
 | A pair of products | 16 bytes: 51 GB for all clicks, 154 GB as three copies in HDFS |
 
 **Streaming goes on with Quillby**, and with the clicks on its site and in its app. `streaming.md`
-introduces them. These numbers are assumptions too:
+introduces them; the later lessons add its orders. These numbers are assumptions too:
 
 | What | How much |
 |---|---|
@@ -378,6 +394,15 @@ introduces them. These numbers are assumptions too:
 | Ben's late click | the pen's page, at 12:03 in a tunnel; it arrives at 12:11. Cleo's, on ink, is of 12:06 |
 | Clicks on the pen, 12:00 to 12:05 | 12:01, 12:02 and 12:04 in time, and Ben's too late: 3, corrected to 4 |
 | Windows | 5 minutes, with a watermark 3 minutes behind the newest click |
+| Delivery | orders 6001 to 6003 at offsets 20 to 22 of the topic `orders`: €30, €12 and €45 of goods, €87 together |
+| State | 2 million customers, an assumed 100 bytes a count (200 MB) and 200 bytes a row of a copy (400 MB) |
+| Checkpoint | partition 1, offsets 40 to 44: Ben, Mia, Ben, Mia, Ben, saved after three |
+| Joins | Ben views the pen at 14:02 and adds it at 14:07, Cleo views the ink at 14:04 and adds it at 14:20; a limit of 10 minutes, 60,000 clicks, or 78,000 with the watermark 3 minutes behind |
+| Customers | Ana in Germany; Mia moves from France to Spain between orders 6101 and 6102 |
+| Price | a pen €15 until 18:00, then €17; Ben adds 2 at 17:59 and the event arrives at 18:01 |
+| The pen put in a basket | 40 an hour, 960 a day, 7,680 from Sunday 1 to Sunday 8 November |
+| A replay | 7 days of clicks, 60.48 million, read at 2,100 a second while 100 come in: 8.4 hours |
+| Machine hours a day | a nightly job 10 × 1 h = 10, one that always runs 2 × 24 h = 48 |
 
 **Quality and operations goes on with Quillby**, and with the hours between its nightly run and the
 first reader. `quality-and-operations.md` introduces them. These numbers are assumptions too:

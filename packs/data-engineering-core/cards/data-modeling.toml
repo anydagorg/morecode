@@ -89,3 +89,93 @@ id = "data-dim-unknown"
 part = "dimension-tables"
 question = "A sale has no known customer. What do you put in its customer key, and why?"
 answer = "The key of a special \"Unknown\" row in the customer dimension, often -1 or 0. With an empty key, an inner join would drop the sale, and the total by customer would be too low. With the row, totals agree and the report shows how much is unknown."
+
+[[cards]]
+id = "data-scd-types"
+part = "slowly-changing-dimensions"
+question = "A product moves to another category. What do type 1, type 2 and type 3 do to its row in the dimension?"
+answer = "Type 1 writes the new category over the old, so past sales are reported under the new one. Type 2 adds a new row with a key of its own, so past sales keep the old category. Type 3 keeps one row and puts the old category in a second column."
+
+[[cards]]
+id = "data-scd-dates"
+part = "slowly-changing-dimensions"
+question = "In a type 2 dimension, how do the valid-from and valid-to dates of two versions meet?"
+answer = "Commonly, valid from is the first day a row holds and valid to is the first day it no longer does. The new row then starts on the date where the old one ends, with no gap and no overlap, and a day is matched with `>=` and `<`. The current row has a far end date, such as 31 December 9999, or none."
+
+[[cards]]
+id = "data-scd-lookup"
+part = "slowly-changing-dimensions"
+question = "A sale is loaded into a warehouse whose product dimension is type 2. Which product key does it get?"
+answer = "The key of the version that held on the day of the sale: the row with the sale's product code, where valid from is on or before that day and valid to is after it. The sale keeps that key, so reports need no date conditions."
+
+[[cards]]
+id = "data-scd-choose"
+part = "slowly-changing-dimensions"
+question = "When do you treat a dimension column as type 1, and when as type 2?"
+answer = "Type 1 when the old value was a mistake or nobody will ever need it, such as a typo in a name. Type 2 when the old value was true at the time and reports about the past should keep it, such as a product's category. The choice is made for each column, not for the whole table."
+
+[[cards]]
+id = "data-scd-mini"
+part = "slowly-changing-dimensions"
+question = "What is a mini-dimension, and when do you use one?"
+answer = "A small separate table for the columns of a large dimension that change often, such as a customer's spending band. It has a row for each mix of values, and each fact row has a key to it. The large dimension then doesn't grow a new row at every change."
+
+[[cards]]
+id = "data-conform-dimension"
+part = "conformed-dimensions"
+question = "What is a conformed dimension?"
+answer = "A dimension that several fact tables share with the same meaning: the same keys, column names and values, or a cut-down version of it that uses the same words. Numbers from those fact tables can then be grouped by it and put side by side."
+
+[[cards]]
+id = "data-conform-drill"
+part = "conformed-dimensions"
+question = "How do you put numbers from two fact tables, such as revenue and support tickets, into one report?"
+answer = "Drill across: query each fact table by itself, grouped by the same columns of a shared dimension, then join the two results on those columns. A full outer join keeps the values that only one side has."
+
+[[cards]]
+id = "data-conform-fanout"
+part = "conformed-dimensions"
+question = "A customer has 3 rows in the sales fact table and 2 in the tickets fact table. What happens if the two tables are joined on the customer key?"
+answer = "Every sales row meets every ticket row, so there are 3 × 2 = 6 rows for that customer. A sum of sales counts each amount twice, and a count of tickets says 6 for 2. Add up each fact table first, then join the results."
+
+[[cards]]
+id = "data-conform-bus"
+part = "conformed-dimensions"
+question = "What is a bus matrix, and what is it for?"
+answer = "A grid with the business processes as rows and the dimensions as columns, ticked where a process uses one. It shows which dimensions are shared and have to be agreed, and helps to plan which process to build next."
+
+[[cards]]
+id = "data-conform-match"
+part = "conformed-dimensions"
+question = "Two systems hold the same customers under ids of their own. How do you build one customer dimension?"
+answer = "Clean the values, such as spaces and capitals. Match on sure identifiers first and weaker clues after. Keep a table of each system's id beside the warehouse's key, with the rule that matched. When unsure, leave two records apart: a wrong merge mixes two people's data."
+
+[[cards]]
+id = "data-latedim-fact"
+part = "late-arriving-data"
+question = "A sale reaches the warehouse three days late. Which dimension keys does it get?"
+answer = "The keys of the versions that held on the day of the sale, found by each dimension's valid-from and valid-to dates, and the date key of that day. Not the current versions. Totals already built for that day have to be updated."
+
+[[cards]]
+id = "data-latedim-placeholder"
+part = "late-arriving-data"
+question = "A fact arrives before its customer is in the customer dimension. What do you do?"
+answer = "Add a placeholder row with the customer's source id, a new surrogate key and unknown attributes, and load the fact with that key. When the details arrive, fill in that same row. It is not a new version, and the fact doesn't change."
+
+[[cards]]
+id = "data-latedim-split"
+part = "late-arriving-data"
+question = "You learn today that a type 2 attribute changed on a day in the past. How do you correct the dimension and the facts?"
+answer = "End the version that held on that day at that day, and add a new version from there to where the old one ended. Give later versions the new value if it was still true when they began. Move the facts dated inside the new version to its key."
+
+[[cards]]
+id = "data-latedim-bridge"
+part = "late-arriving-data"
+question = "An order is shared by two classes. Why does a plain join overstate revenue, and what fixes it?"
+answer = "The join gives the order once for each class, so its amount is summed twice. A bridge table lists the classes of each group with weights that add up to 1, and each amount is multiplied by the weight. Without weights, show who took part and don't total it."
+
+[[cards]]
+id = "data-latedim-tree"
+part = "late-arriving-data"
+question = "How does a bridge table answer questions about everything below one node of a tree of any depth?"
+answer = "It has a row for each node and each node under it, itself included, often with the number of steps between. Filter the bridge on one upper node and join the facts on the lower one. The same query then works for any depth."

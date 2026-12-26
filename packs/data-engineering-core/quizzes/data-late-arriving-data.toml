@@ -1,0 +1,57 @@
+title = "Late-arriving data and bridge tables"
+topic = "Data modeling"
+
+[[questions]]
+question = "A customer's row says `private` until 1 May and `teacher` from 1 May. A sale made on 28 April is loaded on 3 May. Which version does it point to?"
+choices = [
+  { text = "`teacher`, as that is the row in force when it is loaded" },
+  { text = "`private`, as that row held on 28 April", right = true },
+  { text = "Both, with the amount split between them by days" },
+  { text = "A third version, added for 28 April to 3 May" },
+]
+why = "The sale happened on 28 April, so it takes the version of that day. The day it is loaded says nothing about who the customer was when they bought."
+part = "late-arriving-data#a-late-sale-takes-the-old-version"
+
+[[questions]]
+question = "A new customer's sale was loaded with a placeholder row. That night the customer's name and country arrive. What does the load do?"
+choices = [
+  { text = "Add a second version from tonight, with the name and country" },
+  { text = "Move the sale to the shared row for unknown customers" },
+  { text = "Write the name and country into the placeholder row", right = true },
+  { text = "Delete the sale and load it again with a new key" },
+]
+why = "\"Not known\" was never true of the customer, so there is no history to keep. Filling in the same row leaves the sale's key right. A second version would leave the first sale without a name."
+part = "late-arriving-data#a-sale-before-its-customer"
+
+[[questions]]
+question = "A product's one row says supplier Ash, from 1 January with no end. On 20 June you learn that Birch has supplied it since 1 March. What happens to a sale of 15 April?"
+choices = [
+  { text = "It moves to a new row for Birch, valid from 1 March", right = true },
+  { text = "It stays on the Ash row, as the change was learned in June" },
+  { text = "It moves to a new row for Birch, valid from 20 June" },
+  { text = "It stays, and the Ash row is overwritten with Birch" },
+]
+why = "Birch was the supplier on 15 April. The Ash row is cut at 1 March, a Birch row takes over from that day, and the sale gets its key. Overwriting would give Birch the sales of January and February too."
+part = "late-arriving-data#a-correction-splits-a-version"
+
+[[questions]]
+question = "An order of €200 is shared by two clubs, with weights 0.7 and 0.3 in the bridge table. A report sums amount × weight by club. What does it show?"
+choices = [
+  { text = "€200 for each club, so €400 in all" },
+  { text = "€100 for each club, so €200 in all" },
+  { text = "€200 for the first club, as it weighs most" },
+  { text = "€140 and €60, so €200 in all", right = true },
+]
+why = "200 × 0.7 = 140 and 200 × 0.3 = 60. The weights add up to 1, so the report adds up to what the order brought in."
+part = "late-arriving-data#a-bridge-table-with-weights"
+
+[[questions]]
+question = "A tree goes Toys, then Games, then Card games. The bridge has a row for each category and each one under it, itself too. A query joins sales to it by the product's category and sums revenue, with no filter on the upper category. What happens to a card game's sale?"
+choices = [
+  { text = "It is left out, as it is two levels down" },
+  { text = "It is counted three times", right = true },
+  { text = "It is counted once, under Card games" },
+  { text = "It is counted twice, under Toys and Games" },
+]
+why = "Card games is under itself, under Games and under Toys, so the join gives the sale three rows. Filtering the bridge on one upper category leaves one."
+part = "late-arriving-data#a-bridge-for-a-tree-of-any-depth"

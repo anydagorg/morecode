@@ -1,0 +1,6 @@
+{
+  "caption": "Changes to an Avro schema. Only an optional field, one with a default, is safe to add or drop.",
+  "columns": [
+    {"pictures": [{"kind": "records", "cols": ["change", "backward", "forward"], "rows": [["add optional", "yes", "yes"], ["drop optional", "yes", "yes"], ["add required", "no", "yes"], ["drop required", "yes", "no"], ["rename, alias", "yes", "no"], ["int to long", "yes", "no"], ["text to int", "no", "no"]], "marks": {"0": "done", "1": "done", "6": "bad"}, "notes": {"0": "safe", "1": "safe", "6": "breaks"}}], "note": "Backward: a new reader reads old data. Forward: an old reader reads new data."}
+  ]
+}

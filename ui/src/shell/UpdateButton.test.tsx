@@ -450,7 +450,10 @@ describe("the words", () => {
         const total = Math.max(a, b);
         const transferred = Math.min(a, b);
         const said = progressOf({ kind: "downloading", ...found, percent: 0, transferred, total });
-        if (total === 0) return expect(said).toBe("0%");
+        if (total === 0) {
+          expect(said).toBe("0%");
+          return;
+        }
         const [done, all] = said.replace(" MB", "").split(" of ").map(Number);
         expect(done).toBeLessThanOrEqual(all as number);
         if (transferred < total && done === all) {
@@ -458,6 +461,7 @@ describe("the words", () => {
           expect(all).toBeGreaterThan(total / 1_000_000 - 1);
         }
       }),
+      { examples: [[0, 0]] },
     );
   });
 
