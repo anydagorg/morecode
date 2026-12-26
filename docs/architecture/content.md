@@ -1676,6 +1676,7 @@ some; a drawing has a `caption` and one to three `columns` of `pictures`, each c
 | `ring` | servers on a hash ring, and keys that walk clockwise to them | `size`, how many places it has, from 0 at the top; `nodes` `{id, name, at}`; `keys` `{at, to}`, which walk when they have a `to`; `arcs` `{from, to, mark}`, stretches of the circle; `marks` by node id; `gone`, the nodes that failed, and `hidden`, those not there yet; `title` and `note`, written in the middle |
 | `curves` | how fast each of some costs grows, drawn once when it is reached | `across` and `up` `{name, most}`, what each axis counts from 0 and where it ends; `lines` `{name, points, mark}`, each `{x, y}` in what the axes count |
 | `plot` | points on a plane, lines through them and the side of a boundary each group has; from step to step they slide | [below](#plots) |
+| `matrix` | one to three grids of numbers, each cell shaded by its number, with a window that slides | [below](#matrices) |
 
 `scene`, `bars`, `records` and `ring` are about a system, not an algorithm.
 
@@ -1725,6 +1726,55 @@ What a screen reader and a terminal get is the axes, the groups with their shape
 lines and the labels: `price against size; spam (circles); ham (squares); ŷ`. The caption says the
 rest, and names a group by its name or its shape, never by its colour.
 
+#### Matrices
+
+A `matrix` is a grid whose shade is the message: the pixels of an image under a filter and what the
+filter writes, the weights of attention between the words of a sentence, a product of grids, a
+confusion matrix. `table` writes numbers but has no shade, no window and room for one grid only.
+
+| Key | What |
+|---|---|
+| `grids` | 1 to 3, drawn side by side where the page has room for what is written in them, and one under the other where it has not |
+| `signs` | one fewer than the grids, between each two: `×` for a product, `∗` for a filter that slides over an image, `=`, `→` or `+` |
+
+A grid has:
+
+| Key | What |
+|---|---|
+| `title` | written over it: `image`, 16 characters |
+| `rows`, `cols` | a name for each row and each column (the words of a sentence), 8 characters; a list of the wrong length is wrong, and an empty one is none, as for an image |
+| `cells` | row by row, up to 12 × 12: `{shade, text}`, or `null` for a hidden cell |
+| `window` | `{row, col, rows, cols, broken}`: a frame over some cells, in red when `broken`. It is the same frame in the next step, moved: it slides in a third of a second, and with reduced motion it is just there |
+| `marks` | by `row,column`, from 0: `now`, `open`, `done` (with a tick) and `bad`; on a cell that is not hidden |
+| `key` | `{low, high}`: a bar under the grid from paper to ink, with what each end is |
+
+**A shade is where its number is between the two ends of the grid's scale**: paper for the least,
+ink for the most, so a weight between 0 and 1 is shaded as it is, and **a negative number is in the
+half nearer to paper**. When a filter's numbers go from -1 to 1 the scale is -1 to 1, 0 is the middle shade, and
+-1 is paper: so write the number in the cell (`text`, up to 6 characters, with a real minus sign;
+the helper does by default), and give the grid a `key` that says what the ends are. A caption
+never leans on the shade alone for a value it talks about, and never says dark, bright or pale: paper
+and ink change places in a dark theme. A hidden cell (`null`) is hatched with a dashed edge, and is neither paper nor
+a zero: a mask hides the words that come later, and an output not yet written is hidden until its
+step. A number is written in ink on the light half and in paper on the dark half, with a halo of
+the other, so that it reads on every shade in both themes. The scale of a grid stays the same from
+step to step: pass the helper the same `scale` for the grid in every step.
+
+What a screen reader and a terminal get is each grid's title and size, the names of its columns
+and, where its numbers are written, its rows with them, `hidden` for a mask, and the signs between
+the grids: `weights (6 × 6), rows and columns the, cat, …: the: 0.49 0.11 … | cat: …`. A picture
+without written numbers says only its size and names, so say in the caption what it shows.
+
+**Every step has the same grids**, with the same titles, names, sizes and keys, and the same signs;
+their numbers, shades, window and marks change. The grids fit a page 320 px wide, where they are one
+under the other: a cell is 40 px at most, or as much as its texts need, and no wider than the page
+leaves after the names of the rows; it must be wide enough for the longest number in it (7 px a character and 6 around) and the
+longest name of a column (7 and 4), the two ends of a key must fit under its bar, and the grids and
+the signs between them together are at most 720 px high. Side by side, on a page of 520 px or more,
+all the grids have one cell size, so a filter is smaller than its image; where that size would be too
+small for the texts, the grids stay one under the other. Those sizes are in `pack/matrix.rs` and
+`Matrix.tsx`, and have to be the same.
+
 #### Limits
 
 So that a visual reads well and fits a page 320 px wide: a file of 256 KiB (`MAX_VISUAL_BYTES`); 2
@@ -1743,7 +1793,8 @@ point, line and area is inside the axes, whose names have up to 20 characters an
 same number of cells, the same names, the same nodes, the same axes and groups of a plot. The `edges` of a `graph` may change from step
 to step, as the links of a list do, and the drawing keeps still. In a `directed` graph two edges may
 go opposite ways, one that skips over nodes of its row is an arc around them, and one to another row
-does not leave its row so flat that it runs into the node beside it.
+does not leave its row so flat that it runs into the node beside it. The limits of a `matrix` are
+in [its section](#matrices).
 
 #### Recording a visual
 
@@ -1812,6 +1863,16 @@ cargo run -p morecode -- pack check <the pack's directory>
   `under(f)` and `over(f)`. Numbers are kept to a thousandth of their axis. The example's
   `fit-gaps`, `bowl`, `two-sides` and `k-means` fit a line by gradient descent, walk down its
   cost, train a logistic regression and a tree, and run k-means.
+- **A matrix** is `matrix(grid(image, "image", window=(i, j, 3, 3)), grid(kernel, "filter", key=True),
+  grid(out, "output", now=(i, j)), signs="∗=")`. `grid` takes the rows of numbers (a `None` is a
+  hidden cell, and so is what `hide=lambda i, j: j > i` says), shades each by where it is on `scale`
+  and writes it (`numbers=False` writes none, `digits=2` rounds). Without a `scale` it is 0 to 1 when
+  all the numbers are, minus their largest to plus it when one is negative, and 0 to the largest
+  otherwise; **give a grid the same `scale` in every step**, worked out from the numbers it will have
+  at its end. `rows=` and `cols=` name them, `key=True` writes the two ends of the scale under it,
+  and `now`, `open`, `done` and `bad` mark a `(row, column)` or a list of them. `signs` is `"×="` or
+  `("×", "=")`, with `∗` for a filter. The example's `slide-filter`, `attention` and `look-up` slide a filter over an
+  image, show the weights of six words with a mask, and pick a row of a table with a one-hot row.
 - **A hash ring** is `ring((1, 0), (2, 25))`, each server with its place. `.owner(key)` is the server
   a key belongs to, so a caption need not guess it, and `.draw(keys=…, arcs=…)` is the picture.
 - The example pack's sources, [`content/example/wiki/`](../../content/example/wiki/), have one of

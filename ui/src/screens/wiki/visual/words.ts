@@ -32,6 +32,8 @@ export function pictureWords(picture: Schemas["Picture"]): string {
           ...picture.points.map((point) => point.label ?? ""),
         ];
       }
+      case "matrix":
+        return [matrixWords(picture)];
       case "ring":
         return [
           [picture.title, picture.note].filter(Boolean).join(", "),
@@ -44,4 +46,29 @@ export function pictureWords(picture: Schemas["Picture"]): string {
     }
   };
   return [...new Set(said().filter(Boolean))].join("; ");
+}
+
+/** The grids of a matrix, each with its size, the names of its columns and, where the numbers are
+ * written, its rows, and the signs between them. `crates/morecode/src/visuals.rs` says the same. */
+function matrixWords(picture: Schemas["MatrixPicture"]): string {
+  return picture.grids
+    .map((grid, n) => {
+      const sign = n > 0 ? ` ${picture.signs[n - 1] ?? ""} ` : "";
+      const columns = grid.cells[0]?.length ?? 0;
+      let words = `${grid.title ?? "grid"} (${grid.cells.length} × ${columns})`;
+      const same = grid.rows.length > 0 && grid.rows.join("\n") === grid.cols.join("\n");
+      const written = grid.cells.some((row) => row.some((cell) => typeof cell?.text === "string"));
+      if (grid.cols.length) words += `, ${same ? "rows and " : ""}columns ${grid.cols.join(", ")}`;
+      if (grid.rows.length && !same && !written) words += `, rows ${grid.rows.join(", ")}`;
+      if (written) {
+        const lines = grid.cells.map((row, i) => {
+          const cells = row.map((cell) => (cell === null ? "hidden" : (cell.text ?? "blank")));
+          const name = grid.rows[i];
+          return name === undefined ? cells.join(" ") : `${name}: ${cells.join(" ")}`;
+        });
+        words += `: ${lines.join(" | ")}`;
+      }
+      return sign + words;
+    })
+    .join("");
 }

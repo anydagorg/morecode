@@ -71,6 +71,59 @@ fn items(of: &Value) -> impl Iterator<Item = &Value> {
     of.as_array().into_iter().flatten()
 }
 
+/// The grids of a matrix, each with its size, the names of its columns and, where the numbers are
+/// written, its rows, and the signs between them: `image (6 × 6): 0 9 | 9 0 × filter (3 × 3): …`.
+/// `words.ts` says the same to a screen reader.
+fn matrix_words(picture: &Value) -> String {
+    let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+    let names = |value: &Value| items(value).map(text).collect::<Vec<_>>();
+    let signs: Vec<String> = items(&picture["signs"]).map(text).collect();
+    let mut words = String::new();
+    for (n, grid) in items(&picture["grids"]).enumerate() {
+        if let Some(sign) = n.checked_sub(1).and_then(|n| signs.get(n)) {
+            words.push_str(&format!(" {sign} "));
+        }
+        let rows: Vec<&Value> = items(&grid["cells"]).collect();
+        let columns = rows.first().map_or(0, |row| items(row).count());
+        let title = text(&grid["title"]);
+        let title = if title.is_empty() { "grid" } else { &title };
+        words.push_str(&format!("{title} ({} × {columns})", rows.len()));
+        let (row_names, col_names) = (names(&grid["rows"]), names(&grid["cols"]));
+        let written = rows
+            .iter()
+            .any(|row| items(row).any(|cell| cell["text"].is_string()));
+        if !col_names.is_empty() {
+            let both = if row_names == col_names {
+                "rows and "
+            } else {
+                ""
+            };
+            words.push_str(&format!(", {both}columns {}", col_names.join(", ")));
+        }
+        if !row_names.is_empty() && row_names != col_names && !written {
+            words.push_str(&format!(", rows {}", row_names.join(", ")));
+        }
+        if written {
+            let line = |(i, row): (usize, &&Value)| {
+                let cells: Vec<String> = items(row)
+                    .map(|cell| match cell["text"].as_str() {
+                        _ if cell.is_null() => "hidden".to_owned(),
+                        Some(number) => number.to_owned(),
+                        None => "blank".to_owned(),
+                    })
+                    .collect();
+                match row_names.get(i) {
+                    Some(name) => format!("{name}: {}", cells.join(" ")),
+                    None => cells.join(" "),
+                }
+            };
+            let lines: Vec<String> = rows.iter().enumerate().map(line).collect();
+            words.push_str(&format!(": {}", lines.join(" | ")));
+        }
+    }
+    words
+}
+
 fn picture_words(picture: &Value) -> String {
     let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
     let pair =
@@ -102,6 +155,7 @@ fn picture_words(picture: &Value) -> String {
             };
             joined(items(&picture["lines"]).map(line), "; ")
         }
+        Some("matrix") => matrix_words(picture),
         Some("plot") => {
             let shapes = ["circles", "squares", "triangles"];
             let groups = items(&picture["groups"])
@@ -196,6 +250,19 @@ mod tests {
                     ],
                     "lines": [{"points": [], "name": "fit"}, {"points": [], "name": null}],
                 }]},
+                {"title": "Weights", "pictures": [{
+                    "kind": "matrix",
+                    "signs": ["="],
+                    "grids": [
+                        {"title": "weights", "rows": ["a", "b"], "cols": ["a", "b"], "cells": [
+                            [{"shade": 1.0, "text": "1"}, null],
+                            [{"shade": 0.4, "text": "0.4"}, {"shade": 0.6, "text": "0.6"}],
+                        ]},
+                        {"rows": [], "cols": ["x", "y"], "cells": [
+                            [{"shade": 0.0, "text": null}, {"shade": 1.0, "text": null}],
+                        ]},
+                    ],
+                }]},
                 {"title": "Three", "pictures": [{"kind": "array", "cells": ["1"]}]},
             ]}}},
         });
@@ -206,7 +273,9 @@ mod tests {
              - **Two**. Disk: 9 ms; key, read; a, 1; b, 1; key 10, goes to 2; 1 at 0; \
              2 at 25\n\
              - **Costs**. O(n²): 100 steps at 10 items; O(n): 20 steps at 20 items\n\
-             - **Sides**. price against size; spam (circles); ham (squares); fit; king"
+             - **Sides**. price against size; spam (circles); ham (squares); fit; king\n\
+             - **Weights**. weights (2 × 2), rows and columns a, b: a: 1 hidden | b: 0.4 0.6 \
+             = grid (1 × 2), columns x, y"
         );
     }
 }
