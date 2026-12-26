@@ -102,6 +102,26 @@ fn picture_words(picture: &Value) -> String {
             };
             joined(items(&picture["lines"]).map(line), "; ")
         }
+        Some("plot") => {
+            let shapes = ["circles", "squares", "triangles"];
+            let groups = items(&picture["groups"])
+                .zip(shapes)
+                .map(|(group, shape)| format!("{} ({shape})", text(group)));
+            let names = items(&picture["lines"]).map(|line| text(&line["name"]));
+            let labels = items(&picture["points"]).map(|point| text(&point["label"]));
+            let axes = format!(
+                "{} against {}",
+                text(&picture["up"]["name"]),
+                text(&picture["across"]["name"])
+            );
+            joined(
+                std::iter::once(axes)
+                    .chain(groups)
+                    .chain(names)
+                    .chain(labels),
+                "; ",
+            )
+        }
         Some("ring") => {
             let hidden: Vec<&Value> = items(&picture["hidden"]).collect();
             let there = items(&picture["nodes"]).filter(|node| !hidden.contains(&&node["id"]));
@@ -165,6 +185,17 @@ mod tests {
                         {"name": "O(n)", "points": [{"x": 0.0, "y": 0.0}, {"x": 20.0, "y": 20.0}]},
                     ],
                 }]},
+                {"title": "Sides", "pictures": [{
+                    "kind": "plot",
+                    "across": {"name": "size", "from": 0.0, "to": 10.0},
+                    "up": {"name": "price", "from": -1.0, "to": 5.0},
+                    "groups": ["spam", "ham"],
+                    "points": [
+                        {"x": 1.0, "y": 2.0, "group": "spam", "label": null},
+                        {"x": 2.0, "y": 3.0, "group": "ham", "label": "king"},
+                    ],
+                    "lines": [{"points": [], "name": "fit"}, {"points": [], "name": null}],
+                }]},
                 {"title": "Three", "pictures": [{"kind": "array", "cells": ["1"]}]},
             ]}}},
         });
@@ -174,7 +205,8 @@ mod tests {
              - **One**. Cache: 1 ms; copy; read. It is **fast**.\n\
              - **Two**. Disk: 9 ms; key, read; a, 1; b, 1; key 10, goes to 2; 1 at 0; \
              2 at 25\n\
-             - **Costs**. O(n²): 100 steps at 10 items; O(n): 20 steps at 20 items"
+             - **Costs**. O(n²): 100 steps at 10 items; O(n): 20 steps at 20 items\n\
+             - **Sides**. price against size; spam (circles); ham (squares); fit; king"
         );
     }
 }

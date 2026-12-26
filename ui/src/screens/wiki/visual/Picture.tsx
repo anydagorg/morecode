@@ -1,6 +1,7 @@
 /*
  * One moment of a visual, drawn for the width there is: an array with its window, a table of one
- * row or of two sides, a tree or a graph, and the pictures of a system (SceneView.tsx, Figures.tsx).
+ * row or of two sides, a tree or a graph, points on a plane (Plot.tsx), and the pictures of a system
+ * (SceneView.tsx, Figures.tsx).
  * A mark (`now`, `open`, `done`, `bad`) has one colour in all of them, in visual.css, and what is
  * `done` a tick too: the primary colour, which `now` has, may be the same green.
  */
@@ -22,6 +23,7 @@ import {
   type Point,
   towards,
 } from "./geometry";
+import { PlotView } from "./Plot";
 import { RingView } from "./Ring";
 import { type Motion, SceneView } from "./SceneView";
 
@@ -106,6 +108,8 @@ function draw(
       return <CurvesView picture={picture} width={width} />;
     case "ring":
       return <RingView picture={picture} width={width} motion={motion} />;
+    case "plot":
+      return <PlotView picture={picture} width={width} />;
   }
 }
 

@@ -289,7 +289,62 @@ const curves = fc.uniqueArray(word(12), { minLength: 1, maxLength: 6 }).map((nam
   }),
 );
 
-const system = fc.oneof(scenes, bars, records, rings, curves) as unknown as fc.Arbitrary<
+/** Everything inside its axes, which may begin below 0, and the same axes and groups in every step;
+ * no labels, which `pack check` keeps apart. */
+const plots = fc
+  .record({
+    from: fc.tuple(fc.integer({ min: -20, max: 0 }), fc.integer({ min: -20, max: 0 })),
+    span: fc.tuple(fc.integer({ min: 1, max: 40 }), fc.integer({ min: 1, max: 40 })),
+    equal: fc.boolean(),
+    groups: fc.uniqueArray(word(16), { maxLength: 3 }),
+  })
+  .map(({ from: [x0, y0], span: [sx, sy], equal, groups }) => {
+    const across = { name: "x", from: x0, to: x0 + sx };
+    const up = { name: "y", from: y0, to: y0 + (equal ? sx : sy) };
+    const spot = fc.record({
+      x: fc.double({ min: across.from, max: across.to, noNaN: true }),
+      y: fc.double({ min: up.from, max: up.to, noNaN: true }),
+    });
+    const group = groups.length ? fc.option(fc.constantFrom(...groups)) : fc.constant(null);
+    return fc.record({
+      kind: fc.constant("plot"),
+      across: fc.record({
+        name: word(20),
+        from: fc.constant(across.from),
+        to: fc.constant(across.to),
+      }),
+      up: fc.record({ name: word(20), from: fc.constant(up.from), to: fc.constant(up.to) }),
+      equal: fc.constant(equal),
+      groups: fc.constant(groups),
+      points: fc.array(
+        fc
+          .tuple(spot, group, fc.boolean(), fc.option(mark))
+          .map(([{ x, y }, group, big, mark]) => ({ x, y, group, label: null, big, mark })),
+        { maxLength: 24 },
+      ),
+      lines: fc.array(
+        fc
+          .tuple(fc.array(spot, { minLength: 3, maxLength: 12 }), fc.boolean(), fc.boolean())
+          .chain(([points, dashed, closed]) =>
+            fc.record({
+              points: fc.constant(points),
+              name: fc.constant(null),
+              dashed: fc.constant(dashed),
+              closed: fc.constant(closed),
+              arrow: closed ? fc.constant(false) : fc.boolean(),
+              mark: fc.option(mark),
+            }),
+          ),
+        { minLength: 1, maxLength: 6 },
+      ),
+      areas: fc.array(
+        fc.record({ points: fc.array(spot, { minLength: 3, maxLength: 8 }), group }),
+        { maxLength: 4 },
+      ),
+    });
+  });
+
+const system = fc.oneof(scenes, bars, records, rings, curves, plots) as unknown as fc.Arbitrary<
   fc.Arbitrary<Picture>
 >;
 const pictures = fc.oneof(

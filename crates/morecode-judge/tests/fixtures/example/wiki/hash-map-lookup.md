@@ -46,6 +46,16 @@ A cache is a hash map that many servers share.
 
 ![Which server a key belongs to](visuals/key-ring.json)
 
+## Points on a plane
+
+![A line fitted to points, and the gaps between them](visuals/fit-gaps.json)
+
+![Gradient descent down a bowl, seen from above](visuals/bowl.json)
+
+![Two groups, a boundary and the side each has](visuals/two-sides.json)
+
+![k-means finding three clusters](visuals/k-means.json)
+
 > **More detail.**
 >
 > - The same words are a plain quote to a reader that cannot fold them.

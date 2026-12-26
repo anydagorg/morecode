@@ -4816,6 +4816,27 @@
                 }
               }
             ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlotPicture"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "plot"
+                    ]
+                  }
+                }
+              }
+            ]
           }
         ]
       },
@@ -4957,6 +4978,194 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "PlotArea": {
+        "type": "object",
+        "description": "Filled as its group's points are, or lightly grey without one.",
+        "required": [
+          "points"
+        ],
+        "properties": {
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Spot"
+            },
+            "description": "Its corners, in order."
+          }
+        }
+      },
+      "PlotAxis": {
+        "type": "object",
+        "required": [
+          "name",
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "number",
+            "format": "double",
+            "description": "Where it begins, at the bottom or the left."
+          },
+          "name": {
+            "type": "string",
+            "description": "What it measures."
+          },
+          "to": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "PlotLine": {
+        "type": "object",
+        "description": "Points joined in order.",
+        "required": [
+          "points",
+          "dashed",
+          "closed",
+          "arrow"
+        ],
+        "properties": {
+          "arrow": {
+            "type": "boolean",
+            "description": "An arrow head at the last point."
+          },
+          "closed": {
+            "type": "boolean",
+            "description": "The last point is joined to the first."
+          },
+          "dashed": {
+            "type": "boolean"
+          },
+          "mark": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Mark"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Written at its last point."
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Spot"
+            }
+          }
+        }
+      },
+      "PlotPicture": {
+        "type": "object",
+        "description": "Points on a plane in up to three groups, lines through them and areas behind them, on axes that\nmay begin below 0. A point, a line and an area are matched to those of the step before by their\nplace in their list, and slide from where they were.",
+        "required": [
+          "across",
+          "up",
+          "equal",
+          "groups",
+          "points",
+          "lines",
+          "areas"
+        ],
+        "properties": {
+          "across": {
+            "$ref": "#/components/schemas/PlotAxis"
+          },
+          "areas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlotArea"
+            },
+            "description": "Behind the rest, in order."
+          },
+          "equal": {
+            "type": "boolean",
+            "description": "Whether one step across is as long as one step up."
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "In order: filled circles, open squares, filled triangles."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlotLine"
+            }
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlotPoint"
+            }
+          },
+          "up": {
+            "$ref": "#/components/schemas/PlotAxis"
+          }
+        }
+      },
+      "PlotPoint": {
+        "type": "object",
+        "required": [
+          "x",
+          "y",
+          "big"
+        ],
+        "properties": {
+          "big": {
+            "type": "boolean",
+            "description": "Drawn larger: the center of a cluster."
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One of `groups`; `null` is a plain dot."
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Written beside it."
+          },
+          "mark": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Mark"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "x": {
+            "type": "number",
+            "format": "double"
+          },
+          "y": {
+            "type": "number",
+            "format": "double"
           }
         }
       },

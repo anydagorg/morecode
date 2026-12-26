@@ -23,6 +23,15 @@ export function pictureWords(picture: Schemas["Picture"]): string {
           const end = points.at(-1);
           return `${name}: ${end?.y} ${picture.up.name} at ${end?.x} ${picture.across.name}`;
         });
+      case "plot": {
+        const shapes = ["circles", "squares", "triangles"];
+        return [
+          `${picture.up.name} against ${picture.across.name}`,
+          ...picture.groups.map((name, i) => `${name} (${shapes[i]})`),
+          ...picture.lines.map((line) => line.name ?? ""),
+          ...picture.points.map((point) => point.label ?? ""),
+        ];
+      }
       case "ring":
         return [
           [picture.title, picture.note].filter(Boolean).join(", "),

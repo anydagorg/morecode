@@ -90,6 +90,7 @@ def _picture(kind: str, **fields) -> dict:
         *("window", "pointers", "marks", "arrows", "labels", "calls", "directed"),
         *("narrow", "wires", "filled", "badges", "values", "back", "hidden", "moves", "notes"),
         *("keys", "arcs", "gone", "title", "note"),
+        *("equal", "groups", "points", "lines", "areas"),
     )
     kept = {
         k: v for k, v in fields.items() if k not in optional or (v or (k == "calls" and v == []))
@@ -717,6 +718,289 @@ def curves(
         "up": {"name": up_name, "most": top},
         "lines": found,
     }
+
+
+# A plot: points on a plane, lines through them, and the side of a boundary each group has. `plot`
+# places what `point`, `line`, `level`, `side`, `box`, `under` and `over` give on its axes.
+
+_SAMPLES = 96
+_RING = 360
+_LINE_POINTS = 120
+
+
+def point(x, y, group=None, label=None, big=False, mark=None) -> dict:
+    """A point of a plot: in a group of the plot's `groups`, or a plain grey dot without one.
+    `label` is written beside it, and `big` draws the center of a cluster."""
+    return {"x": x, "y": y} | _full(group=group, label=label, big=big, mark=mark)
+
+
+class _Line:
+    def __init__(self, of, closed=False, **style):
+        self.of, self.closed, self.style = of, closed, style
+
+    def drawn(self, across, up) -> list[dict]:
+        if callable(self.of):
+            low, high = across[1], across[2]
+            count = 1 if _straight(self.of, low, high) else _SAMPLES
+            xs = [low + (high - low) * i / count for i in range(count + 1)]
+            spots = [(x, self.of(x)) for x in xs]
+        else:
+            spots = [tuple(spot) for spot in self.of]
+        closed = self.closed and all(_inside(spot, across, up) for spot in spots)
+        if closed:
+            pieces = [spots]
+        else:
+            # A ring that leaves the axes is the pieces of it that are inside them.
+            pieces = _clipped(spots + spots[:1] if self.closed else spots, across, up)
+        style = _full(**self.style)
+        found = []
+        for n, piece in enumerate(pieces):
+            last = n == len(pieces) - 1
+            kept = {k: v for k, v in style.items() if last or k not in ("name", "arrow")}
+            spots = [_spot_on(spot, across, up) for spot in _simplified(piece, across, up)]
+            found.append({"points": spots} | kept | _full(closed=closed))
+        return found
+
+
+def line(of, name=None, dashed=False, arrow=False, mark=None) -> _Line:
+    """A line of a plot: a list of (x, y) joined in order, or a function of x drawn across the whole
+    axis. What leaves the axes is cut off. `name` is written at its last point, and `arrow` puts an
+    arrow head there."""
+    return _Line(of, name=name, dashed=dashed, arrow=arrow, mark=mark)
+
+
+def level(f, height, center, name=None, dashed=False, mark=None) -> _Line:
+    """The closed line around `center` where `f(x, y)` is `height`: a ring of a bowl seen from
+    above. `f` is lower at `center`, and grows from it in every direction. What leaves the axes is
+    cut off."""
+    cx, cy = center
+    if f(cx, cy) >= height:
+        raise VisualError(f"level: f is {f(cx, cy)} at the center, not under {height}")
+    spots = []
+    for i in range(_RING):
+        angle = 2 * math.pi * i / _RING
+        dx, dy = math.cos(angle), math.sin(angle)
+        far = 1.0
+        while f(cx + far * dx, cy + far * dy) < height:
+            far *= 2
+            if far > 1e12:
+                raise VisualError("level: f does not reach the height in every direction")
+        near = 0.0
+        for _ in range(60):
+            middle = (near + far) / 2
+            below = f(cx + middle * dx, cy + middle * dy) < height
+            near, far = (middle, far) if below else (near, middle)
+        spots.append((cx + near * dx, cy + near * dy))
+    return _Line(spots, closed=True, name=name, dashed=dashed, mark=mark)
+
+
+class _Area:
+    def __init__(self, corners, group):
+        self.corners, self.group = corners, group
+
+    def drawn(self, across, up) -> list[dict]:
+        corners = self.corners(across, up)
+        if len(corners) < 3:
+            return []
+        spots = [_spot_on(spot, across, up) for spot in corners]
+        return [{"points": spots} | _full(group=self.group)]
+
+
+def side(*sides, group=None) -> _Area:
+    """The part of the axes where `a·x + b·y + c >= 0` for each (a, b, c) of `sides`: one side of a
+    straight boundary, `side((w1, w2, b), group="spam")`, or the band between two."""
+
+    def corners(across, up):
+        found = _frame(across, up)
+        for a, b, c in sides:
+            found = _cut(found, lambda spot: a * spot[0] + b * spot[1] + c)
+        return found
+
+    return _Area(corners, group)
+
+
+def box(left=None, right=None, bottom=None, top=None, group=None) -> _Area:
+    """A rectangle, as a split of a tree makes; an edge left out is that of the axes."""
+
+    def corners(across, up):
+        x0, x1 = max(across[1], left if left is not None else -math.inf), min(
+            across[2], right if right is not None else math.inf
+        )
+        y0, y1 = max(up[1], bottom if bottom is not None else -math.inf), min(
+            up[2], top if top is not None else math.inf
+        )
+        return [] if x0 >= x1 or y0 >= y1 else [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+    return _Area(corners, group)
+
+
+def _between(f, group, high) -> _Area:
+    def corners(across, up):
+        low_x, high_x = across[1], across[2]
+        count = 1 if _straight(f, low_x, high_x) else _SAMPLES
+        xs = [low_x + (high_x - low_x) * i / count for i in range(count + 1)]
+        edge = up[2] if high else up[1]
+        curve = [(x, min(max(f(x), up[1]), up[2])) for x in xs]
+        return [(low_x, edge), *curve, (high_x, edge)]
+
+    return _Area(corners, group)
+
+
+def under(f, group=None) -> _Area:
+    """The part of the axes under the line of a function of x."""
+    return _between(f, group, high=False)
+
+
+def over(f, group=None) -> _Area:
+    """The part of the axes over the line of a function of x."""
+    return _between(f, group, high=True)
+
+
+def plot(across, up, points=(), lines=(), areas=(), groups=(), equal=False) -> dict:
+    """Points on a plane. Each axis is (name, from, to), and may begin below 0. `points` are
+    (x, y), (x, y, group) or `point(…)`; `lines` are `line(…)` and `level(…)`; `areas`, drawn
+    behind, are `side(…)`, `box(…)`, `under(…)` and `over(…)`. `groups` names up to three groups:
+    filled circles, open squares and filled triangles. `equal` makes one step across as long as one
+    step up.
+
+    A point, a line and an area slide from one step to the next when it has the same place in its
+    list, so keep the order of the points from step to step."""
+    across, up = tuple(across), tuple(up)
+    found = []
+    for n, spot in enumerate(points, 1):
+        if not isinstance(spot, dict):
+            x, y, *rest = spot
+            spot = point(x, y, group=rest[0] if rest else None)
+        if not _inside((spot["x"], spot["y"]), across, up):
+            raise VisualError(f"plot: point {n}, at {spot['x']}, {spot['y']}, is outside the axes")
+        spot = spot | _spot_on((spot["x"], spot["y"]), across, up)
+        if "group" in spot and spot["group"] not in groups:
+            raise VisualError(f"plot: the group {spot['group']!r} is not in groups")
+        found.append(spot)
+    return _picture(
+        "plot",
+        across={"name": across[0], "from": across[1], "to": across[2]},
+        up={"name": up[0], "from": up[1], "to": up[2]},
+        equal=equal,
+        groups=list(groups),
+        points=found,
+        lines=[drawn for one in lines for drawn in one.drawn(across, up)],
+        areas=[drawn for one in areas for drawn in one.drawn(across, up)],
+    )
+
+
+def _straight(f, low, high) -> bool:
+    """Whether a function of x is a straight line from `low` to `high`, as far as can be seen."""
+    ends = f(low), f(high)
+    scale = max(1.0, abs(ends[0]), abs(ends[1]))
+    return all(
+        abs(f(low + (high - low) * t) - (ends[0] + (ends[1] - ends[0]) * t)) < scale * 1e-9
+        for t in (0.25, 0.5, 0.75)
+    )
+
+
+def _inside(spot, across, up) -> bool:
+    return across[1] <= spot[0] <= across[2] and up[1] <= spot[1] <= up[2]
+
+
+def _tidy(value, axis):
+    """A number as a plot writes it: to a thousandth of its axis or finer, within the axis."""
+    span = axis[2] - axis[1]
+    digits = max(0, 3 - math.floor(math.log10(span)))
+    rounded = min(max(round(value, digits), axis[1]), axis[2])
+    return int(rounded) if rounded == int(rounded) else rounded
+
+
+def _spot_on(spot, across, up) -> dict:
+    return {"x": _tidy(spot[0], across), "y": _tidy(spot[1], up)}
+
+
+def _simplified(spots, across, up, most=_LINE_POINTS) -> list:
+    """At most `most` of `spots`, without those that a line through the others passes within a
+    thousandth of the axes (Ramer–Douglas–Peucker), so that a long path still fits the format."""
+    if len(spots) <= most:
+        return spots
+    sx, sy = across[2] - across[1], up[2] - up[1]
+
+    def away(spot, a, b):
+        # On the drawing's own scale, where both axes are 1 long.
+        (px, py), (ax, ay), (bx, by) = [(s[0] / sx, s[1] / sy) for s in (spot, a, b)]
+        dx, dy = bx - ax, by - ay
+        if dx == dy == 0:
+            return math.hypot(px - ax, py - ay)
+        return abs(dy * (px - ax) - dx * (py - ay)) / math.hypot(dx, dy)
+
+    def kept(first, last, tolerance):
+        far, at = 0.0, None
+        for i in range(first + 1, last):
+            gap = away(spots[i], spots[first], spots[last])
+            if gap > far:
+                far, at = gap, i
+        if at is None or far <= tolerance:
+            return [first]
+        return kept(first, at, tolerance) + kept(at, last, tolerance)
+
+    tolerance = 0.001
+    while True:
+        found = [spots[i] for i in kept(0, len(spots) - 1, tolerance)] + [spots[-1]]
+        if len(found) <= most:
+            return found
+        tolerance *= 2
+
+
+def _frame(across, up) -> list:
+    (_, x0, x1), (_, y0, y1) = across, up
+    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+
+def _cut(corners, height) -> list:
+    """The part of a convex shape where `height` is at least 0."""
+    found = []
+    for i, a in enumerate(corners):
+        b = corners[(i + 1) % len(corners)]
+        ha, hb = height(a), height(b)
+        if ha >= 0:
+            found.append(a)
+        if ha * hb < 0:
+            t = ha / (ha - hb)
+            found.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+    return found
+
+
+def _clipped(spots, across, up) -> list[list]:
+    """The pieces of a line joining `spots` that are inside the axes."""
+    (_, x0, x1), (_, y0, y1) = across, up
+    pieces, piece = [], []
+    for a, b in zip(spots, spots[1:]):
+        # Liang–Barsky: the part of the segment from a to b inside the axes, from t0 to t1.
+        t0, t1 = 0.0, 1.0
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        for p, q in ((-dx, a[0] - x0), (dx, x1 - a[0]), (-dy, a[1] - y0), (dy, y1 - a[1])):
+            if p == 0:
+                if q < 0:
+                    t0, t1 = 1.0, 0.0
+            elif p < 0:
+                t0 = max(t0, q / p)
+            else:
+                t1 = min(t1, q / p)
+        if t0 > t1:
+            if piece:
+                pieces.append(piece)
+            piece = []
+            continue
+        start = (a[0] + dx * t0, a[1] + dy * t0)
+        end = (a[0] + dx * t1, a[1] + dy * t1)
+        if not piece or t0 > 0:
+            if piece:
+                pieces.append(piece)
+            piece = [start]
+        piece.append(end)
+        if t1 < 1:
+            pieces.append(piece)
+            piece = []
+    if piece:
+        pieces.append(piece)
+    return [piece for piece in pieces if len(piece) >= 2]
 
 
 class Ring:
