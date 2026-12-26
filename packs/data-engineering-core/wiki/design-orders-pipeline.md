@@ -64,8 +64,8 @@ Keep the changes themselves, and make from them what people read. A mistake in a
 The reader works all the time, and the loader every 5 minutes. A change waits 5 minutes at most, and a load takes about one, so the 10 minutes hold with room to spare.
 
 - **The key is the order's number**, so all changes of one order are [in one partition](wiki:logs-and-kafka#a-topic-is-cut-into-partitions), in order.
-- **A change it already has** is skipped: same order, same position.
-- **The place is saved last**, so a crash repeats work and loses none.
+- **A change it already has** is skipped, so [a second time does no harm](wiki:delivery-guarantees#a-second-time-without-harm): same order, same position.
+- **The place is saved last**, so a crash [repeats work and loses none](wiki:delivery-guarantees#work-first-at-least-once).
 
 > **More detail.**
 >
@@ -177,8 +177,8 @@ The log passes on rows, and not the change to the table. New orders bring the ne
 >
 > - PostgreSQL doesn't rewrite the old rows for a plain default. It notes the value once and shows it when a row is read, so there is nothing for the log.
 > - If old orders were given different values, one incremental snapshot of the table brings them.
-> - Some loads drop a column they don't know, without an error. In Delta Lake a merge ignores it unless schema evolution is on.
-> - A renamed or dropped column is worse, as the old name stops coming.
+> - Some loads drop a column they don't know, without an error. In [Delta Lake](wiki:warehouse-lake-lakehouse#data-files-and-a-log) a merge ignores it unless schema evolution is on.
+> - A renamed or dropped column [is worse](wiki:file-formats#safe-and-breaking-changes), as the old name stops coming.
 
 ### The whole design
 
@@ -189,6 +189,6 @@ One table keeps what happened. The current state and the history are two ways to
 > **More detail.**
 >
 > - **What to say in order**: how fresh, the log as the source, every change kept, the position as the judge, deletes marked, and a count at night.
-> - **Expect a follow-up on lines**: an order and its lines come in two topics, and one can arrive before the other. Compare them once both are there.
+> - **Expect a follow-up on lines**: an order and its lines come in two topics, and [one can arrive before the other](wiki:state-and-stream-joins#two-streams-meet-inside-a-window). Compare them once both are there.
 > - **Expect a follow-up on seconds**: let a [stream job](wiki:streaming) keep `orders_now` in a database made for single rows. The history can stay as it is.
 > - **Expect a follow-up on the nightly reports**: they read these tables at 02:00, instead of asking the shop.
