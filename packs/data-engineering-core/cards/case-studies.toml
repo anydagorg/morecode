@@ -119,3 +119,63 @@ id = "data-bank-kinds"
 part = "design-bank-balances"
 question = "Current accounts, savings and loans have a balance in common and little else. How do you store them?"
 answer = "One table for what all of them share: day, account, balance. One more for each kind, with the same day and account and that kind's own columns. A question about all accounts reads one table, and one about loans takes one version of each balance and joins one more, on day and account. No row has columns that can't apply to it."
+
+[[cards]]
+id = "data-clicks-session"
+part = "design-clickstream"
+question = "No click says that a visit is over. How do you make visits out of clicks, and what does a click that arrives late change?"
+answer = "Sort each visitor's clicks by time and begin a new visit after 30 quiet minutes, or another number you agree on. A late click can fall into a gap and join two visits into one. So cut the last few days again each night and replace them as a whole."
+
+[[cards]]
+id = "data-clicks-midnight"
+part = "design-clickstream"
+question = "A visit runs from 23:41 to 00:17, and another is still going on when the nightly run starts. How does each count?"
+answer = "Both count on the day they began, and nothing is cut at midnight. The one still going on is marked as open, and the next night cuts that day again, with all of its clicks. The run also reads the 30 minutes before its first day, so that a visit from the day before isn't counted as a new one."
+
+[[cards]]
+id = "data-clicks-sign-in"
+part = "design-clickstream"
+question = "A visitor looks around and then signs in. What do you change, and what do you leave?"
+answer = "The whole visit gets that customer, also the part before the sign-in. The clicks stay as they were sent, and earlier visits from that browser stay without a name, as they may be somebody else's. If another customer signs in there, a new visit begins, even without a pause."
+
+[[cards]]
+id = "data-clicks-repeats"
+part = "design-clickstream"
+question = "Two rows show the same visitor on the same page within a minute. Is that one click or two, and how do you know?"
+answer = "The page and the time can't tell. Let the site or the app give each click a number when it happens. The same number twice is one click sent again, and it counts once. Two numbers are two clicks. For robots there is no such proof: mark them by rules, and keep their rows."
+
+[[cards]]
+id = "data-clicks-visitors"
+part = "design-clickstream"
+question = "You have the number of sessions and of visitors for each day. Which of them can you add up for the week, and what do you do about the other?"
+answer = "Sessions can be added up, as each belongs to one day. Visitors can't: whoever comes on three days would count three times. Count the different ones over the whole week, or keep a sketch for each day, a small summary that can be merged and is off by a percent or two."
+
+[[cards]]
+id = "data-live-totals"
+part = "design-realtime-dashboard"
+question = "A stream job keeps a table of orders for each minute. Why does it write \"13\" and not \"add 1\"?"
+answer = "After a crash it reads some events again and writes some rows again. A total written twice is still right, and an \"add 1\" done twice counts one order too many. The job saves what it remembers and its place in the log together, so its total is right too."
+
+[[cards]]
+id = "data-live-stopped"
+part = "design-realtime-dashboard"
+question = "The last order on a live screen is six minutes old. Has the stream stopped, or is it a quiet night? How can the screen tell?"
+answer = "The age of the newest order can't tell. Send a test change every few seconds through the same reader and the same job, and show its age. If it is old too, the stream has stopped: turn the screen grey and say since when."
+
+[[cards]]
+id = "data-live-so-far"
+part = "design-realtime-dashboard"
+question = "When is a minute on a live chart complete, and what does the screen say before that?"
+answer = "When the watermark has passed its end, so no order of that minute is expected any more. The end of the minute is not enough, as an order can be saved a few seconds late. Until then the screen says \"so far\". Later cancellations can still correct a complete minute."
+
+[[cards]]
+id = "data-live-cancelled"
+part = "design-realtime-dashboard"
+question = "An order of 20:12 is cancelled at 21:10, and the event brings only its new values. How does the live number come right?"
+answer = "The job remembers each order of the last days: its minute, its country and the amount it counted. So it takes that amount off the minute 20:12, in which the order was placed, and writes the minute's new total. Without that memory it wouldn't know what to take off."
+
+[[cards]]
+id = "data-live-books"
+part = "design-realtime-dashboard"
+question = "The live screen showed 43,097 orders for a day, and the nightly books have 42,980. What do you do?"
+answer = "Compare both as of one moment first: orders cancelled in between may explain much of the gap. What is left is a fault, so look for it by hour and then by order. The books win: past days are read from them, and nobody copies numbers by hand."

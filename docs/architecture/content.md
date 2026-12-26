@@ -470,6 +470,18 @@ stay as they are above: its orders, its €1 million a day and its two warehouse
 | Its tables | `order_changes`, `orders_now`, `order_versions`; 160 million changes after 1,000 days, 160 GB as events and 40 GB as versions |
 | Its events | about 1 KB each, 120 MB a day, in the topic `shop.public.orders`; alerts at 2 minutes (reader), 8 minutes (newest change) and 10 GB of log (5 hours) |
 | Orders 9001–9012 | log positions 900 to 950. 9004: placed on Monday 23 November at 10:02 for €40, €25 from 10:09, shipped at 15:10, delivered on Wednesday at 11:30; 9006 and 9011 are deleted; 9008 is the first with the new column `speed` |
+| Clicks for `design-clickstream` | of the 100 a second, 22 by the reseller's program and 8 by other robots or sent twice; 70 by people: 6,048,000 a day, 2.2 billion a year |
+| Sessions | 30 quiet minutes end one; 6 clicks each, 1,008,000 a day, 368 million a year, kept 1,000 days. Of a day's: 720,000 open a product, 120,000 fill a basket, 54,000 begin the checkout, 36,000 order |
+| Visitors | 600,000 a day; 2.4 million different ones in a week, 4.2 million added up |
+| Its tables | `clicks` (a year), `sessions`, `funnel_days` (day, country, web or app: 7,300 rows a year); a year's funnel reads 1.6 TB of JSON, 158 GB of Parquet (4 of 10 columns) or 15 GB of sessions (5 columns of 8 bytes) |
+| Its night | the last three days again: robots marked at 02:05, sessions at 02:15, `funnel_days` at 02:20; a robot is also whoever sends over 600 clicks an hour |
+| Its examples | Thursday 3 December 2026: Ella 19:02 to 20:03 (19:35 arrives on Friday; click 801), Omar and Lena on one computer 20:10 to 20:44, clicks 811 to 814, Nina 23:41 to 00:17, Raul from 23:25 and still there at 02:00, Sara from 00:40 on Friday |
+| Orders with a click | usually 96% on the web and 99% in the app; that Thursday, of 25,800 and 17,200 orders, 96% and 50% |
+| The dashboard | 300 screens, each asks every 5 seconds; a busy hour has 3,000 orders and €75,000; 10 seconds at most: reader 2, job 1, API 2, screen 5; "old" after 30 seconds without a test change |
+| Its tables | `live_minutes` (minute, country: 14,400 rows a day, kept three days) and `daily_revenue`, the books; the job remembers 132,000 orders of 100 bytes |
+| Its price | €0.30 a machine hour: once a night 2 hours, every 5 minutes 4.8, always on 48 |
+| Orders 9201 and 9204 | Wednesday 2 December 2026: 9201 at 20:40:48, Germany, €40; 9204 at 20:12 for €60, €45 from 20:31, cancelled at 21:10 |
+| That Wednesday, live and in the books | 44,000 placed, 900 cancelled by midnight and 120 more by 02:00, 3 missed by the job at 14:07: live 43,097 and then 42,977, books 42,980 (€1,074,500), a night later 42,900 (€1,072,500). Tuesday has 43,000 and €1,075,000 |
 
 **The bank of `design-bank-balances` is Lowmere Bank**, made up as well, with no link to Quillby. Its
 page introduces it. These numbers are assumptions too:

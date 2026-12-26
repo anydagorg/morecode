@@ -1,0 +1,57 @@
+title = "Design clickstream analytics"
+topic = "Case studies"
+
+[[questions]]
+question = "A visit ends after 30 quiet minutes. One visitor's clicks are at 10:00, 10:20, 10:45 and 11:30. Then a click of 11:05 arrives late. How many visits were there before it, and how many are there now?"
+choices = [
+  { text = "1 before, 1 now" },
+  { text = "2 before, 1 now", right = true },
+  { text = "2 before, 3 now" },
+  { text = "4 before, 5 now" },
+]
+why = "Only the gap from 10:45 to 11:30 was long enough, 45 minutes. With 11:05 in between it becomes 20 and 25 minutes, so nothing separates the clicks any more."
+part = "design-clickstream#sessions-out-of-single-clicks"
+
+[[questions]]
+question = "On a library's computer someone searches at 15:00 and 15:04 without signing in. Kim signs in there at 15:06, and Ravi at 15:15. Whose visit do the two searches count for?"
+choices = [
+  { text = "Nobody's" },
+  { text = "Ravi's" },
+  { text = "Both, one each" },
+  { text = "Kim's", right = true },
+]
+why = "The clicks before a sign-in belong to the visit in which it happens, so they count for Kim. Ravi is another customer, so a new visit begins at 15:15, though the pause was short."
+part = "design-clickstream#a-visitor-who-signs-in-halfway"
+
+[[questions]]
+question = "Four events come in: number 51 'play', 51 'play', 52 'play' and 53 'stop', all from one visitor within ten seconds. How many real clicks are they?"
+choices = [
+  { text = "3, as 51 was sent twice", right = true },
+  { text = "2, one for each kind of click" },
+  { text = "4, as each row is one click" },
+  { text = "It can't be known without the exact times" },
+]
+why = "Each click gets its number when it happens. The same number again is the same click, sent once more. 52 has a number of its own, so the visitor did press play twice."
+part = "design-clickstream#robots-and-repeated-events"
+
+[[questions]]
+question = "A newspaper had 900 different readers on Saturday and 700 on Sunday. How many different readers did it have at the weekend?"
+choices = [
+  { text = "Exactly 1,600" },
+  { text = "Exactly 800" },
+  { text = "Somewhere from 900 to 1,600", right = true },
+  { text = "More than 1,600" },
+]
+why = "If all of Sunday's readers also came on Saturday, it is 900. If none did, it is 1,600. The two daily numbers don't say which, so the readers have to be counted over both days."
+part = "design-clickstream#a-funnel-over-billions-of-rows"
+
+[[questions]]
+question = "Bookings made in a hotel's app stay as many as ever. But only 60% of them have a click, where 98% is usual, and the website is as before. What is the likely cause?"
+choices = [
+  { text = "Fewer guests use the app" },
+  { text = "The app no longer reports every booking click", right = true },
+  { text = "The nightly run has counted the bookings twice" },
+  { text = "More robots visit the website" },
+]
+why = "The guests did book, so they were there. What is missing is the report of their clicks, and only from the app: often a new version of it. Comparing with the bookings shows this, where the clicks alone would look like fewer guests."
+part = "design-clickstream#quality-and-operations"
