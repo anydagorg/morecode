@@ -17,13 +17,13 @@ still(
         records(
             ["way", "seen", "back by"],
             [
-                ["mask", "m**@example.com", "original"],
+                ["mask", "m**@example.com", "table"],
                 ["hash", HASH[:8] + "…", "guessing"],
                 ["token", TOKEN, "vault"],
                 ["encrypt", CIPHER + "…", "key"],
             ],
         ),
         title="Mia's email",
-        note="Only masking stores the email itself.",
+        note="With masking, the table itself keeps the email.",
     ),
 )

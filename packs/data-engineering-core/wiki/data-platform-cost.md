@@ -16,7 +16,7 @@ A data platform bills you for keeping data, for computing on it and for moving i
 >
 > - Prices and billing differ from product to product, and change. Read the price page of the one you use, for your region.
 > - Many warehouses bill [storage and compute apart](wiki:warehouse-lake-lakehouse), so each can be cut by itself.
-> - Amazon S3, for example, bills what goes out to the internet, beyond a free amount, and what goes to another region. What comes in from the internet is free, and so is a copy between buckets in one region.
+> - Amazon S3, for example, bills what goes out to the internet, beyond a free amount, and what goes to another region. Bytes that come in from the internet move for free, and so do bytes between buckets in one region. The requests are still billed.
 
 ## A dashboard nobody looks at
 
@@ -32,8 +32,9 @@ Where compute is billed by time, as in Snowflake, a warehouse costs money while 
 >
 > - Snowflake bills a running warehouse by the second, with at least 60 seconds each time it starts. It suspends after 10 minutes idle unless you set `AUTO_SUSPEND` otherwise, and resumes by itself on the next query.
 > - Billed by bytes at an assumed €5 a TB, the same 840 refreshes cost €0.91 if each reads one day of two columns (216 MB), and €331 if each reads the year (79 GB).
-> - BigQuery on demand bills by bytes. A repeated query with the same text is answered from its cache for about 24 hours, at no charge, but not if it uses `CURRENT_DATE()`, or its table has just had streaming inserts.
+> - BigQuery on demand bills by bytes. A repeated query with the same text is answered from its cache for about 24 hours, at no charge, but not if, for example, the table has changed or has just had streaming inserts, or the query uses `CURRENT_DATE()`.
 > - Snowflake keeps a query's result for 24 hours and can return it without running the query again, if, among other things, the text is exactly the same and the data hasn't changed.
+> - The picture assumes that each query really runs: new orders arrive all night, so no kept result answers it. The bill above counts the screen's nights only, from 18:00 to 08:00.
 > - What a fresher number costs, all day long, is worked out for [a real-time dashboard](wiki:design-realtime-dashboard).
 
 ## Read less of the table
@@ -80,10 +81,10 @@ Data that is rarely read can sit in a cheaper class. It costs less to keep and m
 
 > **More detail.**
 >
-> - These are Amazon S3's classes. Deep Archive restores within 12 hours by default, Glacier Flexible Retrieval in minutes to hours. Azure and Google Cloud have classes like these, with other names and times.
+> - These are Amazon S3's classes. Deep Archive restores within 12 hours by default, Glacier Flexible Retrieval in minutes to hours. Azure and Google Cloud have classes like these, with other names and times. Google Cloud's need no restore.
 > - Delete or move an object before the minimum is over and you pay the rest of it anyway.
 > - Small files make cold classes worse: Standard-IA charges at least 128 KB for each. [Compact them](wiki:file-layout-and-tuning) first.
-> - BigQuery charges about half for a table or partition not changed for 90 days, by itself. Reading it doesn't reset the clock.
+> - BigQuery charges about half to store a table or partition not changed for 90 days, by itself. Reading it doesn't reset the clock.
 
 ## A table nobody reads
 
@@ -104,7 +105,7 @@ Not read lately is a question, not an answer: a yearly report reads its table on
 
 ## Give every cost an owner
 
-![The month's lines with a team tag each, and who pays when the data team takes what has no tag](visuals/cost-tags.json)
+![The month's lines with their team tags, and who pays when the data team takes what has no tag](visuals/cost-tags.json)
 
 A bill that belongs to everyone is nobody's to cut. **Tag** each warehouse, cluster, job and bucket with its team, and show each team its share. What can't be tagged needs a rule.
 

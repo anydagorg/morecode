@@ -14,7 +14,7 @@ still(
     "An assumed month of Quillby's bill, €2,060: €1,860 is compute, €120 storage and €80 moving data.",
     column(
         bars(
-            ("Compute: a warehouse awake for a wall screen", SCREEN, "€1,260", "browser", "now"),
+            ("Compute: a wall screen, its nights only", SCREEN, "€1,260", "browser", "now"),
             ("Compute: the analysts' queries", ANALYSTS, "€540", "person"),
             ("Storage: 6 TB", STORED, "€120", "database"),
             ("Moving data: 1 TB sent out", MOVED, "€80", "cdn"),

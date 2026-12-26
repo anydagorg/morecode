@@ -130,7 +130,7 @@ answer = "**Masking** changes what a reader is shown, and the table keeps the va
 id = "data-privacy-hashed-email"
 part = "privacy-and-access"
 question = "A table holds hashes of emails in place of the emails. Why is that not anonymous, and what does a secret key change?"
-answer = "The same email always gives the same hash, so anyone with a list of emails can hash the list and compare. A salt stored beside each row only makes that slower. With a secret key (HMAC), only whoever has the key can do it. The codes are still personal data under the GDPR."
+answer = "The same email always gives the same hash, so anyone with a list of emails can hash the list and compare. A salt stored beside each row only makes that slower. With a secret key (HMAC), only whoever has the key can do it. Under the GDPR the codes are still personal data for whoever can match them back."
 
 [[cards]]
 id = "data-privacy-rules"

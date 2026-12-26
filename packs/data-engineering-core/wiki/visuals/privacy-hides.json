@@ -1,6 +1,6 @@
 {
   "caption": "`mia@example.com` as a reader without rights sees it, and what each way needs to get the email back.",
   "columns": [
-    {"title": "Mia's email", "pictures": [{"kind": "records", "cols": ["way", "seen", "back by"], "rows": [["mask", "m**@example.com", "original"], ["hash", "99857fe1…", "guessing"], ["token", "tok-58213", "vault"], ["encrypt", "rH440/+q…", "key"]]}], "note": "Only masking stores the email itself."}
+    {"title": "Mia's email", "pictures": [{"kind": "records", "cols": ["way", "seen", "back by"], "rows": [["mask", "m**@example.com", "table"], ["hash", "99857fe1…", "guessing"], ["token", "tok-58213", "vault"], ["encrypt", "rH440/+q…", "key"]]}], "note": "With masking, the table itself keeps the email."}
   ]
 }

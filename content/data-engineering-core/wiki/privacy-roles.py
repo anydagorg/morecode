@@ -12,5 +12,5 @@ LEFT_OUT = [i for i, row in enumerate(FRENCH) if row[2] == "—"]
 step("`customers` as it is stored: three customers. Its rules say which role sees what.", records(COLS, ROWS))
 step("An **analyst** runs `SELECT name, email, country`. A column rule masks names and emails.", records(COLS, MASKED, focus="email"))
 step("**Support for France** runs the same query. A row rule sends French customers only, unmasked.", records(COLS, FRENCH, now=0, bad=LEFT_OUT))
-step("A nightly job, whose role sees everything, copies the table to `scratch.customers`.", records(COLS, ROWS))
+step("A job whose role sees everything once copied the table to `scratch.customers`.", records(COLS, ROWS))
 step("The **analyst** queries the copy and sees every email: no rule was set on it.", records(COLS, ROWS, focus="email"))

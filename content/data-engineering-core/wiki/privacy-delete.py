@@ -30,7 +30,7 @@ def show(say, gone=(), values=None, **drawn):
 
 show("**Monday 5 April**: Mia asks for her data to be deleted (ticket T-601). The catalog says where it is.")
 show("First the **shop**, the source. If it kept her, the next load would bring her back.", ["shop"])
-show("Then the **warehouse**, every version of her row, and the copies that support and others made.", ["shop", "wh", "copies"])
+show("Then the **warehouse**, her history rows too, and the copies that support and others made.", ["shop", "wh", "copies"])
 show("**Raw files** are written again without her: a file in object storage can't be edited.", ["shop", "wh", "copies", "raw"], {"raw": "rewritten"})
 show(f"The tables no longer show her. Their **old files** still do, until the clean-up of **{CLEAN.day} April**.", ["shop", "wh", "copies", "raw"], {"raw": "rewritten", "old": f"until {CLEAN.day} April"})
 show(f"**Backups** are kept {BACKUPS} days, so the last with her goes on **{LAST.day} May**. Restore one, and delete again.", ["shop", "wh", "copies", "raw", "old"], {"raw": "rewritten", "old": f"gone {CLEAN.day} April", "backups": f"until {LAST.day} May"})

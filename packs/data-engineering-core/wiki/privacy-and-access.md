@@ -60,7 +60,7 @@ The same email always gives the same hash. So whoever has a list of emails can h
 - **Plain hash**: anyone who has a list of likely emails.
 - **Salt** stored beside each row: the same, but one row at a time.
 - **Secret key** (HMAC): only whoever has the key. Keep it from readers.
-- **Still personal data** under the GDPR, with a secret key too.
+- **Still personal data** under the GDPR for you, who can match it to a person again, with a secret key too.
 
 > **More detail.**
 >
@@ -83,8 +83,8 @@ Everyone queries the same table, and the database applies rules to the role that
 > **More detail.**
 >
 > - BigQuery, Snowflake (Enterprise Edition) and Databricks have both kinds of rule. PostgreSQL has row security, which a table's owner normally passes by, and a superuser always.
-> - Snowflake and Databricks can also attach a mask to a tag and set it for a whole schema, so that new tables are covered.
-> - Snowflake's aggregation policies and BigQuery's aggregation thresholds refuse groups smaller than a size you set.
+> - A mask can follow a tag. Snowflake can set such a tag on a whole schema, which also covers new tables. Databricks sets the policy on the schema, and it masks the columns that carry the tag, so a new column needs its tag.
+> - Snowflake's aggregation policies and BigQuery's aggregation thresholds keep a group smaller than a size you set from showing on its own.
 > - Two allowed totals can give one person away by subtraction: all of France, and all of France but one.
 
 ## Delete my data
@@ -93,7 +93,7 @@ Everyone queries the same table, and the database applies rules to the role that
 
 In a table format a delete writes new files, or a note that the row is gone. The old files stay until a clean-up, and backups often longer. So a deletion has a last date, weeks away.
 
-- **Find every copy** with [lineage](wiki:catalog-and-lineage), tags and by asking.
+- **Find every copy**, extracts and topics too: use [lineage](wiki:catalog-and-lineage) and tags, search for the email and phone, and ask.
 - **Delete at the source first**, then everything made from it.
 - **Clean up [old versions](wiki:failure-and-recovery#a-copy-is-not-a-backup)**: `VACUUM`, or expiring snapshots.
 - **Backups**: keep them short, note each request, delete again after a restore.
@@ -101,11 +101,12 @@ In a table format a delete writes new files, or a note that the row is gone. The
 > **More detail.**
 >
 > - With deletion vectors, a `DELETE` in Delta Lake only marks the row. `REORG TABLE … APPLY (PURGE)` rewrites the files, and `VACUUM` then removes the old ones, after 7 days by default. Iceberg keeps old files until their snapshots are expired.
+> - A bucket may keep overwritten files too: Amazon S3 with versioning on, until a lifecycle rule removes them, and Cloud Storage for 7 days by default (soft delete). `VACUUM` and expiring snapshots don't reach those.
 > - BigQuery, and Snowflake for its permanent tables, keep deleted data 7 more days in a **fail-safe**, after [time travel](wiki:warehouse-lake-lakehouse#time-travel). You can't query it or shorten it.
 > - A dimension that keeps history has [a row per version](wiki:slowly-changing-dimensions) of a person, and each of them has to go. Whether the sales that point at those rows may stay is for whoever answers for the data.
 > - In [a log](wiki:logs-and-kafka), old events leave when their retention is over. A compacted topic needs a tombstone for the key, and removes the old values some time later.
-> - Another way is to encrypt each person's values with a key of their own, and to throw the key away. Every copy of those values then holds bytes that nobody can read. It has to be planned before the first row is stored.
-> - What must be kept for a legal reason, such as an invoice for tax, is not deleted because someone asks. Under the GDPR an answer is due within a month, which can be extended (Article 12(3)). How backups fit in is less settled: the European Data Protection Board's 2026 report on erasure asks for more guidance.
+> - Another way is to encrypt each person's values with a key of their own, and to throw the key away. Every copy that is still encrypted then holds bytes that nobody can read. A copy made after decrypting has to be deleted as usual. This way has to be planned before the first row is stored.
+> - What must be kept for a legal reason, such as an invoice for tax, is not deleted because someone asks. Under the GDPR the erasure itself is due without undue delay (Article 17(1)), and an answer within a month, which can be extended (Article 12(3)). How backups fit in is less settled: the European Data Protection Board's 2026 report on erasure says that it may write more guidance.
 > - In the designs: the [orders pipeline](wiki:design-orders-pipeline) keeps every change, so a person's values have to go from all three of its tables. In [clickstream analytics](wiki:design-clickstream), their rows go from `clicks` and `sessions`. For the [bank](wiki:design-bank-balances), ask first which rules say what stays.
 
 ## Least privilege
