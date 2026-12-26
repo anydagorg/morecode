@@ -26,7 +26,7 @@ Changes differ in how much they break, and how loudly. An added column is usuall
 - **Added**: safe for a reader that names the columns it takes.
 - **Renamed or removed**: the old name gives an error, or nothing at all.
 - **Retyped**: text where a number was can fail a load or a sum.
-- **New meaning**: only a check on the values, or a person, will notice.
+- **New meaning**: only a [check on the values](wiki:data-quality-checks), or a person, will notice.
 
 > **More detail.**
 >

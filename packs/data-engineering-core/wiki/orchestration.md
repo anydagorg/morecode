@@ -65,7 +65,7 @@ Some input comes from outside, at no fixed time. A **sensor** is a task that wai
 > - An Airflow sensor in `poke` mode, the default, holds a worker slot all the time, and in `reschedule` mode only while it looks. A **deferrable** sensor hands the wait to a **triggerer** process and holds no slot.
 > - Airflow starts a DAG on an event through **assets** (called datasets before version 3). A task that names the asset and succeeds, a call to the API or a watcher on a message queue records that it was updated.
 > - Airflow doesn't open the data behind an asset. It takes the message at its word.
-> - An event can get lost. Also check by a certain time that the file came, as in any monitoring.
+> - An event can get lost. Also check by a certain time that the file came, as in any [monitoring](wiki:monitoring-and-freshness).
 
 ## One DAG or several
 
