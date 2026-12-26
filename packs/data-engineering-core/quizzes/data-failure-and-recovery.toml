@@ -1,0 +1,57 @@
+title = "Failure and recovery"
+topic = "Quality and operations"
+
+[[questions]]
+question = "A hundred workers lose a service at the same moment. Each waits 1, then 2, then 4 seconds and tries again. What is still wrong?"
+choices = [
+  { text = "The waits should get shorter each time" },
+  { text = "Each worker should go on without a limit" },
+  { text = "They all come back together, in waves", right = true },
+  { text = "A wait should only follow the second failure" },
+]
+why = "Doubling spaces out the tries of one worker, not the workers from each other. A random extra on each wait spreads them."
+part = "failure-and-recovery#retry-and-wait-longer-each-time"
+
+[[questions]]
+question = "A call that books a payment gets no answer. The service gives each payment an id that the caller chooses, and books an id only once. What should the job do?"
+choices = [
+  { text = "Send it again with the same id", right = true },
+  { text = "Take it as booked and go on" },
+  { text = "Send it again with a new id" },
+  { text = "Take it as refused and drop it" },
+]
+why = "No answer doesn't say whether the payment was booked. With the same id it is booked once in either case. A new id could charge twice."
+part = "failure-and-recovery#retry-and-wait-longer-each-time"
+
+[[questions]]
+question = "Which of these failures is worth another try after a wait, with nothing else changed?"
+choices = [
+  { text = "A 401 for a key that has expired" },
+  { text = "A query that names a dropped column" },
+  { text = "A check that finds 25 wrong totals" },
+  { text = "A 503 that says to retry in 30 seconds", right = true },
+]
+why = "A 503 says that the server can't take the call right now. The other three fail the same way until someone changes the key, the query or the rows."
+part = "failure-and-recovery#which-failures-to-retry"
+
+[[questions]]
+question = "A bad job has run for a week. You restore `sales` straight over the live table, as it was before the deploy. What happens?"
+choices = [
+  { text = "The raw orders of that week are removed as well" },
+  { text = "That week's good changes go too, until loaded again", right = true },
+  { text = "Only the wrong amounts change, and new rows stay" },
+  { text = "The job is put back to its old version as well" },
+]
+why = "An old version of a table has none of what was written since, right or wrong. That is why the repair goes on with a backfill, and is best done in a copy."
+part = "failure-and-recovery#a-bad-deploy-a-week-later"
+
+[[questions]]
+question = "Backups run at 02:00. A database is lost at 14:00 and is back at 17:00, from the last backup. The RPO is 6 hours, and nothing can be loaded again. Was it met?"
+choices = [
+  { text = "Yes: the service was back within 3 hours" },
+  { text = "No: 12 hours of writes were lost", right = true },
+  { text = "Yes: there was a backup to restore from" },
+  { text = "No: the data was 15 hours old at 17:00" },
+]
+why = "RPO counts back from the failure to the newest copy that can be restored: 02:00 to 14:00 is 12 hours. How fast the service came back is the RTO's question."
+part = "failure-and-recovery#rpo-and-rto"

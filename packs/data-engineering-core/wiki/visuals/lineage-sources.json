@@ -1,0 +1,6 @@
+{
+  "caption": "Lineage from code, from tasks and from queries. Each sees a part, so a missing arrow proves nothing.",
+  "columns": [
+    {"title": "Three places to look", "pictures": [{"kind": "records", "cols": ["from", "sees", "misses"], "rows": [["code", "ref, source", "typed names"], ["tasks", "job in, out", "silent jobs"], ["queries", "by hand too", "downloads"]]}], "note": "Code as in dbt, tasks as in OpenLineage."}
+  ]
+}
