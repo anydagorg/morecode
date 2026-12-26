@@ -106,7 +106,7 @@ In a table format a delete writes new files, or a note that the row is gone. The
 > - In [a log](wiki:logs-and-kafka), old events leave when their retention is over. A compacted topic needs a tombstone for the key, and removes the old values some time later.
 > - Another way is to encrypt each person's values with a key of their own, and to throw the key away. Every copy of those values then holds bytes that nobody can read. It has to be planned before the first row is stored.
 > - What must be kept for a legal reason, such as an invoice for tax, is not deleted because someone asks. Under the GDPR an answer is due within a month, which can be extended (Article 12(3)). How backups fit in is less settled: the European Data Protection Board's 2026 report on erasure asks for more guidance.
-> - In the designs: the [orders pipeline](wiki:design-orders-pipeline) keeps every change, so a person's values have to go from all three of its tables. For the [bank](wiki:design-bank-balances), ask first which rules say what stays.
+> - In the designs: the [orders pipeline](wiki:design-orders-pipeline) keeps every change, so a person's values have to go from all three of its tables. In [clickstream analytics](wiki:design-clickstream), their rows go from `clicks` and `sessions`. For the [bank](wiki:design-bank-balances), ask first which rules say what stays.
 
 ## Least privilege
 

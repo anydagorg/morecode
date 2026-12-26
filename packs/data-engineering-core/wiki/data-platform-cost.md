@@ -34,6 +34,7 @@ Where compute is billed by time, as in Snowflake, a warehouse costs money while 
 > - Billed by bytes at an assumed €5 a TB, the same 840 refreshes cost €0.91 if each reads one day of two columns (216 MB), and €331 if each reads the year (79 GB).
 > - BigQuery on demand bills by bytes. A repeated query with the same text is answered from its cache for about 24 hours, at no charge, but not if it uses `CURRENT_DATE()`, or its table has just had streaming inserts.
 > - Snowflake keeps a query's result for 24 hours and can return it without running the query again, if, among other things, the text is exactly the same and the data hasn't changed.
+> - What a fresher number costs, all day long, is worked out for [a real-time dashboard](wiki:design-realtime-dashboard).
 
 ## Read less of the table
 
