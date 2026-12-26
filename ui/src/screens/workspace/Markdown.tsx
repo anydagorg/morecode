@@ -5,6 +5,8 @@
  * that is one of its `visuals` is drawn where it stands. With `wikiHidden` a `wiki:` link, whose words
  * name a topic, is replaced by a note. A paragraph that starts with "**Key idea.**" is a callout, with
  * a lightbulb, and a quote that starts with a paragraph of "**More detail.**" alone is folded.
+ * A formula is TeX between two pairs of dollar signs: in a line of text it stays in the line, and
+ * with the pairs on lines of their own it is a block. One dollar sign is a dollar sign.
  */
 import { Lightbulb } from "lucide-react";
 import { Children, isValidElement, memo, useMemo } from "react";
@@ -12,12 +14,15 @@ import ReactMarkdown, {
   type Components,
   defaultUrlTransform,
   type ExtraProps,
+  type Options,
 } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
 import type { Schemas } from "../../api/client";
 import { WIKI_SCHEME, wikiTarget } from "../wiki/links";
 import { Visual } from "../wiki/visual/Visual";
 import { WikiLink } from "../wiki/WikiLink";
+import { Formula } from "./Formula";
 import "./markdown.css";
 
 const outside = (url: string) => /^(https?|mailto):/i.test(url);
@@ -26,6 +31,12 @@ type Images = Readonly<Record<string, string>>;
 type Visuals = Readonly<Record<string, Schemas["PageVisual"]>>;
 
 const none = {};
+
+/** Two dollar signs, never one: a price or a string with a `$` in it is not a formula. */
+export const REMARK_PLUGINS: NonNullable<Options["remarkPlugins"]> = [
+  remarkGfm,
+  [remarkMath, { singleDollarTextMath: false }],
+];
 
 /** The words a paragraph starts with in bold that make it a callout. */
 export const KEY_IDEA = "Key idea.";
@@ -64,6 +75,11 @@ function isMoreDetail(quote: ExtraProps["node"]) {
   );
 }
 
+const isMath = (node: Node | undefined, kind: "math-inline" | "math-display") => {
+  const classes = node?.type === "element" ? node.properties.className : undefined;
+  return Array.isArray(classes) && classes.includes("language-math") && classes.includes(kind);
+};
+
 /** The image that is all there is in a paragraph. */
 function onlyImage(paragraph: ExtraProps["node"]) {
   const [image, ...others] = paragraph?.children ?? [];
@@ -73,6 +89,20 @@ function onlyImage(paragraph: ExtraProps["node"]) {
 }
 
 const componentsFor = (images: Images, visuals: Visuals, wikiHidden: boolean): Components => ({
+  code: ({ node, children, className }) =>
+    isMath(node, "math-inline") ? (
+      <Formula source={String(children)} display={false} />
+    ) : (
+      <code className={className}>{children}</code>
+    ),
+  pre: ({ node, children }) => {
+    const [code] = node?.children ?? [];
+    return isMath(code, "math-display") ? (
+      <Formula source={textOf(code as Node)} display />
+    ) : (
+      <pre>{children}</pre>
+    );
+  },
   p: ({ node, children }) => {
     const image = onlyImage(node);
     const path = String(image?.src);
@@ -159,7 +189,7 @@ export const Markdown = memo(function Markdown({
   );
   return (
     <div className="mc-md">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components} urlTransform={urls}>
+      <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={components} urlTransform={urls}>
         {text}
       </ReactMarkdown>
     </div>

@@ -1,0 +1,33 @@
+/* Every colour comes from a theme: a formula has none of its own and takes the text's. */
+
+/* The font the app carries first; the ones Temml names (`Temml-Local.css`) are for a letter it lacks. */
+math {
+  font-family: "STIX Two Math", "Cambria Math", "STIXTwoMath-Regular", "NotoSansMath-Regular", math;
+}
+
+.mc-math math {
+  /* Set in the page's size, as the words around it. */
+  font-size: 1.1em;
+}
+
+/* On a line of its own: centred, and when it is wider than the pane it scrolls by itself. */
+.mc-math-display {
+  margin: 1em 0;
+  padding-block: 0.25em;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-align: center;
+}
+
+.mc-math-display math {
+  font-size: 1.2em;
+  display: inline-block;
+  max-width: none;
+  text-align: initial;
+}
+
+/* A formula that could not be set shows what was written. */
+.mc-math-error code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
