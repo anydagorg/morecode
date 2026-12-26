@@ -1,0 +1,57 @@
+title = "Joins at scale"
+topic = "Batch processing"
+
+[[questions]]
+question = "Quillby joins 400 GB of clicks with a table of 2 MB on 20 machines, by broadcast. About how much data does the join send across the network?"
+choices = [
+  { text = "2 MB, as the small table is sent just once" },
+  { text = "40 MB, a copy of the small table for each machine", right = true },
+  { text = "380 GB, as almost all of the large table has to move" },
+  { text = "8 TB, a copy of the large table for each machine" },
+]
+why = "A broadcast copies the small table to every machine: 20 × 2 MB = 40 MB. The large table is not shuffled, so none of its 400 GB has to move."
+part = "joins-at-scale#what-crosses-the-network"
+
+[[questions]]
+question = "A filter leaves 500 rows of a table that weighs 2 GB. Spark plans a sort-merge join, then runs a broadcast join after all. Why?"
+choices = [
+  { text = "A sort-merge join ran out of memory, and Spark fell back" },
+  { text = "Spark broadcasts a side of under 1,000 rows by itself" },
+  { text = "Adaptive execution measured the side after its shuffle", right = true },
+  { text = "The keys were sorted already, so there was nothing to merge" },
+]
+why = "Before the run Spark expects the size of the files, and can't see how few rows a filter leaves. Adaptive query execution measures the side once its shuffle has run, finds it under 10 MB and switches."
+part = "joins-at-scale#the-planner-needs-sizes"
+
+[[questions]]
+question = "`products LEFT JOIN clicks` keeps each product, also one nobody clicked. `products` is 1 MB and `clicks` 1.6 TB. What can Spark do?"
+choices = [
+  { text = "Copy `products`, the small table, to every machine" },
+  { text = "Copy `clicks`, as a left join can only copy its left table" },
+  { text = "Run it without moving a row of either table" },
+  { text = "Move rows of both tables by key, as it can't copy `products`", right = true },
+]
+why = "The join keeps the unmatched rows of `products`, the left table, so that side can't be copied: a machine with a copy can't know whether a product had a click elsewhere. The right side, `clicks`, is far too large to copy."
+part = "joins-at-scale#which-join-and-when"
+
+[[questions]]
+question = "Two tables of 2 TB are joined by customer every hour, and each time both are shuffled. What stops the shuffles?"
+choices = [
+  { text = "Write both in buckets by customer, the same number for each", right = true },
+  { text = "Add a `BROADCAST` hint for one of the two tables" },
+  { text = "Set 8,000 shuffle partitions in place of 200" },
+  { text = "Keep both tables in one folder for each day, laid out alike" },
+]
+why = "With the same key and the same number of buckets, equal keys lie in buckets of the same number, and a task reads them straight. A 2 TB table can't be broadcast, and more partitions or day folders still leave a shuffle."
+part = "joins-at-scale#bucketed-tables-need-no-shuffle"
+
+[[questions]]
+question = "A job with `BROADCAST(vouchers)` ran for a year. `vouchers` now has 80 million rows, and the job fails for lack of memory. What do you change first?"
+choices = [
+  { text = "Run it on twice as many machines" },
+  { text = "Remove the hint, so that Spark chooses by size", right = true },
+  { text = "Raise the number of shuffle partitions" },
+  { text = "Raise the 10 MB broadcast limit" },
+]
+why = "The hint makes Spark copy the table whatever its size, and the driver and each executor must hold all of it. Without the hint Spark shuffles both sides. More machines or partitions leave the copy as large."
+part = "joins-at-scale#a-small-table-that-grew"

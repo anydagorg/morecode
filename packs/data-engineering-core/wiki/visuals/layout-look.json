@@ -1,0 +1,6 @@
+{
+  "caption": "Start with the slowest stage in Spark's web page, and compare what you see with what the query needs.",
+  "columns": [
+    {"pictures": [{"kind": "records", "cols": ["you see", "try"], "rows": [["one long task", "the skew fixes"], ["too much read", "format, folders"], ["tiny files", "compaction"], ["a large shuffle", "filter, broadcast"], ["spill", "more partitions"]]}]}
+  ]
+}

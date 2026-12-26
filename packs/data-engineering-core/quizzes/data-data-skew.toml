@@ -1,0 +1,57 @@
+title = "Data skew"
+topic = "Batch processing"
+
+[[questions]]
+question = "199 tasks of a join end in 2 minutes, and one, with all rows of one customer, takes 59. You raise the partitions from 200 to 2,000. What happens to the long task?"
+choices = [
+  { text = "It takes about 6 minutes, a tenth of the time" },
+  { text = "It takes about as long as before", right = true },
+  { text = "It is split across ten of the cores" },
+  { text = "It takes 2 minutes, as the others did" },
+]
+why = "All rows of one key go to one task, however many partitions there are. More partitions make the other tasks smaller. The heavy one keeps the customer's rows."
+part = "data-skew#where-skew-comes-from"
+
+[[questions]]
+question = "In an inner join, adaptive execution finds one partition of 300 GB where the median is 5 GB. What does it do by itself?"
+choices = [
+  { text = "Adds salt to the key and runs the shuffle once more" },
+  { text = "Turns the join into a broadcast of the large side" },
+  { text = "Cuts it into pieces, and reads the other side's rows for each", right = true },
+  { text = "Gives that one task more memory and more cores" },
+]
+why = "300 GB is over 5 times the median and over 256 MB, so it counts as skewed. Spark cuts that partition into several tasks, and each reads the matching rows of the other side."
+part = "data-skew#spark-cuts-large-partitions"
+
+[[questions]]
+question = "`clicks LEFT JOIN profiles` is salted with 10 salts for one heavy customer. Which rows do you copy ten times?"
+choices = [
+  { text = "That customer's clicks" },
+  { text = "Every click in the table" },
+  { text = "That customer's profile", right = true },
+  { text = "Each profile, heavy or not" },
+]
+why = "The clicks are spread over ten keys, so the profile must be there under each of the ten. It is the right side of the left join, so a copy that matched no click would not show in the result."
+part = "data-skew#salting"
+
+[[questions]]
+question = "3 in 10 clicks have a NULL customer, and `clicks LEFT JOIN profiles` must keep them. Which change gives the same rows without one task for all the NULLs?"
+choices = [
+  { text = "Turn the left join into an inner join on `customer`" },
+  { text = "Join on `<=>`, so that NULL equals NULL" },
+  { text = "Filter `customer IS NOT NULL`, then join what is left" },
+  { text = "Join the others, then add the NULL ones with `UNION ALL`", right = true },
+]
+why = "A NULL key matches no profile, so those rows need no join: add them after it with empty profile columns. An inner join or a filter loses them. `<=>` still sends every NULL to one task."
+part = "data-skew#take-the-nulls-out-first"
+
+[[questions]]
+question = "One key has 600 million rows and the other partitions 5 million each. You salt it with 10 salts, which land in ten different tasks. About how many rows has the largest task now?"
+choices = [
+  { text = "About 6 million" },
+  { text = "About 65 million", right = true },
+  { text = "Still 600 million" },
+  { text = "About 6 billion" },
+]
+why = "600 million ÷ 10 = 60 million rows for each salt, and each of those tasks also has its usual 5 million: about 65 million. That is a ninth of before, and still 13 times the others, so more salts would help."
+part = "data-skew#salting"
