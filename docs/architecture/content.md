@@ -429,6 +429,14 @@ first reader. `quality-and-operations.md` introduces them. These numbers are ass
 | The read copy | stops on Thursday 19 November at 02:00; on Friday at 07:00 the newest order is 29 hours old, and 8 is the limit |
 | The courier | its last parcel of a day arrives at 19:40, its file is loaded at 02:10; Thursday 26 November's file is missing on the 27th, with 2 tables and 4 reports waiting |
 | The slow step | from 7 December, 4 minutes more every night: 84 minutes on 18 December, past 07:00 on 11 February 2027 and past 08:00 on the 26th |
+| Five `customers` tables | in `shop`, `raw`, `warehouse` (a row per version, the one reports read), `support` and `scratch` |
+| The product listed twice | Tuesday 24 November: the report says €1,016,000 for Monday, as `ink, blue` is in `products` twice: 2,000 sales at €8 |
+| Country codes | `DE` for `Germany` in `country`: `revenue_by_country` selects it, `french_orders` filters on it, and there is a query by hand |
+| A page of payments | 02:03, page 212 of 400: three tries get no answer, with waits of about 1, 2 and 4 seconds; the fourth gets it; 5 tries at most |
+| A run of six steps | 8, 6, 4, 10, 8 and 4 minutes; step 4 fails on the status `returned`; run on from it at 06:30, it publishes at 06:52, and from step 1 at 07:10 |
+| The bad deploy | Monday 8 March 2027: each discount taken off twice; found on the 15th; `sales` rebuilt in a copy from its version of the 8th; a new check by the 29th |
+| A backup day | backup at 02:00, failure at 14:00, back at 17:00; RPO 24 hours, RTO 4 hours |
+| The wrong delete | November removed from `sales`, found after 21 days; old versions reach 7 days back, backups are kept 35 |
 
 **Case studies go on with Quillby**, which gets 400 shops beside its web shop. The web shop's numbers
 stay as they are above: its orders, its €1 million a day and its two warehouses.

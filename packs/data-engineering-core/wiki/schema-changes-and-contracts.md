@@ -75,7 +75,7 @@ When a column does have to change, take three moves: **expand** by adding the ne
 
 - **Expand**: write both, and fill in old rows, in the copies too.
 - **Migrate**: move the readers one at a time.
-- **Contract**: when none reads the old column, stop writing it, then drop it.
+- **Contract**: when [none reads the old column](wiki:catalog-and-lineage), stop writing it, then drop it.
 
 > **More detail.**
 >
