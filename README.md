@@ -161,7 +161,8 @@ System design has its own page beside Algorithms: a lesson path, flashcards and 
 the same Today and Review. The **Foundations** lesson covers networking, API design, data modeling,
 database indexing, caching, sharding, consistent hashing, CAP theorem, back-of-the-envelope
 estimation and the interview guide. Its parts are read one at a time, then practised with a deck of
-50 cards and ten quizzes.
+50 cards and ten quizzes. The **Case studies** then design 19 whole systems, from a URL shortener to a
+web crawler.
 
 <p align="center">
   <picture>

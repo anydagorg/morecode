@@ -29,7 +29,7 @@ def show(say, values, driver, on=(), **drawn):
     step(say, s.draw(values=held, hidden=sorted(WIRES - set(on)), filled={f"m{i}": 1 for i, text in enumerate(values) if text != "gone"}, now=list(on), **drawn))
 
 
-show("Half-way: each machine has finished 600 of its 1,200 tasks. The counts lie on its **own disk**.", DONE, f"{TASKS // 2:,} done", ["w0", "w1", "w2", "w3"])
+show("Halfway: each machine has finished 600 of its 1,200 tasks. The counts lie on its **own disk**.", DONE, f"{TASKS // 2:,} done", ["w0", "w1", "w2", "w3"])
 lost = DONE[:2] + ["gone", DONE[3]]
 show("**Machine 3 dies**, and the counts of its 600 finished tasks are gone with it.", lost, "5,400 done", bad="m2", badges={"m2": ("600 lost", "bad")})
 show("The driver knows the **recipe** of each: which part of the clicks to read, and which steps to run.", lost, "600 recipes", bad="m2", badges={"m2": ("600 lost", "bad")})

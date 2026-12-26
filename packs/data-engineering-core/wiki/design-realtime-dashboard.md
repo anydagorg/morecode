@@ -104,7 +104,7 @@ Each step towards "now" costs more. From a day to 10 minutes it is little. From 
 > **More detail.**
 >
 > - With 3,000 orders an hour and an index on the time, that query is quick. The stream pays off when there are far more events, several sources, or sums that a query can't redo each time.
-> - The nightly 2 hours are 10 machines for the 12 minutes until `daily_revenue` is ready. The €0.30 an hour are assumed: at that price, 10 machines for 40 minutes cost €2, as in [Cost](wiki:data-platform-cost).
+> - The nightly 2 hours are 10 machines for the 12 minutes until `daily_revenue` is ready. The €0.30 an hour are assumed: at that price, 10 machines for 40 minutes cost €2 a night, which is the €60 a month on the bill in [Cost](wiki:data-platform-cost).
 > - The database and the API are not in these figures.
 > - Going to 1 second costs again: the screens would ask five times as often, or need a connection on which the server sends each change.
 

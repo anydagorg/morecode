@@ -24,7 +24,7 @@ Each of the first four finds a fault that the others pass over. On Friday, order
 
 - **Complete** needs something to compare with: the shop's own list.
 - **Count different ids**, not rows: a repeated row can hide a missing one.
-- **Valid and consistent** need someone who knows what the values mean. That can [change without notice](wiki:schema-changes-and-contracts#kinds-of-change).
+- **Valid and consistent** need someone who knows what the values mean. The meaning can [change without notice](wiki:schema-changes-and-contracts#kinds-of-change).
 
 > **More detail.**
 >
@@ -41,7 +41,7 @@ Each of the first four finds a fault that the others pass over. On Friday, order
 Load the new day into a [staging table](wiki:loading-data#staging-then-swap), check it there, and publish it only when it passes. Then a day that fails a check delays the report, and stays out of it.
 
 - **Write, check, publish**: three steps, in this order.
-- **A failed check ends the run**, and [what comes after it](wiki:orchestration#a-run-task-by-task) doesn't start.
+- **A failed check holds back** [what needs it](wiki:orchestration#a-run-task-by-task): the publishing step doesn't start.
 - **Show the last day** in the report, so that an old one looks old.
 
 > **More detail.**

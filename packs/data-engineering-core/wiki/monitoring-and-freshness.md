@@ -112,6 +112,6 @@ Each alert costs someone's attention, and at night their sleep. Write it for a p
 > **More detail.**
 >
 > - After each alert, ask whether it helped. One that is closed every time without any work should go, or a program should do that work.
-> - What to try is often one of three: [retry, run on or restore](wiki:failure-and-recovery).
+> - What to try is often one of three: [retry, go on from the failed step, or restore](wiki:failure-and-recovery).
 > - Link to a page with the steps for this alert, a **runbook**. It is written on a quiet day, for whoever is on duty at 02:00.
 > - In an interview, end a design with one alert: what it measures, its limit, and who gets it.

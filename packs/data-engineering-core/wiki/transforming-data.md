@@ -14,7 +14,7 @@ What a pipeline loads is raw. **Transforming** turns it, step by step, into tabl
 
 > **More detail.**
 >
-> - These are the layers [raw, cleaned and ready to use](wiki:warehouse-lake-lakehouse#raw-cleaned-ready-to-use) of a lake. dbt projects often call them staging and marts.
+> - These are the same layers as [raw, cleaned, ready to use](wiki:warehouse-lake-lakehouse#raw-cleaned-ready-to-use). dbt projects often call the last two staging and marts.
 > - Because the raw rows are still there, a wrong rule can be fixed and everything after it built again.
 
 ## Keep one row for each order

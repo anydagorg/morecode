@@ -510,7 +510,7 @@ page introduces it. These numbers are assumptions too:
 its `PLAN`. It shares its checks with `system_design_pack.rs` (`tests/lesson_pack_common/`).
 
 **The two subjects link to each other** by a page's slug, as inside a pack: Data engineering links to
-System design for what that one teaches (sharding, indexing, replication, CAP), and System design links
+System design for what that one teaches (sharding, consistent hashing, indexing, CAP), and System design links
 back where a page leads on. Both packs are shipped together. In a home with only one of them such a
 link stays in the text, opens a page that says there is no such page, and is a
 [diagnostic](catalog.md#the-wiki) of the catalog.

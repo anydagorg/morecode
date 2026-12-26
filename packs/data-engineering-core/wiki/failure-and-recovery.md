@@ -103,7 +103,7 @@ The **RPO**, recovery point objective, is how much recent data you may lose. The
 
 ![A wrong delete found after three weeks: the replica copied it, old versions reach back 7 days, and a backup kept 35 days still has the rows](visuals/recover-copy.json)
 
-A clean-up job with a wrong date removes November from `sales`. A [**replica**](wiki:transactions-vs-analytics), a second copy that follows every change, removes it too, within seconds. A replica guards against a dead machine, not against a wrong command.
+A clean-up job with a wrong date removes November from `sales`. A [**replica**](wiki:transactions-vs-analytics#when-a-read-copy-is-enough), a second copy that follows every change, removes it too, within seconds. It guards against a dead machine, not a wrong command.
 
 - **What copies changes copies mistakes**: a replica, or a synced folder.
 - **Old versions** of a table reach back a limited time, and can go when the table goes.

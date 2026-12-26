@@ -22,7 +22,7 @@ Ask which questions the tables are for before you draw one. Then ask how fresh, 
 > **More detail.**
 >
 > - "Who bought it?" needs a loyalty card or a login. Most receipts in a shop have neither, so it is another project.
-> - Say early what "sales" means. Here it is what the customer paid, after the offer and without delivery. A return is a line with a negative number of pieces, on the day it comes back. The web shop [counts its returns apart](wiki:design-realtime-dashboard#requirements), so leave these lines out when the two stand side by side.
+> - Say early what "sales" means. Here it is what the customer paid, after the offer and without delivery. A return is a line with a negative number of pieces, on the day it comes back. The web shop counts its returns apart, so leave these lines out when the two stand side by side.
 > - If the shops need numbers during the day, the nightly file isn't enough. Then each till sends its receipts as they are printed.
 
 ## Sources and scale

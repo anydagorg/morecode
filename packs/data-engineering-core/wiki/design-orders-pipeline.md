@@ -87,7 +87,7 @@ A lost change makes no error. So count the orders of each day on both sides, onc
 > **More detail.**
 >
 > - Compare the status as well as the count, for orders that nobody touched in the last hour. Newer ones may still be on their way.
-> - What to do with a loader that stopped: see [Failure and recovery](wiki:failure-and-recovery).
+> - A loader that stopped is just started again: it goes on from [its saved place](wiki:delivery-guarantees#work-first-at-least-once).
 > - 10 GB of log are 5 hours without a reader, and the disk has room for 30.
 > - By default PostgreSQL keeps the log for a [replication slot](wiki:change-data-capture#when-the-reader-stops) without a limit, and `max_slot_wal_keep_size` sets one. Debezium's heartbeats are off until you set `heartbeat.interval.ms`, and they change a row in the shop only with `heartbeat.action.query` too.
 > - To find where a change is stuck, look at the newest one in the shop, in the topic and in the warehouse. The fault is before the first that is old.
