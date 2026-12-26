@@ -1,0 +1,7 @@
+{
+  "caption": "Least privilege: each role of people and each job may do what its work needs, and nothing more.",
+  "columns": [
+    {"title": "People, by role", "pictures": [{"kind": "records", "cols": ["role", "may see"], "rows": [["analyst", "sales, no names"], ["support", "its own country"], ["finance", "invoices"], ["engineer", "raw, when on call"]]}], "note": "A new team, a new role."},
+    {"title": "Jobs, one account each", "pictures": [{"kind": "records", "cols": ["job", "may only"], "rows": [["loader", "write raw"], ["transform", "raw to warehouse"], ["dashboard", "read reports"], ["clean-up", "delete old files"]]}], "note": "No account is shared, and no key."}
+  ]
+}

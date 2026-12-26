@@ -1,0 +1,7 @@
+{
+  "caption": "Every column here is tagged `personal`: it says who a row is about, or something about that person.",
+  "columns": [
+    {"title": "shop.customers", "pictures": [{"kind": "records", "cols": ["column", "tells"], "rows": [["name", "who, alone"], ["email", "who, alone"], ["customer_id", "who, with our data"], ["birth_date", "who, with others"], ["city", "who, with others"]], "marks": {"0": "now", "1": "now"}}], "note": "Name or email: enough alone."},
+    {"title": "shop.orders", "pictures": [{"kind": "records", "cols": ["column", "tells"], "rows": [["note", "their phone"], ["customer_id", "who, with our data"], ["order_id", "who, with our data"], ["total", "what they spent"], ["placed_at", "when they bought"]], "marks": {"0": "now"}}], "note": "No name, still personal."}
+  ]
+}

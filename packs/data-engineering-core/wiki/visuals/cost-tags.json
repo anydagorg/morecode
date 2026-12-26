@@ -1,0 +1,7 @@
+{
+  "caption": "Tagged by team, €1,860 of €2,060 has an owner. The other €200 needs a rule.",
+  "columns": [
+    {"title": "The month's lines", "pictures": [{"kind": "records", "cols": ["line", "€", "team"], "rows": [["wall screen", "1,260", "sales"], ["analysts", "540", "analytics"], ["nightly runs", "60", "data"], ["storage", "120", "no tag"], ["data sent out", "80", "no tag"]], "marks": {"3": "now", "4": "now"}, "focus": 2}], "note": "Shared, or never tagged."},
+    {"title": "Who pays", "pictures": [{"kind": "bars", "bars": [{"name": "Sales", "value": 1260, "text": "€1,260", "icon": "person"}, {"name": "Analytics", "value": 540, "text": "€540", "icon": "person"}, {"name": "Data, with the €200 nobody tagged", "value": 260, "text": "€260", "icon": "person", "mark": "now"}]}], "note": "The rule here: data takes the rest."}
+  ]
+}

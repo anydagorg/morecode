@@ -38,3 +38,5 @@ These lessons go on with **Quillby**, the [made-up shop of Foundations](wiki:dat
 - [Monitoring and freshness](wiki:monitoring-and-freshness): how old the data is, what to promise, and an alert that helps.
 - [Catalog and lineage](wiki:catalog-and-lineage): find the right table, and see what a figure is made from.
 - [Failure and recovery](wiki:failure-and-recovery): retry, restart or restore, and how much you may lose.
+- [Privacy and access](wiki:privacy-and-access): what is personal data, who may see it, and how it is deleted.
+- [Cost](wiki:data-platform-cost): where the money goes, and what stops paying for nothing.

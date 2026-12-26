@@ -1,0 +1,7 @@
+{
+  "steps": [
+    {"say": "A year of clicks, **394 GB**, at an assumed €5 a TB read. `SELECT *` reads **all** of it.", "picture": {"kind": "bars", "bars": [{"name": "All columns, the whole year", "value": 394, "text": "394 GB: €1.97", "icon": "table", "mark": "now"}, {"name": "2 columns, the whole year", "value": 0, "text": "not run", "icon": "table"}, {"name": "2 columns, one day's folder", "value": 0, "text": "not run", "icon": "file"}]}},
+    {"say": "Name the **2 columns** you need, of 10: the other 8 are never read.", "picture": {"kind": "bars", "bars": [{"name": "All columns, the whole year", "value": 394, "text": "394 GB: €1.97", "icon": "table"}, {"name": "2 columns, the whole year", "value": 78.8, "text": "79 GB: €0.39", "icon": "table", "mark": "now"}, {"name": "2 columns, one day's folder", "value": 0, "text": "not run", "icon": "file"}]}},
+    {"say": "Filter on the day, which names the folder, and **one folder** of 365 is read.", "picture": {"kind": "bars", "bars": [{"name": "All columns, the whole year", "value": 394, "text": "394 GB: €1.97", "icon": "table"}, {"name": "2 columns, the whole year", "value": 78.8, "text": "79 GB: €0.39", "icon": "table"}, {"name": "2 columns, one day's folder", "value": 0.2158904109589041, "text": "0.22 GB: €0.001", "icon": "file", "mark": "now"}]}}
+  ]
+}
