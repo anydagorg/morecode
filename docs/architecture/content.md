@@ -1263,6 +1263,62 @@ directory or in one below it; a problem cannot show another's.
 apart) and `pack::read_image(dir, path)` reads one, or says why it cannot be shown. The API
 sends them with the problem or page ([`api.md`](api.md#routes)).
 
+### Formulas
+
+A formula is TeX between **two** dollar signs, in any Markdown the app draws: a wiki page, a hint, a
+solution, a statement, a card, a quiz question, a choice and its explanation.
+
+```markdown
+The model says $$ŷ = wx + b$$ for a feature $$x$$.
+
+$$
+\frac{TP}{TP + FP}
+$$
+```
+
+- **In a line**, the pair of signs sit in the text. **On a line of its own**, a line with `$$`, the
+  TeX, and a line with `$$`; it is centred, a little larger, and scrolls sideways by itself when it is
+  wider than the pane, so the page never does. A block that is never closed takes the rest of the text.
+- **One `$` is a dollar.** `costs $5 and $10` and `node["$"]` are text, so are `$$` in code, and
+  nothing that is shipped was changed (`packs/` has 9 files with a `$`, none with two in a row). There
+  is no fence named `math`: one form only. A fence of that name is a block of code.
+- **Offline.** [Temml](https://temml.org) turns the TeX into MathML when the page is drawn, and the
+  browser draws MathML itself. The app carries STIX Two Math (about 380 KiB, loaded when a formula is
+  on screen), because a machine with no maths font draws the italic letters as empty boxes.
+  Nothing is fetched. The formula takes the colour and the size of the text it is in.
+- **Browsers.** Chromium (the desktop app, Chrome, Edge) and Firefox draw it alike, in the same font.
+  Safari draws MathML itself too, but nobody has looked at it there yet. Temml's style sheet, which the
+  app imports, carries the rules Firefox and Safari need.
+- **A formula that cannot be set** (a brace left open, a command that does not exist) is shown as it
+  was written, in code, and a test of `packs/` fails on it, so none ships. The same test fails on a
+  block never closed, on two signs that open nothing, and on a formula in a line of more than 40
+  characters of TeX: a long one goes on a line of its own, since a line cannot scroll.
+- **A link, a picture or a script cannot come in through TeX**: `\href`, `\url` and
+  `\includegraphics` are errors.
+
+**In a terminal and for an agent**, `morecode wiki`, `study`, `quiz` and the MCP tools give the text
+as it is written, so the TeX is what is read. Write it so that it can be:
+
+- Write letters as themselves: `ŷ`, `η`, `λ`, `∇`, `←`, `‖w‖`. Use a command for structure only:
+  `\frac{a}{b}`, `\sum_{i=1}^{n}`, `\sqrt{d}`, `K^T`, `\log`, and `\text{softmax}` for a name of
+  more than one letter, which would be set as letters multiplied otherwise.
+- Leave out what only changes the look: `\!` and `\,`, `\mathrm`, `\Big`. Brackets round something
+  tall, such as a fraction, are `\left(` and `\right)`; round anything else they are plain.
+- In a TOML file (a card or a quiz), write the text in `'''` strings: a backslash is a backslash
+  there, and `"\\frac"` is not needed.
+
+**The rules for a lesson:**
+
+1. **The picture comes first.** The formula says it again, and is never the only place where something
+   is said.
+2. **Under it, each letter in words**, in the order it is read: "`n` is how many examples there are".
+3. **At most two formulas outside "More detail".** The rest are folded.
+4. Letters mean the same on every page: `x` a feature, `y` a label, `ŷ` a prediction, `w` a weight,
+   `b` a bias, `η` the learning rate.
+
+`ui/src/screens/workspace/Formula.tsx` sets a formula, `Markdown.tsx` finds them, and
+`ui/scripts/pack-formulas.test.mjs` is the test over `packs/`.
+
 ### Example: the whole `two-sum` problem
 
 `problem.md`:

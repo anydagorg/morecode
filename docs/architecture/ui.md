@@ -1038,7 +1038,10 @@ old addresses [redirect](#addresses). The roadmap's routes, `GET /api/roadmaps` 
   problem's `images`. An image online is a link, any other shows its alternative text. A
   [`wiki:` link](#wiki-pages) opens that page in [the panel](#a-problem), and web links open outside it;
   any other link does nothing, as the hash holds the app's route. The video is a link with the
-  problem's title, and plain text while the browser says it is offline.
+  problem's title, and plain text while the browser says it is offline. **A formula** is TeX between two
+  dollar signs (never one: a price is a price), set as MathML by Temml in STIX Two Math, which the
+  app carries: nothing is fetched, and in a line it stays in the line while a block of its own scrolls
+  sideways by itself (`Formula.tsx`, [the form](content.md#formulas)).
 - **Actions** (`CodePane.tsx`, in the bar's second slot): [the timer](#the-timer), Reset (its icon alone,
   `.mc-bar-icon`, 32 px wide, named by `aria-label` and `title`; it asks
   first, in line: "Replace your code with the starter code?" with **Reset code** and **Cancel**), Run
