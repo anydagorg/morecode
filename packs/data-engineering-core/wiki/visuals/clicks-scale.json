@@ -1,0 +1,6 @@
+{
+  "caption": "A normal day. Of each 100 clicks, 22 come from a reseller's program and 8 from other robots or repeats: assumed.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "Clicks that arrive", "value": 8640000, "text": "8,640,000", "icon": "browser"}, {"name": "Clicks by people", "value": 6048000, "text": "6,048,000", "icon": "person"}, {"name": "Sessions, of 6 clicks on average", "value": 1008000, "text": "1,008,000", "icon": "table", "mark": "now"}, {"name": "Orders", "value": 40000, "text": "40,000", "icon": "database"}]}]}
+  ]
+}

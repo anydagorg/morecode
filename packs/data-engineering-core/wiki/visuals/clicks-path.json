@@ -1,0 +1,6 @@
+{
+  "caption": "A normal day, with assumed numbers. Five in six who open a product leave without filling a basket.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "Sessions", "value": 1008000, "text": "1,008,000", "icon": "browser"}, {"name": "Opened a product", "value": 720000, "text": "720,000", "icon": "file"}, {"name": "Put one in the basket", "value": 120000, "text": "120,000", "icon": "table", "mark": "now"}, {"name": "Began the checkout", "value": 54000, "text": "54,000", "icon": "shield"}, {"name": "Ordered", "value": 36000, "text": "36,000", "icon": "database"}]}]}
+  ]
+}

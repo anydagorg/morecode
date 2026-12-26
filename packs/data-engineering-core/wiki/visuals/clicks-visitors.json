@@ -1,0 +1,7 @@
+{
+  "caption": "Three people, though the days add up to five. In the shop's week, 4.2 million would be 2.4 million: assumed.",
+  "columns": [
+    {"title": "Ella came three times", "pictures": [{"kind": "records", "cols": ["day", "who came", "visitors"], "rows": [["Monday", "Ella, Omar", "2"], ["Tuesday", "Ella, Lena", "2"], ["Wednesday", "Ella", "1"]]}]},
+    {"title": "A whole week", "pictures": [{"kind": "bars", "bars": [{"name": "Seven days added up", "value": 4200000, "text": "4,200,000", "icon": "table", "mark": "bad"}, {"name": "Different visitors", "value": 2400000, "text": "2,400,000", "icon": "person", "mark": "done"}]}]}
+  ]
+}

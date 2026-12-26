@@ -1,0 +1,6 @@
+{
+  "caption": "Six minutes without an order can be normal at night. Over 30 seconds without a test change is not.",
+  "columns": [
+    {"title": "Age of the newest order and test change", "pictures": [{"kind": "records", "cols": ["moment", "order", "test", "screen"], "rows": [["busy hour", "2 s", "4 s", "live"], ["quiet night", "6 min", "4 s", "live"], ["job stopped", "6 min", "6 min", "old"]], "marks": {"0": "done", "1": "done", "2": "now"}, "focus": 2}]}
+  ]
+}
