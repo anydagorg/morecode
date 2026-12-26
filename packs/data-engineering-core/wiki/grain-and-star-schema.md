@@ -17,7 +17,7 @@ A **star schema** has one **fact table** of numbers in the middle, and a **dimen
 > - The name comes from the drawing: the fact table is the centre, the dimensions are the points.
 > - `sales` has 10 columns. Besides the eight drawn here, there is the `discount` and a key to [a few flags](wiki:dimension-tables#small-flags-share-one-table).
 > - A row is found again by its order number and its product, as no order at Quillby lists a product twice.
-> - Warehouses rarely check the keys for you. BigQuery, Redshift, Databricks and Snowflake's standard tables let you declare a foreign key and don't enforce it, so the pipeline has to test it.
+> - Warehouses rarely check the keys for you. BigQuery, Redshift, Databricks and Snowflake's standard tables let you declare a foreign key and don't enforce it, so the pipeline has to [test it](wiki:data-quality-checks#what-to-check).
 
 ## Four steps, in this order
 
@@ -125,4 +125,5 @@ The shop's database is **normalized**: it stores each thing once, so a change is
 >
 > - [Normalization](wiki:data-modeling#normalization-and-denormalization) is explained in System design.
 > - The star here has only the tables this question needs. The dates and promotions are there for others.
-> - A shop's database holds many processes: orders, returns, deliveries, stock. Each becomes a fact table of its own, and they share dimensions.
+> - A shop's database holds many processes: orders, returns, deliveries, stock. Each becomes a fact table of its own, and they [share dimensions](wiki:conformed-dimensions).
+> - A whole star, from the questions to the nightly load: [Design a retail sales warehouse](wiki:design-retail-sales).

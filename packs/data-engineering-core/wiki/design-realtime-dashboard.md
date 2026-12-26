@@ -104,7 +104,7 @@ Each step towards "now" costs more. From a day to 10 minutes it is little. From 
 > **More detail.**
 >
 > - With 3,000 orders an hour and an index on the time, that query is quick. The stream pays off when there are far more events, several sources, or sums that a query can't redo each time.
-> - The nightly 2 hours are 10 machines for the 12 minutes until `daily_revenue` is ready. The €0.30 an hour are assumed: at that price, 10 machines for 40 minutes cost €2.
+> - The nightly 2 hours are 10 machines for the 12 minutes until `daily_revenue` is ready. The €0.30 an hour are assumed: at that price, 10 machines for 40 minutes cost €2 a night, which is the €60 a month on the bill in [Cost](wiki:data-platform-cost).
 > - The database and the API are not in these figures.
 > - Going to 1 second costs again: the screens would ask five times as often, or need a connection on which the server sends each change.
 
@@ -148,7 +148,7 @@ All screens want the same few answers. So the API asks once, keeps the answer fo
 
 Two programs that count the same day will differ one morning. Compare them **at one moment** first, as most of a gap is often time. What is left is a fault: a rule that only one of them has, or orders that one of them missed.
 
-![Wednesday is live until the nightly run is done on Thursday at 02:30, and comes from the books from then on](visuals/live-switch.json)
+![Wednesday is live until the nightly run is done on Thursday at 02:40, and comes from the books from then on](visuals/live-switch.json)
 
 The books win, and nobody copies numbers by hand: for a past day, the API reads the books. When they change, the screen does too. Until the run is done, the day says **"provisional"**.
 

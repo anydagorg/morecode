@@ -814,7 +814,7 @@ try {
       ["algorithms", "system-design", "data-engineering"],
       "a shipped subject is not in a release build",
     );
-    // Each has the topics and pages of its pack, however many are written by now.
+    // Each has the topics and pages of its pack.
     for (const id of ["system-design", "data-engineering"]) {
       const pack = join(repo, `packs/${id}-core`);
       const path = readFileSync(join(pack, `roadmaps/${id}.toml`), "utf8");
@@ -824,36 +824,39 @@ try {
       const pages = readdirSync(join(pack, "wiki")).filter((f) => f.endsWith(".md"));
       assert.equal(subject.pages, pages.length, id);
     }
-    const written = (folder, end) =>
-      readdirSync(join(repo, "packs/system-design-core", folder)).filter((f) => f.endsWith(end));
-    const shipped = written("wiki", ".md");
+    for (const [id, first] of [
+      ["system-design", "foundations"],
+      ["data-engineering", "data-foundations"],
+    ]) {
+      const written = (folder, end) =>
+        readdirSync(join(repo, `packs/${id}-core`, folder)).filter((f) => f.endsWith(end));
+      const wiki = spawnSync(command, ["--json", "wiki", "--subject", id], {
+        env: commandEnv,
+        encoding: "utf8",
+        timeout: 60_000,
+      });
+      assert.equal(wiki.status, 0, `morecode wiki --subject ${id}: ${wiki.stderr}`);
+      const pages = JSON.parse(wiki.stdout);
+      assert.equal(pages.length, written("wiki", ".md").length);
+      assert.equal(pages[0].slug, first);
+      assert(
+        !pages.some(({ slug }) => slug === "requirements"),
+        "the sample pack is in a release build",
+      );
 
-    const wiki = spawnSync(command, ["--json", "wiki", "--subject", "system-design"], {
-      env: commandEnv,
-      encoding: "utf8",
-      timeout: 60_000,
-    });
-    assert.equal(wiki.status, 0, `morecode wiki --subject system-design: ${wiki.stderr}`);
-    const pages = JSON.parse(wiki.stdout);
-    assert.equal(pages.length, shipped.length);
-    assert.equal(pages[0].slug, "foundations");
-    assert(
-      !pages.some(({ slug }) => slug === "requirements"),
-      "the sample pack is in a release build",
-    );
-
-    // The shipped quizzes, and not the sample pack's.
-    const quizzes = spawnSync(command, ["--json", "quizzes", "--subject", "system-design"], {
-      env: commandEnv,
-      encoding: "utf8",
-      timeout: 60_000,
-    });
-    assert.equal(quizzes.status, 0, `morecode quizzes: ${quizzes.stderr}`);
-    const listed = JSON.parse(quizzes.stdout);
-    assert.deepEqual(
-      listed.map(({ slug }) => `${slug}.toml`).sort(),
-      written("quizzes", ".toml").sort(),
-    );
+      // The shipped quizzes, and not the sample pack's.
+      const quizzes = spawnSync(command, ["--json", "quizzes", "--subject", id], {
+        env: commandEnv,
+        encoding: "utf8",
+        timeout: 60_000,
+      });
+      assert.equal(quizzes.status, 0, `morecode quizzes --subject ${id}: ${quizzes.stderr}`);
+      const listed = JSON.parse(quizzes.stdout);
+      assert.deepEqual(
+        listed.map(({ slug }) => `${slug}.toml`).sort(),
+        written("quizzes", ".toml").sort(),
+      );
+    }
   });
 
   await step(

@@ -17,7 +17,7 @@ A **log** is a list of events that only grows at its end. Each reader remembers 
 > - Amazon Kinesis works in much the same way, with other words: a stream has shards, and a record has a sequence number.
 > - Since version 4.0 Kafka only runs in **KRaft** mode, where some of its own servers keep track of the others. Older texts name ZooKeeper, a second system that Kafka needed for this.
 > - By default a producer waits until every copy that is up to date has the event (`acks=all`). If it has to send again after an error, the event isn't written twice (`enable.idempotence`).
-> - A program log, with its lines of errors, is another thing with the same name. Both are written at the end only.
+> - A program log, with its lines of errors, is another thing with the same name. Both are written at the end only. A database has one of its own too, which [change data capture](wiki:change-data-capture) reads.
 
 ## A queue deletes, a log keeps
 
@@ -60,7 +60,7 @@ One log on one server has a limit. So a **topic**, such as `clicks`, is cut into
 Readers with the same group name share a topic. In a **consumer group**, each partition has one reader at a time. When a reader fails, another one goes on from the last offset that was saved.
 
 - **Another group** gets every click too. The loader is a group of its own.
-- **What came after the saved offset is read twice**, so the counter has to cope with it.
+- **What came after the saved offset is read twice**, so the counter has to [cope with it](wiki:delivery-guarantees).
 - **A rebalance** shares the partitions out again when a reader comes or goes.
 
 > **More detail.**
@@ -117,6 +117,7 @@ A log can't grow for ever. Kafka deletes old events, whether anybody has read th
 >
 > - Kafka deletes whole files of the log, so a click can stay a little longer than 7 days.
 > - If a reader's saved offset is already deleted, it jumps to the end of the log by default, and misses what is between.
+> - Putting [many small files into a few large ones](wiki:file-layout-and-tuning#small-files-then-compaction) is called compaction too, but it keeps every row.
 > - Compaction runs in the background, and not on the newest part. A reader may still find two prices for the pen, and takes the later one.
 > - To delete a key, write it with no value at all (`null`), a **tombstone**. By default Kafka keeps that mark for a day, so that readers see it.
 > - The setting is `cleanup.policy`: `delete`, `compact` or both. With `delete`, Kafka can also move old files to cheaper storage, which is called tiered storage.

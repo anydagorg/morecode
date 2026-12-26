@@ -367,6 +367,14 @@ async function pictures(context, origin) {
     await page.close();
   }
 
+  if (wanted("de-lesson")) {
+    const page = await open("/subjects/data-engineering/learn/data-modeling/grain-and-star-schema");
+    await page.getByRole("navigation", { name: "Parts" }).waitFor();
+    await page.locator(".mc-lesson-body .mc-md").waitFor();
+    await shoot(page, "data-engineering-lesson");
+    await page.close();
+  }
+
   if (wanted("wiki")) {
     const page = await open("/wiki/variable-window");
     const player = page

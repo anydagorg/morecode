@@ -1,6 +1,5 @@
-//! The shipped Data engineering pack (`packs/data-engineering-core/`). Its lessons land one issue at
-//! a time and in any order, so what is held here is that each one that is there is in its place:
-//! nothing here has to change for a new lesson or a new topic.
+//! The shipped Data engineering pack (`packs/data-engineering-core/`): its seven topics, and each
+//! lesson in its place with its cards and its quiz, as `docs/architecture/content.md` describes them.
 
 mod lesson_pack_common;
 
@@ -129,54 +128,51 @@ fn pack() -> Pack {
     load("data-engineering-core", Subject::DataEngineering)
 }
 
-/// The topics of the plan that are on the path.
-fn on_the_path(pack: &Pack) -> Vec<Topic> {
-    let there = topics(pack);
-    PLAN.into_iter()
-        .filter(|(name, ..)| there.contains(name))
-        .collect()
-}
-
 #[test]
-fn the_path_has_topics_of_the_plan_in_its_order_and_each_after_foundations() {
+fn the_path_is_the_plan_with_foundations_first_and_the_case_studies_after_all_others() {
     let pack = pack();
-    let planned: Vec<&str> = on_the_path(&pack).iter().map(|(name, ..)| *name).collect();
+    let planned = PLAN.map(|(name, ..)| name);
     assert_eq!(topics(&pack), planned);
-    assert_eq!(planned[0], "Foundations");
+    let (last, before) = planned.split_last().unwrap();
+    assert_eq!((planned[0], *last), ("Foundations", CASE_STUDIES));
     for topic in &pack.roadmaps[0].roadmap.topics {
         assert_eq!(topic.group.as_deref(), Some(topic.name.as_str()));
-        let first = topic.name == "Foundations";
-        assert!(
-            first || topic.after.iter().any(|name| name == "Foundations"),
-            "{} is not after Foundations",
-            topic.name
-        );
+        let after: &[&str] = match topic.name.as_str() {
+            "Foundations" => &[],
+            CASE_STUDIES => before,
+            _ => &["Foundations"],
+        };
+        assert_eq!(topic.after, after, "{}", topic.name);
     }
 }
 
 #[test]
 fn every_lesson_is_in_its_place_with_its_cards_and_quiz() {
     let pack = pack();
-    let mut placed = 0;
-    for (topic, overview, lessons) in on_the_path(&pack) {
+    for (topic, overview, lessons) in PLAN {
         let parts = a_topic(&pack, topic, overview);
-        assert!(!parts.is_empty(), "{topic} has no lesson");
-        placed += 1 + parts.len();
-        for page in parts {
-            let at = lessons
-                .iter()
-                .position(|(slug, _)| *slug == page.slug)
-                .unwrap_or_else(|| panic!("{}.md is no lesson of {topic}", page.slug));
-            let (_, title) = lessons[at];
-            assert_eq!(
-                (page.title.as_str(), page.order),
-                (title, Some(u32::try_from(at + 1).unwrap())),
-                "{}.md",
-                page.slug
-            );
+        let there: Vec<_> = parts
+            .iter()
+            .map(|page| (page.slug.as_str(), page.title.as_str()))
+            .collect();
+        assert_eq!(there, lessons, "{topic}");
+        for (order, page) in (1..).zip(parts) {
+            assert_eq!(page.order, Some(order), "{}.md", page.slug);
         }
     }
-    assert_eq!(placed, pack.wiki.len(), "a page is of no topic of the path");
+}
+
+#[test]
+fn it_has_43_lessons_7_overviews_215_cards_and_43_quizzes() {
+    let pack = pack();
+    let overviews = pack.wiki.iter().filter(|page| page.overview.is_some());
+    let overviews = overviews.count();
+    let cards: usize = pack.decks.iter().map(|deck| deck.cards.len()).sum();
+    assert_eq!(
+        (pack.wiki.len() - overviews, overviews, cards),
+        (43, 7, 215)
+    );
+    assert_eq!(pack.quizzes.len(), 43);
 }
 
 /// Ids are unique across packs, and System design has plain ones such as `foundations-caching`.

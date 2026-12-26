@@ -15,7 +15,7 @@ A pipeline that ends without an error can still deliver wrong numbers, or old on
 > **More detail.**
 >
 > - In an interview, most designs end with a pipeline that works. Go on for a minute: how would you notice that it doesn't?
-> - What to do after the alarm, such as repairing days in the past, begins with [Idempotency and backfills](wiki:idempotency-and-backfills).
+> - What to do after the alarm, such as repairing days in the past, is in [Failure and recovery](wiki:failure-and-recovery), and rests on [Idempotency and backfills](wiki:idempotency-and-backfills).
 
 ## The mornings in these lessons
 

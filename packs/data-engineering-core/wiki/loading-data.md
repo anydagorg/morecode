@@ -40,7 +40,7 @@ A load can stop after its rows are in and before anyone has written that down. T
 A load made of several files or statements can be seen halfway. So write into a **staging** table that no one reads, check it there, and then publish it in one step.
 
 - **One statement** in PostgreSQL, BigQuery or Snowflake is all or nothing.
-- **Check before you publish**: the number of rows, and no key twice.
+- **[Check before you publish](wiki:data-quality-checks#check-before-you-publish)**: the number of rows, and no key twice.
 - **Keep the old table** for a while, so that you can swap back.
 
 > **More detail.**
@@ -72,7 +72,7 @@ WHEN NOT MATCHED AND s.op <> 'delete' THEN
 >
 > - BigQuery and PostgreSQL stop with an error when two rows of the batch would change one row, and so does Snowflake with its default setting.
 > - Two rows of the batch with a key that the table doesn't have yet are both inserted, unless the database enforces that the key is unique.
-> - A reader of the log can send old changes again. To skip them, keep each row's position and apply only newer ones. For that, a deleted row has to stay, marked as deleted.
+> - A reader of the log can send old changes again. To skip them, keep each row's position and apply only newer ones. For that, a deleted row has to stay, marked as deleted: see [the merge of the orders pipeline](wiki:design-orders-pipeline#updates-deletes-and-changes-out-of-order).
 
 ## Load in bulk
 

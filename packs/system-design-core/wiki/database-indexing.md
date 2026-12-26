@@ -75,7 +75,7 @@ A **log-structured merge tree** gives up some read speed for very fast writes. I
 >
 > - Writes are fast because they are sequential: the log only grows, and a full memtable is flushed in one go.
 > - A Bloom filter rules out the files that cannot contain the key. With compaction, it keeps the cost of reads under control.
-> - Examples are RocksDB, LevelDB, and the wide-column stores Cassandra and HBase.
+> - Examples are RocksDB, LevelDB, and the wide-column stores Cassandra and HBase. A [column store](wiki:row-vs-column-storage) is something else: it is made for sums over many rows.
 
 ## Hash indexes
 

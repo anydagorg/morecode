@@ -98,6 +98,7 @@ Keep a total for each video, and a box of counts for each minute. Every minute, 
 
 > **More detail.**
 >
+> - This is a hopping window, one of [four ways to cut time](wiki:event-time-and-windows#four-ways-to-cut-time).
 > - A box of a minute has about 100,000 videos on each counter. Moving the window touches two boxes. Adding up all sixty would be 30 times the work.
 > - A total that reaches 0 is deleted.
 > - Without boxes you could only empty the count at every full hour. At 15:01 the list would show one minute.

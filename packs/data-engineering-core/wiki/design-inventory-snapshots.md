@@ -56,6 +56,7 @@ The stock system has a table of movements, and one of what is there now. All num
 >
 > - A movement keeps the number of what caused it: a receipt, an order, a transfer, a count. That is how a change is explained later.
 > - Pieces in are positive and pieces out negative, so that a plain `SUM` works. The kind of movement is a dimension.
+> - Products and dates are [conformed](wiki:conformed-dimensions): the same rows as for the sales.
 > - The day of a movement is the day in its place. Lisbon's clock is an hour behind Berlin's, and each has its own midnight. The web shop ships from Berlin and Lyon, so its day is [Berlin's day](wiki:transforming-data#one-order-two-days), as in the lessons.
 
 ### A place for what is on the way
@@ -97,7 +98,7 @@ You know how many rows a snapshot must have, which is rare for a table. Test tha
 
 > **More detail.**
 >
-> - When a check fails, stop before the next evening is built, and keep showing the last good one with its date.
+> - When a check fails, [stop](wiki:data-quality-checks#does-the-load-stop) before the next evening is built, and keep showing the last good one with its date.
 > - The expected number changes when a shop opens or a product is added. Take it from the lists of that day, and don't write it down as a constant.
 > - Zeros make the table larger, and they make it testable. Without them, "none left" and "not loaded" look the same.
 
@@ -147,6 +148,7 @@ Ranges are smaller, and harder to repair: a late movement can cut one in two, an
 > **More detail.**
 >
 > - The stock on 11 November: `WHERE from_day <= '2026-11-11' AND to_day >= '2026-11-11'`. Put both tables behind one view, so that nobody has to know where the border is.
+> - A range is a [version with two dates](wiki:slowly-changing-dimensions#type-2-add-a-row-for-each-version). Here the second one is its last day, and there the first day after it. Say which one you mean.
 > - Ask first whether 64 GB is a problem at all. A [column store](wiki:row-vs-column-storage#equal-values-shrink) shrinks equal values that lie next to each other, so sorting by place and product, then by day, gives much of the same gain. One evening is then spread over the whole table.
 > - Another way is to keep only the last evening of each month. It is simple, but "any past day" is then no longer true.
 

@@ -87,6 +87,7 @@ A lost change makes no error. So count the orders of each day on both sides, onc
 > **More detail.**
 >
 > - Compare the status as well as the count, for orders that nobody touched in the last hour. Newer ones may still be on their way.
+> - A loader that stopped is just started again: it goes on from [its saved place](wiki:delivery-guarantees#work-first-at-least-once).
 > - 10 GB of log are 5 hours without a reader, and the disk has room for 30.
 > - By default PostgreSQL keeps the log for a [replication slot](wiki:change-data-capture#when-the-reader-stops) without a limit, and `max_slot_wal_keep_size` sets one. Debezium's heartbeats are off until you set `heartbeat.interval.ms`, and they change a row in the shop only with `heartbeat.action.query` too.
 > - To find where a change is stuck, look at the newest one in the shop, in the topic and in the warehouse. The fault is before the first that is old.
@@ -139,7 +140,7 @@ A delete only marks the row, as a row that is gone has no position to compare wi
 > - By default a delete event brings only the key. That is why the other columns are left alone.
 > - The picture leaves out one case. A change that was being made when the first copy began can carry a lower position than the copied rows, and be skipped. So keep a copy's number before the position, count 0 as the position of a copied row, and compare the two together.
 > - After a delete, Debezium sends a second event with the same key and no value, a tombstone. The loader skips it.
-> - If a person asks to be forgotten, marking isn't enough: their values have to go from all three tables.
+> - If a person asks to be forgotten, marking isn't enough: their values have to go from all three tables. [Privacy and access](wiki:privacy-and-access#delete-my-data) has the rest: old versions, backups and the topic.
 
 ### The current table and the history
 

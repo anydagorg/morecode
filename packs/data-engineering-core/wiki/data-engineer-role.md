@@ -73,6 +73,6 @@ A pipeline that ran is not yet a good one. Four things are asked of it, and each
 
 > **More detail.**
 >
-> - A total that agrees does not prove that every row is right. Real pipelines check more, such as missing values and rows that come twice.
-> - A step that can be run again safely is called **idempotent**.
+> - A total that agrees does not prove that every row is right. Real pipelines [check more](wiki:data-quality-checks), such as missing values and rows that come twice.
+> - A step that can be run again safely is called **idempotent**: see [Idempotency and backfills](wiki:idempotency-and-backfills).
 > - In an interview, say which of the four matters most for the case in front of you, and what you would give up for it.

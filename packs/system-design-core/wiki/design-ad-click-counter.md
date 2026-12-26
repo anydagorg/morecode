@@ -135,7 +135,7 @@ Count by the time in the click, never by the time you read it. Otherwise one slo
 >
 > - Measure the two minutes by the times in the clicks, not by the clock on the wall. Otherwise a counter that was down for ten minutes calls everything late.
 > - Our server sets the time, as a phone's clock can be wrong.
-> - Waiting longer than two minutes catches more late clicks, and costs memory.
+> - Waiting longer than two minutes catches more late clicks, and costs memory. See [how long to wait](wiki:event-time-and-windows#how-long-to-wait).
 
 ### What if a counter crashes?
 
@@ -150,7 +150,7 @@ Two habits make a crash harmless: save the count and the place in the log togeth
 > **More detail.**
 >
 > - The ids it has seen belong in the saved copy too. Without them, a repeat just after the crash would count.
-> - Without a copy, the new counter would have to read a whole hour of the log again. Flink calls such a copy a checkpoint.
+> - Without a copy, the new counter would have to read a whole hour of the log again. Flink calls such a copy a [checkpoint](wiki:state-and-stream-joins#a-checkpoint-lets-it-carry-on).
 
 ### What if one ad gets most of the clicks?
 
@@ -196,7 +196,7 @@ Keep three sizes of count: by minute, hour and day. A chart asks for the size it
 
 > **More detail.**
 >
-> - A column store, such as ClickHouse, keeps each column by itself and is quick at sums over many rows. That pays off when advertisers split by country or device.
+> - A [column store](wiki:row-vs-column-storage), such as ClickHouse, keeps each column by itself and is quick at sums over many rows. That pays off when advertisers split by country or device.
 > - Its cost shows when a count is replaced. ClickHouse adds the new row and drops the old one some time later, so the query has to ask for the newest (`FINAL`).
 > - For charts of one ad only, Postgres with a table for each day, or Cassandra, can do it too.
 

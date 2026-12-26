@@ -35,7 +35,7 @@ why = "Lateness needs both days side by side. A pipeline joins the two sources b
 part = "data-engineer-role#a-question-neither-source-can-answer"
 
 [[questions]]
-question = "Last night's run stopped half-way. You run it again, and Monday now shows 150,000 sales in place of 100,000. What should change?"
+question = "Last night's run stopped halfway. You run it again, and Monday now shows 150,000 sales in place of 100,000. What should change?"
 choices = [
   { text = "Give it a bigger machine, so that a run is done sooner" },
   { text = "Make a run replace Monday's rows, not add to them", right = true },

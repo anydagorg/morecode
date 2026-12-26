@@ -87,8 +87,8 @@ The core system knows the right answer for every account, so compare every accou
 > **More detail.**
 >
 > - Keep the result of each night's comparison, with the time and the number of accounts. It is the evidence that somebody will ask for later.
-> - Never repair a balance by hand. Load the entry that is missing, and build the day again.
-> - Restrict who can read these tables, and note who did. They say a lot about people.
+> - Never repair a balance by hand. Load the entry that is missing, and build the day again. For a day that is already published, see [A correction to a closed day](#a-correction-to-a-closed-day).
+> - [Restrict](wiki:privacy-and-access#row-and-column-rules) who can read these tables, and note who did. They say a lot about people.
 
 ## Deep dives
 

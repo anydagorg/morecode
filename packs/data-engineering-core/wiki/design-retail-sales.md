@@ -22,7 +22,7 @@ Ask which questions the tables are for before you draw one. Then ask how fresh, 
 > **More detail.**
 >
 > - "Who bought it?" needs a loyalty card or a login. Most receipts in a shop have neither, so it is another project.
-> - Say early what "sales" means. Here it is what the customer paid, after the offer and without delivery. A return is a line with a negative number of pieces, on the day it comes back.
+> - Say early what "sales" means. Here it is what the customer paid, after the offer and without delivery. A return is a line with a negative number of pieces, on the day it comes back. The web shop counts its returns apart, so leave these lines out when the two stand side by side.
 > - If the shops need numbers during the day, the nightly file isn't enough. Then each till sends its receipts as they are printed.
 
 ## Sources and scale
@@ -31,7 +31,7 @@ Ask which questions the tables are for before you draw one. Then ask how fresh, 
 
 The tills send lines, and the lists give them words. Only the tills send much, and 24 GB for 1,000 days is little for a warehouse. The hard part is to have every line, once.
 
-- **A till's file** has codes: shop `118`, product `2044`, offer `3F2`.
+- **A till's file** has codes: shop `118`, product `2004`, offer `3F2`.
 - **The offer plan** is made by marketing. No till knows it all.
 - **800 senders** means that on some nights one of them is silent.
 
@@ -70,13 +70,13 @@ The web shop has its own fact table, `sales`. The two share their dates, product
 > - They stay two tables because their rows differ. A web order has a customer and a delivery, a receipt has a till.
 > - Use a full outer join for that, or a product that sold on one side only drops out.
 > - A view that puts the rows of both under each other (`UNION ALL`), with only the columns they share, is right as well.
-> - Dimensions that several fact tables share are called **conformed**.
+> - Dimensions that several fact tables share are called [**conformed**](wiki:conformed-dimensions).
 
 ## Pipeline design
 
 ![In one night the tills' files are kept, their codes become keys, and Thursday is written as one piece](visuals/retail-night.json)
 
-Everything works on **one day at a time**. Loading a day replaces all of it, so a run that failed half-way, or [ran twice](wiki:idempotency-and-backfills), does no harm. The files stay as they came, and any day can be built from them again.
+Everything works on **one day at a time**. Loading a day replaces all of it, so a run that failed halfway, or [ran twice](wiki:idempotency-and-backfills), does no harm. The files stay as they came, and any day can be built from them again.
 
 - **Raw first**: keep one file for each till and day, so a bug is fixed from the files and a file sent twice counts once.
 - **Codes to keys**: an unknown code gets the ["unknown" row](wiki:dimension-tables#a-row-for-unknown), and a line is never dropped.
@@ -84,7 +84,7 @@ Everything works on **one day at a time**. Loading a day replaces all of it, so 
 
 > **More detail.**
 >
-> - Store `shop_sales` in one partition for each day. BigQuery can overwrite a single partition, and Delta Lake does it with `replaceWhere`. Readers see the old day or the new one, and nothing in between.
+> - Store `shop_sales` in one [partition](wiki:file-layout-and-tuning#a-folder-for-each-day) for each day. BigQuery can overwrite a single partition, and Delta Lake does it with `replaceWhere`. Readers see the old day or the new one, and nothing in between.
 > - Let the day of the partition come from the receipt, and keep the time of loading in a column of its own.
 > - Deleting the day and then inserting it, each in a transaction of its own, would leave the day empty if the run stops in between. See [Staging, then swap](wiki:loading-data#staging-then-swap).
 
@@ -101,6 +101,7 @@ The tills count for themselves, so use that. Compare each till's own total with 
 > **More detail.**
 >
 > - To notice that a file is missing, you need a list of what should have come: every open till, every day. Shops close for holidays and get new tills, so somebody has to own that list.
+> - These are the [checks](wiki:data-quality-checks#check-before-you-publish) before the reports open. How old the newest day is needs [a monitor](wiki:monitoring-and-freshness) that stands outside the run.
 > - Compare the number of receipts as well as the money. Two mistakes can cancel out in one of them.
 > - Tell the reader in the report itself. A number that will still change should look like one.
 
@@ -151,6 +152,7 @@ The date on the receipt, in the shop's own time, decides the day, not the arriva
 >
 > - Adding only the late lines looks cheaper. Appended, a file sent twice counts twice. A [merge](wiki:loading-data) on day, shop, receipt and line would not, but it leaves in a line that a corrected file no longer has.
 > - Set a limit with finance, such as the tenth of the next month. After it a month is closed, and a late file is shown as a correction in the month that is still open.
+> - A late line takes the keys that [held on its day](wiki:late-arriving-data#a-late-sale-takes-the-old-version), as when a product has moved since.
 > - The till's clock can be wrong. A receipt from next year is a fault to look at, and not a sale of next year.
 > - This is late data in batches. [Event time and windows](wiki:event-time-and-windows) has the same problem in a stream.
 
@@ -179,6 +181,6 @@ One table of lines answers the questions. With the raw files kept, it and the su
 > **More detail.**
 >
 > - **What to say in order**: the questions, the line as the grain, a day as the unit of loading, the tills' totals as the check, and few summaries.
-> - **Expect a follow-up on changes**: a shop moves to another region, and last year's report should still show the old one.
+> - **Expect a follow-up on changes**: a shop moves to another region, and last year's report should still show the old one. Give the shop [a row for each version](wiki:slowly-changing-dimensions#type-2-add-a-row-for-each-version).
 > - **Expect a follow-up on today**: have the tills send each receipt as it is printed, for a first number, and let the night's files correct it.
 > - **If the night gets too long**, load shops side by side. No shop's lines depend on another's.

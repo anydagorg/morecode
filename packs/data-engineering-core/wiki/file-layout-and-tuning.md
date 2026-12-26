@@ -29,6 +29,7 @@ A query is often slow because it reads far more than it needs. How the files lie
 
 > **More detail.**
 >
+> - "Partition" has two other meanings. In Spark it is [the rows that one task works on](wiki:partitions-and-shuffles#one-partition-is-one-task), and in Kafka [a part of a topic](wiki:logs-and-kafka#a-topic-is-cut-into-partitions). Here it is a part of a stored table.
 > - In Spark: `df.write.partitionBy("day")`.
 > - With such folders, a filter on the time of a click skips no folder. Filter on `day` itself.
 > - Iceberg has **hidden partitioning**: partition by `days(at)`, and a filter on `at` prunes by itself.

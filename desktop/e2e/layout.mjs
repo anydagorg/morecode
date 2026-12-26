@@ -150,6 +150,7 @@ const subjectRow = (page, name) =>
 /** The tab of a subject's page that is open. */
 const openTab = (page, name) => page.getByRole("tab", { name, selected: true });
 
+const DATA_ENGINEERING = "/subjects/data-engineering";
 const STUDY = "/study/system-design/foundations?all=1";
 const QUIZ = "/quiz/foundations-caching";
 const DECK_CARDS = 50;
@@ -181,14 +182,17 @@ const endOfQuiz = async (page) => {
 };
 
 /**
- * With System design installed the sidebar has a row for it too (C9), and its page has its own places
- * (S3, S5).
+ * With System design and Data engineering installed the sidebar has a row for each (C9), and their
+ * pages have places of their own (S3, S5).
  */
-const BOTH_SUBJECTS = [
+const LESSON_SUBJECTS = [
   [
     "today, with a row per subject",
     "/today",
-    (page) => subjectRow(page, "System design").waitFor(),
+    async (page) => {
+      await subjectRow(page, "System design").waitFor();
+      await subjectRow(page, "Data engineering").waitFor();
+    },
   ],
   ["System design's Learn", "/sd/learn", (page) => page.locator(".mc-learn-row").first().waitFor()],
   ["a System design lesson", "/sd/learn/foundations", lesson],
@@ -213,6 +217,29 @@ const BOTH_SUBJECTS = [
       await page
         .getByRole("link", { name: /^Quiz: / })
         .nth(9)
+        .waitFor();
+    },
+  ],
+  // Data engineering has seven topics, each a group of its own.
+  [
+    "Data engineering's Learn",
+    `${DATA_ENGINEERING}/learn`,
+    (page) => page.locator(".mc-learn-row").nth(6).waitFor(),
+  ],
+  [
+    "a part of a Data engineering lesson",
+    `${DATA_ENGINEERING}/learn/quality-and-operations/data-platform-cost`,
+    lesson,
+  ],
+  ["a data case study", `${DATA_ENGINEERING}/learn/case-studies/design-clickstream`, lesson],
+  [
+    "Data engineering's Cards & quizzes, opened at a topic",
+    `${DATA_ENGINEERING}/cards?topic=case-studies`,
+    async (page) => {
+      await page.getByRole("button", { name: "Hide the parts of Case studies" }).waitFor();
+      await page
+        .getByRole("link", { name: /^Quiz: / })
+        .nth(7)
         .waitFor();
     },
   ],
@@ -413,7 +440,7 @@ await step("The window never scrolls, with System design installed too, in a bro
       page,
       new URL(address).origin,
       (width, height) => page.setViewportSize({ width, height }),
-      BOTH_SUBJECTS,
+      LESSON_SUBJECTS,
     );
   } finally {
     await browser?.close();
@@ -1518,7 +1545,7 @@ await step(
             ({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setContentSize(w, h),
             [width, height],
           ),
-        BOTH_SUBJECTS,
+        LESSON_SUBJECTS,
       );
     } finally {
       const closed = app?.waitForEvent("close");

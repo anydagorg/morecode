@@ -185,5 +185,5 @@ One definition, two stores, and two times on every value.
 >
 > - **What to say in order**: who reads, one definition, all values offline and the newest online, `known_from`, age limits, a stream only for what must be fresh, a backfill that doesn't cheat, and what was served against what should have been.
 > - **Expect a follow-up on ten times the baskets**: the online store is cut by customer, so [more machines](wiki:sharding) share it.
-> - **Expect a follow-up on a customer who asks to be deleted**: the rows have the customer's number in both stores, in the training rows and in what was served, so they can be found. A [customer 360](wiki:design-customer-360#personal-data-consent-and-deletion) says which numbers. Whether a trained model has to be made again is for lawyers to say.
+> - **Expect a follow-up on a customer who asks to be deleted**: the rows have the customer's number in both stores, in the training rows and in what was served, so they can be found. A [customer 360](wiki:design-customer-360#personal-data-consent-and-deletion) says which numbers, and [Privacy and access](wiki:privacy-and-access#delete-my-data) how long copies live on. Whether a trained model has to be made again is for lawyers to say.
 > - **Expect a follow-up on visitors who aren't signed in**: use features of the visit only, such as its clicks, and "unknown" for the rest.

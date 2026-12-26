@@ -31,7 +31,7 @@ An entry is useful when it answers what a new colleague would ask. Some of that 
 > **More detail.**
 >
 > - To keep the written part true, ask for a description in the same pull request that adds a table, and name an owning team, not one person.
-> - An entry can also mark a column that holds personal data, such as an address, so that access to it can be limited.
+> - An entry can also mark a column that holds personal data, such as an address, so that [access to it](wiki:privacy-and-access) can be limited.
 
 ## A wrong number: go upstream
 

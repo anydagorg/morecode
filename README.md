@@ -25,9 +25,9 @@
 
 MoreCode is a desktop app with the whole loop in one window: pick a problem, write Python, run it
 against real test cases, see exactly what failed, fix it, and watch your progress grow. It comes
-with the NeetCode 150 and System design's Foundations lesson, a judge that runs on your machine, and
-a wiki that explains each technique step by step. It is free and open source, and there is no
-account to make.
+with the NeetCode 150, lessons on System design and Data engineering, a judge that runs on your
+machine, and a wiki that explains each technique step by step. It is free and open source, and there
+is no account to make.
 
 ## Who it is for
 
@@ -161,7 +161,8 @@ System design has its own page beside Algorithms: a lesson path, flashcards and 
 the same Today and Review. The **Foundations** lesson covers networking, API design, data modeling,
 database indexing, caching, sharding, consistent hashing, CAP theorem, back-of-the-envelope
 estimation and the interview guide. Its parts are read one at a time, then practised with a deck of
-50 cards and ten quizzes.
+50 cards and ten quizzes. The **Case studies** then design 19 whole systems, from a URL shortener to a
+web crawler.
 
 <p align="center">
   <picture>
@@ -181,6 +182,21 @@ estimation and the interview guide. Its parts are read one at a time, then pract
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/system-design-quiz-dark.png">
     <img src="docs/assets/system-design-quiz.png" alt="A Foundations quiz after checking an answer: the right choice marked, the explanation and a link back to the Caching part">
+  </picture>
+</p>
+
+### Study data engineering
+
+Data engineering is the third subject, on a page of its own like System design's. It has seven
+topics: **Foundations**, **Data modeling**, **Pipelines**, **Batch processing**, **Streaming**,
+**Quality and operations**, and **Case studies**, which design whole systems from the questions
+people ask to the checks at night. Its 43 lessons are told in pictures, nearly all about one made-up
+shop, and each comes with five cards and a quiz. You need no product or cloud account to follow them.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/data-engineering-lesson-dark.png">
+    <img src="docs/assets/data-engineering-lesson.png" alt="A part of the Data modeling lesson: Grain and the star schema, with a drawing of one row of the sales table whose keys lead to the date, the product, the customer and the promotion, and the lesson's parts beside the text">
   </picture>
 </p>
 
@@ -420,7 +436,7 @@ checkout, the checks, and how changes are agreed.
 One Rust binary, `morecode`, is the server, the command line and the MCP server. The server holds the
 catalog, the judge and your progress; the app, the commands and the tools all call the same HTTP
 routes, so they can do the same things. The screens are React, and Electron only draws the window.
-Problems, System design lessons, decks and quizzes are plain files in [packs](packs/), and your
+Problems, lessons, decks and quizzes are plain files in [packs](packs/), and your
 progress is in SQLite. Python and ruff are bundled, so the app never uses your system's Python.
 
 [`docs/plan.md`](docs/plan.md) has the design, and [`docs/architecture/`](docs/architecture/README.md)

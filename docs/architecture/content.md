@@ -192,10 +192,9 @@ What is its own:
 ## The Data engineering pack
 
 `packs/data-engineering-core/` is the shipped Data engineering pack (`subject = "data-engineering"`,
-no `problems/`). It is written one issue at a time (#629), so a page of the tables below may not be
-there yet: its slug, title and `order` are kept for it. Its learning path,
-`roadmaps/data-engineering.toml`, has the topics that have a lesson, in this order. Each is its own
-group and comes after Foundations, and Case studies stays last.
+no `problems/`): 43 lessons and 7 overviews, 215 cards and 43 quizzes. Its learning path,
+`roadmaps/data-engineering.toml`, has the seven topics below in this order, each its own group.
+Case studies comes `after` all the others, and those between come `after` Foundations only.
 
 **Foundations**, with the overview `data-foundations`:
 
@@ -285,9 +284,9 @@ read `row-vs-column-storage` first, in the app and as files. It brings, all at o
   study);
 - its line in the topic's overview, `- [Title](wiki:<page>): what it is about.`, in the table's order.
 
-A topic's first lesson also brings the topic in `roadmaps/data-engineering.toml`, its overview and its
-deck. A case study follows [Writing a case study](#writing-a-case-study) with six headings of its own,
-in this order, which the pack's test holds (its `STEPS`):
+A new lesson also goes into the table above and into the test's `PLAN` and counts. A case study
+follows [Writing a case study](#writing-a-case-study) with six headings of its own, in this order,
+which the pack's test holds (its `STEPS`):
 
 | Heading | What it answers |
 |---|---|
@@ -456,7 +455,7 @@ stay as they are above: its orders, its €1 million a day and its two warehouse
 | `shop_sales`, a row for each line of a receipt | 1,000 days: 300 million rows, 10 columns, 24 GB raw: keys to date, shop, product and promotion, then receipt, line, quantity, revenue, discount, cost |
 | Different products a shop sells in a day | 450, so 180,000 rows by product, shop and day; by category and shop at most 8,000 |
 | The nightly run | at 02:00, from 800 files (one a till); reports at 07:00 |
-| The examples' week | Monday 9 to Sunday 15 November 2026. Ink week: ink 25% off (€8 is €6), all 250 inks, shops only. Pads (key 305): 3 for the price of 2 |
+| The examples' week | Monday 9 to Sunday 15 November 2026. Ink week: ink 25% off (€8 is €6), all 250 inks, shops only. Pads (the A5 pad, key 140): 3 for the price of 2 |
 | Receipt 417 | Lisbon, till 2, Thursday 12 November, 17:42: 1 pen €15, 2 blue inks €12, 3 pads €6, so €33 |
 | The late till | Ghent, till 2: Thursday's file comes on Saturday at 09:00; until then Thursday has €1,498,125 in place of €1,500,000 |
 | Places that hold stock | 403: 400 shops, 2 warehouses, and the road between them |
@@ -481,7 +480,7 @@ stay as they are above: its orders, its €1 million a day and its two warehouse
 | Its tables | `live_minutes` (minute, country: 14,400 rows a day, kept three days) and `daily_revenue`, the books; the job remembers 132,000 orders of 100 bytes |
 | Its price | €0.30 a machine hour: once a night 2 hours, every 5 minutes 4.8, always on 48 |
 | Orders 9201 and 9204 | Wednesday 2 December 2026: 9201 at 20:40:48, Germany, €40; 9204 at 20:12 for €60, €45 from 20:31, cancelled at 21:10 |
-| That Wednesday, live and in the books | 44,000 placed, 900 cancelled by midnight and 120 more by 02:00, 3 missed by the job at 14:07: live 43,097 and then 42,977, books 42,980 (€1,074,500), a night later 42,900 (€1,072,500). Tuesday has 43,000 and €1,075,000 |
+| That Wednesday, live and in the books | 44,000 placed, 900 cancelled by midnight and 120 more by 02:00, 3 missed by the job at 14:07: live 43,097 and then 42,977, books 42,980 (€1,074,500), a night later 42,900 (€1,072,500); the screen takes them from the books at 02:40, when the run is ready. Tuesday has 43,000 and €1,075,000 |
 | Records of customers, for `design-customer-360` | 2,000,000 web accounts, 900,000 newsletter addresses, 800,000 club cards (new, for the shops) and 300,000 help desk contacts: 4.0 million of 500 bytes, 2.9 million customers. 12,000 records new or changed a night, and 1,200 customers more |
 | Its matching | an exact match on a cleaned email, unless the names differ; then points: name 4 (an initial 1), phone 4, street 3 (another street −2); joined from 10 on, looked at from 6 on; 40 million pairs compared |
 | Its tables | `source_people`, `links`, `customers`, `consents`, and `purchases` with the number each came with; a stop list of record numbers |
@@ -508,9 +507,13 @@ page introduces it. These numbers are assumptions too:
 | Other accounts | 5120, held by Ida, Jonas and Noor (€900); 6043, Jonas (€325, pays €60 at 00:40:10); 4417, where a card payment of €20 is missing |
 
 `crates/morecode-judge/tests/data_engineering_pack.rs` holds all of this and has the tables above as
-its `PLAN`. It shares its checks with `system_design_pack.rs` (`tests/lesson_pack_common/`), and
-nothing in it changes for a new lesson: a page that is there has to be in its place, and one that is
-not is no error.
+its `PLAN`. It shares its checks with `system_design_pack.rs` (`tests/lesson_pack_common/`).
+
+**The two subjects link to each other** by a page's slug, as inside a pack: Data engineering links to
+System design for what that one teaches (sharding, consistent hashing, indexing, CAP), and System design links
+back where a page leads on. Both packs are shipped together. In a home with only one of them such a
+link stays in the text, opens a page that says there is no such page, and is a
+[diagnostic](catalog.md#the-wiki) of the catalog.
 
 ## The sample pack
 

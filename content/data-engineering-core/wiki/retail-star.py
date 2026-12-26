@@ -5,7 +5,7 @@ from visuals import at, column, scene, still
 KEYS = [
     ("date_key", "20261112", "date", "Thu 12 Nov, Q4"),
     ("shop_key", "118", "shop", "Lisbon, Portugal"),
-    ("product_key", "305", "product", "pad, in Paper"),
+    ("product_key", "140", "product", "pad, in Paper"),
     ("promotion_key", "2", "promotion", "3 for 2, on pads"),
 ]
 REST = [("receipt", "2-417"), ("line", "3"), ("quantity", "3"), ("revenue", "€6"), ("discount", "€3"), ("cost", "€3")]

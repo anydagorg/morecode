@@ -92,7 +92,7 @@ Each core entity becomes a table or collection with a **primary key** (PK). A **
 Normalization stores each fact once. Denormalization copies data on purpose to make reads cheap, and the cost moves to writes.
 
 - **Start normalized.** Denormalize only where a read pattern justifies it.
-- **It fits** analytics, event logs, and systems built for heavy reads such as search.
+- **It fits** [analytics](wiki:grain-and-star-schema), event logs, and systems built for heavy reads such as search.
 - **Often a cache is better**: the source of truth stays clean. See [caching basics](wiki:caching-basics).
 
 > **More detail.**
