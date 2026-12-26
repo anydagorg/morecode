@@ -1,0 +1,57 @@
+title = "Logs and Kafka"
+topic = "Streaming"
+
+[[questions]]
+question = "Orders go through a classic queue to the packing system, which confirms each one. Today finance starts a new system that has to read all orders of the last seven days. Which design would have made that possible?"
+choices = [
+  { text = "The same queue, with finance as a second reader" },
+  { text = "A second queue for finance, set up today" },
+  { text = "A log that keeps orders for at least seven days", right = true },
+  { text = "The same queue, with a packing system that confirms sooner" },
+]
+why = "The queue deleted each order when it was confirmed, and a new queue only gets what is sent from now on. A log keeps the orders after they were read, so finance can start seven days back."
+part = "logs-and-kafka#a-queue-deletes-a-log-keeps"
+
+[[questions]]
+question = "A cart sends two events: first `pen added`, then `cart emptied`. They have to be read in this order. The topic has 8 partitions. How do you send them?"
+choices = [
+  { text = "With the number of the cart as the key", right = true },
+  { text = "With the kind of event as the key" },
+  { text = "Without a key, as a topic keeps the order in which events arrive" },
+  { text = "With the time of the event as the key, so that Kafka sorts by it" },
+]
+why = "Kafka keeps the order within a partition only. The number of the cart is the same in both events, so both go to one partition. With the other three, they can end up in two partitions."
+part = "logs-and-kafka#a-topic-is-cut-into-partitions"
+
+[[questions]]
+question = "A topic has 4 partitions and is read by a consumer group of 4. The group is too slow, so the team starts 4 more readers in it. What happens?"
+choices = [
+  { text = "Each of the 8 readers gets half a partition" },
+  { text = "Kafka adds 4 partitions, one for each new reader" },
+  { text = "All 8 read every event, so each event is handled twice" },
+  { text = "4 readers work and 4 wait, so it is no faster", right = true },
+]
+why = "A partition has one reader of a group at a time, so 4 partitions keep 4 readers busy. To use 8, the topic needs 8 partitions."
+part = "logs-and-kafka#how-many-partitions"
+
+[[questions]]
+question = "A loader comes back after a break with a lag of 120,000 clicks. It reads 500 clicks a second, and 200 new ones come in each second. When has it caught up?"
+choices = [
+  { text = "After 4 minutes" },
+  { text = "After 6 minutes and 40 seconds", right = true },
+  { text = "After 10 minutes" },
+  { text = "It doesn't, as new clicks keep coming in" },
+]
+why = "Each second it reads 500 and gets 200 new ones, so the lag falls by 300. 120,000 ÷ 300 = 400 seconds. 4 minutes would be right if no new clicks came in."
+part = "logs-and-kafka#lag-how-far-behind-a-reader-is"
+
+[[questions]]
+question = "Whenever the stock of a product changes, the new number is written to a topic, with the product as the key. Some products haven't changed for months. A new program has to learn the present stock of every product from this topic. How should the topic keep its events?"
+choices = [
+  { text = "By time, for 7 days" },
+  { text = "By size, 1 GB for each partition" },
+  { text = "By key, with compaction", right = true },
+  { text = "By time, for 1 day, as only the present stock counts" },
+]
+why = "Compaction keeps the last number of each product, however old it is. By time or by size, the number of a product that hasn't changed for months can be deleted."
+part = "logs-and-kafka#how-long-to-keep-the-clicks"

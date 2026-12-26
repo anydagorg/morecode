@@ -332,6 +332,20 @@ section teaches. `dimensional-modeling.md` introduces what is new:
 | The backfill | vouchers counted as revenue from 5 August to 2 November 2026: 90 days of 4 minutes, 3 at a time, beside tonight's run |
 | Orders in the examples | 5101–5105 for loading, 5201–5207 for transforming |
 
+**Streaming goes on with Quillby**, and with the clicks on its site and in its app. `streaming.md`
+introduces them. These numbers are assumptions too:
+
+| What | How much |
+|---|---|
+| Clicks, one event each | 100 a second, always even: 30,000 in five minutes, 8.64 million a day, 216 for each order |
+| A click | 500 bytes: 4.32 GB a day, 30 GB in the 7 days the log keeps |
+| The topic `clicks` | 3 partitions, by customer: Dan in 0, Ben and Mia in 1, Cleo in 2, as Kafka's own hash has it |
+| The topic `prices` | compacted, by product: pen €15, ink €8, pad €3 |
+| Its readers | a counter for the live dashboard, which can read 400 a second, and a loader for the warehouse, every hour |
+| Ben's late click | the pen's page, at 12:03 in a tunnel; it arrives at 12:11. Cleo's, on ink, is of 12:06 |
+| Clicks on the pen, 12:00 to 12:05 | 12:01, 12:02 and 12:04 in time, and Ben's too late: 3, corrected to 4 |
+| Windows | 5 minutes, with a watermark 3 minutes behind the newest click |
+
 `crates/morecode-judge/tests/data_engineering_pack.rs` holds all of this and has the tables above as
 its `PLAN`. It shares its checks with `system_design_pack.rs` (`tests/lesson_pack_common/`), and
 nothing in it changes for a new lesson: a page that is there has to be in its place, and one that is
