@@ -40,7 +40,7 @@ The reader turns each change into an **event**: what was done, to which row, and
 >
 > - Debezium's names for the operations are `c` (create), `u` (update), `d` (delete) and `r` (read), for the rows of the first copy.
 > - By default PostgreSQL logs nothing of the old row for an update that keeps its key, and only the key for a delete. `ALTER TABLE orders REPLICA IDENTITY FULL` logs the whole old row, and makes the log larger.
-> - After a delete Debezium also sends an empty message with the same key, a **tombstone**. With log compaction on, it lets Kafka remove every event of that row, the delete too.
+> - After a delete Debezium also sends an empty message with the same key, a **tombstone**. With [log compaction](wiki:logs-and-kafka#how-long-to-keep-the-clicks) on, it lets Kafka remove every event of that row, the delete too.
 
 ## First a copy, then the log
 

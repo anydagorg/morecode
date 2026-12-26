@@ -104,7 +104,7 @@ List the business processes down the side and the dimensions across the top, and
 A shared dimension has to know that two records are one person. Clean the values, match on what is sure, then on weaker clues, and keep a table of each system's ids beside your key.
 
 - **Clean before matching**: spaces, capital letters, the way a phone number is written.
-- **Exact matches first**, on an id or an e-mail address.
+- **Exact matches first**, on an id or an email address.
 - **Prefer a missed match to a wrong one**: a wrong merge mixes two people's data.
 - **Keep which rule matched**, so that a bad match can be found and undone.
 

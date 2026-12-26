@@ -14,5 +14,5 @@ still(
         title="A row for each product in an order", note="100M rows. By product, customer, order or day.",
     ),
     column(records(["order", "€"], [["1042", ORDER], ["1043", 18], ["1044", 9]]), title="A row for each order", note="40M rows. No longer by product."),
-    column(records(["day", "€"], [["2 Nov", "1.0M"], ["3 Nov", "0.9M"], ["4 Nov", "1.1M"]]), title="A row for each day", note="1,000 rows. By day, and by nothing else."),
+    column(records(["day", "€"], [["2 Nov", "1.0M"], ["3 Nov", "1.1M"], ["4 Nov", "1.1M"]]), title="A row for each day", note="1,000 rows. By day, and by nothing else."),
 )

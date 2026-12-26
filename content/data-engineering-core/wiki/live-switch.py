@@ -15,5 +15,5 @@ def table(hour, wednesday, source, tuesday=TUE, **marks):
 
 step("Wednesday, 23:30. The day isn't over, so its number is **live**. Tuesday comes from the books.", table("so far", "so far", "live", now=1, done=2))
 step("Thursday, 00:20. Wednesday is over, but **provisional**. The last hour has parts of both days.", table("so far", "provisional", "live", now=[0, 1], done=2))
-step("Thursday, 02:30. The run is done and checked. Wednesday now comes **from the books**.", table("so far", f"€{wed_books:,}", "books", now=1, done=2))
-step("Friday, 02:30. 80 more of its orders were cancelled. The books changed, and **the screen too**.", table("so far", f"€{friday:,}", "books", done=[1, 2]))
+step("Thursday, 02:40. The run is done and checked. Wednesday now comes **from the books**.", table("so far", f"€{wed_books:,}", "books", now=1, done=2))
+step("Friday, 02:40. 80 more of its orders were cancelled. The books changed, and **the screen too**.", table("so far", f"€{friday:,}", "books", done=[1, 2]))

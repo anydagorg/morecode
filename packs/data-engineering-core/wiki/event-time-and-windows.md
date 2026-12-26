@@ -67,6 +67,7 @@ The counter can't know whether a click is still on its way. So it works with a g
 >
 > - In Flink the rule is `forBoundedOutOfOrderness(Duration.ofMinutes(3))`, in Spark `withWatermark("time", "3 minutes")`.
 > - In Flink, a counter that reads several partitions takes the lowest of their watermarks. One partition without clicks then holds up every window, unless you let Flink leave it out after a while (`withIdleness`).
+> - The [high-water mark](wiki:incremental-extraction#copy-only-what-changed) of a nightly run is a relative: it says how far the loading got, and not what may still come.
 > - If no clicks come at all, the watermark stands still and the last window stays open.
 > - Some tools can also show a number before the window closes: "2 so far".
 

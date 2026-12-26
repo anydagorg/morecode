@@ -90,7 +90,7 @@ The **driver** runs your program and makes the plan. **Executors** do the work, 
 
 ## When a machine dies
 
-![Machine 3 dies half-way through a job. The other nine run its 600 finished tasks again, and keep the 5,400 others](visuals/spark-lost.json)
+![Machine 3 dies halfway through a job. The other nine run its 600 finished tasks again, and keep the 5,400 others](visuals/spark-lost.json)
 
 Spark keeps no second copy of rows between steps, by default. It keeps the plan, so it can read a lost part's piece of the files again and run the same steps. That is called **lineage**. Only what the dead machine had is worked out again.
 
@@ -100,6 +100,7 @@ Spark keeps no second copy of rows between steps, by default. It keeps the plan,
 
 > **More detail.**
 >
+> - [Lineage](wiki:catalog-and-lineage) is also the word for which table was made from which. That one is about tables, and this one about the steps of one job.
 > - MapReduce also runs lost tasks again. It has less to work out, as the result of each finished job is safe in HDFS.
 > - If the machine dies in stage 2, its files of stage 1 are missing. Spark runs only the missing tasks of stage 1 again, and then goes on.
 > - A task may fail 4 times by default. Then Spark gives up on the job, as the fault is probably in the code or the data.

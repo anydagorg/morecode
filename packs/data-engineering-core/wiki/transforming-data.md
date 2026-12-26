@@ -14,7 +14,7 @@ What a pipeline loads is raw. **Transforming** turns it, step by step, into tabl
 
 > **More detail.**
 >
-> - Teams name these layers in different ways, such as staging and marts, or bronze, silver and gold.
+> - These are the layers [raw, cleaned and ready to use](wiki:warehouse-lake-lakehouse#raw-cleaned-ready-to-use) of a lake. dbt projects often call them staging and marts.
 > - Because the raw rows are still there, a wrong rule can be fixed and everything after it built again.
 
 ## Keep one row for each order

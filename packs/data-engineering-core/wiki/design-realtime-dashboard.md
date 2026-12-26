@@ -148,7 +148,7 @@ All screens want the same few answers. So the API asks once, keeps the answer fo
 
 Two programs that count the same day will differ one morning. Compare them **at one moment** first, as most of a gap is often time. What is left is a fault: a rule that only one of them has, or orders that one of them missed.
 
-![Wednesday is live until the nightly run is done on Thursday at 02:30, and comes from the books from then on](visuals/live-switch.json)
+![Wednesday is live until the nightly run is done on Thursday at 02:40, and comes from the books from then on](visuals/live-switch.json)
 
 The books win, and nobody copies numbers by hand: for a past day, the API reads the books. When they change, the screen does too. Until the run is done, the day says **"provisional"**.
 

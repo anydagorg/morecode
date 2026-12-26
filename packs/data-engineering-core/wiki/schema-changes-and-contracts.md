@@ -64,7 +64,7 @@ A contract helps most when it stops a change before it is live. The producer's o
 >
 > - **dbt** has model contracts: with `contract: {enforced: true}` a model lists every column's name and type, and its build fails if the query gives something else, an extra column too. A constraint such as `not_null` is enforced where the platform can; many cloud warehouses don't enforce `primary_key` or `unique`.
 > - A dbt contract is about a model that dbt builds, not about the source tables that feed it.
-> - For events in Kafka, a **schema registry** can refuse a new schema that isn't compatible. Confluent's default, `BACKWARD`, means that a reader with the new schema can read data of the last one. `FORWARD` is the other way round, and `FULL` is both.
+> - For events in Kafka, a **schema registry** can refuse a new schema that isn't compatible. Its settings `BACKWARD`, `FORWARD` and `FULL` are the three kinds of [compatible](wiki:file-formats#a-new-field).
 > - Compatible means readable, not right. In Avro, renaming a field that has a default passes even `FULL`, and a reader of the old name gets its default.
 
 ## Rename without breaking anyone

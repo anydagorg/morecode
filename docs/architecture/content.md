@@ -456,7 +456,7 @@ stay as they are above: its orders, its €1 million a day and its two warehouse
 | `shop_sales`, a row for each line of a receipt | 1,000 days: 300 million rows, 10 columns, 24 GB raw: keys to date, shop, product and promotion, then receipt, line, quantity, revenue, discount, cost |
 | Different products a shop sells in a day | 450, so 180,000 rows by product, shop and day; by category and shop at most 8,000 |
 | The nightly run | at 02:00, from 800 files (one a till); reports at 07:00 |
-| The examples' week | Monday 9 to Sunday 15 November 2026. Ink week: ink 25% off (€8 is €6), all 250 inks, shops only. Pads (key 305): 3 for the price of 2 |
+| The examples' week | Monday 9 to Sunday 15 November 2026. Ink week: ink 25% off (€8 is €6), all 250 inks, shops only. Pads (the A5 pad, key 140): 3 for the price of 2 |
 | Receipt 417 | Lisbon, till 2, Thursday 12 November, 17:42: 1 pen €15, 2 blue inks €12, 3 pads €6, so €33 |
 | The late till | Ghent, till 2: Thursday's file comes on Saturday at 09:00; until then Thursday has €1,498,125 in place of €1,500,000 |
 | Places that hold stock | 403: 400 shops, 2 warehouses, and the road between them |
@@ -481,7 +481,7 @@ stay as they are above: its orders, its €1 million a day and its two warehouse
 | Its tables | `live_minutes` (minute, country: 14,400 rows a day, kept three days) and `daily_revenue`, the books; the job remembers 132,000 orders of 100 bytes |
 | Its price | €0.30 a machine hour: once a night 2 hours, every 5 minutes 4.8, always on 48 |
 | Orders 9201 and 9204 | Wednesday 2 December 2026: 9201 at 20:40:48, Germany, €40; 9204 at 20:12 for €60, €45 from 20:31, cancelled at 21:10 |
-| That Wednesday, live and in the books | 44,000 placed, 900 cancelled by midnight and 120 more by 02:00, 3 missed by the job at 14:07: live 43,097 and then 42,977, books 42,980 (€1,074,500), a night later 42,900 (€1,072,500). Tuesday has 43,000 and €1,075,000 |
+| That Wednesday, live and in the books | 44,000 placed, 900 cancelled by midnight and 120 more by 02:00, 3 missed by the job at 14:07: live 43,097 and then 42,977, books 42,980 (€1,074,500), a night later 42,900 (€1,072,500); the screen takes them from the books at 02:40, when the run is ready. Tuesday has 43,000 and €1,075,000 |
 | Records of customers, for `design-customer-360` | 2,000,000 web accounts, 900,000 newsletter addresses, 800,000 club cards (new, for the shops) and 300,000 help desk contacts: 4.0 million of 500 bytes, 2.9 million customers. 12,000 records new or changed a night, and 1,200 customers more |
 | Its matching | an exact match on a cleaned email, unless the names differ; then points: name 4 (an initial 1), phone 4, street 3 (another street −2); joined from 10 on, looked at from 6 on; 40 million pairs compared |
 | Its tables | `source_people`, `links`, `customers`, `consents`, and `purchases` with the number each came with; a stop list of record numbers |

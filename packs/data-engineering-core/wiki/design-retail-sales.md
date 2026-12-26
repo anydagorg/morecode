@@ -22,7 +22,7 @@ Ask which questions the tables are for before you draw one. Then ask how fresh, 
 > **More detail.**
 >
 > - "Who bought it?" needs a loyalty card or a login. Most receipts in a shop have neither, so it is another project.
-> - Say early what "sales" means. Here it is what the customer paid, after the offer and without delivery. A return is a line with a negative number of pieces, on the day it comes back.
+> - Say early what "sales" means. Here it is what the customer paid, after the offer and without delivery. A return is a line with a negative number of pieces, on the day it comes back. The web shop [counts its returns apart](wiki:design-realtime-dashboard#requirements), so leave these lines out when the two stand side by side.
 > - If the shops need numbers during the day, the nightly file isn't enough. Then each till sends its receipts as they are printed.
 
 ## Sources and scale
@@ -31,7 +31,7 @@ Ask which questions the tables are for before you draw one. Then ask how fresh, 
 
 The tills send lines, and the lists give them words. Only the tills send much, and 24 GB for 1,000 days is little for a warehouse. The hard part is to have every line, once.
 
-- **A till's file** has codes: shop `118`, product `2044`, offer `3F2`.
+- **A till's file** has codes: shop `118`, product `2004`, offer `3F2`.
 - **The offer plan** is made by marketing. No till knows it all.
 - **800 senders** means that on some nights one of them is silent.
 
@@ -76,7 +76,7 @@ The web shop has its own fact table, `sales`. The two share their dates, product
 
 ![In one night the tills' files are kept, their codes become keys, and Thursday is written as one piece](visuals/retail-night.json)
 
-Everything works on **one day at a time**. Loading a day replaces all of it, so a run that failed half-way, or [ran twice](wiki:idempotency-and-backfills), does no harm. The files stay as they came, and any day can be built from them again.
+Everything works on **one day at a time**. Loading a day replaces all of it, so a run that failed halfway, or [ran twice](wiki:idempotency-and-backfills), does no harm. The files stay as they came, and any day can be built from them again.
 
 - **Raw first**: keep one file for each till and day, so a bug is fixed from the files and a file sent twice counts once.
 - **Codes to keys**: an unknown code gets the ["unknown" row](wiki:dimension-tables#a-row-for-unknown), and a line is never dropped.

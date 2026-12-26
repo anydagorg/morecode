@@ -115,7 +115,7 @@ For the rest, give **points** for what is equal, and take some off for what diff
 
 ![Card 880 is linked to Vera for two days and then to Viktor, and every link stays in the table](visuals/cust-undo.json)
 
-For two days Vera's profile showed the gold pen that Viktor had bought for her. The repair is one link that ends and one that begins. Also note "880 is **not** Vera", or the next one to look may join them again.
+For two days Vera's profile showed the present that Viktor had bought for her. The repair is one link that ends and one that begins. Also note "880 is **not** Vera", or the next one to look may join them again.
 
 What we reported about persons changes: Vera falls from €154 to €95, and Viktor rises from €20 to €79. The shop's total stays. Since links have times, both answers can be given:
 
@@ -169,7 +169,7 @@ For a deletion, the links are the map: they say where the person is. It has to r
 > - The mailing's "stop" link writes to `consents` directly, not with the nightly run.
 > - **Who decides**: whether orders have to be kept for the tax office, and in which form, is a question for lawyers. The design can do both: delete them, or keep them with nothing that leads to a person. Quillby is assumed to keep them, without the card or account number. Her rows in `consents` belong to the same question, as they may be the proof that a mail was allowed.
 > - The GDPR gives a right to deletion in the cases that it lists, with exceptions, such as a legal duty to keep something. It asks for an answer within one month as a rule. For consent, the company has to be able to show it, and taking it back must be as easy as giving it.
-> - A deleted row can live on in old versions of a table. In Delta Lake they stay until `VACUUM` runs, which by default removes only unused files older than 7 days. With deletion vectors on, the files have to be written again first (`REORG TABLE … APPLY (PURGE)`). Backups need a date of their own, and the stop list must be used after a restore.
+> - A deleted row lives on for a while in raw files, old versions of a table and backups. [Privacy and access](wiki:privacy-and-access#delete-my-data) goes through them, with the date on which each is gone. After a restore, delete again whoever is on the stop list.
 > - A stop list of numbers lets the person come back: a new account has a new number. Even such a list may count as personal data, so it holds as little as it can.
 > - The same links answer "What do you know about me?"
 

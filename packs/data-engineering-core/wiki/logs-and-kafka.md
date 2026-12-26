@@ -117,6 +117,7 @@ A log can't grow for ever. Kafka deletes old events, whether anybody has read th
 >
 > - Kafka deletes whole files of the log, so a click can stay a little longer than 7 days.
 > - If a reader's saved offset is already deleted, it jumps to the end of the log by default, and misses what is between.
+> - Putting [many small files into a few large ones](wiki:file-layout-and-tuning#small-files-then-compaction) is called compaction too, but it keeps every row.
 > - Compaction runs in the background, and not on the newest part. A reader may still find two prices for the pen, and takes the later one.
 > - To delete a key, write it with no value at all (`null`), a **tombstone**. By default Kafka keeps that mark for a day, so that readers see it.
 > - The setting is `cleanup.policy`: `delete`, `compact` or both. With `delete`, Kafka can also move old files to cheaper storage, which is called tiered storage.

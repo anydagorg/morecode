@@ -6,7 +6,7 @@ overview = "How data leaves the systems that make it, and arrives complete, once
 
 ![One night of a pipeline: orders go from the shop to files, a raw table, a clean table and a dashboard](visuals/pipelines-map.json)
 
-A **pipeline** copies data out of one system and makes it useful in another. Each step is simple by itself. The work is in what goes wrong: a row that is missed, a run that stops half-way, a table that changes its shape.
+A **pipeline** copies data out of one system and makes it useful in another. Each step is simple by itself. The work is in what goes wrong: a row that is missed, a run that stops halfway, a table that changes its shape.
 
 - **Extract**: how to read a busy database without slowing it down or missing a change.
 - **Load and transform**: how to add new data without counting anything twice.
