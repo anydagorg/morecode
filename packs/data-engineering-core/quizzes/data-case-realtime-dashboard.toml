@@ -20,7 +20,7 @@ choices = [
   { text = "The test change is broken" },
   { text = "The screen hasn't been loaded again for 12 minutes" },
 ]
-why = "The test change takes the same way as the rides and has just come through. So the way is open, and there was no ride to send."
+why = "The test change has just come through the same reader and the same job, so they work. And 12 minutes without a ride are not odd at 04:00."
 part = "design-realtime-dashboard#quality-and-operations"
 
 [[questions]]

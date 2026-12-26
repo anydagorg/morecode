@@ -20,7 +20,7 @@ Ask first what someone will do with a number that is seconds old. Here they call
 
 > **More detail.**
 >
-> - Delivery is [not revenue](wiki:pipelines) at Quillby. A return isn't taken off here either: it counts on the day it comes back, as [in the shops](wiki:design-retail-sales#requirements).
+> - Delivery is [not revenue](wiki:transforming-data#cleaning-is-not-modeling) at Quillby. A return doesn't change this number, on the screen or in the books. It is counted apart, on the day it comes back.
 > - A cancelled order leaves the minute in which it was placed. Another shop may take it off when it is cancelled. Both are fine, if the books do the same.
 > - A day begins at midnight in Berlin.
 
@@ -52,7 +52,7 @@ Store a number for each **minute**, and let every question add up the minutes it
 > **More detail.**
 >
 > - 1,440 minutes × 10 countries = 14,400 rows a day, or 43,200 for three days.
-> - The job remembers the country, the minute, the last value and whether it is cancelled. At an assumed 100 bytes, 132,000 orders are 13 MB.
+> - The job remembers the country, the minute, the last value and whether it is cancelled. At an assumed 100 bytes, three busy days of 44,000 orders are 13 MB.
 > - Store the minute in UTC. The night when the clocks go back has the hour from 2 to 3 twice.
 > - A screen that shows the last hour takes the last 60 minutes that are over, and shows the current one beside them.
 
@@ -79,7 +79,7 @@ Ten seconds are a budget, so give each part its share. The job writes **totals**
 
 A dashboard that has stopped looks like a calm one: the last number stays there, large and wrong. So the screen has to show its own age. The newest order is no measure for it, since at night there may be none for minutes.
 
-- **A test change** every 5 seconds takes the same way as the orders.
+- **A test change** every 5 seconds goes through the same reader and the same job.
 - **Over 30 seconds**, the screen turns grey and says since when.
 - **Wake someone** only if it lasts, say for 5 minutes.
 
@@ -104,7 +104,7 @@ Each step towards "now" costs more. From a day to 10 minutes it is little. From 
 > **More detail.**
 >
 > - With 3,000 orders an hour and an index on the time, that query is quick. The stream pays off when there are far more events, several sources, or sums that a query can't redo each time.
-> - The nightly 2 hours are 10 machines for the 12 minutes until `daily_revenue` is ready. The nightly run's €2 for 10 machines and 40 minutes give the €0.30 an hour.
+> - The nightly 2 hours are 10 machines for the 12 minutes until `daily_revenue` is ready. The €0.30 an hour are assumed: at that price, 10 machines for 40 minutes cost €2.
 > - The database and the API are not in these figures.
 > - Going to 1 second costs again: the screens would ask five times as often, or need a connection on which the server sends each change.
 
@@ -121,9 +121,10 @@ A minute that is over can still get an order. So show it at once, and say **"so 
 > **More detail.**
 >
 > - An order gets its time when it is made and enters the log when it is saved. So one of 20:40:58 can come after one of 20:41:05.
+> - A plain window gives its result when the watermark passes its end. This job keeps a running total for each minute instead, writes it whenever it changes, and marks it as complete later.
 > - The watermark is the time of the newest order less 10 seconds. An order that comes even later is still counted here, as the row can be written again.
 > - At night the next order may take minutes, so "so far" stays longer. In Flink, a partition without orders holds the watermark back, unless you let it be left out (`withIdleness`).
-> - By default PostgreSQL's log doesn't have the old values of a changed row, only its new ones. With `REPLICA IDENTITY FULL` the event would bring both, and the log grows. Flink's own reader for Debezium events of PostgreSQL asks for that setting.
+> - By default PostgreSQL's log doesn't have the old values of a changed row, and the orders pipeline keeps it so. So the job remembers them, and reads the events as plain JSON: Flink's own format for them, `debezium-json`, asks for `REPLICA IDENTITY FULL` with PostgreSQL, and then the log grows.
 
 ### One answer for many screens
 
@@ -132,14 +133,14 @@ A minute that is over can still get an order. So show it at once, and say **"so 
 All screens want the same few answers. So the API asks once, keeps the answer for 2 seconds and gives it to everyone. A hundred more screens then cost the database nothing.
 
 - **PostgreSQL is enough**: 43,200 small rows, changed by key.
-- **When not?** With clicks by page, product and device, take a store made for sums over many rows, such as ClickHouse, Druid or Pinot.
+- **When not?** With clicks by page, product and device, take a store made for sums over many rows, such as ClickHouse or Pinot.
 
 > **More detail.**
 >
 > - PostgreSQL has a limit of 100 connections by default (`max_connections`), and each takes memory. The API needs a handful.
 > - 11 answers: one for all countries, and one for each of the ten. A free choice of dates and filters would make far more, and the stored answer would help less.
 > - Keep the answer for a time that is in the budget. Here the 2 seconds are part of the 10.
-> - The price of ClickHouse is the correction. It adds a new row and drops the old one some time later, so a query has to ask for the newest (`FINAL`).
+> - The price of ClickHouse is the correction. In a `ReplacingMergeTree` table it is a new row, and the old one is dropped some time later, so a query has to ask for the newest (`FINAL`).
 
 ### Live numbers against the nightly ones
 
@@ -157,7 +158,7 @@ The books win, and nobody copies numbers by hand: for a past day, the API reads 
 > - Compare the orders as well as the euros. Two faults can cancel out in one of them.
 > - A usual cause is the day itself: one program cuts it in UTC and the other in Berlin. In winter that moves an hour of orders.
 > - This is the [price of two paths](wiki:lambda-vs-kappa#the-price-the-logic-twice). Keep the rule for revenue in one place that both read, if your tools allow it.
-> - If the run is late, Wednesday stays live and provisional. The live rows are kept for three days, today included, so one failed night does no harm.
+> - If the run is late, Wednesday stays live and provisional. Delete a day's live rows only once the books have it: three days are the usual case and not a limit.
 
 ### The whole design
 
@@ -168,6 +169,6 @@ The stream says how it is going, and the books say how it went.
 > **More detail.**
 >
 > - **What to say in order**: what they do with it, the budget of 10 seconds, minutes as rows, totals and not additions, "so far", one answer for all, and the books for every past day.
-> - **Expect a follow-up on more shops**: the [400 shops](wiki:data-case-studies#the-shops-in-these-designs) have 100,000 receipts a day. The tills would have to send each one as it is printed. The rest stays as it is.
-> - **Expect a follow-up on different buyers in the last hour**: they can't be added up over minutes. Keep a [sketch](wiki:design-clickstream#a-funnel-over-billions-of-rows) in each row, and merge 60 of them.
+> - **Expect a follow-up on more shops**: the [400 shops](wiki:data-case-studies#the-shops-in-these-designs) have 100,000 receipts a day. The tills would have to send each one as it is printed, and a shop's day ends at its own midnight, not at Berlin's.
+> - **Expect a follow-up on different buyers in the last hour**: they can't be added up over minutes. Keep a [sketch](wiki:design-clickstream#a-funnel-over-billions-of-rows) in each row, and merge those of the last 60 minutes. A sketch can't forget the buyer of a cancelled order.
 > - **Expect a follow-up on Kappa**: the stream could make the books too. Then [a replay](wiki:lambda-vs-kappa#kappa-one-path-and-replay) has to reach as far back as the books do.

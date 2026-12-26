@@ -30,7 +30,7 @@ These answers steer the shop, and nobody is paid by them. So a figure may be a l
 
 The clicks come through a log, [as in the lessons](wiki:streaming#the-clicks-in-these-lessons). Almost a third of them are not by people. What is left is small once it is a row for each visit.
 
-- **A click** is 500 bytes: its own number, the visitor, the time, the page, and the customer if signed in.
+- **A click** is 500 bytes: its own number, the visitor, time, page, country and browser, web or app, and the customer if signed in.
 - **A year** has 3.2 billion clicks: 1.6 TB as JSON, 394 GB as Parquet.
 - **A session** is one visit, 6 clicks on average.
 
@@ -53,9 +53,9 @@ Most questions are about visits, so give the visit a row of its own. The clicks 
 
 > **More detail.**
 >
-> - A session has the visitor, the customer if known, its first and last click, the number of clicks, and when it reached the product, the basket, the checkout and the order.
-> - It also keeps the number of the order. Join on that for the money, and take the money from [`sales`](wiki:grain-and-star-schema).
-> - `clicks` is stored [by day](wiki:partitions-and-shuffles), the day of the click in Berlin.
+> - A session has the visitor, the country, web or app, the customer if known, its first and last click, the number of clicks, and when it reached the product, the basket, the checkout and the order.
+> - It also keeps the numbers of its orders. Join on them for the money, and take the money from [`sales`](wiki:grain-and-star-schema).
+> - `clicks` is stored [by day](wiki:file-layout-and-tuning#a-folder-for-each-day), the day of the click in Berlin.
 > - 365 days × 10 countries × 2 devices are 7,300 rows. Each has the sessions that reached each step, which can be added up.
 
 ## Pipeline design
@@ -70,7 +70,7 @@ Clicks are loaded every hour, and everything else is made at night. The night al
 
 > **More detail.**
 >
-> - A click that comes more than three days late is stored and is in no session. Count these. If there are many, redo more days.
+> - Thursday is redone by the runs of Friday, Saturday and Sunday. A click of Thursday that arrives after them is stored and is in no session. Count these. If there are many, redo more days.
 > - The time comes from the phone, and its clock can be wrong. Note the time of arrival too, and set aside a click from tomorrow.
 > - A year of sessions can be made again from `clicks`, for instance after the rule for robots has changed. Older ones can't, as their clicks are gone.
 
@@ -120,9 +120,9 @@ A visit doesn't stop at midnight, so don't cut it there. It counts on the day it
 > **More detail.**
 >
 > - `people_clicks` is `clicks` without the robots, each number once.
-> - The run also reads the 30 minutes before its first day. A click there shows that the first clicks of that day belong to a visit of the day before.
+> - The run also reads the 30 minutes before its first day. A click there, less than 30 minutes before the same visitor's first click of that day, shows that both are of one visit.
 > - A stream can do this with [session windows](wiki:event-time-and-windows#four-ways-to-cut-time). In Flink, windows closer than the gap are merged. With `allowedLateness` set, a late click can still join two sessions it has already reported, and a new result follows, so the two old ones have to be replaced.
-> - Spark promises to use only clicks within the watermark's delay. A later one may be dropped, and then the two sessions stay two. In its default output mode a session goes out once, when the watermark has passed its end.
+> - Spark promises not to drop a click that is less late than the watermark's delay. A later one may be dropped, and then the two sessions stay two. In its default output mode a session goes out once, when the watermark has passed its end.
 > - How long the last page was read is unknown, because nothing comes after it. A visit of one click has a length of 0.
 
 ### A visitor who signs in halfway
@@ -174,6 +174,8 @@ Sessions of seven days can be added up, and **visitors can't**: whoever comes tw
 
 > **More detail.**
 >
+> - `funnel_days` has this funnel in 7,300 rows. Read `sessions` for a split that those rows don't have.
+> - The 158 GB assume 10 equal columns of Parquet, of which the funnel reads 4.
 > - 368 million sessions × 5 columns × 8 bytes = 15 GB before compression. Day, product, basket, checkout and order are the five.
 > - The clicks also need a shuffle by visitor for the same answer. The sessions don't.
 > - Some engines have a function for funnels. ClickHouse's `windowFunnel` takes the steps in order and a time limit, and gives how far each visitor came. It suits a limit such as "within 7 days".

@@ -130,7 +130,7 @@ answer = "Sort each visitor's clicks by time and begin a new visit after 30 quie
 id = "data-clicks-midnight"
 part = "design-clickstream"
 question = "A visit runs from 23:41 to 00:17, and another is still going on when the nightly run starts. How does each count?"
-answer = "Both count on the day they began, and nothing is cut at midnight. The one still going on is marked as open, and the next night cuts that day again, with all of its clicks. For this the run also reads the 30 minutes before its first day."
+answer = "Both count on the day they began, and nothing is cut at midnight. The one still going on is marked as open, and the next night cuts that day again, with all of its clicks. The run also reads the 30 minutes before its first day, so that a visit from the day before isn't counted as a new one."
 
 [[cards]]
 id = "data-clicks-sign-in"
@@ -178,4 +178,4 @@ answer = "The job remembers each order of the last days: its minute, its country
 id = "data-live-books"
 part = "design-realtime-dashboard"
 question = "The live screen showed 43,097 orders for a day, and the nightly books have 42,980. What do you do?"
-answer = "Compare both as of one moment first: orders cancelled in between explain most of the gap. What is left is a fault, so look for it by hour and then by order. The books win: past days are read from them, and nobody copies numbers by hand."
+answer = "Compare both as of one moment first: orders cancelled in between may explain much of the gap. What is left is a fault, so look for it by hour and then by order. The books win: past days are read from them, and nobody copies numbers by hand."
