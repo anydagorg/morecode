@@ -28,7 +28,7 @@ still(
             ("Cool: Standard-IA", CLICKS * COOL, "€19.20", "database"),
             ("Archive: Deep Archive", CLICKS * ARCHIVE, "€1.60", "database", "done"),
         ),
-        title="A year of raw clicks, per month",
-        note="1.6 TB at an assumed €20, €12, €1 a TB.",
+        title="1.6 TB of raw clicks, per month",
+        note="Assumed: €20, €12, €1 a TB.",
     ),
 )

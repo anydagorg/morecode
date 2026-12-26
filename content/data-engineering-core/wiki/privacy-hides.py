@@ -24,6 +24,6 @@ still(
             ],
         ),
         title="Mia's email",
-        note="With masking, the table itself keeps the email.",
+        note="With masking, the table keeps it.",
     ),
 )
