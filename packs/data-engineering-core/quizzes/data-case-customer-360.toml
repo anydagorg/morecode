@@ -6,7 +6,7 @@ question = "A gym joins the records of its app and its front desk. The app has \
 choices = [
   { text = "Join them, as the cleaned email is equal" },
   { text = "Join them, as email, surname and street are all equal" },
-  { text = "Keep two customers, as the names say that they share an address", right = true },
+  { text = "Keep two customers: a family can share a mailbox", right = true },
   { text = "Keep two customers, as the emails are written differently" },
 ]
 why = "Small or capital letters are cleaned away, so the email is equal. But a mailbox and a street can belong to a family, and two different first names speak against one person."

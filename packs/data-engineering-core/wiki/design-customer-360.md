@@ -49,12 +49,12 @@ Keep three things apart: what the systems said, who we think it is, and the prof
 - **`source_people`**: one row is one record of one system, as it came.
 - **`links`**: one row says that a record belongs to a customer, from when, until when and why.
 - **`customers`**: one row is one person, made from the two.
-- **`consents`**: one row is one answer, for one purpose.
+- **`consents`**: one row is what one record answered, for one purpose.
 
 > **More detail.**
 >
 > - `purchases` puts web orders and receipts with a card under each other, each with its system and its number there.
-> - **The other way** is to write the customer into each purchase. Queries are then simpler, and each corrected match means changing purchases. Here a view does the join. The current links take about 64 MB, small enough to [broadcast](wiki:joins-at-scale#broadcast-the-small-table).
+> - **The other way** is to write the customer into each purchase. Queries are then simpler, and each corrected match means changing purchases. Here a view does the join. The current links take about 64 MB, small enough to [broadcast](wiki:joins-at-scale#broadcast-the-small-table) with a hint.
 > - "Why" is the rule and its points, or who decided. When a rule turns out bad, that finds its links.
 > - It is the [conformed customer](wiki:conformed-dimensions#matching-one-customer-in-two-systems) of the lessons, with a history of the matching.
 
@@ -106,16 +106,16 @@ For the rest, give **points** for what is equal, and take some off for what diff
 
 > **More detail.**
 >
-> - An equal field is worth more the rarer its value is: two people called Berg say less than two with the same mobile number. Tools such as **Splink** work such weights out from the data, and give a probability.
+> - An equal field is worth more the rarer its value is: two people called Berg say less than two with the same mobile number. Tools such as **Splink** work weights out from the data and give a probability. That a rare value counts for more is a setting that you turn on there.
 > - In the USA a home number may go to someone else 45 days after it was cut off. An old record and a new one with that number can be two people.
-> - Clean with care. Gmail ignores dots before the @, but other providers needn't. Don't make two addresses into one that aren't.
+> - Clean with care. In `@gmail.com` addresses the dots before the @ don't count. In a company's addresses at Google, and elsewhere, they can. Don't make two addresses into one that aren't.
 > - 655 is another Vera Berg, in Ghent.
 
 ### Undoing a wrong match
 
 ![Card 880 is linked to Vera for two days and then to Viktor, and every link stays in the table](visuals/cust-undo.json)
 
-For two days Vera could have got a mail about the gold pen that Viktor bought for her. The repair is one link that ends and one that begins. Also note "880 is **not** Vera", or the next one to look may join them again.
+For two days Vera's profile showed the gold pen that Viktor had bought for her. The repair is one link that ends and one that begins. Also note "880 is **not** Vera", or the next one to look may join them again.
 
 What we reported about persons changes: Vera falls from €154 to €95, and Viktor rises from €20 to €79. The shop's total stays. Since links have times, both answers can be given:
 
@@ -123,7 +123,7 @@ What we reported about persons changes: Vera falls from €154 to €95, and Vik
 SELECT l.customer_id, SUM(p.amount) AS spent
 FROM purchases p
 JOIN links l ON l.system = p.system AND l.record_no = p.record_no
-WHERE l.linked_on <= DATE '2026-12-17'     -- as we believed then
+WHERE l.linked_on <= DATE '2026-12-17'     -- the links as they were then
   AND (l.ended_on > DATE '2026-12-17' OR l.ended_on IS NULL)
 GROUP BY l.customer_id;
 ```
@@ -140,10 +140,10 @@ GROUP BY l.customer_id;
 
 ![Each field has its source and its own rule for the old value; a version for each change of spending would be 51 million rows a year](visuals/cust-fields.json)
 
-The systems disagree, so say for **each field** who wins. Take an address whole from one record. The street from one and the town from another can make a place that doesn't exist.
+The systems disagree, so say for **each field** who wins. Take fields that belong together from one record. A phone number from one, and the day it was last confirmed from another, make an old number look fresh.
 
 - **Few changes that reports need**: [a version each](wiki:slowly-changing-dimensions#type-2-add-a-row-for-each-version), such as the address.
-- **Changes every day**: leave it out of the versions, and store it once a month.
+- **Changes with every purchase**: leave it out of the versions, and store it once a month.
 
 > **More detail.**
 >
@@ -164,11 +164,12 @@ For a deletion, the links are the map: they say where the person is. It has to r
 
 > **More detail.**
 >
+> - The links show only what the matching found. Before you delete, settle the person's doubtful pairs, and search for their email and phone.
 > - **When two records are joined**, a yes doesn't move over. Vera's yes was for one address, and it isn't Viktor's.
 > - The mailing's "stop" link writes to `consents` directly, not with the nightly run.
-> - **Who decides**: whether orders have to be kept for the tax office, and in which form, is a question for lawyers. The design can do both: delete them, or keep them with nothing that leads to a person. Quillby is assumed to keep them, without the card or account number.
-> - The GDPR gives a right to deletion with exceptions, such as a legal duty to keep something. It asks for an answer within one month as a rule. For consent, the company has to be able to show it, and taking it back must be as easy as giving it.
-> - A deleted row can live on in old versions of a table. In Delta Lake they stay until `VACUUM` runs, which by default removes only unused files older than 7 days. Backups need a date of their own, and the stop list must be used after a restore.
+> - **Who decides**: whether orders have to be kept for the tax office, and in which form, is a question for lawyers. The design can do both: delete them, or keep them with nothing that leads to a person. Quillby is assumed to keep them, without the card or account number. Her rows in `consents` belong to the same question, as they may be the proof that a mail was allowed.
+> - The GDPR gives a right to deletion in the cases that it lists, with exceptions, such as a legal duty to keep something. It asks for an answer within one month as a rule. For consent, the company has to be able to show it, and taking it back must be as easy as giving it.
+> - A deleted row can live on in old versions of a table. In Delta Lake they stay until `VACUUM` runs, which by default removes only unused files older than 7 days. With deletion vectors on, the files have to be written again first (`REORG TABLE … APPLY (PURGE)`). Backups need a date of their own, and the stop list must be used after a restore.
 > - A stop list of numbers lets the person come back: a new account has a new number. Even such a list may count as personal data, so it holds as little as it can.
 > - The same links answer "What do you know about me?"
 

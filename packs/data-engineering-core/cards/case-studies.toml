@@ -184,7 +184,7 @@ answer = "Compare both as of one moment first: orders cancelled in between may e
 id = "data-cust-false-match"
 part = "design-customer-360"
 question = "Two records may be one person, and you aren't sure. Support staff read the profiles, and marketing writes to the customers. Do you join the two?"
-answer = "No, not until someone has looked. A wrong join shows one person's purchases to another, and may use one person's consent for both. A missed join leaves one story in two halves, which is easy to repair later. For another use, such as finding fraud, the balance can be different."
+answer = "No, not until someone has looked. A wrong join shows one person's purchases to another, and may use one person's consent for both. A missed join leaves one story in two halves, which is easy to repair later, though until then a deletion can miss the other half. For another use, such as finding fraud, the balance can be different."
 
 [[cards]]
 id = "data-cust-links"
@@ -202,13 +202,13 @@ answer = "A family can share a mailbox or a home phone, a phone number can be gi
 id = "data-cust-history"
 part = "design-customer-360"
 question = "A customer profile has an address and the amount bought in the last 90 days. How do you keep the history of each?"
-answer = "The address changes rarely and old reports need it, so each new one gets a version with its dates. The amount changes with every purchase, and again when a purchase drops out of the 90 days. Leave it out of the versions and store it once a month, or the table grows by tens of millions of rows a year."
+answer = "The address changes rarely and old reports need it, so each new one gets a version with its dates. The amount changes with every purchase, and again when a purchase drops out of the 90 days. Leave it out of the versions and store it once a month in a table of its own, or nearly every version of the profile is there only because the amount changed."
 
 [[cards]]
 id = "data-cust-deletion"
 part = "design-customer-360"
 question = "A customer asks to be deleted. In which order do you go through the systems, and how do you keep them from coming back?"
-answer = "Use the links to find all of their records. Delete in the source systems first, as the next load would bring the person back. Then the warehouse with old versions and links, then the copies, such as mailing lists. Keep only the numbers of the records on a stop list, which each load and each restore checks. What has to be kept by law is for lawyers to say."
+answer = "Use the links to find their records, and search for their email and phone for any that the matching missed. Delete in the source systems first, as the next load would bring the person back. Then the warehouse with old versions and links, then the copies, such as mailing lists. Keep only the numbers of the records on a stop list, which each load and each restore checks. What has to be kept by law is for lawyers to say."
 
 [[cards]]
 id = "data-feature-as-of"

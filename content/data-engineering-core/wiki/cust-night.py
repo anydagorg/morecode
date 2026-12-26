@@ -29,6 +29,6 @@ def show(say, time, values=None, **drawn):
 
 show("Monday 14 December. In the shop in Bonn, a “V. Berg” fills in the form for **card 880**.", "Mon 17:30", now="shop")
 show("At night the loader adds what is new or changed. Card 880 is one of **12,000** records.", "Tue 02:10", {"people": "to Monday"}, now=["take", "add"], badges={"people": ("880 added", "done")}, moves=[go("take", "add", tag="880", ms=2000)])
-show("880 has no email, so nothing fits for certain. It has the phone and street of the Bergs: **8 points**.", "Tue 02:20", now="read", badges={"match": "8 points"}, moves=[go("read", tag="880")])
+show("880 has no email. Its phone, street and “V.” fit Vera, but not for certain: **8 points**.", "Tue 02:20", now="read", badges={"match": "8 points"}, moves=[go("read", tag="880")])
 show("It would take 10 to join it. So it gets **a customer of its own**, until someone has looked.", "Tue 02:25", {"links": "to Monday"}, now="link", badges={"links": ("880 is 42", "done")}, moves=[go("link", tag="42")])
 show("Last, the profiles are made again where a record or a link has changed.", "Tue 02:35", {"customers": "to Monday"}, now="build", badges={"customers": ("42 is new", "done")}, moves=[go("build", tag="42")])

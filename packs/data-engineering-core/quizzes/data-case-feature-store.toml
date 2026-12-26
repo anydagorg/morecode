@@ -35,7 +35,7 @@ why = "An older value isn't from the future, so nothing leaks. But the two sides
 part = "design-feature-store#an-offline-store-and-an-online-one-that-agree"
 
 [[questions]]
-question = "A game counts a player's moves in the last 5 minutes. A job adds 1 online for each move, and takes 1 off for each move that is over 5 minutes old, but only when the player's next move comes. The moves were at 20:00, 20:01 and 20:02. What does the store say at 20:30?"
+question = "A game counts a player's moves in the last 5 minutes. A job adds 1 online for each move, and takes 1 off for each move that is over 5 minutes old, but only when the player's next move comes. The moves were at 20:00, 20:01 and 20:02. The store has no age limit. What does it say at 20:30?"
 choices = [
   { text = "0" },
   { text = "1" },

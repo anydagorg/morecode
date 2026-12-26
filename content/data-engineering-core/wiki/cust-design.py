@@ -17,6 +17,7 @@ s.wire("add", "load", "people", points=[(220, 60), (258, 60)], narrow={"points":
 s.wire("read", "people", "match", points=[(454, 60), (510, 60)], narrow={"points": [(132, 178), (86, 178)]})
 s.wire("ask", "match", "person", points=[(578, 60), (625, 60)], narrow={"points": [(52, 240), (52, 258)]})
 s.wire("link", "match", "links", points=[(544, 116), (544, 143)], narrow={"points": [(86, 194), (112, 194), (112, 280), (132, 280)]})
+s.wire("decide", "person", "links", points=[(650, 116), (650, 130), (610, 130), (610, 143)], narrow={"points": [(80, 300), (132, 300)]})
 s.wire("build", "links", "customers", points=[(446, 184), (418, 184)], narrow={"points": [(230, 312), (230, 334)]})
 s.wire("show", "customers", "teams", points=[(222, 174), (132, 174)], narrow={"points": [(132, 374), (94, 374)]})
 s.wire("may", "consents", "teams", points=[(222, 270), (180, 270), (180, 196), (132, 196)], narrow={"points": [(132, 442), (112, 442), (112, 396), (94, 396)]})

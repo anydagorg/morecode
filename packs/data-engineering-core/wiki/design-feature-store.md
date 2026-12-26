@@ -6,13 +6,13 @@ order = 8
 
 ![A table of old baskets with orders, clicks and whether the customer ordered, and Iris's two numbers now, with a chance of 40% to order](visuals/feature-two.json)
 
-[Quillby](wiki:data-case-studies#the-shops-in-these-designs) wants to offer free delivery to those who would leave without it. A program learns from a year of baskets, then judges Iris's in milliseconds. Both need the same numbers: a **feature store** keeps them.
+[Quillby](wiki:data-case-studies#the-shops-in-these-designs) wants to offer free delivery to those who seem about to leave without an order. A program learns from a year of baskets, then judges Iris's in milliseconds. Both need the same numbers: a **feature store** keeps them.
 
 ## Requirements
 
 ![Four questions to answer, and three to leave out](visuals/feature-scope.json)
 
-You need no machine learning for this, only four words. The first three are in the picture above, and the fourth is what goes wrong most easily.
+You need no machine learning for this, only four words. The first three are at work in the first picture of this page, and the fourth is what goes wrong most easily.
 
 - **A model** is a rule worked out from examples. It turns some numbers into a guess.
 - **A feature** is one of those numbers: orders in the last 90 days.
@@ -31,13 +31,13 @@ You need no machine learning for this, only four words. The first three are in t
 
 The same numbers have two very different readers. Training reads millions of rows and may take an hour. The page reads **one row** and has 5 ms. A warehouse is made for the first, and a store of keys and values for the second.
 
-- **Offline**: 134 GB a year, for 20 features.
+- **Offline**: 134 GB a year, for the nightly values of 20 features.
 - **Online**: 2 million rows, 352 MB, so it fits into memory.
 
 > **More detail.**
 >
 > - 2 million customers × 365 days = 730 million rows, each of 23 columns of 8 bytes before compression: the customer, two times and 20 features.
-> - 60,000 baskets a day are fewer than one a second. Expect ten or twenty at once in a busy minute.
+> - 60,000 baskets a day are fewer than one a second. Even ten times that, in a busy minute, is fewer than ten a second.
 > - The sources are the shop's `orders` and the topic `clicks`, both [as before](wiki:data-case-studies#the-shops-in-these-designs).
 > - Redis and DynamoDB are two such online stores. DynamoDB's documentation speaks of single-digit milliseconds.
 
@@ -57,7 +57,7 @@ Write each feature down once, and let that one definition fill two stores. Each 
 > - A changed definition is a new feature with a new name, such as `orders_90d_v2`. A model must go on getting what it learned with.
 > - Values from a stream go into a table of the same form, with a row for each new number.
 > - A feature about products or shops has a table of its own, with the product or the shop as its key.
-> - These two times are those of the [bank's balances](wiki:design-bank-balances#a-correction-to-a-closed-day): when something was true, and when we knew it.
+> - The [bank's balances](wiki:design-bank-balances#a-correction-to-a-closed-day) keep two times too. Here the second is the moment from which a value could be read, and not a day.
 
 ## Pipeline design
 
@@ -71,7 +71,7 @@ The night works out each value **once**, writes it offline, and copies the newes
 
 > **More detail.**
 >
-> - `known_from` is noted when the copy is done. If the copy is two hours late, the time says so.
+> - `known_from` is empty at first, and filled in when the copy is done. If the copy is two hours late, the time says so.
 > - The 5 ms are an assumption, and part of the 50 that the offer may take. Measure the slowest 1 in 100 as well as the average.
 > - If the night fails, the shop goes on with yesterday's values until they are too old. See [below](#an-offline-store-and-an-online-one-that-agree).
 > - SageMaker's online store works by that rule too: it keeps the record with the latest event time, and the offline store keeps all of them.
@@ -118,6 +118,7 @@ A leak looks like success. The 4 is only there because Iris ordered, so the mode
 
 > **More detail.**
 >
+> - The [age limit](#an-offline-store-and-an-online-one-that-agree) belongs in the query too, such as `AND v.known_from > b.opened_at - INTERVAL '2 days'`. Age counts from `known_from`.
 > - This is a **point-in-time join**. Snowflake has `ASOF JOIN` for it.
 > - Check which time a tool compares. Feast's join looks at the time of the event by default, so a value that was added later can get in. `filter_by_created_timestamp=True` leaves those out, in the offline stores that support it.
 > - A test on baskets that are later than all examples is closer to the shop than a random part of them.
@@ -128,7 +129,7 @@ A leak looks like success. The 4 is only there because Iris ordered, so the mode
 
 ![After a failed copy, for a customer who never ordered and with a value that is too old, the two stores say different things](visuals/feature-differ.json)
 
-One definition rules out two programs that count differently. It doesn't make the stores equal at every moment. Decide once what "empty" means, and use it on both sides.
+One definition that everybody uses leaves no second program to count differently. It doesn't make the stores equal at every moment. Decide once what "empty" means, and use it on both sides.
 
 ![At 14:20 the orders are 12 hours old and the clicks 1 minute, within their limits; the returns are 3 days old and read as unknown](visuals/feature-old.json)
 
@@ -137,7 +138,7 @@ Each feature gets an **age limit**, a time to live. Past it, the page reads "unk
 > **More detail.**
 >
 > - Write every customer every night, also those whose value is the same. Otherwise good values get too old.
-> - "No clicks" is 0, and "the job has stopped" is unknown. The age of the job's last write tells the two apart, as on the [dashboard](wiki:design-realtime-dashboard#quality-and-operations).
+> - "No clicks" is 0, and "the job has stopped" is unknown. A 0 is written once and then grows old. So for clicks the limit counts from the job's last sign of life, such as a test click, as on the [dashboard](wiki:design-realtime-dashboard#quality-and-operations).
 > - The limits of tools often hold on one side only. In Feast, `ttl` is how far back training looks, and online an older value still comes back, marked `OUTSIDE_MAX_AGE`. In Databricks, `lookback_window` has no limit by default, holds for training and batch, and not for online reads.
 > - Expiry in the store is for tidying up. Redis doesn't return an expired key. DynamoDB deletes expired items within a few days, typically, so look at the time yourself.
 
@@ -169,7 +170,7 @@ A new feature starts with no past, so nobody can train with it for months. [Work
 > **More detail.**
 >
 > - The raw clicks need their time of arrival for this. If they don't have it, count only up to some hours before the night, and say that it is a guess.
-> - A source that only has its state of today can't be used this way. The customer's address of today isn't what it was in March. Take it from a [history](wiki:slowly-changing-dimensions), or begin today.
+> - A source that only has its state of today can't be used this way. The customer's address of today isn't what it was in March. Take it from a [history](wiki:slowly-changing-dimensions) that also says when each version arrived, or begin today: a [correction](wiki:late-arriving-data#a-correction-splits-a-version) changes the past of one that doesn't.
 > - How far back? As far as the raw rows go. The clicks are kept for a year, and in the topic only for 7 days.
 > - The other way is to wait: log the new feature from today and train in some months. What was served can't leak, but you pay with time.
 > - Don't copy these old values online. Only the newest belongs there.
@@ -184,5 +185,5 @@ One definition, two stores, and two times on every value.
 >
 > - **What to say in order**: who reads, one definition, all values offline and the newest online, `known_from`, age limits, a stream only for what must be fresh, a backfill that doesn't cheat, and what was served against what should have been.
 > - **Expect a follow-up on ten times the baskets**: the online store is cut by customer, so [more machines](wiki:sharding) share it.
-> - **Expect a follow-up on a customer who asks to be deleted**: the rows have the customer's number in both stores and in the training rows, so they can be found. A [customer 360](wiki:design-customer-360#personal-data-consent-and-deletion) says which numbers. Whether a trained model has to be made again is for lawyers to say.
+> - **Expect a follow-up on a customer who asks to be deleted**: the rows have the customer's number in both stores, in the training rows and in what was served, so they can be found. A [customer 360](wiki:design-customer-360#personal-data-consent-and-deletion) says which numbers. Whether a trained model has to be made again is for lawyers to say.
 > - **Expect a follow-up on visitors who aren't signed in**: use features of the visit only, such as its clicks, and "unknown" for the rest.

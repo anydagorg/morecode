@@ -31,7 +31,7 @@ def show(say, time, values=None, **drawn):
     step(say, s.draw(values=VALUES | {"clock": time}, **drawn))
 
 
-show("Tuesday, 14:12. Iris looks at a pen, **click 901**. The nightly job will count it at 02:20.", "14:12", now="app", badges={"app": "901"})
+show("Tuesday, 14:12. Iris looks at a pen, **click 901**. A nightly job could count it only at 02:20.", "14:12", now="app", badges={"app": "901"})
 show("The stream job counts her clicks of the last 10 minutes, and writes **1** within seconds.", "14:12", {"now": "1 click", "values": "1, from 14:12"}, now=["send", "take", "fast", "keep"], moves=[go("send", "take", "fast", tag="901", ms=2400)])
 show("Clicks 902 and 903 follow. Online the new number replaces the old one, and **offline each stays**.", "14:19", {"now": "3 clicks", "values": "1, 2, 3"}, now=["send", "take", "fast", "keep"], badges={"values": ("3 rows", "done")}, moves=[go("send", "take", "fast", tag="903", ms=2400)])
 show("When she opens her basket at 14:20, the page reads **3**.", "14:20", now="now", badges={"now": ("read: 3", "done")})
