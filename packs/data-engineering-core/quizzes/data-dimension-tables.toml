@@ -1,0 +1,57 @@
+title = "Dimension tables"
+topic = "Data modeling"
+
+[[questions]]
+question = "Two shops merge, and both have a customer number 500, for different people. The warehouse has a row for each of them. Both kept their numbers. What keeps their sales apart?"
+choices = [
+  { text = "Joining `sales` to `customer` on the number 500" },
+  { text = "A key made by the warehouse, looked up by shop and number", right = true },
+  { text = "Keeping only the customer who came first" },
+  { text = "A text column in `sales` with the customer's name" },
+]
+why = "Joined on 500, each sale would match both people. The warehouse gives each person a key of its own, and finds it from the shop and the number together when it loads a sale. Names don't work either, as two people can share one."
+part = "dimension-tables#a-key-of-the-warehouses-own"
+
+[[questions]]
+question = "A company's fiscal year starts in July, and each report works out the fiscal quarter with its own formula. Two reports disagree. What is the best fix?"
+choices = [
+  { text = "Store the fiscal quarter in every fact table" },
+  { text = "Use calendar quarters, which a database knows" },
+  { text = "Give each report a date table of its own" },
+  { text = "Put the fiscal quarter in the shared date dimension", right = true },
+]
+why = "One row for each day, with the quarter worked out once, gives every report the same answer. Copies in every fact table or report can disagree again."
+part = "dimension-tables#dates-already-worked-out"
+
+[[questions]]
+question = "A `flights` fact table has the airport a flight leaves from and the one where it lands. How do you model the airports?"
+choices = [
+  { text = "One airport table, joined twice under two names", right = true },
+  { text = "Two airport tables, each loaded by its own pipeline" },
+  { text = "One airport table, joined once on both keys" },
+  { text = "A table with a row for each pair of airports" },
+]
+why = "It is one dimension in two roles. A single join on both keys would find only flights that land where they left from. Two tables or pairs would repeat the same airports."
+part = "dimension-tables#one-table-in-several-roles"
+
+[[questions]]
+question = "Which of these columns could best go together in one junk dimension?"
+choices = [
+  { text = "The order number and the invoice number" },
+  { text = "The customer's name, address and birthday" },
+  { text = "Paid online or not, gift or not, express or not", right = true },
+  { text = "The quantity, the discount and the revenue" },
+]
+why = "Three yes-or-no flags have only 2 × 2 × 2 = 8 mixes. Numbers that differ for each order would make a row for each order, the customer's details belong to the customer, and amounts are facts."
+part = "dimension-tables#small-flags-share-one-table"
+
+[[questions]]
+question = "The revenue by customer adds up to €95,000, but `SUM(revenue)` on `sales` alone gives €100,000. `customer` has one row for each customer, and the report uses an inner join. What is the likely cause?"
+choices = [
+  { text = "Some customers bought more than once" },
+  { text = "Some customers have never bought anything" },
+  { text = "Some customers have the same name" },
+  { text = "Some sales have no matching customer", right = true },
+]
+why = "An inner join drops a sale whose key matches no row, so €5,000 is missing. A row for \"unknown\" that such sales point to makes the two totals agree."
+part = "dimension-tables#a-row-for-unknown"
