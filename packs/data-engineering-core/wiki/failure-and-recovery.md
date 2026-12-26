@@ -25,12 +25,12 @@ Some faults are over in seconds: a dropped connection, a busy server. The same c
 - **Backoff**: about 1, 2, then 4 seconds. Each wait doubles.
 - **Jitter**: a random extra, so that callers who failed together don't all come back together.
 - **A limit** to the tries. After the last one, fail and tell someone.
-- **Only what is safe to repeat.** Reading a page is. A payment needs an [id that the other side knows](wiki:delivery-guarantees#a-second-time-without-harm).
+- **Only what is safe to repeat.** Reading a page is. A payment needs an [id that the other side knows](wiki:delivery-guarantees#what-exactly-once-covers).
 
 > **More detail.**
 >
 > - In Airflow a task is tried once unless `retries` asks for more, and the pause, `retry_delay`, is 5 minutes. With `retry_exponential_backoff=2` the pauses grow and are spread out, up to `max_retry_delay`.
-> - Retries inside retries multiply: 5 tries in your code, in a task that runs 3 times, are 15 calls.
+> - Retries inside retries multiply: 5 tries in your code, in a task that runs 3 times, can make 15 calls.
 
 ## Which failures to retry
 
@@ -62,14 +62,14 @@ A nightly run is a chain of steps. When step 4 fails, the first three have done 
 
 > **More detail.**
 >
-> - In Airflow you **clear** the failed task and those downstream of it. They run again, and the tasks that succeeded stay as they are.
+> - In Airflow you **clear** the failed task and those downstream of it. They run again, and the tasks that succeeded stay as they are. If Airflow takes its DAGs from Git as a versioned bundle, a cleared task runs the code of its first run, unless you ask for the latest version.
 > - The times of the steps are assumptions: 8, 6, 4, 10, 8 and 4 minutes. From 06:30 the last three take 22.
 
 ## A bad deploy, a week later
 
 ![A new version of the job has written wrong amounts for a week. The job is paused, the table is rebuilt in a copy from the version before, checked and swapped in](visuals/recover-restore.json)
 
-A new version of the job takes each discount off twice, and nobody sees it for a week. Running it again won't help, and you can't be sure which rows it changed. So go back to before it, and load forward with a fixed job.
+A new version of the job takes each discount off twice, in old rows too, and nobody sees it for a week. Running it again won't help, and you can't be sure which rows it changed. So go back to before it, and load forward with a fixed job.
 
 - **Stop the damage**: pause the job, and say which figures are wrong.
 - **Restore to a copy**: the old version lacks the week's good changes, and nobody should read a table half repaired.
@@ -78,7 +78,7 @@ A new version of the job takes each discount off twice, and nobody sees it for a
 
 > **More detail.**
 >
-> - The old version can come from the table's [time travel](wiki:warehouse-lake-lakehouse#time-travel) if that still reaches far enough, or else from a backup. Here it is six days old: beyond Snowflake's default of 1 day, within BigQuery's 7.
+> - The old version can come from the table's [time travel](wiki:warehouse-lake-lakehouse#time-travel) if that still reaches far enough, or else from a backup. Here the last good version is the one before the bad run in the night to the 9th. On the 15th that is six days back: beyond Snowflake's default of 1 day, and still within BigQuery's 7, if you don't wait.
 > - Restoring over the live table is quicker, but takes the week's good changes away until they are loaded again.
 > - List what was fixed by hand in that week. No job will load it again.
 
@@ -131,4 +131,4 @@ When all is right again, write down what happened while people remember it. The 
 >
 > - The new check compares each day's revenue in `sales` with the shop's own figure. A volume check could not see amounts that are only a bit low.
 > - Ask "why?" more than once: why did no test see it, and why did it run a week?
-> - Write one when nothing was harmed, too. A near miss costs nothing to learn from.
+> - Write one when nothing was harmed, too. A near miss teaches the same, with nothing to repair.

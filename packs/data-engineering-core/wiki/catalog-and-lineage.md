@@ -76,10 +76,10 @@ A tool learns lineage from the code of a project, from what tasks report while t
 - **Code**: dbt draws its graph from `ref` and `source`. A table name typed into the SQL is missing from it.
 - **Tasks**: with OpenLineage, a job reports what it read and wrote. A job that reports nothing leaves no arrow.
 - **Queries**: a warehouse can record them, those typed by hand too.
-- **By hand**: declare what no tool sees, such as a dashboard. dbt calls it an **exposure**.
+- **By hand**: declare what your tools don't see. In dbt, a dashboard that reads your models is declared as an **exposure**.
 
 > **More detail.**
 >
 > - OpenLineage is an open standard for events about **jobs**, their **runs**, and the **datasets** they read and write.
-> - In Airflow, many operators send these events. A task that runs your own Python says little, unless it goes through a hook that reports.
+> - In Airflow every operator can send these events, but only some of them name the data that they read and wrote. A task that runs your own Python doesn't, unless it goes through a hook that reports.
 > - Unity Catalog records lineage, down to columns, of queries run on Databricks. BigQuery's lineage is kept 30 days. DataHub collects it through connectors, and can parse logs of queries.

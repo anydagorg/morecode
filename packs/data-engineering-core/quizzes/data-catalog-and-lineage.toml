@@ -7,7 +7,7 @@ choices = [
   { text = "How many rows each of them has" },
   { text = "What each is for, and who owns it", right = true },
   { text = "The types of the columns in each" },
-  { text = "Which of the two is queried first" },
+  { text = "Which of the two was made first" },
 ]
 why = "Rows and types don't say what a table is meant for. That is a business fact, which a person has written down, with an owner to ask."
 part = "catalog-and-lineage#what-an-entry-holds"

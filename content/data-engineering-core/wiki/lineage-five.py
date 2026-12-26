@@ -18,7 +18,7 @@ still(
     column(
         records(
             ["field", "entry"],
-            [["use it for", "reports"], ["not for", "sending mail"], ["one row", "a version of one"], ["owner", "data team"], ["loaded", "every night"]],
+            [["use it for", "reports"], ["not for", "sending mail"], ["one row", "a customer version"], ["owner", "data team"], ["loaded", "every night"]],
         ),
         title="Its catalog entry", note="The entry of `warehouse.customers`.",
     ),

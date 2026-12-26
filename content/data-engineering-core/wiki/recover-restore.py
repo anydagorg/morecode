@@ -35,4 +35,4 @@ show("**Stop** first: pause the job, and tell the readers which figures not to t
 show("**Restore** into a copy: `sales` as it was on the 8th, before the first bad run.", ["back"], "fixed", "a week wrong", "as on 8 March", bad="live", now=["copy", "back"], moves=[go("back", tag="8 March")])
 show("**Backfill**: the fixed job loads all that has arrived since then, from the raw orders.", ["in", "fill"], "fixed", "a week wrong", "up to 14 March", bad="live", now=["job", "fill"], filled={"copy": 1}, moves=[go("in", "fill", tag="7 days")])
 show(f"**Check** the copy against the shop: last week adds up to €{WEEK:,} in both.", ["cmp"], "fixed", "a week wrong", f"€{WEEK:,}", f"€{WEEK:,}", bad="live", done=["copy", "cmp"], filled={"copy": 1}, badges={"copy": ("equal", "done")})
-show("Then **swap** the copy in and start the nightly job again. Nobody saw a table half repaired.", ["in", "out", "swap"], "running", "right again", "swapped in", done=["live", "job", "swap"])
+show("Then **swap** the copy in, rebuild what is made from it, and start the job again.", ["in", "out", "swap"], "running", "right again", "swapped in", done=["live", "job", "swap"])
