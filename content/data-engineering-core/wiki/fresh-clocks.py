@@ -14,6 +14,7 @@ today, before = LOOK - LOADED, LOOK - LOADED + DAY
 evening, older = LOOK + DAY - LAST, LOOK + 2 * DAY - LAST
 assert [age(n) for n in (today, before, evening, older)] == ["4 h 50", "28 h 50", "11 h 20", "35 h 20"]
 LIMITS = 8 * 60, 14 * 60
+assert DAY + LOADED - LAST + DAY > 30 * 60  # the newest parcel just before the next load, for a check at any hour
 MORNINGS = [
     ("usual", "As usual", "a new file came", today, evening),
     ("none", "No file", "nothing was loaded", before, older),
@@ -33,6 +34,6 @@ for i, (id, name, note, load, event) in enumerate(MORNINGS):
         badges[f"{id}{kind}"] = ("fresh", "done") if minutes <= limit else ("old", "bad")
 
 still(
-    "The table of deliveries at 07:00 on three mornings: hours since the last load, and since the last parcel arrived.",
+    "At 07:00 on three mornings: hours since the last load (limit 8) and since the last parcel arrived (limit 14).",
     column(s.draw(badges=badges)),
 )

@@ -34,11 +34,11 @@ def show(say, time, copy, rows, ticks=0, watch="not there yet", **drawn):
     step(say, s.draw(values=values, badges=badges, hidden=sorted(hidden), **drawn))
 
 
-WAIT = ("waits", "waits", "waits")
+DONE = ("rows read", "rows loaded", "days built")
 NONE = ("0 new rows", "0 rows", "0 days")
 STOPPED = {"copy": ("stopped", "bad")}
-show("Thursday 19 November. The run has just read the **read copy**, which then stops following the shop.", "Thu 02:00", "to Thu 02:00", WAIT, bad="follow", badges={})
+show("Thursday 19 November. The run is done. Since 02:00 the **read copy** no longer follows the shop.", "Thu 02:40", "to Thu 02:00", DONE, 3, bad="follow")
 show("Friday's run asks for the orders since then. The copy has **none**, and that is no error.", "Fri 02:00", "to Thu 02:00", ("0 new rows", "waits", "waits"), 1, bad="follow", now="in", moves=[go("in", tag="0 rows")])
 show("Nothing to load, nothing to build. **Every task is green**, and the run is over after 4 minutes.", "Fri 02:04", "to Thu 02:00", NONE, 3, bad="follow", now="write")
-show("The report still ends on Wednesday. No task failed, so **nobody was told**.", "Fri 07:00", "to Thu 02:00", NONE, 3, bad=["follow", "table"])
+show("The table stops at Thursday 01:59, the report ends on Wednesday, and **nobody was told**.", "Fri 07:00", "to Thu 02:00", NONE, 3, bad=["follow", "table"])
 show(f"A monitor that looks at the **table** finds it: the newest order is {HOURS} hours old, and {LIMIT} is the limit.", "Fri 07:00", "to Thu 02:00", NONE, 3, watch=f"{HOURS} h, over {LIMIT}", bad=["follow", "table"], now=["watch", "ask"])

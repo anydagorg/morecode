@@ -35,14 +35,14 @@ why = "It takes more than 80 minutes after 11 nights, and passes 07:00 only afte
 part = "monitoring-and-freshness#a-run-that-gets-slower"
 
 [[questions]]
-question = "A team aims to have the report ready by 07:00 on 95 of 100 mornings. It has promised 08:00 on 98 of 100. The last 100: 93 by 07:00, and 99 by 08:00. What is true?"
+question = "A team aims to have the report ready by 07:00 on 95 of 100 mornings. It has promised 08:00 on 90 of 100. The last 100: 93 by 07:00, and 99 by 08:00. What is true?"
 choices = [
   { text = "Both the target and the promise are met" },
   { text = "The target is missed, and the promise is kept", right = true },
   { text = "The target is met, and the promise is broken" },
   { text = "Both are missed, as 7 mornings were late" },
 ]
-why = "93 is below the team's own 95, its SLO. 99 is above the promised 98, the SLA. That is what the tighter target is for: there is time to act before the promise breaks."
+why = "93 is below the team's own 95, its SLO. 99 is above the promised 90, the SLA. That is what the tighter target is for: there is time to act before the promise breaks."
 part = "monitoring-and-freshness#a-promise-and-a-tighter-target"
 
 [[questions]]

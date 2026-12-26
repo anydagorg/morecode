@@ -379,7 +379,7 @@ first reader. `quality-and-operations.md` introduces them. These numbers are ass
 |---|---|
 | Orders by weekday | Monday 40,000, Tuesday and Wednesday 44,000, Thursday 43,000, Friday 41,000, Saturday 36,000, Sunday 32,000: 280,000 a week, 40,000 a day on average |
 | The usual range | 10% either side of the weekday's number: a Monday has 36,000 to 44,000; one range for any day is 28,800 to 48,400 |
-| A morning | the run starts at 02:00 and is usually ready at 02:40, for €2; the team's target (SLO) is 07:00 on 95 of 100 mornings, the promise (SLA) 08:00 on 98 of 100; measured, 97 and 99 |
+| A morning | the run starts at 02:00 and is usually ready at 02:40, for €2; the team's target (SLO) is 07:00 on 95 of 100 mornings, the promise (SLA) 08:00 on 90 of 100; measured, 97 and 99 |
 | Orders 7101–7106 | six orders of Thursday 5 November 2026 with five faults: 7102 twice, 7103 missing, 7104 with −€16, 7105 from warehouse 7 (there are 1 and 2), 7106 two days late |
 | The day loaded twice | Tuesday 10 November, 44,000 orders and 88,000 rows, published at 07:40 on the 11th |
 | Orders without a country | a warning above 0, an error above 400: 3 on 11 November, 9,000 on the 12th |

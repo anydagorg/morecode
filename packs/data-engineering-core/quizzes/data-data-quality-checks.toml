@@ -15,7 +15,7 @@ part = "data-quality-checks#what-to-check"
 [[questions]]
 question = "At 02:25 a check finds every one of Tuesday's orders twice in the staging table. The table that reports read still ends on Monday. What should the readers see at 07:00?"
 choices = [
-  { text = "Tuesday with half of each figure, as every order is there twice" },
+  { text = "Monday's figures again, under Tuesday's date" },
   { text = "An empty report, so that nobody uses a wrong figure" },
   { text = "Tuesday as it was loaded, with a note about the fault" },
   { text = "The report up to Monday, with that date on it", right = true },
@@ -32,7 +32,7 @@ choices = [
   { text = "The 120 are deleted and the others are published" },
 ]
 why = "120 is more than 0 and not more than 400: a warning. The load goes on, and the warning is there so that someone finds the cause."
-part = "data-quality-checks#stop-or-warn-and-go-on"
+part = "data-quality-checks#does-the-load-stop"
 
 [[questions]]
 question = "25 of 40,000 orders came in with their total in cents. The other orders are right, and people need the report. What fits best?"

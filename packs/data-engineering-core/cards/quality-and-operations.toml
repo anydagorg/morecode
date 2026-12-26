@@ -52,7 +52,7 @@ answer = "Keep the run time of each night, and alert when it leaves its usual ra
 id = "data-fresh-promise"
 part = "monitoring-and-freshness"
 question = "What are SLI, SLO and SLA for a daily report?"
-answer = "The **SLI** is what you measure: the share of mornings on which the report was ready by a certain time. The **SLO** is your own target for it, such as 95 of 100 by 07:00. The **SLA** is a promise to the readers, such as 98 of 100 by 08:00, with a consequence if it is broken. The SLO is the tighter one, so you miss it first."
+answer = "The **SLI** is what you measure: the share of mornings on which the report was ready by a certain time. The **SLO** is your own target for it, such as 95 of 100 by 07:00. The **SLA** is a promise to the readers, such as 90 of 100 by 08:00, with a consequence if it is broken. The SLO is the tighter one, so you miss it first."
 
 [[cards]]
 id = "data-fresh-alert"

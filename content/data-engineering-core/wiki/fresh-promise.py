@@ -6,7 +6,8 @@ BY_SEVEN, BY_EIGHT, LATER = 97, 2, 1  # mornings: ready by 07:00, from then to 0
 MORNINGS = BY_SEVEN + BY_EIGHT + LATER
 assert MORNINGS == 100
 MEASURED = BY_SEVEN, BY_SEVEN + BY_EIGHT
-TARGET, PROMISE = 95, 98
+TARGET, PROMISE = 95, 90
+assert PROMISE <= TARGET  # tighter in time and in share, so the target is always missed first
 assert MEASURED == (97, 99) and MEASURED[0] >= TARGET and MEASURED[1] >= PROMISE
 
 s = scene(wide=(680, 252), narrow=(340, 330))

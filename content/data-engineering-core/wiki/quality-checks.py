@@ -11,7 +11,7 @@ ASKED = [
     ("unique", "Unique", "is each here once?", "no order id twice", "count each id", "7102", "two rows"),
     ("valid", "Valid", "can the value be true?", "total is not below €0", "look at each row", "7104", "−€16"),
     ("agree", "Consistent", "do the tables agree?", "from is a warehouse", "look it up", "7105", "from 7"),
-    ("fresh", "Fresh", "is it recent?", "newest one is today's", "look at the time", "none", "new orders came"),
+    ("fresh", "Fresh", "is it recent?", "newest under 8 h old", "look at the time", "none", "new orders came"),
 ]
 s = scene(wide=(680, 340), narrow=(340, 472))
 for i, (id, name, note, rule, _, found, _) in enumerate(ASKED):

@@ -29,7 +29,7 @@ def show(say, file, load, rest, **drawn):
 
 
 MISSING = ("missing", "bad")
-show("Friday 27 November, 02:00. The **courier's file** of Thursday's deliveries is not there.", MISSING, "waits for it", "waits", now="file")
+show("Friday 27 November, 02:10. The **courier's file** of Thursday's deliveries is not there.", MISSING, "waits for it", "waits", now="file")
 show("The load of `deliveries` fails. Two tables are built from it, and four reports read those.", MISSING, "failed", "not updated", bad=["file", "load"])
 show(f"When each of them sends an alert of its own, there are **{ALERTS}**. Which one do you read first?", MISSING, "failed", None, bad=["file", "load"], badges={id: ("alert", "bad") for id in ["load", *WAITING]})
 show("Group them by cause: **one** alert, for the file. It lists the six that wait for it.", MISSING, "failed", "in the alert", bad=["file", "load"], badges={"load": ("1 alert", "bad")})
