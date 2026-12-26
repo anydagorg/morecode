@@ -47,13 +47,13 @@ part = "partitions-and-shuffles#when-memory-runs-out"
 
 [[questions]]
 question = """
-What does the line with `Exchange` say in this plan?
+What does the line with `Exchange` say in this plan, here a little shortened?
 
 ```text
-HashAggregate(keys=[country], functions=[sum(quantity)])
+HashAggregate(sum(quantity))
 +- Exchange hashpartitioning(country, 200)
-   +- HashAggregate(keys=[country], functions=[partial_sum(quantity)])
-      +- FileScan parquet [country, quantity]
+   +- HashAggregate(partial_sum(quantity))
+      +- FileScan parquet
 ```
 """
 choices = [
