@@ -374,6 +374,7 @@ stay as they are above: its orders, its €1 million a day and its two warehouse
 | The late till | Ghent, till 2: Thursday's file comes on Saturday at 09:00; until then Thursday has €1,498,125 in place of €1,500,000 |
 | Places that hold stock | 403: 400 shops, 2 warehouses, and the road between them |
 | `stock_evenings`, a row for each product, place and evening | 2,015,000 an evening, 2.0 billion in 1,000 days, 4 columns, 64 GB raw; 200,000 differ from the evening before |
+| A day, for sales and stock in a shop | the shop's own time zone; for the web shop and both warehouses `Europe/Berlin`, as above |
 | `stock_moves`, a row for each movement | 500,000 a day: 300,000 lines in shops, 100,000 on the web, 25,000 transfer lines of 4 movements |
 | `stock_ranges`, a row for each change | for evenings older than 100 days: 0.4 billion rows with the 100 days |
 | Pads in Lisbon, Monday to Sunday | 31, 20, 12, 0, 0, 48, 43; 60 leave Berlin on Wednesday and arrive on Saturday (transfer T-212) |

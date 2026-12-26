@@ -56,7 +56,7 @@ The stock system has a table of movements, and one of what is there now. All num
 >
 > - A movement keeps the number of what caused it: a receipt, an order, a transfer, a count. That is how a change is explained later.
 > - Pieces in are positive and pieces out negative, so that a plain `SUM` works. The kind of movement is a dimension.
-> - The day of a movement is the day in its place. Lisbon's clock is an hour behind Berlin's, and each has its own midnight.
+> - The day of a movement is the day in its place. Lisbon's clock is an hour behind Berlin's, and each has its own midnight. The web shop ships from Berlin and Lyon, so its day is [Berlin's day](wiki:transforming-data#one-order-two-days), as in the lessons.
 
 ### A place for what is on the way
 
@@ -75,7 +75,7 @@ A transfer takes days. If it left Berlin and simply appeared in Lisbon later, Qu
 
 New movements come in every hour. Once a night, the last evening plus the day's movements makes the next evening. Every product in every place gets a row, moved or not.
 
-- **Built, not changed**: an evening is written as a whole, so a second run gives the same rows.
+- **Built, not changed**: an evening is written as a whole, so [a second run](wiki:idempotency-and-backfills) gives the same rows.
 - **In order**: Thursday needs a finished Wednesday.
 - **Now** is the last evening plus what has moved since. Sunday's 43 pads less 6 sold on Monday are 37.
 

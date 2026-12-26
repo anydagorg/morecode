@@ -75,7 +75,7 @@ The web shop has its own fact table, `sales`. The two share their dates, product
 
 ![In one night the tills' files are kept, their codes become keys, and Thursday is written as one piece](visuals/retail-night.json)
 
-Everything works on **one day at a time**. Loading a day replaces all of it, so a run that failed half-way, or ran twice, does no harm. The files stay as they came, and any day can be built from them again.
+Everything works on **one day at a time**. Loading a day replaces all of it, so a run that failed half-way, or [ran twice](wiki:idempotency-and-backfills), does no harm. The files stay as they came, and any day can be built from them again.
 
 - **Raw first**: a mistake in our code is repaired from the files.
 - **Codes to keys**: an unknown code gets the ["unknown" row](wiki:dimension-tables#a-row-for-unknown), and a line is never dropped.
@@ -85,7 +85,7 @@ Everything works on **one day at a time**. Loading a day replaces all of it, so 
 >
 > - Store `shop_sales` in one partition for each day. BigQuery can overwrite a single partition, and Delta Lake does it with `replaceWhere`. Readers see the old day or the new one, and nothing in between.
 > - Let the day of the partition come from the receipt, and keep the time of loading in a column of its own.
-> - Deleting the day and then inserting it, each in a transaction of its own, would leave the day empty if the run stops in between.
+> - Deleting the day and then inserting it, each in a transaction of its own, would leave the day empty if the run stops in between. See [Staging, then swap](wiki:loading-data#staging-then-swap).
 
 ## Quality and operations
 
@@ -143,7 +143,7 @@ A sale that didn't happen has no row. So keep a second table, `offers`: what was
 
 The receipt decides the day, not the arrival. A late file goes to the raw files of its own day, and that day is built again. No special code is needed, because it is the same job as every night.
 
-- **Which days?** Those that got a new file since the last run.
+- **Which days?** [Those that changed](wiki:transforming-data#rebuild-only-the-days-that-changed): they got a new file since the last run.
 - **Say it**: a number that people saw on Friday is different on Sunday.
 
 > **More detail.**
