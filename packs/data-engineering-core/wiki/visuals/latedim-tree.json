@@ -1,0 +1,7 @@
+{
+  "caption": "The bridge has a row for each category and each one under it, itself too: 8 rows for 4.",
+  "columns": [
+    {"title": "The category tree", "pictures": [{"kind": "graph", "nodes": [{"id": "Writing", "text": "Writing", "x": 1, "y": 0}, {"id": "Pens", "text": "Pens", "x": 0, "y": 1}, {"id": "Refills", "text": "Refills", "x": 2, "y": 1}, {"id": "Ink", "text": "Ink", "x": 2, "y": 2}], "edges": [{"from": "Writing", "to": "Pens"}, {"from": "Writing", "to": "Refills"}, {"from": "Refills", "to": "Ink"}], "marks": {"Writing": "now"}}], "note": "Products are in Pens and in Ink."},
+    {"title": "The bridge", "pictures": [{"kind": "records", "cols": ["above", "below", "steps"], "rows": [["Writing", "Writing", "0"], ["Writing", "Pens", "1"], ["Writing", "Refills", "1"], ["Writing", "Ink", "2"], ["Pens", "Pens", "0"], ["Refills", "Refills", "0"], ["Refills", "Ink", "1"], ["Ink", "Ink", "0"]], "marks": {"0": "now", "1": "now", "2": "now", "3": "now"}, "focus": 0}], "note": "Under Writing, order 1042 has €38: pens €30 and ink €8."}
+  ]
+}

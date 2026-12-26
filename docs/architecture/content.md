@@ -331,6 +331,17 @@ section teaches. `dimensional-modeling.md` introduces what is new:
 | Warehouses | 2, Berlin and Lyon: 10,000 rows of stock an evening, 10 million in 1,000 days |
 | `date` | 2024 to 2033, 3,653 rows; the fiscal year begins on 1 February |
 | Lune | a small shop Quillby buys; both use product code 1007 (keys 71 and 5001) |
+| A5 pad, product code 2004 | key 140, in Paper from 1 January 2024; key 5002, in Drawing from 1 December 2026. Valid-to is the first day a row no longer holds, 9999 for no end |
+| The pad's sales around the move | orders 1042 (2 November, €12) and 6101 (30 November, €6) take key 140, so November has €18; 6102 (1 December, €3) takes 5002 |
+| Spend and frequency bands | 4 × 3, a mini-dimension of 12 rows. As type 2, 2 million customers changing 4 times a year would be 8 million rows |
+| Customers | 7 Ben in France, 8 Ana in Germany, 9 Cleo in Italy; 10, new, for the help desk contact that matches nobody |
+| Sales and tickets together | 4 sales (€58) and 3 tickets: Germany €50 and 2, France €8 and 0, Italy €0 and 1. Ana's 3 sales joined to Ana's 2 tickets are 6 rows and €100 |
+| Bus matrix | sales, stock, purchases and tickets: 4 use the date, 3 the product, 2 the customer |
+| Ben's account | private (key 7), a teacher's (key 21) from 5 November 2026; a school fair's sale of 3 November arrives on the 6th and takes key 7 |
+| Mia | customer no. 931, order 8002, in France; loaded first as a placeholder, key 22 |
+| Gold ink's supplier | Marsh (key 92; key 5003 from 1 November, a new category). Learned on 10 November: Reed from 1 October, so key 5004 until 1 November. A sale of 12 October moves from 92 to 5004, one of 20 September stays |
+| School order 8003 | €120, 40 notebooks for classes 4A (30, weight 0.75, €90) and 4B (10, 0.25, €30) |
+| Category tree | Writing above Pens and Refills, Refills above Ink: a bridge of 8 rows; order 1042 has €38 under Writing |
 
 **Pipelines goes on with Quillby**, and with the `orders` table of the shop's own database.
 `pipelines.md` introduces it. These numbers are assumptions too:
