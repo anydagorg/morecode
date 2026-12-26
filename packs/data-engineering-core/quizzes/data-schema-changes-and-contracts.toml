@@ -1,0 +1,57 @@
+title = "Schema changes and data contracts"
+topic = "Pipelines"
+
+[[questions]]
+question = "The shop's team makes four changes. Which one raises no error, whether the pipeline names its columns or takes them all?"
+choices = [
+  { text = "`voucher` is renamed to `voucher_code`" },
+  { text = "`total` now includes delivery", right = true },
+  { text = "`order_id` changes from `5101` to `A-5101`" },
+  { text = "The column `status` is removed" },
+]
+why = "Its name and type stay the same, so every query still runs. The sums are higher, and nothing says why."
+part = "schema-changes-and-contracts#kinds-of-change"
+
+[[questions]]
+question = "The shop adds a column `gift_note` to `orders`. The pipeline's copy names each column it takes. What happens tonight?"
+choices = [
+  { text = "The copy fails until it lists the new column" },
+  { text = "The copy goes on as before, without the new column", right = true },
+  { text = "The new column appears in the warehouse by itself" },
+  { text = "The notes end up in the column that was last" },
+]
+why = "A query that names its columns gets those and no others. The new one is passed over until somebody asks for it."
+part = "schema-changes-and-contracts#kinds-of-change"
+
+[[questions]]
+question = "The shop replaces `status` by `state`. It has added `state`, writes both and has filled in the old rows. What comes next?"
+choices = [
+  { text = "Drop `status`, as `state` now holds every value" },
+  { text = "Stop writing `status`, and see what breaks" },
+  { text = "Move each reader of `status` to `state`", right = true },
+  { text = "Rename `status` to `status_old`" },
+]
+why = "Readers move while both columns are written, so none is ever left without its values. Only then is the old one stopped and dropped."
+part = "schema-changes-and-contracts#rename-without-breaking-anyone"
+
+[[questions]]
+question = "Six models read the copy of `orders` through the view `clean_orders`. The shop renames `total` to `goods_total`. What do you change?"
+choices = [
+  { text = "The view, so that it still gives `total`", right = true },
+  { text = "All six models, so that each reads `goods_total`" },
+  { text = "Nothing, as a view finds the new name by itself" },
+  { text = "The six dashboards that show the figures" },
+]
+why = "Only the view knows the names that the source uses. The models go on reading `total` from it. Older rows still have `total`, so it takes whichever is filled."
+part = "schema-changes-and-contracts#one-layer-that-takes-the-blow"
+
+[[questions]]
+question = "A check in the shop's code compares each change with the contract's names and types. Which change passes it and can still make a report wrong?"
+choices = [
+  { text = "Dropping `total`" },
+  { text = "Renaming `total` to `goods_total`" },
+  { text = "Writing `total` in cents, same type", right = true },
+  { text = "Turning `total` from a number into text" },
+]
+why = "The check sees the same name and type. Only the meaning changed, and every amount is now a hundred times too large."
+part = "schema-changes-and-contracts#check-before-it-ships"

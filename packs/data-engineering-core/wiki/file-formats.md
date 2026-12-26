@@ -88,7 +88,7 @@ Writers and readers are rarely upgraded on the same day, and old files stay. So 
 
 ## Safe and breaking changes
 
-![Adding or dropping a field with a default works both ways. Renaming or retyping a field does not](visuals/format-changes.json)
+![Adding or dropping a field with a default works both ways. Renaming a required field or retyping one does not](visuals/format-changes.json)
 
 Before changing a schema, ask who still reads the old shape, and which old data is still around. A field with a default can come and go. A new name or type can break a reader.
 
@@ -102,4 +102,4 @@ Before changing a schema, ask who still reads the old shape, and which old data 
 > - An **alias** tells an Avro reader the field's old name. A library may support aliases or not, so check yours.
 > - Avro reads an `int` as a `long`, `float` or `double`, and never the other way round.
 > - A [table format](wiki:warehouse-lake-lakehouse) such as Apache Iceberg gives each column a number, so that a renamed column keeps its values.
-> - How teams agree on such changes belongs to [Pipelines](wiki:pipelines).
+> - How teams agree on such changes: see [schema changes and data contracts](wiki:schema-changes-and-contracts).
