@@ -21,7 +21,7 @@ A fact that arrives late is not a new event. Give it the keys of the versions th
 > **More detail.**
 >
 > - If Finance has closed that month, keep two date keys: the day it happened and the day it was booked.
-> - A load that only rewrites today would miss it. Summaries of the old day have to be built again.
+> - A load that only rewrites today would miss it. Summaries of the old day have to be built again, with a [backfill](wiki:idempotency-and-backfills).
 > - Events that come late in a stream are another matter: see [Event time, windows and late data](wiki:event-time-and-windows).
 
 ## A sale before its customer
