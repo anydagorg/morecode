@@ -30,6 +30,6 @@ step(
     s.draw(values=values, hidden="read", open=FIRST, now="driver", badges=NOTED | {"driver": "DE, 3 columns", "disk": "0 GB read"}),
 )
 step(
-    "The job runs, and reads **2.4 GB in place of 16**. Line by line, it could not have known.",
+    "From a Parquet table the job reads **2.4 GB of 16**: it knew all the lines beforehand.",
     s.draw(values=values, now="read", done=["l3"], badges=NOTED | {"l3": ("answered", "done"), "driver": "DE, 3 columns", "disk": ("2.4 GB read", "done")}, moves=[go("read", tag="3 columns", ms=1800)]),
 )

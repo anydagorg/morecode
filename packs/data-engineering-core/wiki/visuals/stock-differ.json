@@ -4,7 +4,7 @@
     {"say": "Friday, 08:00. A late movement arrives, of **Thursday, 23:50**: 20 bottles had gone out.", "picture": {"kind": "records", "cols": ["blue ink", "moves", "snapshot", "shelf"], "rows": [["Thu 12", "500", "520", "—"], ["Mon 16", "…", "…", "…"]], "marks": {"0": "now"}}},
     {"say": "Thursday's movements now make 500. So **Thursday is built again**, as would be any evening after it.", "picture": {"kind": "records", "cols": ["blue ink", "moves", "snapshot", "shelf"], "rows": [["Thu 12", "500", "500", "—"], ["Mon 16", "…", "…", "…"]], "marks": {"0": "done"}}},
     {"say": "Monday evening, somebody counts the shelf: **457 bottles**. After the night's run both tables say 460.", "picture": {"kind": "records", "cols": ["blue ink", "moves", "snapshot", "shelf"], "rows": [["Thu 12", "500", "500", "—"], ["Mon 16", "460", "460", "457"]], "marks": {"1": "now"}}},
-    {"say": "No movement explains it, so 3 are lost. The count becomes **a movement: −3 on Monday**.", "picture": {"kind": "records", "cols": ["blue ink", "moves", "snapshot", "shelf"], "rows": [["Thu 12", "500", "500", "—"], ["Mon 16", "457", "460", "457"]], "marks": {"1": "now"}}},
+    {"say": "No movement explains it, so 3 are lost. The stock system books **a movement: −3 on Monday**.", "picture": {"kind": "records", "cols": ["blue ink", "moves", "snapshot", "shelf"], "rows": [["Thu 12", "500", "500", "—"], ["Mon 16", "457", "460", "457"]], "marks": {"1": "now"}}},
     {"say": "**Monday is built again**: 457. Nobody edits a snapshot, so movements explain every number.", "picture": {"kind": "records", "cols": ["blue ink", "moves", "snapshot", "shelf"], "rows": [["Thu 12", "500", "500", "—"], ["Mon 16", "457", "457", "457"]], "marks": {"0": "done", "1": "done"}}}
   ]
 }

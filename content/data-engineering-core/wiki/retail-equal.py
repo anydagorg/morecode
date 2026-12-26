@@ -12,7 +12,7 @@ def table(lines, summary, **marks):
     return records(["day", "lines", "summary"], rows, **marks)
 
 
-step("On Sunday morning three days are loaded. Before Ghent's file, **both tables agree** on each of them.", table([short, FRI, SAT], [short, FRI, SAT], done=[0, 1, 2]))
+step("Three loaded days, as they were before Ghent's file came. **Both tables agree** on each of them.", table([short, FRI, SAT], [short, FRI, SAT], done=[0, 1, 2]))
 step("Now the late file goes into the lines only. **Thursday has two totals**, €1,875 apart.", table([THU, FRI, SAT], [short, FRI, SAT], now=0))
 step("So whatever rewrites a day of lines **builds that day's summaries too**, from the new lines.", table([THU, FRI, SAT], [THU, FRI, SAT], now=0))
 step("A check compares the two for **each day**, every night. A day that differs is built again.", table([THU, FRI, SAT], [THU, FRI, SAT], done=[0, 1, 2]))

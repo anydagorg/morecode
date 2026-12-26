@@ -21,17 +21,17 @@ choices = [
   { text = "It is true if the program calls `cache()` after the filter" },
 ]
 why = "Spark writes shuffle files to the local disks of the machines, as MapReduce does. What it leaves out is the trip through HDFS between two jobs, as it runs the whole question as one job."
-part = "mapreduce-to-spark#memory-between-the-steps"
+part = "mapreduce-to-spark#one-job-in-place-of-two"
 
 [[questions]]
-question = "A program reads a table (line 1), filters it (line 2), groups it with a sum (line 3) and calls `collect()` (line 4). A row in the table has text where the sum needs a number, and Spark is set to stop at that. On which line does the program fail?"
+question = "A program reads a table (line 1), filters it (line 2), adds a column of revenue ÷ quantity (line 3) and calls `collect()` (line 4). One row has a quantity of 0, and Spark is set to stop at a division by zero. On which line does the program fail?"
 choices = [
   { text = "Line 1, as Spark checks all rows when it reads" },
   { text = "Line 2, as the filter is the first to look at rows" },
-  { text = "Line 3, as the sum is the step that needs the number" },
+  { text = "Line 3, as that is the line that divides" },
   { text = "Line 4, as no row is worked on before that", right = true },
 ]
-why = "The first three lines only add steps to a plan. `collect()` is the action that starts the job, so only then does Spark meet the bad row. The error shows up at line 4, although its cause is the sum of line 3."
+why = "The first three lines only add steps to a plan. `collect()` is the action that starts the job, so only then does Spark divide and meet the bad row. The error shows up at line 4, although its cause is line 3."
 part = "mapreduce-to-spark#nothing-runs-until-an-action"
 
 [[questions]]
@@ -46,7 +46,7 @@ why = "After a shuffle, a task may need rows from every task of the stage before
 part = "mapreduce-to-spark#driver-executors-stages-and-tasks"
 
 [[questions]]
-question = "20 machines share a stage of 10,000 tasks evenly. When 4,000 are done, one machine dies, with its disk. How many finished tasks have to run again, if the source files are still there?"
+question = "20 machines share the first of two stages, 10,000 tasks, evenly. When 4,000 are done, one machine dies, with its disk. How many finished tasks have to run again, if the source files are still there?"
 choices = [
   { text = "None, as finished results are kept in three copies" },
   { text = "All 4,000, as the stage starts again" },

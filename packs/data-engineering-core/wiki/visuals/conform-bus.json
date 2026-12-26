@@ -1,0 +1,7 @@
+{
+  "caption": "A bus matrix: processes down, dimensions across. A column with two ticks or more must be shared.",
+  "columns": [
+    {"title": "Processes and dimensions", "pictures": [{"kind": "records", "cols": ["process", "date", "product", "customer"], "rows": [["sales", "✓", "✓", "✓"], ["stock", "✓", "✓", "–"], ["purchases", "✓", "✓", "–"], ["tickets", "✓", "–", "✓"]], "marks": {"0": "now"}}], "note": "Quillby begins with sales, which needs all three."},
+    {"title": "Where to take care", "pictures": [{"kind": "records", "cols": ["dimension", "used by"], "rows": [["date", "4 of 4"], ["product", "3 of 4"], ["customer", "2 of 4"]], "focus": 1}], "note": "The more processes use it, the more reports depend on it."}
+  ]
+}

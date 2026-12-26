@@ -1,0 +1,57 @@
+title = "Conformed dimensions"
+topic = "Data modeling"
+
+[[questions]]
+question = "The sales dashboard shows 900 customers in March, and the support dashboard 1,400. Both queries are right about their own data. What needs settling first?"
+choices = [
+  { text = "Which of the two dashboards reads the newer data" },
+  { text = "Whether both queries should run at the same hour" },
+  { text = "What each of the two counts as a customer", right = true },
+  { text = "Which team's database is larger and more complete" },
+]
+why = "One may count buyers and the other everyone who wrote in. Until the word means one thing, or gets two names, the two numbers can't be compared."
+part = "conformed-dimensions#two-teams-two-meanings"
+
+[[questions]]
+question = "For one customer, `sales` has 4 rows and `returns` has 3. A query joins the two fact tables on the customer key and sums the sales revenue. What comes out for this customer?"
+choices = [
+  { text = "12 rows, with each sale counted 3 times", right = true },
+  { text = "7 rows, with each sale counted once" },
+  { text = "4 rows, with each sale counted once" },
+  { text = "12 rows, with each sale counted 4 times" },
+]
+why = "Each of the 4 sales meets each of the 3 returns: 12 rows. Every sale is there 3 times, once for each return, so the revenue comes out 3 times too high."
+part = "conformed-dimensions#dont-join-fact-tables-directly"
+
+[[questions]]
+question = "A report needs revenue and tickets by country. They are in two fact tables that share the `customer` dimension. Which query gives right numbers?"
+choices = [
+  { text = "Join the two fact tables on the customer key, then group by country" },
+  { text = "Join them on the customer key, and sum `DISTINCT` revenue by country" },
+  { text = "Group each fact table by country, then full outer join the results", right = true },
+  { text = "Group each fact table by country, then inner join the results" },
+]
+why = "Grouping first leaves one row for each country on each side, so nothing multiplies. An inner join would drop a country with sales and no tickets, or with tickets and no sales."
+part = "conformed-dimensions#drilling-across"
+
+[[questions]]
+question = "In a company's bus matrix, `product` is ticked for four processes and `packaging` for one. What does that tell you?"
+choices = [
+  { text = "`packaging` should be split into one table for each process" },
+  { text = "`product` has to mean the same in four places, so agree it early", right = true },
+  { text = "The process that uses `packaging` needs no dimensions of its own" },
+  { text = "`product`'s columns should be copied into all four fact tables" },
+]
+why = "A column with several ticks is a dimension that several fact tables share. Its keys and words have to be the same in all of them, or their reports can't be combined."
+part = "conformed-dimensions#the-bus-matrix"
+
+[[questions]]
+question = "A record in the shop and a record in the help desk have the same common first and last name and the same city, and nothing else to link them. What should the pipeline do?"
+choices = [
+  { text = "Merge them, as both the name and the city match exactly" },
+  { text = "Delete the help desk's record, as the shop has the customer" },
+  { text = "Merge them, and keep whichever address is the newer one" },
+  { text = "Keep them apart until something surer links the two", right = true },
+]
+why = "Two people can easily share a common name and a city. A wrong merge mixes their data, which is worse than counting one person twice for a while."
+part = "conformed-dimensions#matching-one-customer-in-two-systems"

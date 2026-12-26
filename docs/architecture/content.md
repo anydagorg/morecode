@@ -326,6 +326,17 @@ section teaches. `dimensional-modeling.md` introduces what is new:
 | Warehouses | 2, Berlin and Lyon: 10,000 rows of stock an evening, 10 million in 1,000 days |
 | `date` | 2024 to 2033, 3,653 rows; the fiscal year begins on 1 February |
 | Lune | a small shop Quillby buys; both use product code 1007 (keys 71 and 5001) |
+| A5 pad, product code 2004 | key 140, in Paper from 1 January 2024; key 5002, in Drawing from 1 December 2026. Valid-to is the first day a row no longer holds, 9999 for no end |
+| The pad's sales around the move | orders 1042 (2 November, €12) and 6101 (30 November, €6) take key 140, so November has €18; 6102 (1 December, €3) takes 5002 |
+| Spend and frequency bands | 4 × 3, a mini-dimension of 12 rows. As type 2, 2 million customers changing 4 times a year would be 8 million rows |
+| Customers | 7 Ben in France, 8 Ana in Germany, 9 Cleo in Italy; 10, new, for the help desk contact that matches nobody |
+| Sales and tickets together | 4 sales (€58) and 3 tickets: Germany €50 and 2, France €8 and 0, Italy €0 and 1. Ana's 3 sales joined to Ana's 2 tickets are 6 rows and €100 |
+| Bus matrix | sales, stock, purchases and tickets: 4 use the date, 3 the product, 2 the customer |
+| Ben's account | private (key 7), a teacher's (key 21) from 5 November 2026; a school fair's sale of 3 November arrives on the 6th and takes key 7 |
+| Mia | customer no. 931, order 8002, in France; loaded first as a placeholder, key 22 |
+| Gold ink's supplier | Marsh (key 92; key 5003 from 1 November, a new category). Learned on 10 November: Reed from 1 October, so key 5004 until 1 November. A sale of 12 October moves from 92 to 5004, one of 20 September stays |
+| School order 8003 | €120, 40 notebooks for classes 4A (30, weight 0.75, €90) and 4B (10, 0.25, €30) |
+| Category tree | Writing above Pens and Refills, Refills above Ink: a bridge of 8 rows; order 1042 has €38 under Writing |
 
 **Pipelines goes on with Quillby**, and with the `orders` table of the shop's own database.
 `pipelines.md` introduces it. These numbers are assumptions too:
@@ -380,6 +391,23 @@ introduces them; the later lessons add its orders. These numbers are assumptions
 | The pen put in a basket | 40 an hour, 960 a day, 7,680 from Sunday 1 to Sunday 8 November |
 | A replay | 7 days of clicks, 60.48 million, read at 2,100 a second while 100 come in: 8.4 hours |
 | Machine hours a day | a nightly job 10 × 1 h = 10, one that always runs 2 × 24 h = 48 |
+
+**Quality and operations goes on with Quillby**, and with the hours between its nightly run and the
+first reader. `quality-and-operations.md` introduces them. These numbers are assumptions too:
+
+| What | How much |
+|---|---|
+| Orders by weekday | Monday 40,000, Tuesday and Wednesday 44,000, Thursday 43,000, Friday 41,000, Saturday 36,000, Sunday 32,000: 280,000 a week, 40,000 a day on average |
+| The usual range | 10% either side of the weekday's number: a Monday has 36,000 to 44,000; one range for any day is 28,800 to 48,400 |
+| A morning | the run starts at 02:00 and is usually ready at 02:40, for €2; the team's target (SLO) is 07:00 on 95 of 100 mornings, the promise (SLA) 08:00 on 90 of 100; measured, 97 and 99 |
+| Orders 7101–7106 | six orders of Thursday 5 November 2026 with five faults: 7102 twice, 7103 missing, 7104 with −€16, 7105 from warehouse 7 (there are 1 and 2), 7106 two days late |
+| The day loaded twice | Tuesday 10 November, 44,000 orders and 88,000 rows, published at 07:40 on the 11th |
+| Orders without a country | a warning above 0, an error above 400: 3 on 11 November, 9,000 on the 12th |
+| Totals in cents | 25 orders of Monday 16 November, order 7203 one of them (€24) |
+| The file that wasn't loaded | 1 of 5 for Monday 9 November: 32,000 orders, then 40,000 |
+| The read copy | stops on Thursday 19 November at 02:00; on Friday at 07:00 the newest order is 29 hours old, and 8 is the limit |
+| The courier | its last parcel of a day arrives at 19:40, its file is loaded at 02:10; Thursday 26 November's file is missing on the 27th, with 2 tables and 4 reports waiting |
+| The slow step | from 7 December, 4 minutes more every night: 84 minutes on 18 December, past 07:00 on 11 February 2027 and past 08:00 on the 26th |
 
 **Case studies go on with Quillby**, which gets 400 shops beside its web shop. The web shop's numbers
 stay as they are above: its orders, its €1 million a day and its two warehouses.
