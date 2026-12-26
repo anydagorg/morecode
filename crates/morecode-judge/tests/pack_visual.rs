@@ -528,7 +528,9 @@ fn what_is_wrong_with_a_matrix_is_said() {
             m["grids"].as_array_mut().unwrap().push(one);
             m["signs"] = json!(["÷"]);
         }),
-        [format!("{at}the sign `÷` is none of `×`, `=`, `→`, `+`")]
+        [format!(
+            "{at}the sign `÷` is none of `×`, `∗`, `=`, `→`, `+`"
+        )]
     );
     assert_eq!(
         matrix(|m| m["grids"] = json!([])),

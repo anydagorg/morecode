@@ -9,8 +9,7 @@ ONE_HOT = [[0, 1, 0]]
 row = [[sum(hot * TABLE[k][j] for k, hot in enumerate(ONE_HOT[0])) for j in range(3)]]
 
 still(
-    "A word as a row with a single 1, times the table, is that word's own row of the table. "
-    "Negative numbers are the paler half of the key.",
+    "A word as a row with a single 1, times the table, is that word's own row of the table.",
     column(
         matrix(
             grid(ONE_HOT, "word", cols=WORDS, scale=(0, 1)),

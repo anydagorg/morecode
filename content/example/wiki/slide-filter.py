@@ -2,9 +2,9 @@
 
 from visuals import grid, matrix, play, show
 
-# A bright bar two pixels wide, in a dark image.
+# A bar of 9s two pixels wide, in an image of 0s.
 IMAGE = [[0, 0, 9, 9, 0, 0] for _ in range(6)]
-# Positive on the left, negative on the right: it reads where the picture gets darker.
+# Positive on the left, negative on the right: it finds where the numbers rise or fall.
 FILTER = [[1, 0, -1] for _ in range(3)]
 # The numbers it can write run from -27 to 27, so every step shades them the same way.
 MOST = 27
@@ -16,7 +16,7 @@ def picture(image, kernel, out, at):
         grid(image, "image", window=window, scale=(0, 9)),
         grid(kernel, "filter", scale=(-1, 1), key=True),
         grid(out, "output", scale=(-MOST, MOST), now=at, key=True),
-        signs="×=",
+        signs="∗=",
     )
 
 
@@ -46,7 +46,7 @@ def slide(image, kernel):
 
 result = play(slide, IMAGE, FILTER)
 show(
-    "Where the image turns from dark to bright the output is **-27**, where it turns back it is "
-    "**27**, and over flat parts it is 0.",
+    "Where the image goes from 0 to 9 the output is **-27**, and where it goes back to 0 it is "
+    "**27**: the filter finds edges.",
     picture(IMAGE, FILTER, result, None),
 )

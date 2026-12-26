@@ -4146,7 +4146,7 @@
             "items": {
               "type": "string"
             },
-            "description": "One fewer than the grids: `×`, `=`, `→` or `+`."
+            "description": "One fewer than the grids: `×`, `∗`, `=`, `→` or `+`."
           }
         }
       },

@@ -410,7 +410,9 @@ const matrices = fc
       return fc.record({
         kind: fc.constant("matrix"),
         grids: fc.tuple(...grids),
-        signs: fc.constant(fixed.slice(1).map((_, i) => ["×", "=", "→", "+"][i % 4] as string)),
+        signs: fc.constant(
+          fixed.slice(1).map((_, i) => ["×", "∗", "=", "→", "+"][i % 5] as string),
+        ),
       });
     }),
   );

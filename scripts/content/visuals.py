@@ -1024,7 +1024,7 @@ def _clipped(spots, across, up) -> list[list]:
 
 # A matrix: grids of numbers shaded by them. `matrix` puts what `grid` gives side by side.
 
-_SIGNS = {"×": "×", "x": "×", "*": "×", "=": "=", "→": "→", "->": "→", "+": "+"}
+_SIGNS = {"×": "×", "x": "×", "∗": "∗", "*": "∗", "=": "=", "→": "→", "->": "→", "+": "+"}
 
 
 def _written(value, digits) -> str:
@@ -1134,13 +1134,14 @@ def grid(
 
 def matrix(*grids, signs=()) -> dict:
     """One to three `grid(…)` side by side, with a sign between each two: `signs` is "×=" or
-    ("×", "="), from `×`, `=`, `→` and `+` (`x` and `*` are `×`, `->` is `→`). The grids stay the
+    ("×", "="), from `×`, `∗` (a filter that slides over an image, which is
+    no product of matrices), `=`, `→` and `+` (`x` is `×`, `*` is `∗`, `->` is `→`). The grids stay the
     same size from step to step, as do their titles and names; a window slides from one step to the
     next."""
     found = []
     for sign in [signs] if isinstance(signs, str) and signs in _SIGNS else signs:
         if sign not in _SIGNS:
-            raise VisualError(f"matrix: the sign {sign!r} is none of × = → +")
+            raise VisualError(f"matrix: the sign {sign!r} is none of × ∗ = → +")
         found.append(_SIGNS[sign])
     if len(found) != len(grids) - 1:
         raise VisualError(f"matrix: {len(grids)} grids need {len(grids) - 1} signs, not {len(found)}")

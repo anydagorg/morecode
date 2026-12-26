@@ -1506,7 +1506,7 @@ confusion matrix. `table` writes numbers but has no shade, no window and room fo
 | Key | What |
 |---|---|
 | `grids` | 1 to 3, drawn side by side where the page has room for what is written in them, and one under the other where it has not |
-| `signs` | one fewer than the grids, between each two: `×`, `=`, `→` or `+` |
+| `signs` | one fewer than the grids, between each two: `×` for a product, `∗` for a filter that slides over an image, `=`, `→` or `+` |
 
 A grid has:
 
@@ -1521,10 +1521,11 @@ A grid has:
 
 **A shade is where its number is between the two ends of the grid's scale**: paper for the least,
 ink for the most, so a weight between 0 and 1 is shaded as it is, and **a negative number is in the
-paler half**. When a filter's numbers go from -1 to 1 the scale is -1 to 1, 0 is the middle shade, and
+half nearer to paper**. When a filter's numbers go from -1 to 1 the scale is -1 to 1, 0 is the middle shade, and
 -1 is paper: so write the number in the cell (`text`, up to 6 characters, with a real minus sign;
 the helper does by default), and give the grid a `key` that says what the ends are. A caption
-never leans on the shade alone for a value it talks about. A hidden cell (`null`) is hatched with a dashed edge, and is neither paper nor
+never leans on the shade alone for a value it talks about, and never says dark, bright or pale: paper
+and ink change places in a dark theme. A hidden cell (`null`) is hatched with a dashed edge, and is neither paper nor
 a zero: a mask hides the words that come later, and an output not yet written is hidden until its
 step. A number is written in ink on the light half and in paper on the dark half, with a halo of
 the other, so that it reads on every shade in both themes. The scale of a grid stays the same from
@@ -1634,14 +1635,14 @@ cargo run -p morecode -- pack check <the pack's directory>
   `fit-gaps`, `bowl`, `two-sides` and `k-means` fit a line by gradient descent, walk down its
   cost, train a logistic regression and a tree, and run k-means.
 - **A matrix** is `matrix(grid(image, "image", window=(i, j, 3, 3)), grid(kernel, "filter", key=True),
-  grid(out, "output", now=(i, j)), signs="×=")`. `grid` takes the rows of numbers (a `None` is a
+  grid(out, "output", now=(i, j)), signs="∗=")`. `grid` takes the rows of numbers (a `None` is a
   hidden cell, and so is what `hide=lambda i, j: j > i` says), shades each by where it is on `scale`
   and writes it (`numbers=False` writes none, `digits=2` rounds). Without a `scale` it is 0 to 1 when
   all the numbers are, minus their largest to plus it when one is negative, and 0 to the largest
   otherwise; **give a grid the same `scale` in every step**, worked out from the numbers it will have
   at its end. `rows=` and `cols=` name them, `key=True` writes the two ends of the scale under it,
   and `now`, `open`, `done` and `bad` mark a `(row, column)` or a list of them. `signs` is `"×="` or
-  `("×", "=")`. The example's `slide-filter`, `attention` and `look-up` slide a filter over an
+  `("×", "=")`, with `∗` for a filter. The example's `slide-filter`, `attention` and `look-up` slide a filter over an
   image, show the weights of six words with a mask, and pick a row of a table with a one-hot row.
 - **A hash ring** is `ring((1, 0), (2, 25))`, each server with its place. `.owner(key)` is the server
   a key belongs to, so a caption need not guess it, and `.draw(keys=…, arcs=…)` is the picture.

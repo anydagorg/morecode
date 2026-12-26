@@ -460,7 +460,7 @@ class Systems(unittest.TestCase):
             ],
         )
         self.assertEqual(weights["key"], {"low": "0", "high": "1"})
-        # A negative number is in the paler half: the scale is minus the largest to plus it.
+        # A negative number is in the half nearer to paper: the scale is minus the largest to plus it.
         filter_ = visuals.grid([[1, 0, -1]], key=True)
         self.assertEqual([c["shade"] for c in filter_["cells"][0]], [1, 0.5, 0])
         self.assertEqual([c["text"] for c in filter_["cells"][0]], ["1", "0", "−1"])

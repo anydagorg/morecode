@@ -12,8 +12,8 @@ use super::visual::{Found, Mark};
 const GRIDS: RangeInclusive<usize> = 1..=3;
 const ROWS: RangeInclusive<usize> = 1..=12;
 const COLS: RangeInclusive<usize> = 1..=12;
-/// The signs a grid may be followed by: times, equals, then, plus.
-const SIGNS: [&str; 4] = ["×", "=", "→", "+"];
+/// The signs a grid may be followed by: times, a filter that slides over it, equals, then, plus.
+const SIGNS: [&str; 5] = ["×", "∗", "=", "→", "+"];
 const TITLE: usize = 16;
 /// The name of a row or a column.
 const NAME: usize = 8;
@@ -47,7 +47,7 @@ const HIGHEST: f64 = 720.0;
 #[serde(deny_unknown_fields)]
 pub struct MatrixPicture {
     pub grids: Vec<MatrixGrid>,
-    /// Between the grids, so one fewer than they are: `×`, `=`, `→` or `+`.
+    /// Between the grids, so one fewer than they are: `×`, `∗`, `=`, `→` or `+`.
     #[serde(default)]
     pub signs: Vec<String>,
 }

@@ -6,7 +6,7 @@
  * one step to the next (scene.css); with reduced motion it is just there.
  *
  * A shade is where the number is between the ends of the grid's scale, so a negative number is in
- * the paler half and 0 is the middle shade of a scale that is symmetric; the number is written in
+ * the half nearer to paper, and 0 is the middle shade of a scale that is symmetric; the number is written in
  * the cell, and a key under the grid says what its ends are. `pack/matrix.rs` measures the drawing
  * on a narrow page, and has to agree with the sizes here.
  */

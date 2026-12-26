@@ -451,7 +451,7 @@ struct PlotArea {
 #[derive(Serialize, ToSchema)]
 struct MatrixPicture {
     grids: Vec<MatrixGrid>,
-    /// One fewer than the grids: `×`, `=`, `→` or `+`.
+    /// One fewer than the grids: `×`, `∗`, `=`, `→` or `+`.
     signs: Vec<String>,
 }
 
