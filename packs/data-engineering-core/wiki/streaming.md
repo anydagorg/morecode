@@ -38,3 +38,6 @@ These lessons go on with **Quillby**, the [made-up shop of Foundations](wiki:dat
 
 - [Logs and Kafka](wiki:logs-and-kafka): a list that keeps every event, and how many readers share it.
 - [Event time, windows and late data](wiki:event-time-and-windows): which minute a click belongs to, and when a count of it is finished.
+- [Delivery guarantees](wiki:delivery-guarantees): what a crash does to an event, and what "exactly once" covers.
+- [State and stream joins](wiki:state-and-stream-joins): what a stream job remembers, and how it matches events.
+- [Lambda vs Kappa](wiki:lambda-vs-kappa): one code path or two, and how fresh an answer has to be.
