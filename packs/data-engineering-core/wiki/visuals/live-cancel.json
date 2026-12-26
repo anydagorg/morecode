@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"say": "Order 9204 is placed at 20:12, for **€60**. With it the minute 20:12 has 50 orders and €1,250.", "picture": {"kind": "records", "cols": ["at", "knew", "event", "20:12 has"], "rows": [["20:12", "—", "€60", "50, €1,250"], ["…", "…", "…", "…"], ["…", "…", "…", "…"]], "marks": {"0": "now"}}},
+    {"say": "At 20:31 a notebook is taken out. The event says **€45**, and not what the order was worth before.", "picture": {"kind": "records", "cols": ["at", "knew", "event", "20:12 has"], "rows": [["20:12", "—", "€60", "50, €1,250"], ["20:31", "€60", "€45", "…"], ["…", "…", "…", "…"]], "marks": {"1": "now"}}},
+    {"say": "The job **remembers the €60**. So it takes €15 off, from the minute in which the order was placed.", "picture": {"kind": "records", "cols": ["at", "knew", "event", "20:12 has"], "rows": [["20:12", "—", "€60", "50, €1,250"], ["20:31", "€60", "€45", "50, €1,235"], ["…", "…", "…", "…"]], "marks": {"1": "now"}}},
+    {"say": "At 21:10 the order is cancelled. The minute 20:12 **loses the order and the €45**.", "picture": {"kind": "records", "cols": ["at", "knew", "event", "20:12 has"], "rows": [["20:12", "—", "€60", "50, €1,250"], ["20:31", "€60", "€45", "50, €1,235"], ["21:10", "€45", "cancelled", "49, €1,190"]], "marks": {"2": "now"}}},
+    {"say": "The minute is right each time. A screen that showed €1,250 was **right when it did**.", "picture": {"kind": "records", "cols": ["at", "knew", "event", "20:12 has"], "rows": [["20:12", "—", "€60", "50, €1,250"], ["20:31", "€60", "€45", "50, €1,235"], ["21:10", "€45", "cancelled", "49, €1,190"]], "marks": {"0": "done", "1": "done", "2": "done"}}}
+  ]
+}

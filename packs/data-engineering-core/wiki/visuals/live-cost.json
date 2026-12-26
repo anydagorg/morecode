@@ -1,0 +1,6 @@
+{
+  "caption": "Machine hours a day. Assumed: 10 machines at night, 1 for a minute per load, 2 for the stream, €0.30 an hour.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "Once a night: a day old", "value": 2.0, "text": "2.0 h, €0.60", "icon": "clock"}, {"name": "Every 5 minutes: 10 minutes old", "value": 4.8, "text": "4.8 h, €1.44", "icon": "file"}, {"name": "All the time: 10 seconds old", "value": 48, "text": "48 h, €14.40", "icon": "server", "mark": "now"}]}]}
+  ]
+}
