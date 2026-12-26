@@ -1,0 +1,6 @@
+{
+  "caption": "Four changes to `orders`. Adding does no harm here. A new meaning spoils figures without any error.",
+  "columns": [
+    {"pictures": [{"kind": "records", "cols": ["Change", "At Quillby", "Pipeline"], "rows": [["added", "gift_note", "unharmed"], ["renamed", "goods_total", "finds none"], ["retyped", "total: text", "may fail"], ["meaning", "€25 → €31", "no error"]], "marks": {"3": "now"}}], "note": "An added column is safe if the pipeline names what it takes. €31 is €25 of goods plus €6 of delivery."}
+  ]
+}

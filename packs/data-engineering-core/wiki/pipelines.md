@@ -39,3 +39,5 @@ These lessons go on with **Quillby**, the [made-up shop of Foundations](wiki:dat
 - [Loading: append, replace, merge](wiki:loading-data): write rows into the warehouse so that a second load doesn't count them twice.
 - [Transforming and deduplicating](wiki:transforming-data): clean the rows, keep one for each order, and build the figures that people read.
 - [Idempotency and backfills](wiki:idempotency-and-backfills): make a job safe to run again, then run past days again.
+- [Orchestration with DAGs](wiki:orchestration): run the steps in order, try again after a failure, and know which day a run is for.
+- [Schema changes and data contracts](wiki:schema-changes-and-contracts): change a table that others read, without breaking them.
