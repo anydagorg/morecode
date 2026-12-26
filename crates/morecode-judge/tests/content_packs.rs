@@ -624,6 +624,7 @@ fn a_topic_s_overview_is_counted_within_its_subject() {
             "machine-learning/Foundations: []"
         ]
     );
+    packs[2] = load("machine-learning-small");
     // And a second one in the same subject is still too many.
     let again = packs[0].wiki[0].clone();
     assert!(again.overview.is_some(), "{}", again.slug);

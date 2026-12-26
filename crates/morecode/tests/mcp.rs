@@ -1622,27 +1622,43 @@ fn each_subject_answers_on_every_tool_that_takes_a_subject() {
     if !has_runtime() {
         return;
     }
-    // Its place in `list_subjects`, id, name, the prefix of its slugs, the second part of its
-    // Foundations lesson, and the cards of its Foundations deck.
-    let cases: [(usize, &str, &str, &str, &str, &[&str]); 2] = [
-        (
-            2,
-            "data-engineering",
-            "Data engineering",
-            "de",
-            "columns",
-            &["de-source", "de-column", "de-row"],
-        ),
-        (
-            3,
-            "machine-learning",
-            "Machine learning",
-            "ml",
-            "features",
-            &["ml-example", "ml-split", "ml-leak", "ml-scale"],
-        ),
+    /// A subject's place in `list_subjects`, its id and name, the prefix of its slugs, the second
+    /// part of its Foundations lesson, and the cards of its Foundations deck.
+    struct Case {
+        place: usize,
+        subject: &'static str,
+        name: &'static str,
+        prefix: &'static str,
+        second: &'static str,
+        cards: &'static [&'static str],
+    }
+    let cases = [
+        Case {
+            place: 2,
+            subject: "data-engineering",
+            name: "Data engineering",
+            prefix: "de",
+            second: "columns",
+            cards: &["de-source", "de-column", "de-row"],
+        },
+        Case {
+            place: 3,
+            subject: "machine-learning",
+            name: "Machine learning",
+            prefix: "ml",
+            second: "features",
+            cards: &["ml-example", "ml-split", "ml-leak", "ml-scale"],
+        },
     ];
-    for (place, subject, name, prefix, second, cards) in cases {
+    for Case {
+        place,
+        subject,
+        name,
+        prefix,
+        second,
+        cards,
+    } in cases
+    {
         let home = Home::new();
         let packs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/same-topics");
         copy_dir(&packs, &home.path().join("packs"));
