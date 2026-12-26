@@ -1,8 +1,9 @@
 # Content
 
 The pack format (`morecode-judge::pack`), the starter pack (`packs/starter/`), the System design pack
-(`packs/system-design-core/`), the Data engineering pack (`packs/data-engineering-core/`) and the
-sample System design pack (`testdata/dev-packs/system-design/`).
+(`packs/system-design-core/`), the Data engineering pack (`packs/data-engineering-core/`), the Machine
+learning pack (`packs/machine-learning-core/`) and the sample System design pack
+(`testdata/dev-packs/system-design/`).
 
 ## Decisions
 
@@ -514,6 +515,178 @@ System design for what that one teaches (sharding, consistent hashing, indexing,
 back where a page leads on. Both packs are shipped together. In a home with only one of them such a
 link stays in the text, opens a page that says there is no such page, and is a
 [diagnostic](catalog.md#the-wiki) of the catalog.
+
+## The Machine learning pack
+
+`packs/machine-learning-core/` is the shipped Machine learning pack (`subject = "machine-learning"`,
+no `problems/`). Whole, it has 49 lessons and 7 overviews, 245 cards and 49 quizzes; 21 issues of
+#652 write them, two at a time and in any order. Its learning path, `roadmaps/machine-learning.toml`,
+has the seven topics below in this order, each its own group. Case studies comes `after` all the
+others, and those between come `after` Foundations only. A topic goes on the path with the first of
+its lessons.
+
+**Foundations**, with the overview `ml-foundations`:
+
+| Order | Page | Title |
+|---|---|---|
+| 1 | `learning-from-data` | Learning from data |
+| 2 | `linear-regression` | Linear regression |
+| 3 | `gradient-descent` | Gradient descent |
+| 4 | `features` | Features |
+| 5 | `data-splits-and-leakage` | Data splits and leakage |
+| 6 | `overfitting` | Overfitting, bias and variance |
+| 7 | `classification-metrics` | Precision, recall and thresholds |
+
+**Classical models**, with the overview `classical-models`:
+
+| Order | Page | Title |
+|---|---|---|
+| 1 | `logistic-regression` | Logistic regression |
+| 2 | `regularization` | Regularization |
+| 3 | `decision-trees` | Decision trees |
+| 4 | `random-forests` | Bagging and random forests |
+| 5 | `gradient-boosting` | Gradient boosting |
+| 6 | `neighbors-and-svms` | Nearest neighbors and SVMs |
+| 7 | `clustering` | Clustering |
+| 8 | `dimensionality-reduction` | PCA and dimensionality reduction |
+
+**Deep learning**, with the overview `deep-learning`:
+
+| Order | Page | Title |
+|---|---|---|
+| 1 | `neural-networks` | Neural networks |
+| 2 | `backpropagation` | Backpropagation |
+| 3 | `optimizers` | Optimizers and learning rates |
+| 4 | `training-deep-networks` | Training deep networks |
+| 5 | `convolutional-networks` | Convolutional networks |
+| 6 | `transfer-learning` | Transfer learning and little data |
+| 7 | `recurrent-networks` | Sequences and recurrent networks |
+
+**Language models**, with the overview `language-models`:
+
+| Order | Page | Title |
+|---|---|---|
+| 1 | `tokens-and-embeddings` | Tokens and embeddings |
+| 2 | `attention` | Attention |
+| 3 | `transformer-block` | The transformer |
+| 4 | `generating-text` | Generating text |
+| 5 | `llm-inference` | Making LLMs fast |
+| 6 | `pretraining-and-scaling` | Pretraining and scaling |
+| 7 | `fine-tuning` | Fine-tuning and alignment |
+
+**LLM applications**, with the overview `llm-applications`:
+
+| Order | Page | Title |
+|---|---|---|
+| 1 | `prompts-and-context` | Prompts and context |
+| 2 | `vector-search` | Vector search |
+| 3 | `retrieval-augmented-generation` | Retrieval-augmented generation |
+| 4 | `llm-evaluation` | Evaluating LLM systems |
+| 5 | `ai-agents` | Tools and agents |
+| 6 | `prompt-injection-and-guardrails` | Prompt injection and guardrails |
+
+**ML in production**, with the overview `ml-in-production`:
+
+| Order | Page | Title |
+|---|---|---|
+| 1 | `training-data-and-labels` | Training data and labels |
+| 2 | `offline-and-online-evaluation` | Offline tests and A/B tests |
+| 3 | `training-serving-skew` | Training-serving skew |
+| 4 | `model-serving` | Serving models |
+| 5 | `monitoring-and-drift` | Monitoring and drift |
+| 6 | `retraining-and-rollout` | Retraining and rollout |
+
+**Case studies**, with the overview `ml-case-studies`:
+
+| Order | Page | Title |
+|---|---|---|
+| 1 | `design-fraud-detection` | Design fraud detection |
+| 2 | `design-delivery-eta` | Design delivery time estimates |
+| 3 | `design-recommendations` | Design video recommendations |
+| 4 | `design-ad-click-prediction` | Design ad click prediction |
+| 5 | `design-visual-search` | Design visual search |
+| 6 | `design-content-moderation` | Design content moderation |
+| 7 | `design-support-assistant` | Design a support assistant |
+| 8 | `design-document-extraction` | Design document extraction |
+
+**To write a lesson**, follow [Writing a System design lesson](#writing-a-system-design-lesson),
+with the differences below, and read `linear-regression` first, in the app and as files. It brings,
+all at once:
+
+- its page, with 5 to 8 pictures: one opens it, and one is right under each `##` heading;
+- the pictures' sources in `content/machine-learning-core/wiki/`, under the prefix its issue gives;
+- five cards in the topic's deck (`cards/<topic>.toml`, such as `cards/foundations.toml`), their ids
+  starting with `ml-`, in the order of the table;
+- a quiz of five questions, `quizzes/ml-<page>.toml` (`quizzes/ml-case-<name>.toml` for a case
+  study, `design-` left out);
+- its line in the topic's overview, `- [Title](wiki:<page>): what it is about.`, in the table's order;
+- for the first lesson of a topic: the overview, the deck, and the topic's `[[topics]]` in the
+  roadmap, in the order of the tables, with `group` its own name and `after = ["Foundations"]`
+  (Case studies: all six).
+
+The tables above and the test's `PLAN` hold all 49 lessons already, and the test counts nothing by
+hand, so a lesson changes no other file. Two issues of one topic share its deck, its overview and the
+roadmap: when one lands first, merge `develop` and keep both, in the table's order.
+
+**What differs from a System design lesson:**
+
+- **The primary colour is what the step is about**: the line being fitted, the point looked at, the
+  ring of the step. There is no cache. In a plot, `mark="now"` gives a line or a point that colour.
+- **In a plot nothing travels: it slides.** A line tilts, a point walks down a curve, a center moves.
+  Keep the points, lines and areas in one order from step to step so that they slide, and keep the
+  number of lines the same where one should move rather than be drawn again.
+- **A picture of an algorithm runs it**, with a fixed seed, and the numbers in a caption are those of
+  what is drawn: the loss under a line is that line's loss on those points. `assert` them, and
+  don't show as the rule what only one seed gives.
+- **Formulas** follow [Formulas](#formulas): the picture first, then the formula on a line of its
+  own, then a paragraph of one line that says each letter, which counts as a paragraph (280
+  characters). At most two outside "More detail". In the text a single letter is written plainly
+  (the weight w), not as a formula.
+- **Say on which data a number was measured**: training, validation or test. An error (one gap), a
+  loss (what training makes small) and a measure (what is reported, such as MAE or accuracy) are
+  three things, even when one formula serves for two.
+- **Libraries are examples.** scikit-learn and PyTorch may be named, with a line of Python where it
+  shows an idea. No lesson teaches a framework's API.
+- **A picture has one example of Cranklet with its numbers**, never "the data". The usual textbook
+  examples (houses and their prices, iris flowers, digits, the Titanic) are not used.
+
+A case study follows [Writing a case study](#writing-a-case-study) with six headings of its own, in
+this order (#652), which the pack's test holds (its `STEPS`) from the first case study on:
+
+| Heading | What it answers |
+|---|---|
+| Problem framing | what the business wants, what the model predicts, for whom, when, and what is left out |
+| Metrics | how a model is measured before it ships and once it is used, and what each kind of mistake costs |
+| Data and features | where the examples and their labels come from, how many there are, and what the model sees |
+| Model | the simplest thing that works first, then the model, and why |
+| Serving and monitoring | how fast an answer must be, how often the model is trained again, and what is watched |
+| Deep dives | the question's hard parts, one `###` heading each; the last one is "The whole design" |
+
+**The example of Foundations is Cranklet**, a made-up marketplace for second-hand bikes, which the
+rest of Foundations goes on using: a number to predict (a suggested price), a yes or no with few
+yeses (a scam listing), and later its features and its events in time. `ml-foundations.md`
+introduces it, and its numbers are assumptions. A lesson adds the rows of its own below:
+
+| What | How much |
+|---|---|
+| Listings | 20,000 new ones a day |
+| Sales | 3 listings in 10 sell: 6,000 a day |
+| History | 1,000 days of sales: 6 million sold bikes |
+| Scams | 1 listing in 200: 100 a day |
+| Its models | a price model, which suggests a price when a seller lists a bike, and a scam check, which decides whether a listing waits for a person |
+| The bike of the overview | a city bike, 4 years old: €460 suggested, sold for €450 |
+| Ten city bikes, for `linear-regression` | ages 1, 2, 2, 3, 4, 5, 6, 7, 9 and 11 years, sold for €570, €530, €475, €570, €515, €405, €430, €325, €215 and €115; on average 5 years and €415 |
+| Their line | ŷ = 640 − 45x (x the age, ŷ the price): mean squared error 1,890, MAE €36, RMSE €43, R² 0.91 on these ten. The flat line at €415: 21,330, MAE €120, RMSE €146. ŷ = 590 − 35x and ŷ = 690 − 55x: 2,850 each |
+| A bike far off | 10 years old, sold for €760: least squares gives ŷ = 573 − 23x, least absolute error ŷ = 612 − 41x |
+| Model year | 2026 minus the age. Weights of age and model year, and bias: (−45, 0, 640), (0, 45, −90,530) and (55, 100, −201,960) all give the line above |
+
+`crates/morecode-judge/tests/machine_learning_pack.rs` holds all of this and has the tables above as
+its `PLAN`. It shares its checks with the two other packs of lessons (`tests/lesson_pack_common/`), and
+also fails when another shipped pack has a page of the plan.
+
+**The subjects link to each other** by a page's slug, as Data engineering and System design do:
+Machine learning links to them for what they teach already, such as caching, queues,
+[the feature store](#the-data-engineering-pack) (`design-feature-store`) and data quality checks.
 
 ## The sample pack
 
@@ -1540,7 +1713,7 @@ two groups, centers that move, a path down a loss.
 | `across`, `up` | `{name, from, to}`: what the axis measures, where it begins (below 0 if need be) and where it ends |
 | `equal` | one step across is as long as one step up, as a circle, a right angle or a projection needs |
 | `groups` | up to 3 names. The first are filled circles in the primary colour, the second open squares, the third filled triangles in ink, so that they differ in grey too. A legend under the plot shows each shape, on its area's fill |
-| `points` | up to 60 `{x, y, group, label, big, mark}`. Without a `group` a point is a plain grey dot; `label` is written beside it, on the right unless the right has no room; `big` draws the center of a cluster; a marked one has a ring around it |
+| `points` | up to 60 `{x, y, group, label, big, mark}`. Without a `group` a point is a plain grey dot; `label` is written beside it, on the right unless the right has no room, and where a line goes through that, over it, under it or on its other side; `big` draws the center of a cluster; a marked one has a ring around it |
 | `lines` | up to 30 `{points, name, dashed, closed, arrow, mark}`: points joined in order, any way and anywhere inside the axes. `name` is written at the last point, on its right, or where there is no room over a line that rises and under one that falls; `closed` joins it to the first, thin and grey (a ring of a bowl), `arrow` puts a head there. A dashed line is thin and grey: the gap between a point and a line |
 | `areas` | up to 6 `{points, group}`: corners, drawn behind everything else in order. The first group's area is soft, the second's hatched, the third's dotted, and one without a group is light grey (a margin) |
 
@@ -1615,7 +1788,7 @@ room for their boxes between them; 4 keys and 8 arcs. A `plot` has 3 groups, 60 
 2 to 120 points and 800 in all, 6 areas of 3 to 120 corners, and 12 labels and names of lines, of
 12 characters, none over another at 320 px (a letter is 7 px wide and a line 14 px high); every
 point, line and area is inside the axes, whose names have up to 20 characters and whose ends up to
-6 as they are written (`-0.25`); with `equal` one axis is at most twice as long as the other. Those sizes are in `pack/plot.rs` and
+6 as they are written (`-0.25`, `24,000`: a comma from 10,000); with `equal` one axis is at most twice as long as the other. Those sizes are in `pack/plot.rs` and
 `Plot.tsx`, and have to be the same. Every step has the shape of the first: the
 same number of cells, the same names, the same nodes, the same axes and groups of a plot. The `edges` of a `graph` may change from step
 to step, as the links of a list do, and the drawing keeps still. In a `directed` graph two edges may

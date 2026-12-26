@@ -15,6 +15,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use morecode_api::server::ServerInfo;
+use morecode_judge::pack::Subject;
 use morecode_judge::runtime::Runtime;
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -1836,6 +1837,31 @@ fn topics_in(roadmap: &Path) -> usize {
     file.lines().filter(|line| *line == "[[topics]]").count()
 }
 
+/// The shipped packs of a subject other than Algorithms and System design, as `(subject, pack)`,
+/// in the order the subjects are listed: `packs/<subject>-core/`, read from each `pack.toml`.
+fn lesson_packs(packs: &Path) -> Vec<(String, String)> {
+    let mut found: Vec<(String, String)> = std::fs::read_dir(packs)
+        .unwrap()
+        .filter_map(|entry| {
+            let dir = entry.unwrap().path();
+            let manifest = std::fs::read_to_string(dir.join("pack.toml")).ok()?;
+            let subject = manifest
+                .lines()
+                .find_map(|line| line.strip_prefix("subject = "))?
+                .trim_matches('"')
+                .to_owned();
+            let name = dir.file_name()?.to_str()?.to_owned();
+            (!["algorithms", "system-design"].contains(&subject.as_str()))
+                .then_some((subject, name))
+        })
+        .collect();
+    found.sort_by_key(|(subject, _)| {
+        let subject = Subject::parse(subject).unwrap_or_else(|| panic!("no subject `{subject}`"));
+        Subject::ALL.iter().position(|known| *known == subject)
+    });
+    found
+}
+
 /// A debug build, with no `$MORECODE_PACKS`, loads the checkout's packs and its sample pack.
 #[test]
 fn a_debug_build_teaches_the_subjects_of_the_shipped_packs_and_the_sample_pack() {
@@ -1872,15 +1898,24 @@ fn a_debug_build_teaches_the_subjects_of_the_shipped_packs_and_the_sample_pack()
         )],
     );
 
-    // Data engineering comes after it, with the topics and pages written so far.
-    assert_eq!(subjects[2]["id"], "data-engineering", "{subjects}");
-    assert_eq!(subjects[2]["packs"], json!(["data-engineering-core"]));
-    let data = checkout.join("packs/data-engineering-core");
-    assert_eq!(subjects[2]["pages"], pages_in(&data.join("wiki")));
+    // Every other shipped pack teaches a subject of its own, after it in the order of the subjects,
+    // with the topics and pages written so far.
+    let lessons = lesson_packs(&checkout.join("packs"));
     assert_eq!(
-        subjects[2]["topics"],
-        topics_in(&data.join("roadmaps/data-engineering.toml"))
+        subjects.as_array().unwrap().len(),
+        2 + lessons.len(),
+        "{subjects}"
     );
+    for ((subject, pack), listed) in lessons.iter().zip(&subjects.as_array().unwrap()[2..]) {
+        assert_eq!(listed["id"], subject.as_str(), "{subjects}");
+        assert_eq!(listed["packs"], json!([pack]));
+        let dir = checkout.join("packs").join(pack);
+        assert_eq!(listed["pages"], pages_in(&dir.join("wiki")));
+        assert_eq!(
+            listed["topics"],
+            topics_in(&dir.join("roadmaps").join(format!("{subject}.toml")))
+        );
+    }
 
     // The bundled pack's path comes before the sample pack's.
     let path = run(&["path", "--subject", "system-design"]);

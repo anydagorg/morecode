@@ -1,0 +1,8 @@
+# The topics come in the order of the table in docs/architecture/content.md, "The Machine learning
+# pack". Each is its own group and comes after Foundations; Case studies stays last.
+title = "Machine learning learning path"
+description = "The machine learning lessons, in the order to learn them."
+
+[[topics]]
+name = "Foundations"
+group = "Foundations"

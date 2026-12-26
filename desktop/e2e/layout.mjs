@@ -151,6 +151,7 @@ const subjectRow = (page, name) =>
 const openTab = (page, name) => page.getByRole("tab", { name, selected: true });
 
 const DATA_ENGINEERING = "/subjects/data-engineering";
+const MACHINE_LEARNING = "/subjects/machine-learning";
 const STUDY = "/study/system-design/foundations?all=1";
 const QUIZ = "/quiz/foundations-caching";
 const DECK_CARDS = 50;
@@ -182,8 +183,8 @@ const endOfQuiz = async (page) => {
 };
 
 /**
- * With System design and Data engineering installed the sidebar has a row for each (C9), and their
- * pages have places of their own (S3, S5).
+ * With System design, Data engineering and Machine learning installed the sidebar has a row for each
+ * (C9), and their pages have places of their own (S3, S5).
  */
 const LESSON_SUBJECTS = [
   [
@@ -192,6 +193,7 @@ const LESSON_SUBJECTS = [
     async (page) => {
       await subjectRow(page, "System design").waitFor();
       await subjectRow(page, "Data engineering").waitFor();
+      await subjectRow(page, "Machine learning").waitFor();
     },
   ],
   ["System design's Learn", "/sd/learn", (page) => page.locator(".mc-learn-row").first().waitFor()],
@@ -232,6 +234,26 @@ const LESSON_SUBJECTS = [
     lesson,
   ],
   ["a data case study", `${DATA_ENGINEERING}/learn/case-studies/design-clickstream`, lesson],
+  // Machine learning has a lesson with plots and formulas.
+  [
+    "Machine learning's Learn",
+    `${MACHINE_LEARNING}/learn`,
+    (page) => page.locator(".mc-learn-row").first().waitFor(),
+  ],
+  [
+    "a part of a Machine learning lesson, with plots and formulas",
+    `${MACHINE_LEARNING}/learn/foundations/linear-regression`,
+    async (page) => {
+      await lesson(page);
+      await page.locator("math").first().waitFor();
+    },
+  ],
+  [
+    // A topic of one lesson is one row, which doesn't fold.
+    "Machine learning's Cards & quizzes, opened at a topic",
+    `${MACHINE_LEARNING}/cards?topic=foundations`,
+    (page) => page.getByRole("link", { name: /^Foundations, flashcards, / }).waitFor(),
+  ],
   [
     "Data engineering's Cards & quizzes, opened at a topic",
     `${DATA_ENGINEERING}/cards?topic=case-studies`,
@@ -1256,7 +1278,6 @@ await step(
 
 /** The subjects the sidebar has to have room for (C9), after the ones the packs teach. */
 const MORE_SUBJECTS = [
-  ["machine-learning", "Machine learning"],
   ["operating-systems", "Operating systems and computer networks"],
   ["behavioural", "Behavioural"],
 ];

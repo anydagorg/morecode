@@ -453,6 +453,22 @@ fn what_is_wrong_with_a_plot_is_said() {
         )]
     );
     assert_eq!(labelled(1.0), [""; 0]);
+    // A line through a point moves its label over it, where it meets the one there.
+    let through = |line: Json| {
+        let mut json = fixture("two-sides");
+        let p = &mut json["columns"][0]["pictures"][0];
+        p["points"] =
+            json!([{"x": 1, "y": 5, "label": "king"}, {"x": 1, "y": 6.3, "label": "queen"}]);
+        p["lines"] = line;
+        Visual::parse(&json.to_string()).err().unwrap_or_default()
+    };
+    assert_eq!(through(json!([])), [""; 0]);
+    assert_eq!(
+        through(json!([{"points": [{"x": 0, "y": 5}, {"x": 6, "y": 5}]}])),
+        [format!(
+            "{at}`king` and `queen` are written over each other on a page 320 px wide"
+        )]
+    );
     // A label with no room on the right is written on the left.
     let mut json = fixture("two-sides");
     let p = &mut json["columns"][0]["pictures"][0];

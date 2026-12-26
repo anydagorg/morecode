@@ -10,7 +10,7 @@ import { graphPlayer, plainPlayer, player, still } from "./arbitrary";
 import { namesAt } from "./Curves";
 import { HIGHEST, layout, misfits, needs, toneOf } from "./Matrix";
 import { PictureView } from "./Picture";
-import { besideAt, besideLine, overlapping } from "./Plot";
+import { besideAt, besideLine, overlapping, sideOf, written } from "./Plot";
 import { readMs, STEP_MS } from "./player";
 import { wayOf } from "./Ring";
 import { Visual } from "./Visual";
@@ -452,6 +452,69 @@ test("the name of a line that ends on the right is clear of it", () => {
   expect(besideLine("end", 50, 100, 280)).toBe(13);
   // The axis is under it.
   expect(besideLine("end", 50, 275, 280)).toBe(-13);
+});
+
+test("the label of a point is clear of the lines through it", () => {
+  const axis = { name: "x", from: 0, to: 10 };
+  const point = { x: 5, y: 5, label: "100", big: false, group: null, mark: null };
+  const side = (lines: [number, number][][], of = point) =>
+    sideOf(
+      {
+        across: axis,
+        up: axis,
+        equal: false,
+        groups: [],
+        areas: [],
+        points: [of],
+        lines: lines.map((points) => ({
+          points: points.map(([x, y]) => ({ x, y })),
+          name: null,
+          dashed: false,
+          closed: false,
+          arrow: false,
+          mark: null,
+        })),
+      },
+      of,
+    );
+  const flat: [number, number][] = [
+    [0, 5],
+    [10, 5],
+  ];
+  const upright: [number, number][] = [
+    [5, 5],
+    [5, 10],
+  ];
+  const down: [number, number][] = [
+    [5, 0],
+    [5, 5],
+  ];
+  expect(side([])).toBe("right");
+  expect(side([], { ...point, x: 10 })).toBe("left");
+  expect(side([flat])).toBe("over");
+  expect(side([flat, upright])).toBe("under");
+  // The right half of a line leaves the left free; with a line through all four it stays beside.
+  expect(
+    side([
+      [
+        [5, 5],
+        [10, 5],
+      ],
+      upright,
+      down,
+    ]),
+  ).toBe("left");
+  expect(side([flat, upright, down])).toBe("right");
+});
+
+test("the end of an axis has commas from 10,000 and a true minus", () => {
+  expect([0.25, 2026, 24_000, -0.5, -90].map(written)).toEqual([
+    "0.25",
+    "2026",
+    "24,000",
+    "−0.5",
+    "−90",
+  ]);
 });
 
 test("a name on the left ends at its line, whatever scene.css says of the texts of a scene", () => {
