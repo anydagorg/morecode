@@ -1,0 +1,57 @@
+title = "Monitoring and freshness"
+topic = "Quality and operations"
+
+[[questions]]
+question = "The last step of the nightly run checks how old the newest order is. One night the scheduler is down and the run never starts. What does this check do?"
+choices = [
+  { text = "It fails, because the newest order is too old" },
+  { text = "It warns first, and fails the night after" },
+  { text = "Nothing, as it is part of the run", right = true },
+  { text = "It passes, because the data hasn't changed" },
+]
+why = "A step of a run that never starts doesn't start either. A freshness check has to run from outside, at its own times."
+part = "monitoring-and-freshness"
+
+[[questions]]
+question = "At 07:00 a table was last loaded 5 hours ago, as on every morning. Its newest delivery is from the evening before last, and deliveries came yesterday too. Where do you look first?"
+choices = [
+  { text = "At the source: did it send an old file again?", right = true },
+  { text = "At the scheduler: did the run start?" },
+  { text = "At the run time: did the load take too long?" },
+  { text = "At the report: does it need to be opened again?" },
+]
+why = "The load ran on time, so the run is fine. What it loaded ends a day too early, and that comes from what the source gave it."
+part = "monitoring-and-freshness#fresh-by-which-clock"
+
+[[questions]]
+question = "A run starts at 02:00, takes 40 minutes, and gets 4 minutes slower each night. The report is due at 08:00. Which alert gives the most time to repair it?"
+choices = [
+  { text = "One when a task of the run fails" },
+  { text = "One when the report isn't ready at 08:00" },
+  { text = "One when the report isn't ready at 07:00" },
+  { text = "One when the run takes more than 80 minutes", right = true },
+]
+why = "It takes more than 80 minutes after 11 nights, and passes 07:00 only after 66 and 08:00 after 81. No task fails at all."
+part = "monitoring-and-freshness#a-run-that-gets-slower"
+
+[[questions]]
+question = "A team aims to have the report ready by 07:00 on 95 of 100 mornings. It has promised 08:00 on 90 of 100. The last 100: 93 by 07:00, and 99 by 08:00. What is true?"
+choices = [
+  { text = "Both the target and the promise are met" },
+  { text = "The target is missed, and the promise is kept", right = true },
+  { text = "The target is met, and the promise is broken" },
+  { text = "Both are missed, as 7 mornings were late" },
+]
+why = "93 is below the team's own 95, its SLO. 99 is above the promised 90, the SLA. That is what the tighter target is for: there is time to act before the promise breaks."
+part = "monitoring-and-freshness#a-promise-and-a-tighter-target"
+
+[[questions]]
+question = "A partner's file is missing. One load, three tables and five reports depend on it. Which alert helps the person on duty most?"
+choices = [
+  { text = "Nine alerts, one from each thing that is late, so that nothing is overlooked" },
+  { text = "One alert for each report, as reports are what people read" },
+  { text = "One alert: the file is missing, 5 reports wait for it, ask the partner", right = true },
+  { text = "One alert: 9 of last night's jobs and reports are not up to date" },
+]
+why = "It names the cause, who waits and the first step. The message that only counts nine late things leaves the search to the reader."
+part = "monitoring-and-freshness#one-cause-one-alert"
