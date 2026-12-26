@@ -1317,7 +1317,7 @@ as it is written, so the TeX is what is read. Write it so that it can be:
    `b` a bias, `η` the learning rate.
 
 `ui/src/screens/workspace/Formula.tsx` sets a formula, `Markdown.tsx` finds them, and
-`packFormulas.test.ts` is the test over `packs/`.
+`ui/scripts/pack-formulas.test.mjs` is the test over `packs/`.
 
 ### Example: the whole `two-sum` problem
 

@@ -1,9 +1,11 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import remarkParse from "remark-parse";
 import { parse } from "smol-toml";
 import { unified } from "unified";
 import { describe, expect, test } from "vitest";
-import { setFormula } from "./Formula";
-import { REMARK_PLUGINS } from "./Markdown";
+import { setFormula } from "../src/screens/workspace/Formula.tsx";
+import { REMARK_PLUGINS } from "../src/screens/workspace/Markdown.tsx";
 
 /*
  * Every formula in the packs can be set. A formula is TeX between two pairs of dollar signs
@@ -13,18 +15,11 @@ import { REMARK_PLUGINS } from "./Markdown";
 /** The longest formula in a line of text, in characters of TeX: more would not fit a phone. */
 const LONGEST_IN_A_LINE = 40;
 
-type Tree = {
-  type: string;
-  value?: string;
-  children?: Tree[];
-  position?: { start: { offset?: number }; end: { offset?: number } };
-};
-
 /** What is wrong with the formulas of one text: nothing when it has none or all are fine. */
-function formulaProblems(text: string): string[] {
-  const tree = unified().use(remarkParse).use(REMARK_PLUGINS).parse(text) as unknown as Tree;
-  const problems: string[] = [];
-  const walk = (node: Tree) => {
+function formulaProblems(text) {
+  const tree = unified().use(remarkParse).use(REMARK_PLUGINS).parse(text);
+  const problems = [];
+  const walk = (node) => {
     const display = node.type === "math";
     if (display || node.type === "inlineMath") {
       const source = node.value ?? "";
@@ -71,17 +66,21 @@ describe("what is checked", () => {
   });
 });
 
-/** Every Markdown text and TOML file of the packs, by path, read as text. */
-const files = import.meta.glob("../../../../packs/**/*.{md,toml}", {
-  query: "?raw",
-  import: "default",
-  eager: true,
-}) as Record<string, string>;
+const root = join(import.meta.dirname, "../../packs");
+
+function* files(dir) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) yield* files(path);
+    else if (/\.(md|toml)$/.test(entry.name)) yield path;
+  }
+}
 
 /** Every text of a pack that is Markdown: a `.md` file, or each string of a `.toml` file. */
-function* texts(path: string, source: string): Generator<string> {
+function* texts(path) {
+  const source = readFileSync(path, "utf8");
   if (path.endsWith(".md")) return yield source;
-  const strings = function* (value: unknown): Generator<string> {
+  const strings = function* (value) {
     if (typeof value === "string") yield value;
     else if (value && typeof value === "object") {
       for (const one of Object.values(value)) yield* strings(one);
@@ -91,16 +90,17 @@ function* texts(path: string, source: string): Generator<string> {
 }
 
 test("every formula in packs/ can be set", () => {
-  const found: string[] = [];
-  for (const [path, source] of Object.entries(files)) {
-    for (const text of texts(path, source)) {
+  const found = [];
+  let count = 0;
+  for (const path of files(root)) {
+    count += 1;
+    for (const text of texts(path)) {
       // Most texts have no formula: skip the parse for them.
       if (!text.includes("$$")) continue;
-      for (const problem of formulaProblems(text)) {
-        found.push(`${path.replace(/^(\.\.\/)+packs\//, "")}: ${problem}`);
-      }
+      for (const problem of formulaProblems(text))
+        found.push(`${relative(root, path)}: ${problem}`);
     }
   }
-  expect(Object.keys(files).length).toBeGreaterThan(100);
+  expect(count).toBeGreaterThan(100);
   expect(found).toEqual([]);
 });
