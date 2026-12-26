@@ -10,15 +10,36 @@ their place.
 
 ![Working out a formula in which each operator comes after its two numbers](visuals/postfix.json)
 
+## Why an operator never has to wait
+
+![The plus sign read before its second number, and read after both](visuals/stack-numbers-ready.json)
+
 A result is a number like any other, so a later operator can take it. That is how a formula inside a
-formula works without any extra care.
+formula works without any extra care. Each number and each result goes on once and
+comes off once: **O(n) time**.
+
+> **More detail.**
+>
+> The space is O(n), when all the numbers come before the operators.
 
 ## Use it when
 
-- The operators come after their numbers. This is called *postfix*, or Reverse Polish notation.
+- The operators come after their numbers.
+- The problem names *postfix* or Reverse Polish notation, which is that way of writing.
 - Parts of a formula lie inside others, and the inner ones must be worked out first.
 
-To check only that the brackets fit, see [Matching pairs](wiki:stack-matching-pairs).
+> **More detail.**
+>
+> To check only that the brackets fit, see [Matching pairs](wiki:stack-matching-pairs).
+>
+> **Formulas as people write them.** In `2 + 3 * 4`, the `+` can't be worked out when you read it,
+> because the `*` has to go first. So operators wait too, on a second stack:
+>
+> - A new operator first works out those on the top that go before it, or have the same rank. Then it
+>   waits itself. The same rank counts, because `8 - 3 - 2` goes from left to right.
+> - `(` waits, and nothing under it may be worked out until it is closed.
+> - `)` works out everything down to its `(`, and takes that off.
+> - At the end, work out what is left.
 
 ## Template
 
@@ -53,25 +74,10 @@ The formula of the animation:
 evaluate("6 1 8 - 2 / *".split())  # -18: 6 × ((1 - 8) / 2)
 ```
 
-## Formulas as people write them
-
-In `2 + 3 * 4`, the `+` can't be worked out when you read it, because the `*` has to go first. So
-operators wait too, on a second stack:
-
-- A new operator first works out those on the top that go before it, or have the same rank. Then it
-  waits itself. The same rank counts, because `8 - 3 - 2` goes from left to right.
-- `(` waits, and nothing under it may be worked out until it is closed.
-- `)` works out everything down to its `(`, and takes that off.
-- At the end, work out what is left.
-
-## Cost
-
-**O(n) time**: each token goes on once and comes off once. O(n) space, when all the numbers come
-before the operators.
-
 ## Common mistakes
 
-- Swapping the two numbers. The first one off the stack is the **second** one of the formula. With
-  `+` and `*` you won't notice, with `-` and `/` you will.
+![The two numbers of a minus, taken off the stack in the wrong and in the right order](visuals/stack-swapped-numbers.json)
+
+- Testing with `+` and `*` only. They give the same either way, `-` and `/` do not.
 - `a // b` for a negative result. In the animation, `-7 // 2` would give -4.
 - Testing for a number with `token.isdigit()`. It says no to `-7`. Test for the operators.

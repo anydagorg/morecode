@@ -1,0 +1,241 @@
+# Case studies deck: 5 cards for each design, in learning-path order.
+
+[[cards]]
+id = "data-retail-grain"
+part = "design-retail-sales"
+question = "Which grain do you choose for the sales of a chain of shops, and what do coarser ones lose?"
+answer = "One line of one receipt. A row for each receipt loses the product and the promotion. A row for each product, shop and day loses which things were bought together. Lines can be added up to both."
+
+[[cards]]
+id = "data-retail-unsold"
+part = "design-retail-sales"
+question = "How do you find the offers of a chain of shops that sold nothing?"
+answer = "Keep a second table of what was on offer: product, shop, promotion, first and last day. Take away each product and shop that has a sale in those days. The sales table alone can't tell, as a product that sold nothing has no row there."
+
+[[cards]]
+id = "data-retail-late-till"
+part = "design-retail-sales"
+question = "A till's file for Thursday arrives on Saturday. What do you do with it?"
+answer = "Keep it with Thursday's raw files, as the date on the receipts decides the day. Then build Thursday again from all its files, replacing its rows, and Thursday's summaries too. Because the day is replaced and not added to, a second run changes nothing."
+
+[[cards]]
+id = "data-retail-check"
+part = "design-retail-sales"
+question = "How do you check that every sale of a chain of shops reached the warehouse?"
+answer = "Each till sends its own total with its lines. Compare that total with what was loaded, till by till and day by day. Also compare the files that came with the list of tills that should have sent one, so that a silent till is noticed."
+
+[[cards]]
+id = "data-retail-summaries"
+part = "design-retail-sales"
+question = "When is a summary table worth having, and how does it stay equal to the detail?"
+answer = "When it leaves out most of the rows. By category, shop and day can be almost 40 times smaller, while by product, shop and day may save less than half. Build it only from the detail rows, a whole day at a time, each time that day is loaded or loaded again."
+
+[[cards]]
+id = "data-stock-two-tables"
+part = "design-inventory-snapshots"
+question = "Why keep both the movements and the daily snapshots of a stock?"
+answer = "Movements say why the stock changed, but must be added up from the start to say how much there is. A snapshot gives the stock of any evening at once, and can't explain it. The stock now is the last snapshot plus the movements since."
+
+[[cards]]
+id = "data-stock-days"
+part = "design-inventory-snapshots"
+question = "How do you get the average stock of a week for several warehouses together?"
+answer = "Add up the warehouses for each evening, then divide by all the evenings of the week, also those with no row. A plain `AVG` over the rows gives the average of one warehouse on one evening, and leaves out evenings with no row."
+
+[[cards]]
+id = "data-stock-road"
+part = "design-inventory-snapshots"
+question = "60 pads leave one warehouse on Wednesday and reach another on Saturday. How do you keep the total right in between?"
+answer = "Make \"on the road\" a place of its own. Leaving is two movements, −60 in the first warehouse and +60 on the road. Arriving is two more, −60 on the road and +60 in the second warehouse. All four add up to zero."
+
+[[cards]]
+id = "data-stock-ranges"
+part = "design-inventory-snapshots"
+question = "A daily stock snapshot has billions of rows, and few change from day to day. How do you store it smaller, and what does that cost?"
+answer = "Write a row only when the number changes, with the first and last day on which it was true. Any past day can still be answered. The cost is harder repairs: a late movement can split a range, and changes the ones after it. So keep recent days as full snapshots and only older ones as ranges."
+
+[[cards]]
+id = "data-stock-count"
+part = "design-inventory-snapshots"
+question = "People count 457 bottles on the shelf, and your tables say 460. No movement is late. What do you do?"
+answer = "Book a movement of −3 in the stock system, on the day of the count, marked as a count. It reaches your tables like any movement, the next snapshot says 457, and both agree. If you edit the snapshot instead, building it again brings 460 back."
+
+[[cards]]
+id = "data-orders-changes"
+part = "design-orders-pipeline"
+question = "The warehouse needs the orders as they are now and their full history. Which table do you load, and which do you make from it?"
+answer = "Load one table of changes: a row for each change of an order, with its position in the log, only ever added to. Make two from it: the last change of each order gives the current state, and each change until the next one gives the history. Both can be made again without asking the shop."
+
+[[cards]]
+id = "data-orders-position"
+part = "design-orders-pipeline"
+question = "After a crash, a loader reads an old change of an order again. How do you keep it from writing over a newer state?"
+answer = "Keep the log position of the last change in each row of the current table. A change may write only if its position is higher than the one in the row. An old one is lower, so the merge skips it, however often it comes. A copied row counts as older than any change read after its copy."
+
+[[cards]]
+id = "data-orders-delete"
+part = "design-orders-pipeline"
+question = "The shop deletes an order. Why does the current table mark the row instead of removing it?"
+answer = "A removed row has no position left to compare with. If the order's old insert is read again, it looks new and the order comes back. A marked row keeps the position of the delete, so the old insert is skipped. Reports read a view without the marked rows."
+
+[[cards]]
+id = "data-orders-lost-log"
+part = "design-orders-pipeline"
+question = "The reader was away so long that the log it needs is gone. What does a second copy of the table repair, and what not?"
+answer = "It repairs every order the shop still has. It says nothing of deleted ones: for each row still below the copy's position, add a delete at that position to the table of changes. The steps in between are lost for good, so the history has a hole there."
+
+[[cards]]
+id = "data-orders-column"
+part = "design-orders-pipeline"
+question = "The shop adds a column with a default. New orders arrive with it, and old ones are empty in the warehouse. Why, and what do you do?"
+answer = "The log passes on changed rows, and adding a column with a plain default changes no row. So no event comes for the old orders. Fill in the same default in the warehouse once. If the shop has no default, empty is right on both sides."
+
+[[cards]]
+id = "data-bank-every-evening"
+part = "design-bank-balances"
+question = "Why keep a balance for every account and evening, when the entries already say everything?"
+answer = "A balance from entries alone means adding up all of them since the account opened. A row for each evening answers at once, also for a day when nothing happened. The entries stay the truth: each evening is the one before plus that day's entries, so it can be checked and built again."
+
+[[cards]]
+id = "data-bank-one-moment"
+part = "design-bank-balances"
+question = "You read a bank's entries and then its balances, and they differ by a small amount that changes each time. Why, and what helps?"
+answer = "Payments were booked between the two reads, so they show two moments. Read both as of one moment: in PostgreSQL, in one transaction at `REPEATABLE READ`, as the default level gives each query a moment of its own. What still differs is a real fault."
+
+[[cards]]
+id = "data-bank-joint"
+part = "design-bank-balances"
+question = "Some accounts have several holders. How do you get the bank's total, and how what each person holds?"
+answer = "For the total, leave the table of holders out, as a join to it repeats a balance for each holder. For a person, use a share of each account. The shares of one account add up to 1, so they add up over people too. What a person can use is the whole balance, and has no sum."
+
+[[cards]]
+id = "data-bank-correction"
+part = "design-bank-balances"
+question = "On Friday a bank finds a mistake in Tuesday's entries, and Tuesday has been reported. How do you correct it?"
+answer = "Add new entries that add up to zero, booked on Friday and counting for Tuesday. Give every evening from Tuesday on a second version, known on Friday, and keep the first. Then you can show what was said on Tuesday and what is right, and the entries between the two explain the difference."
+
+[[cards]]
+id = "data-bank-kinds"
+part = "design-bank-balances"
+question = "Current accounts, savings and loans have a balance in common and little else. How do you store them?"
+answer = "One table for what all of them share: day, account, balance. One more for each kind, with the same day and account and that kind's own columns. A question about all accounts reads one table, and one about loans takes one version of each balance and joins one more, on day and account. No row has columns that can't apply to it."
+
+[[cards]]
+id = "data-clicks-session"
+part = "design-clickstream"
+question = "No click says that a visit is over. How do you make visits out of clicks, and what does a click that arrives late change?"
+answer = "Sort each visitor's clicks by time and begin a new visit after 30 quiet minutes, or another number you agree on. A late click can fall into a gap and join two visits into one. So cut the last few days again each night and replace them as a whole."
+
+[[cards]]
+id = "data-clicks-midnight"
+part = "design-clickstream"
+question = "A visit runs from 23:41 to 00:17, and another is still going on when the nightly run starts. How does each count?"
+answer = "Both count on the day they began, and nothing is cut at midnight. The one still going on is marked as open, and the next night cuts that day again, with all of its clicks. The run also reads the 30 minutes before its first day, so that a visit from the day before isn't counted as a new one."
+
+[[cards]]
+id = "data-clicks-sign-in"
+part = "design-clickstream"
+question = "A visitor looks around and then signs in. What do you change, and what do you leave?"
+answer = "The whole visit gets that customer, also the part before the sign-in. The clicks stay as they were sent, and earlier visits from that browser stay without a name, as they may be somebody else's. If another customer signs in there, a new visit begins, even without a pause."
+
+[[cards]]
+id = "data-clicks-repeats"
+part = "design-clickstream"
+question = "Two rows show the same visitor on the same page within a minute. Is that one click or two, and how do you know?"
+answer = "The page and the time can't tell. Let the site or the app give each click a number when it happens. The same number twice is one click sent again, and it counts once. Two numbers are two clicks. For robots there is no such proof: mark them by rules, and keep their rows."
+
+[[cards]]
+id = "data-clicks-visitors"
+part = "design-clickstream"
+question = "You have the number of sessions and of visitors for each day. Which of them can you add up for the week, and what do you do about the other?"
+answer = "Sessions can be added up, as each belongs to one day. Visitors can't: whoever comes on three days would count three times. Count the different ones over the whole week, or keep a sketch for each day, a small summary that can be merged and is off by a percent or two."
+
+[[cards]]
+id = "data-live-totals"
+part = "design-realtime-dashboard"
+question = "A stream job keeps a table of orders for each minute. Why does it write \"13\" and not \"add 1\"?"
+answer = "After a crash it reads some events again and writes some rows again. A total written twice is still right, and an \"add 1\" done twice counts one order too many. The job saves what it remembers and its place in the log together, so its total is right too."
+
+[[cards]]
+id = "data-live-stopped"
+part = "design-realtime-dashboard"
+question = "The last order on a live screen is six minutes old. Has the stream stopped, or is it a quiet night? How can the screen tell?"
+answer = "The age of the newest order can't tell. Send a test change every few seconds through the same reader and the same job, and show its age. If it is old too, the stream has stopped: turn the screen grey and say since when."
+
+[[cards]]
+id = "data-live-so-far"
+part = "design-realtime-dashboard"
+question = "When is a minute on a live chart complete, and what does the screen say before that?"
+answer = "When the watermark has passed its end, so no order of that minute is expected any more. The end of the minute is not enough, as an order can be saved a few seconds late. Until then the screen says \"so far\". Later cancellations can still correct a complete minute."
+
+[[cards]]
+id = "data-live-cancelled"
+part = "design-realtime-dashboard"
+question = "An order of 20:12 is cancelled at 21:10, and the event brings only its new values. How does the live number come right?"
+answer = "The job remembers each order of the last days: its minute, its country and the amount it counted. So it takes that amount off the minute 20:12, in which the order was placed, and writes the minute's new total. Without that memory it wouldn't know what to take off."
+
+[[cards]]
+id = "data-live-books"
+part = "design-realtime-dashboard"
+question = "The live screen showed 43,097 orders for a day, and the nightly books have 42,980. What do you do?"
+answer = "Compare both as of one moment first: orders cancelled in between may explain much of the gap. What is left is a fault, so look for it by hour and then by order. The books win: past days are read from them, and nobody copies numbers by hand."
+
+[[cards]]
+id = "data-cust-false-match"
+part = "design-customer-360"
+question = "Two records may be one person, and you aren't sure. Support staff read the profiles, and marketing writes to the customers. Do you join the two?"
+answer = "No, not until someone has looked. A wrong join shows one person's purchases to another, and may use one person's consent for both. A missed join leaves one story in two halves, which is easy to repair later, though until then a deletion can miss the other half. For another use, such as finding fraud, the balance can be different."
+
+[[cards]]
+id = "data-cust-links"
+part = "design-customer-360"
+question = "Why keep the matches in a table of their own, instead of merging the matched records into one row?"
+answer = "A match is a guess and can be wrong. With the records left as they came and the match in a table of links, an undo ends one link and begins another, and nothing is lost. If each link has a start, an end and a reason, you can also find the links of a bad rule, and repeat an old report."
+
+[[cards]]
+id = "data-cust-shared"
+part = "design-customer-360"
+question = "Two customer records have the same email address or phone number. Why is that not always the same person, and what do you do?"
+answer = "A family can share a mailbox or a home phone, a phone number can be given to somebody new, and staff may type in the shop's own number. So check that the names don't speak against it, count several fields together, leave doubtful pairs to a person, and ignore values that many records share."
+
+[[cards]]
+id = "data-cust-history"
+part = "design-customer-360"
+question = "A customer profile has an address and the amount bought in the last 90 days. How do you keep the history of each?"
+answer = "The address changes rarely and old reports need it, so each new one gets a version with its dates. The amount changes with every purchase, and again when a purchase drops out of the 90 days. Leave it out of the versions and store it once a month in a table of its own, or nearly every version of the profile is there only because the amount changed."
+
+[[cards]]
+id = "data-cust-deletion"
+part = "design-customer-360"
+question = "A customer asks to be deleted. In which order do you go through the systems, and how do you keep them from coming back?"
+answer = "Use the links to find their records, and search for their email and phone for any that the matching missed. Delete in the source systems first, as the next load would bring the person back. Then the warehouse with old versions and links, then the copies, such as mailing lists. Keep only the numbers of the records on a stop list, which each load and each restore checks. What has to be kept by law is for lawyers to say."
+
+[[cards]]
+id = "data-feature-as-of"
+part = "design-feature-store"
+question = "You build an example for a model from a basket of 8 December, 14:20. Which value of \"orders in the last 90 days\" goes into it?"
+answer = "The newest value that the shop could read at 14:20, so the one from the night before. The value for all of 8 December would count an order made after the basket was opened, which is what the model should guess. So each value needs the time from which it was known, not only the day it counts to."
+
+[[cards]]
+id = "data-feature-leak"
+part = "design-feature-store"
+question = "What does it mean that training data leaks, and how does it show?"
+answer = "An example holds something that wasn't known at the moment of the guess, such as a count with the very order to be guessed. The model is very good in the test, because it reads the answer there, and much worse in real use, where that number isn't there yet."
+
+[[cards]]
+id = "data-feature-two-stores"
+part = "design-feature-store"
+question = "Why does a feature store have an offline and an online store, and what keeps the two in agreement?"
+answer = "Training reads months of values for millions of examples, and a page needs one customer's newest values in milliseconds. One store is rarely good at both. One definition of each feature fills the two, with the same age limit and the same meaning of \"empty\". A nightly comparison of what was served with what the definition gives shows where they still differ."
+
+[[cards]]
+id = "data-feature-fresh"
+part = "design-feature-store"
+question = "A model should know what a customer did in the last ten minutes. What do you build, and what is easily forgotten?"
+answer = "A stream job that counts the clicks as they come and writes each new number to the online store. Easily forgotten: it has to write to the offline store as well, with the time, or there is nothing to train with. And the number has to fall again when old clicks drop out, though no new click comes."
+
+[[cards]]
+id = "data-feature-backfill"
+part = "design-feature-store"
+question = "A new feature is needed for the whole last year. How do you make its past values without cheating?"
+answer = "Work them out from the raw rows, night by night, and use for each night only what had arrived by then. As the time from which a value was known, write when that night's run would have had it ready, and note in another column that it was made later. If the raw rows of a time are gone, that time stays empty."

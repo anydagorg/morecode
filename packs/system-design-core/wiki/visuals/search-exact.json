@@ -1,0 +1,7 @@
+{
+  "caption": "The list finds the posts. The real counts put them in order.",
+  "columns": [
+    {"title": "In the list", "pictures": [{"kind": "records", "cols": ["Post", "Likes"], "rows": [["Priya's", "2,100"], ["Theo's", "1,200"], ["Elin's", "1,000"]], "marks": {"2": "bad"}, "notes": {"2": "old count"}}], "note": "Take the top 100. Each count is at least half of the real one."},
+    {"title": "On the screen", "pictures": [{"kind": "records", "cols": ["Post", "Likes"], "rows": [["Priya's", "2,300"], ["Elin's", "1,900"], ["Theo's", "1,250"]], "marks": {"1": "done"}, "notes": {"1": "up one"}}], "note": "Ask for the 100 real counts, sort again, and show the first 20."}
+  ]
+}

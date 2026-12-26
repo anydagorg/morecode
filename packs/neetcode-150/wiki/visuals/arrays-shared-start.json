@@ -1,0 +1,7 @@
+{
+  "caption": "`4` and `1` are in both totals. Take them away, and `6 + 2 + 5 = 13` is left.",
+  "columns": [
+    {"title": "The total at the end of the stretch", "pictures": [{"kind": "array", "cells": ["4", "1", "6", "2", "5", "3"], "window": {"first": 0, "last": 4}, "marks": {"0": "open", "1": "open", "2": "done", "3": "done", "4": "done"}}], "note": "`4 + 1 + 6 + 2 + 5 = 18`"},
+    {"title": "The total before it", "pictures": [{"kind": "array", "cells": ["4", "1", "6", "2", "5", "3"], "window": {"first": 0, "last": 1}, "marks": {"0": "open", "1": "open"}}], "note": "`4 + 1 = 5`"}
+  ]
+}

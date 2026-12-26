@@ -1,0 +1,7 @@
+{
+  "caption": "Is `ses` on this board? `s` and `e` are found, and the path looks for an `s` beside the `e`.",
+  "columns": [
+    {"title": "No mark", "pictures": [{"kind": "table", "rows": ["0", "1", "2"], "cols": ["0", "1", "2"], "cells": [["l", "e", "x"], ["s", "e", "r"], ["o", "n", "t"]], "marks": {"1,0": "bad", "1,1": "now"}}], "note": "It takes `s` twice and says yes."},
+    {"title": "Marked while in use", "pictures": [{"kind": "table", "rows": ["0", "1", "2"], "cols": ["0", "1", "2"], "cells": [["l", "e", "x"], ["#", "e", "r"], ["o", "n", "t"]], "marks": {"1,0": "open", "1,1": "now"}}], "note": "No other `s`, so it says no."}
+  ]
+}

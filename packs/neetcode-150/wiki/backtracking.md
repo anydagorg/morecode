@@ -18,17 +18,17 @@ problems = [
 Build an answer one choice at a time. When there is nothing left to choose, or no way on, take the
 last choice back and try the next one.
 
-![The choices behind all subsets and all orders of 1, 2 and 3](visuals/choice-trees.json)
-
 ## What does your problem ask?
 
-- Every group of items, where the order does not matter, or every way to cut a text:
-  [Subsets](wiki:subsets)
+![A group of items, an order of items and a path on a board](visuals/backtrack-which.json)
+
+- Every group of items, whatever their order, or every way to cut a text: [Subsets](wiki:subsets)
 - Every order, or one item for each place: [Permutations](wiki:permutations)
-- A path or pieces on a grid, where a choice blocks squares for the next ones:
-  [Search on a board](wiki:backtracking-search-on-a-board)
+- A path or pieces on a grid that block squares: [Search on a board](wiki:backtracking-search-on-a-board)
 
 ## Three steps, every time
+
+![The choices behind all subsets and all orders of 1, 2 and 3](visuals/choice-trees.json)
 
 1. **Choose**: add an item to the partial answer.
 2. **Explore**: call yourself for what comes next.
@@ -55,18 +55,26 @@ subsets([1, 2, 3])
 # [[], [1], [1, 2], [1, 2, 3], [1, 3], [2], [2, 3], [3]]
 ```
 
-There is one partial answer, and all calls share it. That saves a copy at each step, and it is why
-the undo is needed. For the same reason, keep `chosen.copy()` when an answer is complete: the list
-itself is empty again at the end.
+> **More detail.**
+>
+> There is one partial answer, and all calls share it. That saves a copy at each step, and it is why
+> the undo is needed.
+>
+> For the same reason, keep `chosen.copy()` when an answer is complete: the list itself is empty
+> again at the end.
 
-## Cost
+## Why the input is small
 
-The number of answers grows fast: 2ⁿ subsets, n! orders. Each is up to n long, so writing them down takes
-O(n × 2ⁿ) or O(n × n!). Nobody can do better, as that is the size of the result. It is also why such
-problems have a small n, around 20 or less.
+The number of answers grows fast: 2ⁿ subsets, n! orders. So such problems have a small n, around 20
+or less.
 
 What you can do is **cut**: leave a branch as soon as it can't give an answer. A check before the
 call saves everything below it.
+
+> **More detail.**
+>
+> Each answer is up to n long, so writing them down takes O(n × 2ⁿ) or O(n × n!). Nobody can do
+> better, as that is the size of the result.
 
 ## When it does not fit
 

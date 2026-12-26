@@ -1,0 +1,7 @@
+{
+  "caption": "The same four meetings, and two questions. Look at the last row.",
+  "columns": [
+    {"title": "Merge and insert", "pictures": [{"kind": "table", "rows": ["1-4", "2-6", "3-5", "7-9", "all"], "cols": ["1", "2", "3", "4", "5", "6", "7", "8"], "cells": [["•", "•", "•", null, null, null, null, null], [null, "•", "•", "•", "•", null, null, null], [null, null, "•", "•", null, null, null, null], [null, null, null, null, null, null, "•", "•"], ["•", "•", "•", "•", "•", null, "•", "•"]], "marks": {"4,0": "done", "4,1": "done", "4,2": "done", "4,3": "done", "4,4": "done", "4,6": "done", "4,7": "done"}}], "note": "Which hours are taken? Two blocks."},
+    {"title": "Count overlaps", "pictures": [{"kind": "table", "rows": ["1-4", "2-6", "3-5", "7-9", "sum"], "cols": ["1", "2", "3", "4", "5", "6", "7", "8"], "cells": [["•", "•", "•", null, null, null, null, null], [null, "•", "•", "•", "•", null, null, null], [null, null, "•", "•", null, null, null, null], [null, null, null, null, null, null, "•", "•"], ["1", "2", "3", "2", "1", "0", "1", "1"]], "marks": {"4,2": "done"}}], "note": "How many run at once? At most 3."}
+  ]
+}

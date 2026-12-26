@@ -39,8 +39,8 @@ repeats = [
 letters, nodes = sum(map(len, words)), len(places) - 1
 assert letters - len(repeats) == nodes
 still(
-    f"The same four words twice. The blue letters repeat a beginning that an earlier word has: the "
-    f"tree writes it once, so it needs {nodes} letters and not {letters}. A green letter ends a word.",
+    "The marked letters repeat a beginning that an earlier word has. The trie writes it once. "
+    "A green letter ends a word.",
     column(
         table(
             [[*word, *[None] * (4 - len(word))] for word in words],
@@ -49,6 +49,7 @@ still(
             open=repeats,
         ),
         title="A list",
+        note=f"{letters} letters.",
     ),
-    column(trie.draw(done=words), title="A trie"),
+    column(trie.draw(done=words), title="A trie", note=f"{nodes} letters."),
 )

@@ -1,0 +1,57 @@
+title = "Design a customer 360"
+topic = "Case studies"
+
+[[questions]]
+question = "A gym joins the records of its app and its front desk. The app has \"Tom Reyes, reyes@mail.example\", the desk has \"Alma Reyes, Reyes@mail.example\", with the same street. What do you do with the two?"
+choices = [
+  { text = "Join them, as the cleaned email is equal" },
+  { text = "Join them, as email, surname and street are all equal" },
+  { text = "Keep two customers: a family can share a mailbox", right = true },
+  { text = "Keep two customers, as the emails are written differently" },
+]
+why = "Small or capital letters are cleaned away, so the email is equal. But a mailbox and a street can belong to a family, and two different first names speak against one person."
+part = "design-customer-360#matching-people-across-systems"
+
+[[questions]]
+question = "Card 12 was linked to Kim from 3 May, and since 9 May it is linked to Lee. The links keep their dates. Kim's own account has €50 of purchases and card 12 has €30, all from before 1 May. What does a report on Kim say as we believed on 5 May, and as we know it now?"
+choices = [
+  { text = "€80 then, €50 now", right = true },
+  { text = "€50 then, €50 now" },
+  { text = "€80 then, €80 now" },
+  { text = "€50 then, €80 now" },
+]
+why = "On 5 May the card counted as Kim's, so €50 + €30. Now the purchases of card 12 go to Lee, also the old ones, because the card was never Kim's."
+part = "design-customer-360#undoing-a-wrong-match"
+
+[[questions]]
+question = "A library's nightly matching found about 100 new readers every night. This morning there are 6,000 readers fewer than yesterday, and no run failed. Where do you look first?"
+choices = [
+  { text = "At the readers with the most records", right = true },
+  { text = "At the readers with only one record" },
+  { text = "At the readers who borrowed nothing yesterday" },
+  { text = "At the pairs that are just below the limit" },
+]
+why = "Fewer readers means that records were joined. A value that many share, such as the library's own phone number, makes a few readers with very many records. Pairs just below the limit were not joined."
+part = "design-customer-360#quality-and-operations"
+
+[[questions]]
+question = "On 1 June Noa says yes to a museum's newsletter. On 20 June Noa says no to invitations by post, and nothing else. The museum also plans calls. What may it do on 25 June, by the rules of this design?"
+choices = [
+  { text = "Nothing, as the last answer was no" },
+  { text = "Send the newsletter and call" },
+  { text = "Send the newsletter, invite by post and call" },
+  { text = "Send the newsletter only", right = true },
+]
+why = "Each answer counts for its own purpose. The no was about post, so the yes to the newsletter still holds. Noa was never asked about calls, and no answer counts as a no."
+part = "design-customer-360#personal-data-consent-and-deletion"
+
+[[questions]]
+question = "A hotel deletes a guest in its warehouse, in all tables. A week later the guest is back there, with the old number. What was most likely forgotten?"
+choices = [
+  { text = "To delete the guest's old versions in the warehouse" },
+  { text = "To delete the guest in the booking system, too", right = true },
+  { text = "To make the mailing list again" },
+  { text = "To end the guest's consent" },
+]
+why = "The nightly load copies what the source has. As long as the booking system knows the guest, the next load, or the next change to that record, brings them back. So the sources come first, and a stop list guards against old files."
+part = "design-customer-360#personal-data-consent-and-deletion"

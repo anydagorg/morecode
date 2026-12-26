@@ -2,7 +2,7 @@
  * The visuals of a wiki page. Their size follows the column they are in, not the window: a page is
  * also shown in a panel beside a problem. Colours come from the theme, as everywhere (see
  * shell.css), and a mark has the same one on every kind of picture:
- * `now` and `open` the accent, `done` the success colour, `bad` the danger colour.
+ * `now` and `open` the primary colour, `done` the success colour and a tick, `bad` the danger colour.
  */
 
 .mc-visual {
@@ -38,8 +38,8 @@
 }
 
 .mc-visual [data-mark] {
-  --mark: var(--mc-color-accent);
-  --mark-soft: var(--mc-color-accentSoft);
+  --mark: var(--main);
+  --mark-soft: var(--main-soft);
 }
 
 .mc-visual [data-mark="done"] {
@@ -135,8 +135,8 @@
 }
 
 .mc-visual .mc-player-code code[data-mark] {
-  background: var(--mc-color-accentSoft);
-  box-shadow: inset 3px 0 var(--mc-color-accent);
+  background: var(--main-soft);
+  box-shadow: inset 3px 0 var(--main);
 }
 
 .mc-code-keyword {
@@ -168,16 +168,16 @@
 
 .mc-player-bar .mc-player-play {
   min-width: calc(82px * var(--mc-text-scale));
-  border-color: var(--mc-color-accent);
-  background: var(--mc-color-accent);
-  color: var(--mc-color-card);
+  border-color: var(--main);
+  background: var(--main);
+  color: var(--on-main);
 }
 
 .mc-player-bar input {
   flex: 1 1 110px;
   min-width: 0;
   height: 24px;
-  accent-color: var(--mc-color-accent);
+  accent-color: var(--main);
 }
 
 .mc-player-count {
@@ -218,6 +218,29 @@
   }
 }
 
+/* An animation without code: the picture has the whole width. */
+.mc-player-plain {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto;
+}
+
+.mc-player-plain .mc-player-picture {
+  min-height: 0;
+  padding: 16px 16px 4px;
+}
+
+.mc-player-plain .mc-player-say {
+  min-height: 0;
+  padding: 6px 24px 14px;
+  font-size: calc(15px * var(--mc-text-scale));
+  text-align: center;
+}
+
+.mc-player-plain .mc-player-bar {
+  grid-column: 1;
+  grid-row: auto;
+}
+
 /* ---------------------------------------------------------------- still drawings */
 
 .mc-still {
@@ -228,7 +251,7 @@
   display: grid;
   grid-template-columns: repeat(
       auto-fit,
-      minmax(min(calc(240px * var(--mc-text-scale)), 100%), 1fr)
+      minmax(min(calc(var(--room) * var(--mc-text-scale)), 100%), 1fr)
     );
   gap: var(--mc-ui-space-4);
 }
@@ -237,6 +260,13 @@
   margin-bottom: var(--mc-ui-space-2);
   font-size: var(--mc-ui-text-md);
   font-weight: var(--mc-ui-weight-strong);
+  text-align: center;
+}
+
+.mc-visual .mc-still-note {
+  max-width: 28ch;
+  margin: 6px auto 0;
+  color: var(--mc-color-slate);
   text-align: center;
 }
 
@@ -307,6 +337,7 @@
 }
 
 .mc-pic-array-cell {
+  position: relative;
   display: grid;
   place-items: center;
   height: 46px;
@@ -348,7 +379,7 @@
 
 .mc-pic-array-pointer {
   position: absolute;
-  color: var(--mc-color-accent);
+  color: var(--main);
   font-family: var(--mc-font-sans);
   font-size: calc(var(--mc-ui-text-sm) / var(--mc-text-scale));
   line-height: 16px;
@@ -359,6 +390,32 @@
 .mc-pic-array-cell[data-mark] {
   background: var(--mark-soft);
   color: var(--mark);
+}
+
+/* In the corner, over the edge of the window. */
+.mc-pic-array-tick {
+  position: absolute;
+  z-index: 1;
+  top: 3px;
+  right: 3px;
+  width: 12px;
+}
+
+.mc-pic-array-small .mc-pic-array-tick {
+  inset: 0;
+  margin: auto;
+}
+
+.mc-pic-tick circle {
+  fill: var(--mc-color-successText);
+}
+
+.mc-pic-tick path {
+  fill: none;
+  stroke: var(--mc-color-card);
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* Boxes, squares and nodes. */
@@ -420,7 +477,7 @@
 }
 
 .mc-pic-node-circle[data-mark="now"] text {
-  fill: var(--mc-color-card);
+  fill: var(--on-main);
 }
 
 .mc-pic-node-box:is([data-mark="now"], [data-mark="open"]) text {
@@ -503,6 +560,11 @@
   gap: var(--mc-ui-space-3);
 }
 
+/* A tick on the corner of the last box reaches over the side. */
+.mc-pic-graph svg {
+  overflow: visible;
+}
+
 .mc-pic-graph-beside {
   grid-template-columns: auto auto;
   gap: var(--mc-ui-space-5);
@@ -555,8 +617,8 @@
 }
 
 .mc-pic-calls li[data-mark] {
-  border-color: var(--mc-color-accent);
-  background: var(--mc-color-accentSoft);
+  border-color: var(--main);
+  background: var(--main-soft);
 }
 
 .mc-pic-calls li[data-absent] {

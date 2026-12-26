@@ -1,0 +1,7 @@
+{
+  "caption": "`2 + 3 = 5` begins at the first number. To find it, `5` looks for a total of `5 - 5 = 0`.",
+  "columns": [
+    {"title": "Without the 0", "pictures": [{"kind": "row", "cells": ["", "2", "5", "", "", "", ""], "names": ["", "2", "3", "-1", "1", "5", "-3"], "top": "total", "below": "number", "marks": {"0": "bad", "2": "now"}}], "note": "`2 3` is missed: 3 stretches found."},
+    {"title": "With the 0 in front", "pictures": [{"kind": "row", "cells": ["0", "2", "5", "", "", "", ""], "names": ["", "2", "3", "-1", "1", "5", "-3"], "top": "total", "below": "number", "marks": {"0": "done", "2": "now"}}], "note": "`2 3` counts: all 5 stretches found."}
+  ]
+}

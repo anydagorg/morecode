@@ -1,0 +1,7 @@
+{
+  "caption": "Only the last letters are new. The framed beginnings are a cell you have filled.",
+  "columns": [
+    {"title": "Use both up", "pictures": [{"kind": "array", "cells": ["l", "a", "n", "e"], "window": {"first": 0, "last": 2}, "marks": {"3": "now"}}, {"kind": "array", "cells": ["p", "l", "a", "n"], "window": {"first": 0, "last": 2}, "marks": {"3": "now"}}], "note": "Change `e` to `n`: 2 + 1 = 3 edits."},
+    {"title": "Leave one out", "pictures": [{"kind": "array", "cells": ["l", "a", "n", "e"], "window": {"first": 0, "last": 2}, "marks": {"3": "now"}}, {"kind": "array", "cells": ["p", "l", "a", "n"], "window": {"first": 0, "last": 3}}], "note": "Remove `e`: 1 + 1 = 2 edits."}
+  ]
+}

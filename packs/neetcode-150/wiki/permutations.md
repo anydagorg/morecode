@@ -10,19 +10,35 @@ go on to the next place.
 
 ![Finding every order of a, b and c](visuals/all-orders.json)
 
-A *permutation* is one order of all the items. Unlike in a subset, an earlier item may come later, so
-there is no `start`. What is needed instead is a set of the items in use.
+A *permutation* is one order of all the items.
+
+## Why there is no start
+
+![The orders that begin with b, when only later items may follow and when any unused one may](visuals/backtrack-earlier-too.json)
+
+In a [subset](wiki:subsets) only later items follow. Here an earlier one may come later, so keep a
+set of the items in use instead.
+
+All orders of n items take **O(n × n!) time**: about 36 million steps for n = 10, so expect a small
+n. Space is O(n) besides the result.
 
 ## Use it when
 
 - "Every order", "every arrangement", "every schedule" of a few items.
-- Every way to give each place one item, from its own list: the letters behind each key, the digits of
-  a lock. Nothing is used up then, so no set is needed.
+- Each place takes one item from its own list: the letters behind each key, the digits of a lock.
+- The order matters: `ab` and `ba` are two answers.
 
-If the order does not matter, see [Subsets](wiki:subsets). Without that, the same group comes out in
-every one of its orders.
+> **More detail.**
+>
+> When each place has its own list, nothing is used up, so no set is needed. One item from each of n
+> lists of m gives mⁿ answers.
+>
+> If the order does not matter, see [Subsets](wiki:subsets). Without that, the same group comes out
+> in every one of its orders.
 
 ## Template
+
+`orders` puts all items in every order. `one_of_each` takes one letter for each place.
 
 ```python
 def orders(items: list) -> list[list]:
@@ -61,21 +77,21 @@ The three letters of the animation:
 # ["abc", "acb", "bac", "bca", "cab", "cba"]
 ```
 
-`one_of_each` fills one place in **all** answers at a time, so there is nothing to undo. It works
-because every partial answer becomes a full one. When some are dead ends, go deep first: it keeps
-only one partial answer in memory. Python has both functions built in, as `itertools.permutations`
-and `itertools.product`.
-
-## Cost
-
-**O(n × n!) time** for all orders of n items. That is about 36 million steps for n = 10, so expect a
-small n. Space is O(n) besides the result. One item from each of n lists of m gives mⁿ answers.
+> **More detail.**
+>
+> `one_of_each` fills one place in **all** answers at a time, so there is nothing to undo. It works
+> because every partial answer becomes a full one.
+>
+> When some are dead ends, go deep first: it keeps only one partial answer in memory.
+>
+> Python has both functions built in, as `itertools.permutations` and `itertools.product`.
 
 ## Common mistakes
 
-- Undoing only one of the two. `chosen` and `used` must always say the same.
+![Letters that are still in use after they were taken back, beside letters that are free](visuals/backtrack-undo-both.json)
+
+`chosen` and `used` must always say the same.
+
 - `x in chosen` without a set. It is correct, but it looks through the list each time.
-- Equal items. `used` then has to hold **places**, not values, and equal items are sorted and skipped
-  as in [Subsets](wiki:subsets).
-- The empty input. There is one order of nothing, but a problem may want no answer at all: read what
-  it says.
+- Equal items. Let `used` hold **places**, not values, then sort and skip as in [Subsets](wiki:subsets).
+- The empty input. There is one order of nothing, but a problem may want no answer: read what it says.

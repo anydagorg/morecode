@@ -1,0 +1,6 @@
+{
+  "caption": "One read of the same row. Played 50 times slower than real life.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "Postgres", "value": 50, "text": "50 ms", "icon": "database"}, {"name": "Redis", "value": 1, "text": "1 ms", "icon": "cache", "mark": "now"}, {"name": "In the server's own memory", "value": 0, "text": "nanoseconds", "icon": "server"}]}]}
+  ]
+}

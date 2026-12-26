@@ -1,0 +1,7 @@
+{
+  "caption": "`17`, `25` and `24` come in, one to a row. The marked days are the ones you look at.",
+  "columns": [
+    {"title": "Every earlier day", "pictures": [{"kind": "array", "cells": ["22", "19", "15", "20", "17", "25", "24"], "pointers": {"new": 4}, "marks": {"0": "now", "1": "now", "2": "now", "3": "now"}}, {"kind": "array", "cells": ["22", "19", "15", "20", "17", "25", "24"], "pointers": {"new": 5}, "marks": {"0": "now", "1": "now", "2": "now", "3": "now", "4": "now"}}, {"kind": "array", "cells": ["22", "19", "15", "20", "17", "25", "24"], "pointers": {"new": 6}, "marks": {"0": "now", "1": "now", "2": "now", "3": "now", "4": "now", "5": "now"}}], "note": "15 looks."},
+    {"title": "Only the top of the stack", "pictures": [{"kind": "array", "cells": ["22", "19", "15", "20", "17", "25", "24"], "pointers": {"new": 4}, "marks": {"1": "done", "2": "done", "3": "now"}}, {"kind": "array", "cells": ["22", "19", "15", "20", "17", "25", "24"], "pointers": {"new": 5}, "marks": {"0": "now", "1": "done", "2": "done", "3": "now", "4": "now"}}, {"kind": "array", "cells": ["22", "19", "15", "20", "17", "25", "24"], "pointers": {"new": 6}, "marks": {"0": "done", "1": "done", "2": "done", "3": "done", "4": "done", "5": "now"}}], "note": "5 looks. Green is settled."}
+  ]
+}

@@ -1,0 +1,57 @@
+title = "Orchestration with DAGs"
+topic = "Pipelines"
+
+[[questions]]
+question = "You want to give retries to the tasks of a night's DAG. Which task is not safe to retry as it is?"
+choices = [
+  { text = "One that replaces yesterday's part of a table" },
+  { text = "One that appends yesterday's rows to a table", right = true },
+  { text = "One that writes the day's file again under the same name" },
+  { text = "One that reads the day's payments from an API" },
+]
+why = "A task can fail after it has done its work, or part of it. Appending again adds the same rows twice. The others end the same however often they run."
+part = "orchestration#a-run-task-by-task"
+
+[[questions]]
+question = "Workers have 8 slots in all. Eight sensors wait for files, each holding its slot. A task that builds a table is now ready. What happens to it?"
+choices = [
+  { text = "It runs at once, as waiting sensors do no work" },
+  { text = "It fails, and is retried after a few minutes" },
+  { text = "It waits until a sensor ends and frees a slot", right = true },
+  { text = "A sensor is paused to make room for it" },
+]
+why = "A slot that is held is not free, even while its task only sleeps. Sensors that give the slot back while they wait avoid this."
+part = "orchestration#waiting-for-a-file"
+
+[[questions]]
+question = "A job loads the day of its run's logical date. It was written for a data interval. It now runs at 02:00 with Airflow 3's default for cron. What does the run of Wednesday 02:00 load?"
+choices = [
+  { text = "Tuesday, as it did before" },
+  { text = "Wednesday, of which two hours have passed", right = true },
+  { text = "Nothing, as the run now waits until Thursday" },
+  { text = "Both Tuesday and Wednesday" },
+]
+why = "By default a cron run is now dated the time it is due, so its logical date is Wednesday. With a data interval it was Tuesday, the start of the interval."
+part = "orchestration#which-day-a-run-is-for"
+
+[[questions]]
+question = "A run at 02:00 each day replaces the day before it. With catchup off, its schedule was off from Friday noon to Monday 10:00, and is now switched on. Which days are missing?"
+choices = [
+  { text = "None, as one run reads all the days" },
+  { text = "Friday, Saturday and Sunday" },
+  { text = "Only Sunday" },
+  { text = "Friday and Saturday", right = true },
+]
+why = "Only Monday's run is made, and it loads Sunday. The runs of Saturday and Sunday, which would have loaded Friday and Saturday, are skipped."
+part = "orchestration#missed-runs"
+
+[[questions]]
+question = "Finance's report needs the `sales` table of the data team, which is usually ready by 02:20 and on bad nights later. How should finance's DAG start?"
+choices = [
+  { text = "When the data team's DAG has updated `sales`", right = true },
+  { text = "At 02:30, by a schedule of its own" },
+  { text = "At 05:00, hours after it is usually ready" },
+  { text = "At 02:00, together with the data team's DAG" },
+]
+why = "Only the data says when it is ready. A clock time is too early on some night, or wastes hours on the others."
+part = "orchestration#one-dag-or-several"

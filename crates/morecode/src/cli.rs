@@ -134,7 +134,7 @@ pub enum Command {
     /// continue and the next topic with the lesson to read first, and how many cards are known.
     Today,
     /// See what you did on each of the last weeks as a heat map, and your streak: problems
-    /// solved, reviews done and lessons read.
+    /// solved, reviews done, lessons read, cards answered and quizzes taken.
     Activity {
         /// How many weeks, 1 to 53; 16 when left out.
         #[arg(long, value_parser = clap::value_parser!(u32).range(1..=53))]
@@ -381,6 +381,7 @@ pub struct Listing {
 pub enum Subject {
     Algorithms,
     SystemDesign,
+    DataEngineering,
 }
 
 impl Subject {
@@ -388,6 +389,7 @@ impl Subject {
         match self {
             Self::Algorithms => "algorithms",
             Self::SystemDesign => "system-design",
+            Self::DataEngineering => "data-engineering",
         }
     }
 }
@@ -593,6 +595,20 @@ mod tests {
     #[test]
     fn the_command_tree_is_consistent() {
         Cli::command().debug_assert();
+    }
+
+    /// `--subject` takes every subject a pack may teach, as the server names it.
+    #[test]
+    fn every_subject_of_the_packs_is_a_value_of_subject() {
+        let names: Vec<&str> = Subject::value_variants()
+            .iter()
+            .map(|subject| subject.as_str())
+            .collect();
+        let taught = morecode_judge::pack::Subject::ALL.map(|subject| subject.as_str());
+        assert_eq!(names, taught);
+        for name in taught {
+            assert_eq!(Subject::from_str(name, false).unwrap().as_str(), name);
+        }
     }
 
     #[test]

@@ -1,11 +1,14 @@
 /*
  * One moment of a visual, drawn for the width there is: an array with its window, a table of one
- * row or of two sides, a tree or a graph. A mark (`now`, `open`, `done`, `bad`) has one colour in
- * all of them, in visual.css.
+ * row or of two sides, a tree or a graph, and the pictures of a system (SceneView.tsx, Figures.tsx).
+ * A mark (`now`, `open`, `done`, `bad`) has one colour in all of them, in visual.css, and what is
+ * `done` a tick too: the primary colour, which `now` has, may be the same green.
  */
 import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { Schemas } from "../../../api/client";
 import { useTextScale } from "../../../theme/ThemeProvider";
+import { CurvesView } from "./Curves";
+import { BarsView, RecordsView } from "./Figures";
 import {
   ARC_TOP,
   arcHeight,
@@ -19,6 +22,8 @@ import {
   type Point,
   towards,
 } from "./geometry";
+import { RingView } from "./Ring";
+import { type Motion, SceneView } from "./SceneView";
 
 export type Picture = Schemas["Picture"];
 type Kind<K extends Picture["kind"]> = Extract<Picture, { kind: K }>;
@@ -46,8 +51,19 @@ function useWidth() {
   return [ref, width] as const;
 }
 
-/** Draws `picture`. `all` are the pictures it takes turns with, whose size it shares. */
-export function PictureView({ picture, all }: { picture: Picture; all: readonly Picture[] }) {
+/**
+ * Draws `picture`. `all` are the pictures it takes turns with, whose size it shares. With `motion` a
+ * scene first shows what travels in it.
+ */
+export function PictureView({
+  picture,
+  all,
+  motion,
+}: {
+  picture: Picture;
+  all: readonly Picture[];
+  motion?: Motion | undefined;
+}) {
   const [ref, width] = useWidth();
   // The drawing grows with the app's text (visual.css), so it has that much less room.
   const scale = useTextScale();
@@ -58,12 +74,17 @@ export function PictureView({ picture, all }: { picture: Picture; all: readonly 
       style={{ marginInline: -GUTTER, paddingInline: GUTTER }}
       aria-hidden="true"
     >
-      {draw(picture, all, width / scale)}
+      {draw(picture, all, width / scale, motion)}
     </div>
   );
 }
 
-function draw(picture: Picture, all: readonly Picture[], width: number): ReactNode {
+function draw(
+  picture: Picture,
+  all: readonly Picture[],
+  width: number,
+  motion: Motion | undefined,
+): ReactNode {
   const alike = <K extends Picture["kind"]>(kind: K) =>
     all.filter((one): one is Kind<K> => one.kind === kind);
   switch (picture.kind) {
@@ -75,6 +96,16 @@ function draw(picture: Picture, all: readonly Picture[], width: number): ReactNo
       return <TableView picture={picture} all={alike("table")} width={width} />;
     case "graph":
       return <GraphView picture={picture} all={alike("graph")} width={width} />;
+    case "scene":
+      return <SceneView picture={picture} width={width} motion={motion} />;
+    case "bars":
+      return <BarsView picture={picture} />;
+    case "records":
+      return <RecordsView picture={picture} />;
+    case "curves":
+      return <CurvesView picture={picture} width={width} />;
+    case "ring":
+      return <RingView picture={picture} width={width} motion={motion} />;
   }
 }
 
@@ -113,6 +144,11 @@ function ArrayView({ picture, all, width }: ViewProps<"array">) {
           data-outside={small || (window && i >= window.first && i <= window.last) ? undefined : ""}
         >
           {text}
+          {marks[i] === "done" && (
+            <svg className="mc-pic-array-tick" viewBox="-7 -7 14 14" aria-hidden="true">
+              <Tick x={0} y={0} r={7} />
+            </svg>
+          )}
         </span>
       ))}
       {window && (
@@ -140,6 +176,16 @@ function ArrayView({ picture, all, width }: ViewProps<"array">) {
         );
       })}
     </div>
+  );
+}
+
+/** The sign of what is finished, in a corner of it. Its middle is at `x`, `y`, and `r` its half. */
+function Tick({ x, y, r }: { x: number; y: number; r: number }) {
+  return (
+    <g className="mc-pic-tick" transform={`translate(${x} ${y}) scale(${r / 7})`}>
+      <circle r={7} />
+      <path d="M-3.2 0.2L-1 2.6L3.4 -2.4" />
+    </g>
   );
 }
 
@@ -210,6 +256,7 @@ function RowView({ picture, all, width }: ViewProps<"row">) {
             >
               {cell ?? "?"}
             </text>
+            {marks[i] === "done" && <Tick x={(i + 1) * pitch - gap / 2 - 6} y={top + 5} r={6} />}
             <text
               className="mc-pic-axis"
               x={middle(i)}
@@ -246,6 +293,7 @@ function TableView({ picture, all, width }: ViewProps<"table">) {
     17,
   );
   const scale = size / 40;
+  const tick = Math.min(5.5, size * 0.13);
   const left = (j: number) => side + 1 + j * size;
   const topOf = (i: number) => head + i * size;
   const middle = (key: string): Point => {
@@ -314,6 +362,9 @@ function TableView({ picture, all, width }: ViewProps<"table">) {
               >
                 {text}
               </text>
+              {marks[key] === "done" && (
+                <Tick x={left(j + 1) - tick - 3} y={topOf(i) + tick + 3} r={tick} />
+              )}
             </g>
           );
         }),
@@ -393,6 +444,13 @@ function GraphView({ picture, all, width }: ViewProps<"graph">) {
               <text className="mc-pic-mono" x={x} y={y + font * 0.34} fontSize={font}>
                 {text}
               </text>
+              {marks[id] === "done" && (
+                <Tick
+                  x={x + halfWidth * (box ? 1 : Math.SQRT1_2)}
+                  y={y - halfHeight * (box ? 1 : Math.SQRT1_2)}
+                  r={6.5}
+                />
+              )}
             </g>
           );
         })}

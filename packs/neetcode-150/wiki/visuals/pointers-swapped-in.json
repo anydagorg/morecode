@@ -1,0 +1,7 @@
+{
+  "caption": "`2` was swapped to the end, and a `0` came back in its place. Below it, the finished list.",
+  "columns": [
+    {"title": "i moves on", "pictures": [{"kind": "array", "cells": ["0", "1", "0", "1", "2"], "pointers": {"i": 3}, "marks": {"2": "bad"}}, {"kind": "array", "cells": ["0", "1", "0", "1", "2"], "marks": {"2": "bad"}}], "note": "Nobody ever looks at the `0`."},
+    {"title": "i stays", "pictures": [{"kind": "array", "cells": ["0", "1", "0", "1", "2"], "pointers": {"i": 2}, "marks": {"2": "now"}}, {"kind": "array", "cells": ["0", "0", "1", "1", "2"], "marks": {"0": "done", "1": "done", "2": "done", "3": "done", "4": "done"}}], "note": "The `0` is looked at next."}
+  ]
+}

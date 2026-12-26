@@ -38,7 +38,9 @@ The routes are in the URL hash, so one build works from `morecode serve` and fro
 `src/addresses.ts` names the places, `lessonPath(topic, part?, subject?)` and `learnPath(subject?)`
 (a subject's Learn: `/learn` for Algorithms, `/sd/learn` for System design, `/subjects/<id>/learn` for another), `cardsPath(subject)` in the same way, `studyAddress(subject, topic, { all? })`
 and `quizAddress(slug)` (the two screens that other screens open), and `routes.tsx` maps
-them to screens. A link to a place uses the constant, never the string.
+them to screens. A link to a place uses the constant, never the string. `readSubjectAddress` reads
+a subject's addresses back, and `hasProblems` says which subject has problems: only Algorithms. A
+screen asks that, never whether the subject is System design.
 
 | Address | Screen | Lit in the sidebar |
 |---|---|---|
@@ -53,7 +55,7 @@ them to screens. A link to a place uses the constant, never the string.
 | `#/cards` | [Cards & quizzes](#cards--quizzes) of System design: its decks and quizzes, on [its page](#a-subjects-page); with `?topic=<slug>`, opened at that topic (`cardsAt`) | System design |
 | `#/subjects/<subject>/learn`, `#/subjects/<subject>/learn/<topic>/<part>`, `#/subjects/<subject>/cards` | the same three of any other subject a pack teaches, by its id | that subject |
 | `#/study/<subject>/<topic>`, with `?all=1` for every card and `?part=<slug>` (P5) for one lesson part's; `#/study/<subject>`, every due card of the subject; `#/quiz/<slug>` | a card session and a quiz, full screen (`studyAddress`, `studyDueAddress`, `quizAddress` in `addresses.ts`); opened from Cards & quizzes with `?from=cards`, from a lesson with `?from=wiki&page=<part>`, from a deck row of Today or Review with `?from=review` | none |
-| `#/wiki/<slug>#section` | the lesson or part that shows the page ([`learn/redirects.tsx`](#a-lesson)), or the page alone when no lesson does | Algorithms |
+| `#/wiki/<slug>#section` | the lesson or part that shows the page ([`learn/redirects.tsx`](#a-lesson)), or the page alone when no lesson does | the page's subject |
 | `#/settings`, `#/settings?section=agents\|machine\|practice\|text\|timer\|blind` | the [Settings page](#settings), with Advanced open at that part (`blind`: the Hide topics switch, in Appearance) | Settings, at the foot |
 | `#/` | [`StartPlace`](#where-you-left-off), which goes to `#/today` | none |
 
@@ -103,7 +105,11 @@ Without one, the shell knows the place that came before the screen: `shell/refer
 by `screens/session/back.ts`. Either way the back says "‹ Cards & quizzes", "‹ Review", "‹ Today",
 "‹ Learn", or for a lesson "‹ Caching · lesson" (the topic's name, read from the path, and the lesson
 that shows it is where the back goes). With neither (the first screen of the window, a reload, a place
-with no name, an origin it does not know) the back is **Cards & quizzes** at `#/cards`. A quiz's link
+with no name, an origin it does not know) the back is **Cards & quizzes**. That is the session's
+subject's (`#/cards` for System design, `#/subjects/<id>/cards` for one that came after it), as it is
+for `?from=cards`; Algorithms has none, and its sessions keep `#/cards`. A card session says its
+subject in its address, a quiz once it is read. A lesson named by `?from=wiki` is read from the
+page's own subject, so two subjects may name a topic alike. A quiz's link
 to a lesson part and Back from it are a trip, not a new way in: the screen keeps its origin when it
 comes back from where it went (`Referrer.test`).
 
@@ -186,7 +192,8 @@ Both work **only with the [desktop bridge](desktop.md#the-bridge)** (`useDesktop
   (S12; `useDueCount` in `shell/useDueCount.ts`). It has " due today" for a screen reader, and is not
   drawn at 0.
 - **A row per subject**, under a 1 px line: [below](#a-row-per-subject).
-- **At the foot**, the [update button](#the-update-button), then **Settings**, a link to the
+- **At the foot**, one row: **Settings**, then the [update button](#the-update-button) at its right,
+  when there is an update (in the rail, the button over Settings). Settings is a link to the
   [page](#settings), lit (`aria-current="page"`) on `#/settings`. It opens no panel: the
   [quick panel](#the-quick-panel) is the problem bar's.
 
@@ -203,7 +210,9 @@ there is Algorithms' row alone, so there is always a way to the problems.
   System design, `database` for `data-engineering`, `chart-line` for `machine-learning`, and
   `book-open` for any other. It says no count: what is due is on Review's badge and on the tab.
 - **It is lit** (`aria-current="page"`) on the subject's page and on every lesson of it (`subjectAt` in
-  `shell/places.ts`, by the address), so one item at most is lit.
+  `shell/places.ts`, by the address), so one item at most is lit. A wiki page's address says no
+  subject: a page in no lesson tells the shell its own (`rememberPageSubject`), and is Algorithms'
+  until it is read.
 - **It opens** the tab last open in the subject (`useSubjectAddress`), Learn the first time, and
   Problems as it was left (B1). `SubjectPage` tells which tab is open (`rememberTab`); it is in memory
   for as long as the page lives and [kept after a restart](#where-you-left-off). On the page itself the
@@ -213,9 +222,8 @@ there is Algorithms' row alone, so there is always a way to the problems.
   `LOOKS` gives it an icon of its own.
 - **A short window.** Up to 640 px high everything is a little tighter (`@media (max-height: 640px)`
   in `Sidebar.css`: items of 25 px, 30 px in the rail, less space around), so that six subjects fit a
-  window 460 px high at every text size, and beside the update card at its highest at up to 100%. At
-  150% with that card they do not: the foot is `position: sticky`, so Settings is still in view and
-  the rows scroll under it.
+  window 460 px high at every text size, with the update button or without. With more, the foot is
+  `position: sticky`, so Settings is still in view and the rows scroll under it.
 
 `shell/Subjects.test.tsx` holds the rows and their order, the lit one, the tab a row opens, also after
 a restart, and that a third subject, known to the UI or not, adds one row and one page;
@@ -486,41 +494,14 @@ on the chevron and Enter on the name open the link's address, that a fold is not
 and that every point of a second link's cell is that link's, which Tab reaches after the row's; and,
 at 480 px too, that the step's tooltip shows by the pointer and by the keyboard, whole and over all else.
 
-## The update card
+## The update button
 
-`shell/UpdateCard.tsx`, at the foot of the [sidebar](#the-sidebar) above Settings, and
-`shell/UpdateButton.tsx`, on a problem the last item of its bar, after Settings. They show what the
-[bridge](desktop.md#the-bridge) says: `state()` once, then each `onState`; `shell/updates.ts` holds
-what they share. What each state looks like is in [updates.md](updates.md#the-ui). Without a bridge
-they render nothing, and so do `unsupported` and `disabled`.
-
-- **The idle line** in the sidebar: `Up to date · Check`, a link-style button that checks at once.
-  A check from it that found nothing says the version is the latest for 3 s; one that failed says
-  why for 5 s, then the line returns. A check the timer started says nothing. The rail shows no
-  line: it has no room.
-- **The card** takes over from `available`: the version, **Download** (a primary button), and, while
-  it downloads, a bar filling to `percent` with `N of M MB` from `transferred` and `total`. Nothing
-  downloads until the click. In `ready` it is **Restart to update**; in `installing`, disabled; in
-  `error`, the short message in the danger colour and **Retry**, with a **Release page** link when
-  the shell gives one, which opens outside the app.
-- **The notes** (`shell/UpdateNotes.tsx`): hovering or focusing the card, or a click on **What's
-  new**, shows a popover beside it — **What's new in X**, `Released <day> · <size>`, the release's
-  notes as Markdown (the same component the lessons use; no raw HTML), and a link to the release
-  page. Escape, or leaving the card and the popover, closes it. It sits after the card's own
-  elements, so it is in the tab order after them, and the focus can cross to it.
-- **The rail** (under 900 px of window, the sidebar's own breakpoint): one icon button in the foot
-  over Settings, with a dot for `available`, the filling ring for `downloading`, the restart icon
-  for `ready`. Its title and accessible name say the state; its popover is the same as the card's.
-  A refused restart (`busy`, `cancelled`, `failed`) is said beside the rail's foot, over the screen
-  (`position: fixed`), as the rail clips what overflows it. The text is kept apart from the state,
-  so it survives `ready` → `installing` → `ready`, whichever of the answer and the change arrives
-  first.
-- **The bar's button**: `Update X` for `available`, the percentage over a filling background while
-  it downloads, `Restart` for `ready`, `Installing…` disabled, `Retry` for `error`, with the error's
-  message beside it and the same popover below it. It takes only the width it is given: a long
-  error is cut, with the whole of it in the tooltip.
-- Wherever the popover is, its spinner and ring stand still under `prefers-reduced-motion`
-  (`.mc-spin` in `shell.css`).
+`shell/UpdateButton.tsx`, at the foot of the [sidebar](#the-sidebar) beside Settings
+(`placement="over"`), and on a problem the last item of its bar, after Settings
+(`placement="below"`). It shows what the [bridge](desktop.md#the-bridge) says: `state()` once, then each
+`onState`; `shell/updates.ts` holds what it shares with the Settings. What each state looks like, what
+a click does and when the popover (`shell/UpdateNotes.tsx`) is open are in
+[updates.md](updates.md#the-ui). Without a bridge it renders nothing, and so it does without an update.
 
 ## The sandbox notice
 
@@ -561,9 +542,9 @@ announces a change.
 |---|---|
 | `GET /api/reviews` | today's queue (`queue`: the problems due and the decks with cards due, S11) |
 | `GET /api/path` | Pick up and Start here (the `current` topic, its group and read time) |
-| `GET /api/path?subject=system-design` | with a System design pack installed, its Pick up card (S13) |
+| `GET /api/path?subject=…` | for each installed subject with no problems, its Pick up card (S13) |
 | `GET /api/problems/<slug>`, `GET /api/drafts/<slug>` | Pick up's problem [left half done](#problems), when there is one |
-| `GET /api/activity?weeks=1` | the seven days of This week, and the streak (`current`, `longest`, `today_done`) |
+| `GET /api/activity?weeks=53` | the year of the activity map, and the streak (`current`, `longest`, `today_done`) |
 | `GET /api/today` | the solved and total counts and the cards known (summed over its areas, one per subject) and the time estimate of the review step |
 
 From the top:
@@ -582,6 +563,19 @@ From the top:
   flashcards "**32** of 160 cards known" (`cards_known` and `cards` of `GET /api/today`'s areas; S13).
   What is in review and what is mastered are not here: they are the counts on Review's tabs (C12). While
   any of the three routes loads, or after one fails, the line says so in its place.
+- **Activity** (`today/ActivityMap.tsx`; M7), the last year as a map, and "Best streak: 11 days" at the
+  right of its heading (the streak's `longest`, which the server counts over every day, and left out
+  at 0). A column is a week with Monday at the top, the newest at the right, with the month's name over
+  the first week that begins in it and Mon, Wed and Fri beside their rows. A day is as strong as what was
+  done in it, in five steps of `--mc-color-action-fill` over the quiet square, the steps of
+  `morecode activity` (`levelOf` of the day's `amount`: nothing, 1, 2, 3 or 4, 5 or more; [ten cards make
+  one](core.md#activity)), with a key under the map. Today
+  has a frame, and is white until something is done. A day's tooltip is its sums ("Monday 21
+  December: 2 solved, 1 reviewed"), and the map is one picture to a screen reader, with the year's sums.
+  Days before the first and after today are blank places. `weeksOf` makes the columns.
+  - **It never scrolls.** A day is sized so that the year fills the line, between 11 and 16 px (times the
+    text scale). Where 11 px do not fit, the oldest weeks drop, whole: the weeks are in the page newest
+    first, in a `row-reverse` that wraps, as high as one row.
 - **Due for review** (`today/DueTable.tsx`), a heading with no count and no link beside it (C12), over
   one row for each row of `queue` (S11). The rows are in Review's groups, `DueGroups` with
   `heading="h3"` and `labels="several-due"`: a label per subject when two have something due, and none
@@ -625,28 +619,23 @@ From the top:
     (`firstStart`), nothing read or solved. The card is headed "Start here", says "Foundations · 2 min read" (the topic's `group` and the lesson's `minutes`, each left out when it
     has none) and has one button, a primary **Read <topic>** to its lesson. A topic with no lesson
     gets **Solve <first problem>** in its place.
-  - **System design's card** (S13, `designCard`): with a System design pack installed and its path's
-    current topic in progress, a second card under the first, 8 px apart (`.mc-today-pick-list`):
-    no tile (System design's topics have no drawing), "Continue Caching", "System design · 1 of 4
-    lesson parts read · 6 of 14 cards known", **Open lesson** (`#/sd/learn/<topic>`) and **Study 3
-    cards** (`studyAddress`; **Study cards**, every card, when none is due). It is left out when
-    nothing there is started, and with one subject it is never read.
+  - **The other subjects' cards** (S13, `subjectCard`): for each installed subject with no problems
+    (System design, Data engineering) whose path's current topic is in progress, a card under the
+    first, 8 px apart (`.mc-today-pick-list`), in the sidebar's order: no tile (their topics have no
+    drawing), "Continue Caching", "System design · 1 of 4 lesson parts read · 6 of 14 cards known",
+    **Open lesson** (`#/sd/learn/<topic>`) and **Study 3 cards** (`studyAddress`; **Study cards**,
+    every card, when none is due). A subject with nothing started there has no card, nor has one
+    whose path cannot be read, and with Algorithms alone none is read.
   - **One primary button** on the page: Start review while something is due. `Today` passes
     `primary={false}` to the card then, so its Solve or Continue is an ordinary button; with
     nothing due the card's one main button (Read, Solve, Continue, Browse problems) is the primary.
-- **This week** and "Best: 11 days" (the streak's `longest`, which the server counts over every day,
-  and left out at 0): seven 24 px squares, Monday to Sunday, labelled with the day's letter. A day
-  with anything done is the action colour; today is white with a dashed border and "Today" in bold,
-  and the action colour once something is done; a day missed, or still to come, is quiet. The list
-  is named "This week, day by day" and each day says its state to a screen reader ("Monday: done",
-  "Thursday, today: nothing yet", "Friday: to come").
 - **Small windows.** The due list has [two lines](#lists) to a row, with the Topic or a deck's cards due
   under the name.
   Under 900 px the sidebar is the rail ([the sidebar](#the-sidebar)).
 
-The 16-week heat map, the area cards and Progress by topic are gone, with their tests: the learning
+The area cards and Progress by topic are gone, with their tests: the learning
 path is on Learn. `screens/Today.test.tsx` holds the states (reviews due, nothing
-due, a first start, Pick up, one primary button in each state, the tile's drawing, the week, a part
+due, a first start, Pick up, one primary button in each state, the tile's drawing, the map, a part
 failing),
 `screens/today/model.test.ts` the rules. `npm run dev:mock` shows it with the mock's routes
 (`api/mockHome.ts` serves activity, whose `longest` counts every day, and `GET /api/today`).
@@ -797,7 +786,7 @@ only show what `GET /api/reviews` says, through `reviews.ts`, and work out no da
     ago"). Decks (`DeckRow`) have Deck, Due ("3 cards"), Known (Learn's `Bar` and "6 of 14") and Last
     studied, and open their session (`studyAddress`, with `?from=review`). A subject with both due
     has a list of each under its one label.
-    With a System design pack installed How it works says what a card does too ("…and go through
+    With a subject that has cards installed How it works says what a card does too ("…and go through
     each due card again. A problem moves one step at a time; each card keeps its own day."). With
     one subject the tab is as it was.
     **Upcoming** is `coming`: Problem, Topic, Difficulty, Step and Comes back (`dayLabel`: "Tomorrow",
@@ -1458,8 +1447,11 @@ one place each: "…then study its
 cards." in the lede, topics that fold open into their parts (C6), and **"2 of 6 known"** where Algorithms says "2 of 6 solved" (`knownOf` in
 `learn/path.ts`; "No cards yet" for a topic with no deck): the cards of its deck whose last answer
 was right, the path's `known` of `cards`; a lesson's facts say "2 of 6 cards known" on its overview. The mock API
-gives the sample pack's decks and answers them (`api/mockCards.ts`; `createMockApi({ cards })` says
-where they stand at the start, and the dev server seeds two). The groups, the plain dots, easiest first and Continue are the server's
+gives each pack's decks and answers them (`api/mockCards.ts`; `createMockApi({ cards })` says
+where they stand at the start, by `deckName`, and the dev server seeds three). Its System design is
+the sample pack and its Data engineering the small pack of `testdata/same-topics/`
+(`api/mockPacks.ts`); with `sameTopics`, System design is the other small one, whose topics have the
+same names. The groups, the plain dots, easiest first and Continue are the server's
 and the same. **Cards & quizzes** is its subject's other place, [below](#cards--quizzes).
 
 ## Cards & quizzes
@@ -1575,7 +1567,8 @@ other part at its own (`partPath`). From the top:
 - **The page** (`LessonPart`): the part's Markdown (`GET /api/wiki/{slug}`), 15 px at a line of 1.7
   with 20 px headings, and the [visuals](#wiki-pages) where they stand. A paragraph that starts
   "**Key idea.**" is a callout with an amber lightbulb (`Markdown.tsx`, `.mc-key-idea`, on the
-  callout colours), in every Markdown the app draws. The page's title, problems, backlinks and
+  callout colours), in every Markdown the app draws, and a quote that starts with a paragraph of
+  "**More detail.**" alone is a closed `<details>` (`.mc-more`). The page's title, problems, backlinks and
   neighbours are not drawn: the lesson has its own. A `#section` in the address focuses and scrolls
   to that heading (`useSection`, the same as a page in the panel). A topic with no page says "This
   topic has no lesson to read yet."
@@ -1594,12 +1587,13 @@ other part at its own (`partPath`). From the top:
   session or its screen (S9), as Cards & quizzes does not list them. A topic with no problem, no deck
   and no quiz has no such section; see [hidden topics](#hidden-topics) for those left out. A topic
   with no lesson has no parts, and its page is the last.
-- **The whole topic** (`WholeTopic`, C11), **on the last part of a System design lesson only**, after
+- **The whole topic** (`WholeTopic`, C11), **on the last part of a lesson of a subject with no
+  problems only** (System design, and every one after it), after
   Practice this part, with no count beside the heading: **Flashcards** with "50 cards · 15 due"
   (`deckMeta`; "50 cards" with none due; the topic is in the link's name, for a screen reader) and
   the dot its row has in [Cards & quizzes](#cards--quizzes), and **Quizzes** with "2 of 10 passed" and a dot that is not
   started with none passed, in progress with some and done with all (`quizzesStatus`). Both open
-  `cardsAt(topic)`, `#/cards?topic=foundations`. The quizzes are `GET /api/quizzes?subject=&topic=`:
+  `cardsAt(topic, subject)`, `#/cards?topic=foundations` in System design. The quizzes are `GET /api/quizzes?subject=&topic=`:
   a lesson shows without their row while they load, if they cannot be read, and when there is none.
 - **The end** (`nav` "Lesson"), which the parts' order decides (`neighbours` in `learn/path.ts`):
   - A part that is not the last: **← <previous part>** at the left (none on the first, `rel="prev"`)
@@ -1631,10 +1625,11 @@ other part at its own (`partPath`). From the top:
 - **Addresses that lead elsewhere** (`replace`, so Back does not bounce): an address whose part is the
   first one goes to the lesson's own; a part that is another lesson's goes to that lesson; a part that
   no lesson has goes to the lesson. An unknown topic is "No such topic".
-- **`#/wiki/<slug>`** (`learn/redirects.tsx`) reads the path and goes to the lesson or part that shows
-  the page, its `#section` kept; `#/wiki` goes to `#/learn`. A page that no lesson shows (a pack's
+- **`#/wiki/<slug>`** (`learn/redirects.tsx`) reads the page, then the path of its subject, and goes
+  to the lesson or part that shows it, its `#section` kept; `#/wiki` goes to `#/learn`. A page that no lesson shows (a pack's
   page about a topic the path has not, or about none; the bundled packs have none) is drawn alone in a
-  lesson's frame (`LoosePage.tsx`), its breadcrumb "Algorithms / <page>" ("System design / <page>" for a page of that subject, which `#/wiki/<slug>` does not find on Algorithms' path): the whole [page](#wiki-pages) with its
+  lesson's frame (`LoosePage.tsx`), its breadcrumb and the sidebar's lit row its subject's
+  ("Algorithms / <page>", "System design / <page>"): the whole [page](#wiki-pages) with its
   problems, backlinks, read mark and neighbours. `#/roadmap/<id>?topic=<name>` goes to that topic's lesson.
 
 ## Wiki pages
@@ -1658,8 +1653,16 @@ problem](#a-problem) and a page in no lesson, all in `screens/wiki/`.
 - **Visuals** (`visual/`). `Markdown` draws an image that is one of the page's
   [`visuals`](content.md#visuals) where it stands. `Visual.tsx` is the player (the picture, its
   caption, Play, Back, Next and a slider, and the code with the step's lines marked) or a still
-  drawing; `Picture.tsx` draws the four kinds for both, and `visual.css` gives each mark its colour.
-  - Nothing plays by itself. Play goes to the next step at once, then every 1.7 s (`STEP_MS`); any
+  drawing; `Picture.tsx` draws every kind for both, and `visual.css` gives each mark its colour.
+  - The pictures of a system are `SceneView.tsx` (its parts are in `Part.tsx`) and `Figures.tsx`,
+    styled in `scene.css`: ink on paper with the primary colour picked in Settings, where the
+    pictures of an algorithm have the accent.
+  - **An animation without code plays once by itself** when it is in view. `stage.ts` gives the
+    animations of a page their turns, so one moves at a time; starting another stops it, and one moved by hand
+    does not start by itself again. With reduced motion none plays. A step first shows what travels
+    (`onTheWay`, `journeys` in `sceneGeometry.ts`), and the next one comes once that has arrived and
+    its caption can have been read (`readMs`).
+  - One with code plays only when asked to. Play goes to the next step at once, then every 1.7 s (`STEP_MS`); any
     other button, the slider and the arrow keys stop it. Left and Right step it from anywhere in it,
     but on the slider, which has its own keys, and in code too wide for its box, which they scroll.
   - **A step is drawn from its own data alone**, so Back undoes Next from any step; a property test

@@ -1,0 +1,57 @@
+title = "Design a chat service"
+topic = "Case studies"
+
+[[questions]]
+question = "When may the app show a message as \"sent\"?"
+choices = [
+  { text = "When our database has it", right = true },
+  { text = "When it has left the phone, because the connection is reliable" },
+  { text = "When the other person's phone has answered that it arrived" },
+  { text = "When the server that holds the other person's connection has it" },
+]
+why = "\"Sent\" is a promise that the message can't be lost, so it needs a stored copy and nothing more. The other person may be offline for a week. An answer from their phone is \"delivered\"."
+part = "design-chat#store-first-then-deliver"
+
+[[questions]]
+question = "Server 8 asks the directory for Jonas and gets server 62, but he lost that connection a moment ago. What happens to the message?"
+choices = [
+  { text = "It is lost, so the directory must never be out of date" },
+  { text = "It waits in his inbox, and his phone asks for it when it connects", right = true },
+  { text = "Server 8 sends it to all 100 servers until one of them has him" },
+  { text = "Farah's app gets an error, and she has to write it again" },
+]
+why = "The inbox line is written before delivery is tried. A failed delivery costs time only: when the phone is back, it asks for everything after the last line it has."
+part = "design-chat#how-does-a-message-find-the-right-server"
+
+[[questions]]
+question = "The answer to a message is lost, so the app sends the message again. What keeps it from appearing twice?"
+choices = [
+  { text = "The server compares the text with the last few messages of the chat" },
+  { text = "The app waits a minute, so that the server has finished with the first one" },
+  { text = "The WebSocket, which removes messages that were sent twice" },
+  { text = "Both tries carry the same id, and the database refuses a second row", right = true },
+]
+why = "The app makes the id once, before the first try. Comparing texts would remove a real second \"ok\", and a new connection knows nothing about what the old one carried."
+part = "design-chat#how-do-you-lose-nothing-and-repeat-nothing"
+
+[[questions]]
+question = "Two people write to a group at nearly the same moment. How does every phone show the two messages in the same order?"
+choices = [
+  { text = "Sort by the time on the phone that sent each message" },
+  { text = "Show each message in the order in which it reached the phone" },
+  { text = "Sort by a number that the chat gives to each message as it is stored", right = true },
+  { text = "Give all messages of the service one counter, and wait for gaps to fill" },
+]
+why = "One counter for the chat gives one order that all devices share. Phone clocks can be wrong, messages can reach phones in different orders, and one counter for everything makes unrelated chats wait."
+part = "design-chat#which-message-comes-first"
+
+[[questions]]
+question = "Jonas uses a phone and a laptop. The phone has inbox line 320, and the laptop was closed at 313. What does the server need to know to serve both?"
+choices = [
+  { text = "Which of the two devices is the main one, and copies it to the other" },
+  { text = "The last line that each device has", right = true },
+  { text = "A list of every message that each device has shown on its screen" },
+  { text = "Only the last line of the phone, because the phone was online last" },
+]
+why = "One inbox and a bookmark for each device are enough. The laptop asks for everything after 313 and gets 7 lines. A line can go once all devices have it."
+part = "design-chat#what-if-jonas-has-a-phone-and-a-laptop"

@@ -15,9 +15,21 @@ the top is the one that has to go.
 
 ![Keeping the three largest of seven numbers](visuals/three-largest.json)
 
-It sounds the wrong way round, but the question at each step is "which of these is the weakest?".
-That is what the top tells you. When something leaves, `k` others are at least as large, so it can't
-be needed again.
+## Why it can go for good
+
+![A number stays while fewer than three are larger, and leaves once three are](visuals/heap-three-larger.json)
+
+A number that has left is never needed again, so the heap never holds more than `k + 1`. Each
+item is pushed once: **O(n log k) time and O(k) space**.
+
+> **More detail.**
+>
+> The smallest on top sounds the wrong way round. But the question at each step is "which of these is
+> the weakest?", and that is what the top tells you.
+>
+> With equal values it works too: when something leaves, `k` others are at least as large.
+>
+> Sorting everything takes O(n log n) time.
 
 ## Use it when
 
@@ -25,8 +37,10 @@ be needed again.
 - The numbers arrive one at a time, and the answer is needed after each.
 - `k` is much smaller than n.
 
-If all is there and n is small, `sorted(nums)[-k:]` is short and good enough. For the middle value,
-see [Two heaps](wiki:two-heaps).
+> **More detail.**
+>
+> If all is there and n is small, `sorted(nums)[-k:]` is short and good enough. For the middle value,
+> see [Two heaps](wiki:two-heaps).
 
 ## Template
 
@@ -73,16 +87,20 @@ sorted(top.heap)  # [6, 8, 9]
 ```
 
 For the `k` **smallest**, turn the score round: the closest points are those with the highest
-`-distance`. Python has this built in as `heapq.nlargest(k, items, key=...)` and `nsmallest`.
+`-distance`.
 
-## Cost
-
-**O(n log k) time and O(k) space**: each item is pushed once, and the heap never holds more than
-`k + 1`. Sorting everything takes O(n log n) time.
+> **More detail.**
+>
+> Python has this built in as `heapq.nlargest(k, items, key=...)` and `nsmallest`.
 
 ## Common mistakes
 
-- A heap with the largest on top. Then the one that has to go is somewhere at the bottom.
+![A heap with the largest on top gives away the best one, and one with the smallest on top the weakest](visuals/heap-largest-on-top.json)
+
 - Popping before pushing. The new item may be the weakest itself, like `1` in the animation.
 - Taking the heap's list for a sorted one. Sort it at the end if the order matters.
-- Square roots for distances. `x * x + y * y` puts the points in the same order, with no rounding.
+- Square roots for distances. `x * x + y * y` gives the same order, with no rounding.
+
+> **More detail.**
+>
+> With the largest on top, the one that has to go is somewhere at the bottom.

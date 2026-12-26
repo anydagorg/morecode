@@ -1,0 +1,7 @@
+{
+  "caption": "Two questions about Quillby: one order, found by its number, and a sum that needs every sale.",
+  "columns": [
+    {"title": "Show order 1042", "pictures": [{"kind": "records", "cols": ["order", "status"], "rows": [["1041", "shipped"], ["1042", "paid"], ["1043", "paid"]], "marks": {"1": "now"}}], "note": "An index finds it: 1 row read, of 40 million orders."},
+    {"title": "Add up all revenue", "pictures": [{"kind": "records", "cols": ["order", "item", "revenue"], "rows": [["1042", "pen", "€30"], ["1042", "ink", "€8"], ["1042", "pad", "€12"], ["…", "99,999,997 more", "…"]], "marks": {"0": "now", "1": "now", "2": "now", "3": "now"}}], "note": "Every sale is read: all 100 million rows."}
+  ]
+}

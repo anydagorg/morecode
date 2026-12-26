@@ -50,6 +50,11 @@ fn counts(day: &Value) -> [u64; 3] {
     ["solved", "reviewed", "read"].map(|key| day[key].as_u64().unwrap())
 }
 
+/// How much a day of the answer has, as `[cards, quizzes, amount]`.
+fn studied(day: &Value) -> [u64; 3] {
+    ["cards", "quizzes", "amount"].map(|key| day[key].as_u64().unwrap())
+}
+
 #[tokio::test]
 async fn a_new_data_directory_has_sixteen_empty_weeks_and_no_streak() {
     let Some((server, _)) = world() else { return };
@@ -88,6 +93,7 @@ async fn a_solve_a_review_and_a_lesson_read_are_counted_on_their_day() {
     let found = server.read("/api/activity?weeks=2").await;
     let days = found["days"].as_array().unwrap();
     assert_eq!(counts(&days[13]), [0, 1, 1]);
+    assert_eq!(studied(&days[13]), [0, 0, 2]);
     assert_eq!(counts(&days[6]), [1, 0, 0]);
     assert_eq!(days[6]["date"], "2026-12-10");
     assert_eq!(days[13]["date"], "2026-12-17");

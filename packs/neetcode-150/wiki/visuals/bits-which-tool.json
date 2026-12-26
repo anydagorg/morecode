@@ -1,0 +1,7 @@
+{
+  "caption": "Find the picture that looks like your question.",
+  "columns": [
+    {"title": "XOR", "pictures": [{"kind": "array", "cells": ["6", "3", "6", "5", "3"], "marks": {"3": "done"}}], "note": "Numbers in pairs. Which is alone?"},
+    {"title": "Shifts and masks", "pictures": [{"kind": "array", "cells": ["1", "0", "1", "1", "0", "0"], "marks": {"0": "done", "2": "done", "3": "done"}}], "note": "The bits of one number. Which are 1?"}
+  ]
+}

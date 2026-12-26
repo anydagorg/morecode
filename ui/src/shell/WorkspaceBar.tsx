@@ -105,7 +105,7 @@ export function WorkspaceBar() {
       <div className="mc-app-bar-end">
         <div className="mc-app-bar-actions" ref={set?.actions ?? null} />
         <SettingsButton className="mc-app-bar-settings" />
-        <UpdateButton />
+        <UpdateButton placement="below" />
       </div>
     </header>
   );

@@ -150,6 +150,7 @@ const subjectRow = (page, name) =>
 /** The tab of a subject's page that is open. */
 const openTab = (page, name) => page.getByRole("tab", { name, selected: true });
 
+const DATA_ENGINEERING = "/subjects/data-engineering";
 const STUDY = "/study/system-design/foundations?all=1";
 const QUIZ = "/quiz/foundations-caching";
 const DECK_CARDS = 50;
@@ -181,14 +182,17 @@ const endOfQuiz = async (page) => {
 };
 
 /**
- * With System design installed the sidebar has a row for it too (C9), and its page has its own places
- * (S3, S5).
+ * With System design and Data engineering installed the sidebar has a row for each (C9), and their
+ * pages have places of their own (S3, S5).
  */
-const BOTH_SUBJECTS = [
+const LESSON_SUBJECTS = [
   [
     "today, with a row per subject",
     "/today",
-    (page) => subjectRow(page, "System design").waitFor(),
+    async (page) => {
+      await subjectRow(page, "System design").waitFor();
+      await subjectRow(page, "Data engineering").waitFor();
+    },
   ],
   ["System design's Learn", "/sd/learn", (page) => page.locator(".mc-learn-row").first().waitFor()],
   ["a System design lesson", "/sd/learn/foundations", lesson],
@@ -213,6 +217,29 @@ const BOTH_SUBJECTS = [
       await page
         .getByRole("link", { name: /^Quiz: / })
         .nth(9)
+        .waitFor();
+    },
+  ],
+  // Data engineering has seven topics, each a group of its own.
+  [
+    "Data engineering's Learn",
+    `${DATA_ENGINEERING}/learn`,
+    (page) => page.locator(".mc-learn-row").nth(6).waitFor(),
+  ],
+  [
+    "a part of a Data engineering lesson",
+    `${DATA_ENGINEERING}/learn/quality-and-operations/data-platform-cost`,
+    lesson,
+  ],
+  ["a data case study", `${DATA_ENGINEERING}/learn/case-studies/design-clickstream`, lesson],
+  [
+    "Data engineering's Cards & quizzes, opened at a topic",
+    `${DATA_ENGINEERING}/cards?topic=case-studies`,
+    async (page) => {
+      await page.getByRole("button", { name: "Hide the parts of Case studies" }).waitFor();
+      await page
+        .getByRole("link", { name: /^Quiz: / })
+        .nth(7)
         .waitFor();
     },
   ],
@@ -413,7 +440,7 @@ await step("The window never scrolls, with System design installed too, in a bro
       page,
       new URL(address).origin,
       (width, height) => page.setViewportSize({ width, height }),
-      BOTH_SUBJECTS,
+      LESSON_SUBJECTS,
     );
   } finally {
     await browser?.close();
@@ -444,7 +471,9 @@ async function withLongNames(page) {
   await answer("/api/problems", (problems) => rename(0, problems));
   // Each is on its topic by the topic's name, as the path has it below.
   await answer("/api/quizzes", (quizzes) =>
-    rename(0, quizzes).map((quiz) => ({ ...quiz, topic: DECK })),
+    rename(0, quizzes).map((quiz) =>
+      quiz.topic === "Foundations" ? { ...quiz, topic: DECK } : quiz,
+    ),
   );
   await answer("/api/path", (path) => {
     if (path.topics[0]?.slug === "foundations") {
@@ -455,7 +484,7 @@ async function withLongNames(page) {
   await answer("/api/decks", (decks) =>
     decks.map((deck) => ({
       ...deck,
-      name: DECK,
+      name: deck.topic === "foundations" ? DECK : deck.name,
       parts: rename(0, deck.parts).map((part) => ({ ...part, due: 1 })),
     })),
   );
@@ -1125,7 +1154,7 @@ await step("The jump box opens from Ctrl K and Search, in the editor too", async
   }
 });
 
-/** A bridge whose update failed, with a long message and a release page: the widest the card gets. */
+/** A bridge whose update failed, with a long message, a release page and a nightly's many notes. */
 function failedBridge() {
   window.morecodeDesktop = {
     version: 4,
@@ -1135,7 +1164,7 @@ function failedBridge() {
       state: async () => ({
         kind: "error",
         version: "99.0.0",
-        notes: "- A long list\n- of changes",
+        notes: Array.from({ length: 60 }, (_, at) => `- feat(ui): change number ${at}`).join("\n"),
         publishedAt: "2026-12-19T03:43:00Z",
         size: 91000000,
         page: "https://example.invalid/releases/tag/v99.0.0",
@@ -1150,65 +1179,83 @@ function failedBridge() {
   };
 }
 
-await step("The update card fits the sidebar and its rail", async () => {
-  const { address, stop } = await serve();
-  let browser = null;
-  try {
-    browser = await chromium.launch({
-      ...(executablePath ? { executablePath } : { channel: "chrome" }),
-    });
-    const page = await browser.newPage();
-    await page.addInitScript(failedBridge);
-    // The server's address first, for its token, as every step here does.
-    await page.goto(address);
-    await page.getByRole("heading", { name: "Due for review" }).waitFor();
-    for (const width of [1280, 800]) {
-      await page.setViewportSize({ width, height: 600 });
-      await page.goto(`${new URL(address).origin}/#/today`);
-      // The card's Retry, and in the rail the one icon button, whose name ends in Retry. The
-      // sidebar changes form when the media query reports the new width, a frame after the resize,
-      // so wait for the form this width should have: the previous width's card still has a Retry.
-      await page
-        .locator(
-          width > 900 ? ".mc-side-foot .mc-update-card" : ".mc-side-foot .mc-update-rail-button",
-        )
-        .first()
-        .waitFor();
-      await page
-        .locator(width > 900 ? ".mc-update-rail-button" : ".mc-update-card")
-        .first()
-        .waitFor({ state: "detached" });
-      await page.getByRole("button", { name: /Retry$/ }).waitFor();
-      // Retry and the release page, each whole inside the sidebar, where a press reaches it.
-      const outside = await page.evaluate(() => {
-        const side = document.querySelector(".mc-sidebar").getBoundingClientRect();
-        return [
-          ...document.querySelectorAll(
-            ".mc-side-foot .mc-update-card, .mc-side-foot .mc-update-action, .mc-side-foot .mc-update-card a, .mc-side-foot .mc-update-rail-button",
-          ),
-        ]
-          .map((control) => [control.textContent || control.title, control.getBoundingClientRect()])
-          .filter(
-            ([, box]) =>
-              box.width === 0 ||
-              box.left < side.left - 0.5 ||
-              box.right > side.right + 0.5 ||
-              box.bottom > side.bottom + 0.5,
-          )
-          .map(([name]) => name);
+await step(
+  "The update button's popover is whole, over everything, and closes after a click",
+  async () => {
+    const { address, stop } = await serve();
+    let browser = null;
+    try {
+      browser = await chromium.launch({
+        ...(executablePath ? { executablePath } : { channel: "chrome" }),
       });
-      assert.deepEqual(outside, [], `at ${width} px, cut by the sidebar`);
-      assert.equal(await page.getByRole("link", { name: "Release page" }).count(), 1);
+      const page = await browser.newPage();
+      await page.addInitScript(failedBridge);
+      // The server's address first, for its token, as every step here does.
+      await page.goto(address);
+      await page.getByRole("heading", { name: "Due for review" }).waitFor();
+      const { origin } = new URL(address);
+      const popover = page.locator(".mc-update-notes");
+      for (const [width, height, path] of [
+        [1280, 800, "/today"],
+        [1280, 460, "/today"],
+        [800, 460, "/today"],
+        [1280, 600, "/problems/two-sum"],
+        [800, 600, "/problems/two-sum"],
+      ]) {
+        const where = `${path} at ${width} by ${height}`;
+        await page.setViewportSize({ width, height });
+        await page.goto(`${origin}/#${path}`);
+        const button = page.getByRole("button", { name: /^MoreCode 99\.0\.0 did not download/ });
+        await page.mouse.move(width / 2, height / 2);
+        await button.hover();
+        await popover.waitFor();
+        const seen = await page.evaluate(() => {
+          const box = document.querySelector(".mc-update-notes").getBoundingClientRect();
+          const button = document.querySelector(".mc-update-button").getBoundingClientRect();
+          const inset = 6;
+          const corners = [
+            [box.left + inset, box.top + inset],
+            [box.right - inset, box.top + inset],
+            [box.left + inset, box.bottom - inset],
+            [box.right - inset, box.bottom - inset],
+          ];
+          const body = document.querySelector(".mc-update-notes-body");
+          const link = document.querySelector(".mc-update-notes-page").getBoundingClientRect();
+          return {
+            inWindow:
+              box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
+            // What is drawn at each corner is the popover's own: nothing lies over it.
+            covered: corners.filter(
+              ([x, y]) => !document.elementFromPoint(x, y)?.closest(".mc-update-notes"),
+            ).length,
+            overButton:
+              box.left < button.right &&
+              box.right > button.left &&
+              box.top < button.bottom &&
+              box.bottom > button.top,
+            scrolls: body.clientHeight > 20 && body.scrollHeight > body.clientHeight,
+            linkInside: link.bottom <= box.bottom && link.width > 0,
+          };
+        });
+        assert.deepEqual(
+          seen,
+          { inWindow: true, covered: 0, overButton: false, scrolls: true, linkInside: true },
+          where,
+        );
+        // A click leaves the focus behind: the popover goes with the pointer all the same.
+        await button.click();
+        await page.mouse.move(width / 2, 2);
+        await popover.waitFor({ state: "detached" });
+      }
+    } finally {
+      await browser?.close();
+      await stop();
     }
-  } finally {
-    await browser?.close();
-    await stop();
-  }
-});
+  },
+);
 
-/** The subjects the sidebar has to have room for (C9): the packs' two, and four that are to come. */
+/** The subjects the sidebar has to have room for (C9), after the ones the packs teach. */
 const MORE_SUBJECTS = [
-  ["data-engineering", "Data engineering"],
   ["machine-learning", "Machine learning"],
   ["operating-systems", "Operating systems and computer networks"],
   ["behavioural", "Behavioural"],
@@ -1222,7 +1269,7 @@ await step("The sidebar has room for six subjects, in the smallest window", asyn
     browser = await chromium.launch({
       ...(executablePath ? { executablePath } : { channel: "chrome" }),
     });
-    // The update card at its highest leaves room for them too, but at the largest text.
+    // The update's button takes no room from them, whatever the text's size.
     for (const [update, shell, texts, sizes] of [
       [
         "no update",
@@ -1240,9 +1287,10 @@ await step("The sidebar has room for six subjects, in the smallest window", asyn
       [
         "an update that failed",
         failedBridge,
-        [100, 90],
+        TEXT,
         [
           [1280, 460],
+          [800, 460],
           [1280, 641],
         ],
       ],
@@ -1497,7 +1545,7 @@ await step(
             ({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setContentSize(w, h),
             [width, height],
           ),
-        BOTH_SUBJECTS,
+        LESSON_SUBJECTS,
       );
     } finally {
       const closed = app?.waitForEvent("close");

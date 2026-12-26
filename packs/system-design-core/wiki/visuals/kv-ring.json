@@ -1,0 +1,6 @@
+{
+  "caption": "`playlist:trip` lands on the ring. The next three machines clockwise keep it.",
+  "columns": [
+    {"pictures": [{"kind": "ring", "size": 100, "nodes": [{"id": "14", "name": "14", "at": 0}, {"id": "5", "name": "5", "at": 5}, {"id": "7", "name": "7", "at": 10}, {"id": "12", "name": "12", "at": 15}, {"id": "3", "name": "3", "at": 20}, {"id": "16", "name": "16", "at": 25}, {"id": "9", "name": "9", "at": 30}, {"id": "1", "name": "1", "at": 35}, {"id": "18", "name": "18", "at": 40}, {"id": "11", "name": "11", "at": 45}, {"id": "6", "name": "6", "at": 50}, {"id": "20", "name": "20", "at": 55}, {"id": "2", "name": "2", "at": 60}, {"id": "13", "name": "13", "at": 65}, {"id": "8", "name": "8", "at": 70}, {"id": "17", "name": "17", "at": 75}, {"id": "4", "name": "4", "at": 80}, {"id": "10", "name": "10", "at": 85}, {"id": "19", "name": "19", "at": 90}, {"id": "15", "name": "15", "at": 95}], "keys": [{"at": 7, "to": 10}], "arcs": [{"from": 7, "to": 20, "mark": "now"}], "marks": {"12": "now", "3": "now", "7": "now"}, "title": "one key", "note": "on 7, 12 and 3"}]}
+  ]
+}

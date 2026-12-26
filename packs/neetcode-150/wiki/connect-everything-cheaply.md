@@ -10,11 +10,17 @@ leave out each one whose ends are connected already.
 
 ![Connecting five nodes at the lowest total cost](visuals/cheapest-edges.json)
 
-Why may the cheapest edge between two groups always be kept? The groups have to be joined somewhere.
-If a solution used another edge for it, you could swap that one for the cheaper one, and everything
-would still be connected.
+## Why the cheapest edge can stay
 
-The result has n − 1 edges for n nodes and no loop. It is called a *minimum spanning tree*.
+![Two groups joined by a dear edge, then by the cheapest edge between them](visuals/routes-swap-an-edge.json)
+
+The groups have to be joined somewhere. If a solution uses a dearer edge for it, swap that one for
+the cheapest: everything is still connected, for less. Sorting takes nearly all the time:
+**O(E log E)**.
+
+> **More detail.**
+>
+> The result has n − 1 edges for n nodes and no loop. It is called a *minimum spanning tree*.
 
 ## The example in code
 
@@ -41,21 +47,20 @@ connect(edges)  # 9: 1 + 2 + 2 + 4
 
 ## Use it when
 
-- Everything has to be **connected**, and the total of the costs should be as low as possible: cables,
-  pipes, roads.
+- Everything has to be **connected**: cables, pipes, roads.
+- The **total** of the costs should be as low as possible.
 - It does not matter how long the way between two nodes becomes.
 
-If the way from one node to another matters, see [Cheapest route](wiki:cheapest-route). In the
-animation, `a`-`c` is left out, though it is the cheapest way from `a` to `c`.
-
-## Two ways to do it
-
-The example is *Kruskal's* algorithm. It suits a list of edges, with
-[union-find](wiki:union-find) for the groups. *Prim's* grows a single group from one node and always
-adds the nearest node outside it. It suits problems where any two nodes can be joined, as there is no
-list of edges to make or to sort.
+> **More detail.**
+>
+> If the way from one node to another matters, see [Cheapest route](wiki:cheapest-route). In the
+> animation, `a`-`c` is left out, though it is the cheapest way from `a` to `c`.
 
 ## Template
+
+The example is *Kruskal's* algorithm, for a list of edges. This is *Prim's*: it grows a single group
+from one node and always adds the nearest node outside it. It suits problems where any two nodes can
+be joined.
 
 ```python
 from math import inf
@@ -77,16 +82,18 @@ def connect_all(count: int, cost) -> int:
     return total
 ```
 
-## Cost
-
-Kruskal's takes **O(E log E) time**, nearly all of it for sorting. The template takes **O(n²) time**
-and O(n) space. With n points there are about n² / 2 edges, so sorting them all would be slower, and
-would need them all in memory.
+> **More detail.**
+>
+> With a long list of edges, use [union-find](wiki:union-find) for the groups of Kruskal's.
+>
+> Prim's has no list of edges to make or to sort. The template takes **O(n²) time** and O(n) space.
+> With n points there are about n² / 2 edges, so sorting them all would be slower, and would need
+> them all in memory.
 
 ## Common mistakes
 
-- Adding up the costs from the start, as in a cheapest route. Here a node costs only the **one edge**
-  that joins it.
+![What each node adds to the total: its cost from the start, or the one edge that joins it](visuals/routes-one-edge-each.json)
+
 - Keeping an edge because it is cheap, without asking whether it closes a loop.
 - Joining each node to its nearest neighbour. That can leave several groups apart.
 - Going on when n − 1 edges are kept. Nothing can be added any more.

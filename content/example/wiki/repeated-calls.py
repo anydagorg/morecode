@@ -16,7 +16,7 @@ def ways(n):
 calls = tree(ways(5))
 times = Counter(call.val for call in calls)
 still(
-    "Climbing 5 stairs, one or two at a time, by plain recursion. The blue calls are repeats of the "
+    "Climbing 5 stairs, one or two at a time, by plain recursion. The marked calls are repeats of the "
     "same question. Keep each answer and every question is worked out once.",
     column(calls.draw(open=[call for call in calls if times[call.val] > 1])),
 )

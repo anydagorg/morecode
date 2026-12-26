@@ -1,0 +1,7 @@
+{
+  "caption": "Try again when the same call may work later. When it would fail the same way, fix the cause first.",
+  "columns": [
+    {"title": "Try again", "pictures": [{"kind": "records", "cols": ["failure", "it means"], "rows": [["timeout", "no answer in time"], ["429", "too many requests"], ["503", "not available now"], ["locked", "another job has it"]]}], "note": "Time may mend these."},
+    {"title": "Don't", "pictures": [{"kind": "records", "cols": ["failure", "it means"], "rows": [["401", "the key is wrong"], ["400", "a bad request"], ["SQL error", "no such column"], ["check", "rows are bad"]]}], "note": "Time changes nothing here."}
+  ]
+}

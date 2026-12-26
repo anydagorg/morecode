@@ -36,19 +36,20 @@ enum Visual {
     Still(VisualStill),
 }
 
-/// An animation to step through, beside the code it explains.
+/// An animation to step through, beside the code it explains when there is some.
 #[derive(Serialize, ToSchema)]
 struct VisualPlayer {
-    code: String,
+    /// `null` when it is not about code: it then plays by itself once, when it is reached.
+    code: Option<String>,
     /// At least two. Each has the whole of its picture.
     steps: Vec<VisualStep>,
 }
 
 #[derive(Serialize, ToSchema)]
 struct VisualStep {
-    /// The caption: text with `` `code` `` in it.
+    /// The caption: text with `` `code` `` and `**strong**` in it.
     say: String,
-    /// The lines of the code it is about, from 1.
+    /// The lines of the code it is about, from 1; none without code.
     lines: Vec<u32>,
     /// Values written under the picture.
     facts: Vec<VisualFact>,
@@ -74,6 +75,8 @@ struct VisualColumn {
     title: Option<String>,
     /// From top to bottom.
     pictures: Vec<Picture>,
+    /// Under the pictures, as a caption is written.
+    note: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -83,6 +86,11 @@ enum Picture {
     Row(RowPicture),
     Table(TablePicture),
     Graph(GraphPicture),
+    Scene(Box<ScenePicture>),
+    Bars(BarsPicture),
+    Records(RecordsPicture),
+    Ring(RingPicture),
+    Curves(CurvesPicture),
 }
 
 /// `now` is worked on now, `open` is begun, `done` is finished or the answer, `bad` breaks the
@@ -186,14 +194,246 @@ struct PictureEdge {
     to: String,
 }
 
+/// Flat parts joined by wires, in a wide layout and a narrow one.
+#[derive(Serialize, ToSchema)]
+struct ScenePicture {
+    wide: SceneLayout,
+    /// `null` when the wide one is for every width.
+    narrow: Option<SceneLayout>,
+    parts: Vec<ScenePart>,
+    wires: Vec<SceneWire>,
+    /// By part or wire `id`.
+    marks: BTreeMap<String, Mark>,
+    /// By part: how many of a cache's three slots hold something, or whether a block is full.
+    filled: BTreeMap<String, u32>,
+    /// By part: what just happened there.
+    badges: BTreeMap<String, SceneTag>,
+    /// By part: what it holds.
+    values: BTreeMap<String, SceneTag>,
+    /// The wires whose arrow points from their end to their start.
+    back: Vec<String>,
+    /// The wires that are not there at this moment.
+    hidden: Vec<String>,
+    /// What travels, all at once, before the picture is as it says.
+    moves: Vec<SceneMove>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct ScenePart {
+    id: String,
+    icon: Icon,
+    name: Option<String>,
+    note: Option<String>,
+    number: Option<u32>,
+    /// Whether it has a small cache of its own at its corner.
+    caches: bool,
+    /// Whether the name is a figure, drawn large.
+    big: bool,
+}
+
+/// `block` is a box of the size its place gives, and `none` is words alone.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+enum Icon {
+    Server,
+    Database,
+    Cache,
+    Browser,
+    Phone,
+    Balancer,
+    Queue,
+    Person,
+    File,
+    Table,
+    Clock,
+    Shield,
+    Cdn,
+    Key,
+    Block,
+    None,
+}
+
+#[derive(Serialize, ToSchema)]
+struct SceneWire {
+    id: String,
+    label: Option<String>,
+    number: Option<u32>,
+    /// Set when its width says how much goes through it.
+    width: Option<u32>,
+    /// Whether it has no arrow head.
+    plain: bool,
+}
+
+/// Where everything is, in pixels from the top left.
+#[derive(Serialize, ToSchema)]
+struct SceneLayout {
+    width: f64,
+    height: f64,
+    /// By part: all of them.
+    places: BTreeMap<String, ScenePlace>,
+    /// By wire. One that is left out is not drawn in this layout.
+    routes: BTreeMap<String, SceneRoute>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct ScenePlace {
+    /// Of its middle.
+    x: f64,
+    y: f64,
+    scale: f64,
+    /// Of a block: its width and height.
+    size: Option<Spot>,
+    /// Whether its words are beside it, rather than under it.
+    beside: bool,
+    /// The middle of its badge, from its own.
+    badge: Option<Spot>,
+    /// The middle of its value, from its own.
+    value: Option<Spot>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct Spot {
+    x: f64,
+    y: f64,
+}
+
+#[derive(Serialize, ToSchema)]
+struct SceneRoute {
+    /// From its start to its end, with the corners between.
+    points: Vec<Spot>,
+    /// Where its label starts, on the label's base line.
+    label: Option<Spot>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct SceneTag {
+    text: String,
+    mark: Option<Mark>,
+}
+
+/// Something that travels along wires, one after the other.
+#[derive(Serialize, ToSchema)]
+struct SceneMove {
+    along: Vec<SceneHop>,
+    tag: Option<String>,
+    /// Whether it comes back the same way.
+    round: bool,
+    /// Milliseconds, when the length of the way does not say them.
+    ms: Option<u32>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct SceneHop {
+    wire: String,
+    /// Whether it goes from the end of the wire to its start.
+    back: bool,
+}
+
+/// Numbers to compare, drawn to scale.
+#[derive(Serialize, ToSchema)]
+struct BarsPicture {
+    bars: Vec<PictureBar>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct PictureBar {
+    name: String,
+    icon: Option<Icon>,
+    value: f64,
+    /// The value as it is written.
+    text: String,
+    mark: Option<Mark>,
+}
+
+/// The rows of a table, with one column looked at.
+#[derive(Serialize, ToSchema)]
+struct RecordsPicture {
+    cols: Vec<String>,
+    rows: Vec<Vec<String>>,
+    /// The index of the column looked at.
+    focus: Option<u32>,
+    /// By the index of a row.
+    marks: BTreeMap<String, Mark>,
+    /// By the index of a row: what happened to it.
+    notes: BTreeMap<String, String>,
+}
+
+/// A few lines on one pair of axes, both from 0. A line's name is written where it ends.
+#[derive(Serialize, ToSchema)]
+struct CurvesPicture {
+    across: Axis,
+    up: Axis,
+    lines: Vec<Curve>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct Axis {
+    /// What it counts.
+    name: String,
+    /// Where it ends.
+    most: f64,
+}
+
+#[derive(Serialize, ToSchema)]
+struct Curve {
+    name: String,
+    /// In what the axes count. It ends at the last `across`, or at the top.
+    points: Vec<Spot>,
+    mark: Option<Mark>,
+}
+
+/// Servers at their places on a hash ring, from 0 at the top to `size`, clockwise.
+#[derive(Serialize, ToSchema)]
+struct RingPicture {
+    size: u32,
+    nodes: Vec<RingNode>,
+    keys: Vec<RingKey>,
+    /// Stretches of the circle in the colour of a mark.
+    arcs: Vec<RingArc>,
+    /// By the `id` of a node.
+    marks: BTreeMap<String, Mark>,
+    /// The nodes that failed, crossed through.
+    gone: Vec<String>,
+    /// The nodes that are not there yet.
+    hidden: Vec<String>,
+    /// Written large in the middle, and `note` under it.
+    title: Option<String>,
+    note: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct RingNode {
+    id: String,
+    /// Written in its box.
+    name: String,
+    at: u32,
+}
+
+/// A key at its place. With `to` it first walks there, clockwise.
+#[derive(Serialize, ToSchema)]
+struct RingKey {
+    at: u32,
+    to: Option<u32>,
+}
+
+/// Clockwise, past the top where `to` is before `from`.
+#[derive(Serialize, ToSchema)]
+struct RingArc {
+    from: u32,
+    to: u32,
+    mark: Mark,
+}
+
 fn all<A, B: From<A>>(of: Vec<A>) -> Vec<B> {
     of.into_iter().map(Into::into).collect()
 }
 
+fn by_key<A, B: From<A>>(of: BTreeMap<String, A>) -> BTreeMap<String, B> {
+    of.into_iter().map(|(key, one)| (key, one.into())).collect()
+}
+
 fn marks(of: BTreeMap<String, pack::Mark>) -> BTreeMap<String, Mark> {
-    of.into_iter()
-        .map(|(key, mark)| (key, mark.into()))
-        .collect()
+    by_key(of)
 }
 
 impl From<pack::Visual> for Visual {
@@ -236,6 +476,7 @@ impl From<pack::Column> for VisualColumn {
         Self {
             title: of.title,
             pictures: all(of.pictures),
+            note: of.note,
         }
     }
 }
@@ -287,6 +528,93 @@ impl From<pack::Picture> for Picture {
                 labels: graph.labels,
                 calls: graph.calls,
             }),
+            pack::Picture::Scene(scene) => Self::Scene(Box::new(ScenePicture {
+                wide: scene.wide.into(),
+                narrow: scene.narrow.map(Into::into),
+                parts: all(scene.parts),
+                wires: all(scene.wires),
+                marks: marks(scene.marks),
+                filled: scene.filled,
+                badges: by_key(scene.badges),
+                values: by_key(scene.values),
+                back: scene.back,
+                hidden: scene.hidden,
+                moves: all(scene.moves),
+            })),
+            pack::Picture::Bars(bars) => Self::Bars(BarsPicture {
+                bars: all(bars.bars),
+            }),
+            pack::Picture::Records(records) => Self::Records(RecordsPicture {
+                cols: records.cols,
+                rows: records.rows,
+                focus: records.focus,
+                marks: marks(records.marks),
+                notes: records.notes,
+            }),
+            pack::Picture::Curves(curves) => Self::Curves(CurvesPicture {
+                across: curves.across.into(),
+                up: curves.up.into(),
+                lines: all(curves.lines),
+            }),
+            pack::Picture::Ring(ring) => Self::Ring(RingPicture {
+                size: ring.size,
+                nodes: all(ring.nodes),
+                keys: all(ring.keys),
+                arcs: all(ring.arcs),
+                marks: marks(ring.marks),
+                gone: ring.gone,
+                hidden: ring.hidden,
+                title: ring.title,
+                note: ring.note,
+            }),
+        }
+    }
+}
+
+impl From<pack::Axis> for Axis {
+    fn from(of: pack::Axis) -> Self {
+        Self {
+            name: of.name,
+            most: of.most,
+        }
+    }
+}
+
+impl From<pack::Curve> for Curve {
+    fn from(of: pack::Curve) -> Self {
+        Self {
+            name: of.name,
+            points: all(of.points),
+            mark: of.mark.map(Into::into),
+        }
+    }
+}
+
+impl From<pack::RingNode> for RingNode {
+    fn from(of: pack::RingNode) -> Self {
+        Self {
+            id: of.id,
+            name: of.name,
+            at: of.at,
+        }
+    }
+}
+
+impl From<pack::RingKey> for RingKey {
+    fn from(of: pack::RingKey) -> Self {
+        Self {
+            at: of.at,
+            to: of.to,
+        }
+    }
+}
+
+impl From<pack::RingArc> for RingArc {
+    fn from(of: pack::RingArc) -> Self {
+        Self {
+            from: of.from,
+            to: of.to,
+            mark: of.mark.into(),
         }
     }
 }
@@ -318,6 +646,136 @@ impl From<pack::Edge> for PictureEdge {
         Self {
             from: of.from,
             to: of.to,
+        }
+    }
+}
+
+impl From<pack::Icon> for Icon {
+    fn from(of: pack::Icon) -> Self {
+        match of {
+            pack::Icon::Server => Self::Server,
+            pack::Icon::Database => Self::Database,
+            pack::Icon::Cache => Self::Cache,
+            pack::Icon::Browser => Self::Browser,
+            pack::Icon::Phone => Self::Phone,
+            pack::Icon::Balancer => Self::Balancer,
+            pack::Icon::Queue => Self::Queue,
+            pack::Icon::Person => Self::Person,
+            pack::Icon::File => Self::File,
+            pack::Icon::Table => Self::Table,
+            pack::Icon::Clock => Self::Clock,
+            pack::Icon::Shield => Self::Shield,
+            pack::Icon::Cdn => Self::Cdn,
+            pack::Icon::Key => Self::Key,
+            pack::Icon::Block => Self::Block,
+            pack::Icon::None => Self::None,
+        }
+    }
+}
+
+impl From<pack::ScenePart> for ScenePart {
+    fn from(of: pack::ScenePart) -> Self {
+        Self {
+            id: of.id,
+            icon: of.icon.into(),
+            name: of.name,
+            note: of.note,
+            number: of.number,
+            caches: of.caches,
+            big: of.big,
+        }
+    }
+}
+
+impl From<pack::SceneWire> for SceneWire {
+    fn from(of: pack::SceneWire) -> Self {
+        Self {
+            id: of.id,
+            label: of.label,
+            number: of.number,
+            width: of.width,
+            plain: of.plain,
+        }
+    }
+}
+
+impl From<pack::Layout> for SceneLayout {
+    fn from(of: pack::Layout) -> Self {
+        Self {
+            width: of.width,
+            height: of.height,
+            places: by_key(of.places),
+            routes: by_key(of.routes),
+        }
+    }
+}
+
+impl From<pack::Place> for ScenePlace {
+    fn from(of: pack::Place) -> Self {
+        Self {
+            x: of.x,
+            y: of.y,
+            scale: of.scale,
+            size: of.size.map(Into::into),
+            beside: of.beside,
+            badge: of.badge.map(Into::into),
+            value: of.value.map(Into::into),
+        }
+    }
+}
+
+impl From<pack::Spot> for Spot {
+    fn from(of: pack::Spot) -> Self {
+        Self { x: of.x, y: of.y }
+    }
+}
+
+impl From<pack::Route> for SceneRoute {
+    fn from(of: pack::Route) -> Self {
+        Self {
+            points: all(of.points),
+            label: of.label.map(Into::into),
+        }
+    }
+}
+
+impl From<pack::Tag> for SceneTag {
+    fn from(of: pack::Tag) -> Self {
+        Self {
+            text: of.text,
+            mark: of.mark.map(Into::into),
+        }
+    }
+}
+
+impl From<pack::Move> for SceneMove {
+    fn from(of: pack::Move) -> Self {
+        Self {
+            along: all(of.along),
+            tag: of.tag,
+            round: of.round,
+            ms: of.ms,
+        }
+    }
+}
+
+impl From<pack::Hop> for SceneHop {
+    fn from(of: pack::Hop) -> Self {
+        Self {
+            wire: of.wire,
+            back: of.back,
+        }
+    }
+}
+
+impl From<pack::Bar> for PictureBar {
+    fn from(of: pack::Bar) -> Self {
+        Self {
+            name: of.name,
+            icon: of.icon.map(Into::into),
+            value: of.value,
+            text: of.text,
+            mark: of.mark.map(Into::into),
         }
     }
 }

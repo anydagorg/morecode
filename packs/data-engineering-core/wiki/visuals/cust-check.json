@@ -1,0 +1,7 @@
+{
+  "caption": "A new rule said “same phone, same person”. On 412 cards, staff had typed in the shop's own number.",
+  "columns": [
+    {"title": "How many there are", "pictures": [{"kind": "records", "cols": ["night to", "customers", "change"], "rows": [["15 Dec", "2,900,000", "…"], ["16 Dec", "2,901,200", "+1,200"], ["17 Dec", "2,881,200", "−20,000"]], "marks": {"2": "now"}}]},
+    {"title": "The largest that night", "pictures": [{"kind": "records", "cols": ["customer", "records", "names"], "rows": [["1207", "412", "398"], ["388", "5", "1"], ["40", "4", "1"]], "marks": {"0": "now"}}]}
+  ]
+}

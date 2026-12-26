@@ -10,18 +10,29 @@ for nothing, cross it off for those behind it, and go on.
 
 ![Putting six tasks in an order that respects all arrows](visuals/what-comes-first.json)
 
-Something that waits for nothing can be taken at once: nothing that is left has to come before it.
-So there is never a wrong choice among those that are ready, and often more than one right order.
+## Why there is no wrong choice
+
+![Either of two tasks that are ready taken first, and the order that follows](visuals/graphs-either-first.json)
+
+Nothing that is left has to come before a task that is ready, so it can be taken at once. Each node
+is taken once, and each edge is crossed off once: **O(V + E) time and space**.
+
+> **More detail.**
+>
+> V is the number of nodes and E the number of edges. There is often more than one right order.
 
 ## Use it when
 
 - The words are "before", "after", "needs", "depends on".
-- You must say whether a plan is possible at all. It is not when some things wait for each other in a
-  circle.
+- You must say whether a plan is possible at all.
 - The order itself is hidden and has to be worked out from examples.
 
-It needs edges with a direction. For loops in a graph without directions, see
-[Union-find](wiki:union-find).
+> **More detail.**
+>
+> A plan is not possible when some things wait for each other in a circle.
+>
+> It needs edges with a direction. For loops in a graph without directions, see
+> [Union-find](wiki:union-find).
 
 ## Template
 
@@ -57,20 +68,26 @@ in_order("ab", [("a", "b"), ("b", "a")])  # []: a circle
 ## When the order is hidden
 
 A list of words sorted by an unknown alphabet tells you about pairs of letters. Compare each word
-with the next one. Only the **first** place where they differ says something: there, the letter of
-the first word comes before that of the second. Each pair is an edge, and the order of the letters is
-the alphabet.
+with the next one, and look at the **first** place where they differ.
 
-If there is no such place, the shorter word has to come first. When it does not, the list is wrong.
+There, the letter of the first word comes before that of the second. Each pair is an edge, and the
+order of the letters is the alphabet.
 
-## Cost
-
-**O(V + E) time and space**: each node is taken once, and each edge is crossed off once.
+> **More detail.**
+>
+> Only the first such place says something. What comes after it tells you nothing.
+>
+> If there is no such place, the shorter word has to come first. When it does not, the list is
+> wrong.
 
 ## Common mistakes
 
-- Turning the pairs round. In *Course Schedule*, `[a, b]` means that `b` comes first.
+![The pairs of Course Schedule read the wrong way round and the right way](visuals/graphs-pairs-turned.json)
+
 - Forgetting nodes without edges. They belong in the order too.
-- Looking for a circle with one set of seen nodes. Two ways to the same node are no circle: in the
-  animation, `f` is reached by `d` and by `e`.
+- Looking for a circle with one set of seen nodes. Two ways to the same node are no circle.
 - Going on after the order has come out too short. Test for the circle first.
+
+> **More detail.**
+>
+> In the animation, `f` is reached by `d` and by `e`, and there is no circle.

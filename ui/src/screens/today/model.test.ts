@@ -7,6 +7,7 @@ import {
   dayWords,
   firstStart,
   lessonWords,
+  levelOf,
   nextProblem,
   type Path,
   type PathItem,
@@ -15,7 +16,7 @@ import {
   share,
   streakWords,
   weekdayOf,
-  weekOf,
+  weeksOf,
 } from "./model";
 
 type Day = Schemas["Day"];
@@ -28,58 +29,75 @@ const daysEnding = (last: number, length: number, counts: (at: number) => number
     solved: counts(at),
     reviewed: 0,
     read: 0,
+    cards: 0,
+    quizzes: 0,
+    amount: counts(at),
   }));
 
-test("a week is Monday to Sunday, today in its place, and no day after it is done", () => {
+const dayNumber = (year: number, month: number, day: number) =>
+  Date.UTC(year, month - 1, day) / 86_400_000;
+
+test("the map has every day once, in order, on its weekday's row, and nothing after today", () => {
   fc.assert(
     fc.property(
       fc.integer({ min: 20_000, max: 25_000 }),
-      fc.integer({ min: 1, max: 60 }),
-      fc.array(fc.integer({ min: 0, max: 3 }), { minLength: 60, maxLength: 60 }),
-      (last, length, counts) => {
-        const days = daysEnding(last, length, (at) => counts[at] ?? 0);
-        const week = weekOf(days);
-        expect(week).toHaveLength(7);
-        const today = weekdayOf(isoOf(last));
-        expect(week.filter((one) => one.isToday)).toHaveLength(1);
-        expect(week[today]?.isToday).toBe(true);
-        week.forEach((one, at) => {
-          expect(one.ahead).toBe(at > today);
-          if (one.ahead) expect(one.done || one.day !== null).toBe(false);
-          // Each day listed is where its own weekday puts it.
-          if (one.day) expect(weekdayOf(one.day.date)).toBe(at);
-          // Every day from Monday to today that the server listed is shown, none is lost.
-          if (!one.ahead) expect(one.day !== null).toBe(today - at < length);
-          if (one.day) expect(one.done).toBe(one.day.solved > 0);
+      fc.integer({ min: 1, max: 371 }),
+      (last, length) => {
+        const days = daysEnding(last, length, () => 1);
+        const weeks = weeksOf(days);
+        expect(weeks.every((week) => week.days.length === 7)).toBe(true);
+        const places = weeks.flatMap((week) => week.days);
+        expect(places.filter((day) => day !== null)).toEqual(days);
+        places.forEach((day, at) => {
+          if (day) expect(weekdayOf(day.date)).toBe(at % 7);
         });
+        // Only the ends have places with no day: before the first, and after today.
+        expect(weeks.slice(1, -1).every((week) => week.days.every((day) => day !== null))).toBe(
+          true,
+        );
+        expect(new Set(weeks.map((week) => week.key)).size).toBe(weeks.length);
       },
     ),
   );
+  expect(weeksOf([])).toEqual([]);
 });
 
-test("a week with no day listed is seven days to come or missed, and a word for each", () => {
-  const week = weekOf([]);
-  expect(week).toHaveLength(7);
-  expect(week.every((one) => one.day === null && !one.done)).toBe(true);
-  expect(dayWords({ ...week[0], ahead: true } as (typeof week)[number], 0)).toBe("Monday: to come");
-});
-
-test("each day says its state in words: done, nothing, today and to come", () => {
-  // Thursday 17 December 2026, with Monday and Thursday done.
-  const last = Date.UTC(2026, 11, 17) / 86_400_000;
-  const days = daysEnding(last, 4, (at) => (at === 0 || at === 3 ? 1 : 0));
-  const words = weekOf(days).map((one, at) => dayWords(one, at));
-  expect(words).toEqual([
-    "Monday: done",
-    "Tuesday: nothing",
-    "Wednesday: nothing",
-    "Thursday, today: done",
-    "Friday: to come",
-    "Saturday: to come",
-    "Sunday: to come",
+test("a year ending on a Thursday is 54 columns, each month named once over its first week", () => {
+  const weeks = weeksOf(daysEnding(dayNumber(2026, 12, 24), 371, () => 0));
+  expect(weeks).toHaveLength(54);
+  expect(weeks.flatMap((week) => week.month ?? [])).toEqual([
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sept",
+    "Oct",
+    "Nov",
+    "Dec",
   ]);
-  const quiet = weekOf(daysEnding(last, 4, () => 0)).map((one, at) => dayWords(one, at));
-  expect(quiet[3]).toBe("Thursday, today: nothing yet");
+});
+
+test("a day is as strong as the CLI draws it: 0, 1, 2, 3 to 4, 5 or more", () => {
+  expect([0, 1, 2, 3, 4, 5, 40].map(levelOf)).toEqual([0, 1, 2, 3, 3, 4, 4]);
+});
+
+test("a day says what it holds", () => {
+  const nothing = { solved: 0, reviewed: 0, read: 0, cards: 0, quizzes: 0, amount: 0 };
+  const day = { ...nothing, date: "2026-12-14", solved: 2, read: 1 };
+  expect(dayWords(day, false)).toBe("Monday 14 December: 2 solved, 1 read");
+  expect(dayWords({ ...day, solved: 0, read: 0 }, false)).toBe("Monday 14 December: nothing");
+  expect(dayWords({ ...day, solved: 0, read: 0 }, true)).toBe("Today: nothing yet");
+  expect(dayWords({ ...day, reviewed: 3 }, true)).toBe("Today: 2 solved, 3 reviewed, 1 read");
+  expect(dayWords({ ...day, ...nothing, cards: 12, quizzes: 1 }, true)).toBe(
+    "Today: 12 cards, 1 quiz",
+  );
+  expect(dayWords({ ...day, ...nothing, cards: 1, quizzes: 2 }, true)).toBe(
+    "Today: 1 card, 2 quizzes",
+  );
 });
 
 test("the streak line says what keeps it", () => {

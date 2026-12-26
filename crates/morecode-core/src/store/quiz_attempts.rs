@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use rusqlite::{Row, params};
 
 use super::Store;
+use super::clock::{Date, local_date_sql};
 use super::error::Result;
 
 /// The share of right answers, in percent, at which a quiz is passed: 8 of 10 or more.
@@ -136,6 +137,19 @@ impl Store {
             .query_map([quiz], attempt)?
             .collect::<rusqlite::Result<_>>()?;
         Ok(attempts)
+    }
+
+    /// The calendar day, where the user is, of the quizzes taken: one date for each quiz on each day
+    /// it was taken, however often, in no order.
+    pub fn quiz_days(&self) -> Result<Vec<Date>> {
+        let mut stmt = self.conn.prepare_cached(&format!(
+            "SELECT DISTINCT {}, quiz FROM quiz_attempts",
+            local_date_sql("taken_at")
+        ))?;
+        let days = stmt
+            .query_map([], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(days)
     }
 
     /// The record of every quiz taken at least once, by slug, quizzes that no pack has included.

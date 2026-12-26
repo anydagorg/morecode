@@ -1,0 +1,7 @@
+{
+  "caption": "The second `2`, in red, has to go. The marked numbers are those that move.",
+  "columns": [
+    {"title": "Take it out", "pictures": [{"kind": "array", "cells": ["2", "2", "5", "5", "5", "7", "9"], "marks": {"1": "bad"}}, {"kind": "array", "cells": ["2", "5", "5", "5", "7", "9"], "marks": {"1": "now", "2": "now", "3": "now", "4": "now", "5": "now"}}], "note": "All five numbers behind it move."},
+    {"title": "Write over it", "pictures": [{"kind": "array", "cells": ["2", "2", "5", "5", "5", "7", "9"], "marks": {"1": "bad"}}, {"kind": "array", "cells": ["2", "5", "5", "5", "5", "7", "9"], "marks": {"1": "now"}}], "note": "Only the next one to keep moves."}
+  ]
+}

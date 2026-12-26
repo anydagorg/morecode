@@ -1,0 +1,7 @@
+{
+  "caption": "Tomas opens the app. Which files are shared with Tomas?",
+  "columns": [
+    {"title": "A list in the file's row", "pictures": [{"kind": "records", "cols": ["file", "people"], "rows": [["harbour.mov", "Tomas, Mia"], ["notes.txt", "Mia"], ["poster.png", "Tomas"], ["budget.xlsx", "Mia"]], "focus": 1}], "note": "The answer can be in any row, so every row is read."},
+    {"title": "A row for each share", "pictures": [{"kind": "records", "cols": ["person", "file"], "rows": [["Mia", "budget.xlsx"], ["Mia", "harbour.mov"], ["Mia", "notes.txt"], ["Tomas", "harbour.mov"], ["Tomas", "poster.png"]], "marks": {"3": "now", "4": "now"}, "focus": 0}], "note": "The rows of one person are next to each other, and the key finds them."}
+  ]
+}

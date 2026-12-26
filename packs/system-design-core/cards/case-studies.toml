@@ -1,0 +1,571 @@
+# Case studies deck: 5 cards per design, in learning-path order.
+
+[[cards]]
+id = "case-shortener-ratio"
+part = "design-url-shortener"
+question = "Which number shapes the design of a URL shortener, and what follows from it?"
+answer = "Clicks against new links: about a thousand to one. Make the redirect cheap with a cache and read copies, and keep the write path simple, because it handles only about 12 links a second."
+
+[[cards]]
+id = "case-shortener-codes"
+part = "design-url-shortener"
+question = "Why make short codes from a counter instead of a hash of the link?"
+answer = "Each number is used once, so a code never repeats and needs no check. A hash cut to six characters sometimes hits a code that is taken, and then you have to try again."
+
+[[cards]]
+id = "case-shortener-ranges"
+part = "design-url-shortener"
+question = "How do several servers share one counter without asking it for every link?"
+answer = "Each server takes a range, such as 1,000 numbers, and uses it alone. If the server crashes, the rest of its range is lost, which is harmless: codes must be unique, and gaps don't matter."
+
+[[cards]]
+id = "case-shortener-redirect"
+part = "design-url-shortener"
+question = "What do you gain with a `302` redirect over a `301`, and what does it cost?"
+answer = "The browser asks you on every click, so you can count clicks and end a link. The cost is that every click reaches your servers. A browser may remember a `301` and skip you."
+
+[[cards]]
+id = "case-shortener-expiry"
+part = "design-url-shortener"
+question = "A cached link ends in two hours and copies are normally kept for 24. How long do you keep this one?"
+answer = "Two hours. Take the shorter of the usual time and what the link has left, or the cache keeps sending people to a link that is over."
+
+[[cards]]
+id = "case-files-signed-links"
+part = "design-file-storage"
+question = "Why let the app upload straight to object storage with a signed link?"
+answer = "The contents weigh about 2,000 times more than the facts about them. Sent through our servers, each byte would come in and go out again. A signed link lets the app write one file for a short time, and our servers only handle names, checks and links."
+
+[[cards]]
+id = "case-files-resume"
+part = "design-file-storage"
+question = "A 1 GB upload in pieces of 8 MB breaks after 75 pieces. How does it go on?"
+answer = "The app finds the unfinished upload by the file's fingerprint and asks which pieces arrived. The server reads the storage's own list, and the app sends the other 50 of the 125 pieces: 400 MB."
+
+[[cards]]
+id = "case-files-confirm"
+part = "design-file-storage"
+question = "Who decides that all the pieces of an upload have arrived?"
+answer = "The storage. The app may report progress for the progress bar, but it can be wrong or dishonest. Before the file becomes ready, the server compares the storage's list with the pieces it expects."
+
+[[cards]]
+id = "case-files-sync"
+part = "design-file-storage"
+question = "How does a device that was asleep catch up with changes to the files?"
+answer = "Every change has a number that only goes up, and the device remembers the last one it saw. It asks for everything after that number. Being told over an open connection makes sync fast, and asking makes sure nothing is missed."
+
+[[cards]]
+id = "case-files-changed"
+part = "design-file-storage"
+question = "Someone inserts a few bytes near the start of a big file. Why do fixed cuts send all of it again, and what fixes that?"
+answer = "Every later cut lands on other bytes, so every fingerprint changes. Let the content decide where to cut: the cuts then move with the bytes, and only the piece with the edit is new."
+
+[[cards]]
+id = "case-delivery-stock"
+part = "design-local-delivery"
+question = "In a local delivery service, what is the difference between a product and its stock?"
+answer = "A product is one row for everybody: name, price, picture. Stock is one row for each shop that has it. A customer sees the sum of the stock in the shops near enough."
+
+[[cards]]
+id = "case-delivery-near"
+part = "design-local-delivery"
+question = "How do you find the shops that can deliver within the hour, without asking for thousands of driving times?"
+answer = "Use the straight line first, with a generous circle. It is cheap and leaves a few shops. Ask for driving times only for those, because a river can make a close shop slow to reach."
+
+[[cards]]
+id = "case-delivery-last"
+part = "design-local-delivery"
+question = "Two people order the last pack at the same moment. How do you sell it once?"
+answer = "Check and write in one statement: lower the count only if enough is left. The database locks the row, so the second order waits, checks the new count and is refused."
+
+[[cards]]
+id = "case-delivery-transaction"
+part = "design-local-delivery"
+question = "Why is one database transaction better than a lock in Redis when an order takes several items?"
+answer = "A transaction undoes everything if the server crashes halfway. A lock only keeps others out: what was already written stays, and something has to find and repair it."
+
+[[cards]]
+id = "case-delivery-region"
+part = "design-local-delivery"
+question = "Why split the stock and orders of a delivery service by region?"
+answer = "All shops near one address are in one database, so an order is still one transaction. Split by product, one basket would need several databases to agree."
+
+[[cards]]
+id = "case-limiter-bucket"
+part = "design-rate-limiter"
+question = "What are the two settings of a token bucket, and what does each one control?"
+answer = "The size is the burst a client may send at once. The refill rate is the pace allowed over time. With 10 tokens and one back each second, 10 requests get in at once, then 60 a minute."
+
+[[cards]]
+id = "case-limiter-window"
+part = "design-rate-limiter"
+question = "What goes wrong at the edge of a fixed window?"
+answer = "The count goes back to 0, so a client can use one full limit just before the edge and another just after. A limit of 60 a minute then lets 120 in within two seconds."
+
+[[cards]]
+id = "case-limiter-atomic"
+part = "design-rate-limiter"
+question = "Two gateways read the same last token and both let a request in. How do you prevent it?"
+answer = "Let the store refill, check and take in one step that nothing can interrupt, such as a Lua script in Redis. The second check then sees what the first one took."
+
+[[cards]]
+id = "case-limiter-down"
+part = "design-rate-limiter"
+question = "The store with the counts is down. Do you let requests in or refuse them?"
+answer = "Decide it for each rule. Let ordinary calls in, with a rough count in each gateway, so the limiter doesn't take the API down. Refuse where a free try is dangerous, such as sign-in."
+
+[[cards]]
+id = "case-limiter-busy-key"
+part = "design-rate-limiter"
+question = "One client far over its limit floods the store node that holds its bucket. What helps?"
+answer = "Each gateway remembers the refusal until the next token is due, and refuses without asking the store. Adding nodes doesn't help, because one client's bucket is on one node."
+
+[[cards]]
+id = "case-kv-quorum"
+part = "design-key-value-store"
+question = "With three copies, why wait for two on a write and ask two on a read?"
+answer = "Any two copies and any other two share at least one, so a read meets the last finished write. One machine can be down for both. The rule is W + R > N: 2 + 2 is more than 3."
+
+[[cards]]
+id = "case-kv-limits"
+part = "design-key-value-store"
+question = "What does W + R > N not promise?"
+answer = "Anything about writes that are still running, failed halfway, or happen at the same moment. It also breaks when a stand-in machine is counted, because a read may ask the real copies only."
+
+[[cards]]
+id = "case-kv-catch-up"
+part = "design-key-value-store"
+question = "A copy missed a write. What are the three ways it catches up?"
+answer = "A neighbour kept a hint and hands it over when the machine is back. A read sees the old version and repairs it. From time to time, the copies compare hash trees and send only the keys that differ."
+
+[[cards]]
+id = "case-kv-versions"
+part = "design-key-value-store"
+question = "One copy has version `7:7`, another has `7:6 3:1`. Which one is newer?"
+answer = "Neither. Machine 7's counter is higher in the first, and machine 3's change is only in the second. They were made at the same time, so keep both and join them. \"The last one wins\" would lose a change without a word."
+
+[[cards]]
+id = "case-kv-disk"
+part = "design-key-value-store"
+question = "What does one machine do with a write, and how does a Bloom filter help a later read?"
+answer = "It adds the write to a log, puts it in sorted memory and says yes. Full memory becomes a sorted file. Each file's filter says \"certainly not here\" or \"maybe\", so a read skips most files."
+
+[[cards]]
+id = "case-ticket-hold"
+part = "design-ticket-booking"
+question = "A seat is held for ten minutes, and the buyer closes the app. How does the seat come back on sale?"
+answer = "The hold has an end time in the seat's row. Whoever wants the seat next compares it with the clock, and a hold that is over counts as none. No job has to run at that moment."
+
+[[cards]]
+id = "case-ticket-lock"
+part = "design-ticket-booking"
+question = "Why not keep a row lock on the seat while the buyer pays?"
+answer = "The lock lasts as long as its transaction, so each buyer would keep a database connection for minutes, and others would wait without an answer. A hold is one short write, and others hear no at once."
+
+[[cards]]
+id = "case-ticket-order"
+part = "design-ticket-booking"
+question = "In which order do you hold the seat, sell it and charge the card?"
+answer = "Hold the seat, block the money, mark the seat sold if the hold still has it, then take the money. If the seat is gone, the blocked money is let go and nobody paid for nothing."
+
+[[cards]]
+id = "case-ticket-redis"
+part = "design-ticket-booking"
+question = "What do you gain and lose by keeping seat holds in Redis instead of the seat's row?"
+answer = "The key ends by itself, and Redis takes far more holds a second. But there are two places to ask, and a failover can lose a hold. So the database still checks the seat when it is sold."
+
+[[cards]]
+id = "case-ticket-waiting-room"
+part = "design-ticket-booking"
+question = "80,000 people come for 4,000 seats. What does a waiting room do for them, and for the servers?"
+answer = "Everyone gets a number, and a door number goes up by 500 every few minutes. People know where they stand, and the servers only see the few groups that are inside."
+
+[[cards]]
+id = "case-hotel-kind"
+part = "design-hotel-reservation"
+question = "Why does a hotel guest book a kind of room, and get the room number only at the desk?"
+answer = "The stock becomes one count for each hotel, kind and night. With numbers given at booking, every night can have a free room while no single room is free for the whole stay. At the desk, each arriving guest takes any room that is free that day."
+
+[[cards]]
+id = "case-hotel-stay"
+part = "design-hotel-reservation"
+question = "A stay of three nights is three rows. How do you see if it is free, and how do you book it?"
+answer = "Read all three: the smallest count decides, so one full night in the middle ends the stay. Book in one transaction, so if one night can't be taken, the database gives the others back."
+
+[[cards]]
+id = "case-hotel-version"
+part = "design-hotel-reservation"
+question = "Two guests read the last room at version 7, and both write. What does the second one see?"
+answer = "Its write waits for the first to commit, then looks for version 7 and finds 8. It changes 0 rows, so the server rolls back and reads again. Now 0 are left, and the guest hears that the night is full."
+
+[[cards]]
+id = "case-hotel-ways"
+part = "design-hotel-reservation"
+question = "Version number, lock taken first, or `CHECK` rule: when is each right?"
+answer = "A version when two bookings rarely meet, as nobody waits while a server works. A lock when many want one row at once, as retries pile up. The rule always, as a last guard under either."
+
+[[cards]]
+id = "case-hotel-twice"
+part = "design-hotel-reservation"
+question = "A guest presses Book twice. When is the idempotency key made, and what stops the second booking?"
+answer = "The app makes it when the review page opens, so both presses carry the same key. The bookings table allows a key only once: the second insert fails before it takes a night, and the server returns the first booking."
+
+[[cards]]
+id = "case-judge-queue"
+part = "design-online-judge"
+question = "Why does an online judge answer `202` with a number, and not with the verdict?"
+answer = "A run takes seconds, and longer in a rush. The server saves the code, queues its number and answers at once. Free workers pull from the queue, and the page asks once a second until the verdict is there."
+
+[[cards]]
+id = "case-judge-walls"
+part = "design-online-judge"
+question = "What does a small virtual machine keep out that a container doesn't, and what does it cost?"
+answer = "A container shares the machine's kernel, so one kernel bug lets a program out. A small virtual machine has its own. With Firecracker that costs up to 125 ms to start and about 5 MiB of memory."
+
+[[cards]]
+id = "case-judge-forge"
+part = "design-online-judge"
+question = "A program prints \"40 of 40\". What stops the judge from believing it?"
+answer = "Only the inputs go into the box. The right answers stay outside, where a checker compares. Whatever the program writes is only an answer, and this one is wrong."
+
+[[cards]]
+id = "case-judge-boxes"
+part = "design-online-judge"
+question = "100 submissions arrive a second and each run takes 3 seconds. How many boxes do you need, and when?"
+answer = "100 × 3 = 300 are busy at any moment, and some more for bursts. Start them before the contest, because a new machine needs minutes and the rush lasts ten."
+
+[[cards]]
+id = "case-judge-twice"
+part = "design-online-judge"
+question = "A worker loses its network in the middle of a run. How does the submission still get exactly one verdict?"
+answer = "Its message was hidden, not deleted, so it shows again after 30 seconds and another worker takes it. A verdict is written only where there is none, so a late second result changes nothing."
+
+[[cards]]
+id = "case-leader-place"
+part = "design-gaming-leaderboard"
+question = "An index on points gives the top 10 quickly. Why is the place of one player in the middle still slow?"
+answer = "A place is the number of players ahead, and the index doesn't store that number. For place 3,600,000 the database counts 3.6 million entries. A sorted set knows how many players each jump passes, so it adds up about 50 steps."
+
+[[cards]]
+id = "case-leader-total"
+part = "design-gaming-leaderboard"
+question = "Why send the player's new total to the sorted list, and not \"+100\"?"
+answer = "A call can be repeated or arrive late. A total sent twice changes nothing, and with `ZADD … GT` a lower one is ignored. \"+100\" sent twice counts twice."
+
+[[cards]]
+id = "case-leader-ties"
+part = "design-gaming-leaderboard"
+question = "Two players have equal points in a Redis sorted set. Who is ahead, and how do you put the first to get there on top?"
+answer = "Redis orders equal scores by the member's name. Put the seconds left in the season behind the points, in one number: more time left means the player got there earlier."
+
+[[cards]]
+id = "case-leader-split"
+part = "design-gaming-leaderboard"
+question = "You split a leaderboard over several nodes, by points or by player. What does each cost?"
+answer = "By points, a place needs the player's node and the sizes of the parts above it, but players change nodes as they climb. By player, nobody moves, but the top 10 and every exact place need all nodes."
+
+[[cards]]
+id = "case-leader-lost"
+part = "design-gaming-leaderboard"
+question = "The node with the leaderboard dies and its copy misses the last moment. How do you repair the list?"
+answer = "The database has every total, so send those of the last minutes again. A total that is not higher changes nothing, so sending too many is safe. If the copy is lost too, send them all."
+
+[[cards]]
+id = "case-feed-early"
+part = "design-news-feed"
+question = "Why copy a post into its followers' feeds when it is written, and not collect it when a feed is read?"
+answer = "A hundred pages are read for each post. Copying costs 200 small writes for a post, and then a page is one read. Collecting late costs 200 reads for every page: 1.4M a second against 14,000 copies."
+
+[[cards]]
+id = "case-feed-huge"
+part = "design-news-feed"
+question = "An account has 8 million followers. How do its posts get into their feeds?"
+answer = "They are not copied. The post is stored once, in the account's own list. When a follower opens the app, the server reads that list too and merges it with the stored feed."
+
+[[cards]]
+id = "case-feed-numbers"
+part = "design-news-feed"
+question = "What does a stored feed hold, and how much of it do you keep?"
+answer = "Post numbers, and only the newest 500: about 8 KB a reader. The posts stay in one place, so a deleted post is just skipped. Older pages are built from the posts themselves when somebody asks."
+
+[[cards]]
+id = "case-feed-cursor"
+part = "design-news-feed"
+question = "New posts arrive while someone scrolls. How do you avoid showing a post twice?"
+answer = "The phone names the last post it got, and asks for those before it. That place stays the same when new posts arrive at the top. A page number would count from the top again and repeat a post."
+
+[[cards]]
+id = "case-feed-hot"
+part = "design-news-feed"
+question = "50,000 pages a second need the same post, which is on one cache node. What helps?"
+answer = "Each feed server keeps the post in its own memory for 10 seconds. With 40 servers, the node gets about 4 reads a second. More nodes don't help, as the post is on only one of them."
+
+[[cards]]
+id = "case-dating-moment"
+part = "design-dating-app"
+question = "Two people swipe yes on each other in the same second. How do you make sure the match is found, and only once?"
+answer = "Keep both answers in one row for the pair, and write one and read both in a single statement. Writes to one row take turns, so the second yes always sees the first."
+
+[[cards]]
+id = "case-dating-shard"
+part = "design-dating-app"
+question = "In a dating app, what do you gain by splitting the swipes by pair, and what does it cost?"
+answer = "Both answers are in one database, so finding a match needs no second one. The cost: whom a person has seen is spread over all of them, so a worker keeps that list apart."
+
+[[cards]]
+id = "case-dating-stack"
+part = "design-dating-app"
+question = "How can a stack of profiles be ready when the app opens, and still be right?"
+answer = "Build it ahead of time, but store only ids. Read the profiles when the cards go out, and drop whoever paused, moved or was blocked. Read 22 to be sure of 20."
+
+[[cards]]
+id = "case-dating-filter"
+part = "design-dating-app"
+question = "What can a Bloom filter of seen people get wrong, and why is that the harmless way round?"
+answer = "It can take a new person for seen, so one card is missing from a big stack. It never takes a seen person for new, so nobody comes back after a no."
+
+[[cards]]
+id = "case-dating-told"
+part = "design-dating-app"
+question = "A match is made while one of the two has the app closed. How do both people hear about it?"
+answer = "The second to swipe reads it in the reply. The other gets a push, which can get lost, so the match is also in their list. A worker reads the database's log, so a crash after the write loses nothing."
+
+[[cards]]
+id = "case-chat-connection"
+part = "design-chat"
+question = "Why does a chat service keep a WebSocket open to every phone, and what does it cost?"
+answer = "With plain HTTP only the phone can start, so 10M phones would have to ask again and again. On an open connection the server writes the moment there is news. The cost: servers hold connections, so a message has to find the one server that can reach a person."
+
+[[cards]]
+id = "case-chat-store-first"
+part = "design-chat"
+question = "In which order does a chat server store, answer and deliver a message?"
+answer = "Store the message and its inbox lines, then answer \"sent\", then try to deliver. If delivery fails, nothing is lost: the line waits, and the phone asks for it when it connects."
+
+[[cards]]
+id = "case-chat-route"
+part = "design-chat"
+question = "Farah is connected to server 8 and Jonas to server 62. How does her message get to him?"
+answer = "Server 8 stores it, then asks a directory in memory which server holds Jonas's devices. It hands the message to server 62, which writes it to his connection. If the entry is old, his inbox still has the message."
+
+[[cards]]
+id = "case-chat-repeat"
+part = "design-chat"
+question = "How do you make sure that a chat message is neither lost nor shown twice?"
+answer = "Each side repeats until it gets an answer. A repeat carries the same id, or the same inbox line number, so the other side recognises it and changes nothing."
+
+[[cards]]
+id = "case-chat-numbers"
+part = "design-chat"
+question = "A chat design has a number for each message in a chat and a number for each line in an inbox. What is each one for?"
+answer = "The chat's number gives the order on screen, the same for everyone. The inbox line says what a device still misses: each device remembers its last line and asks for everything after it."
+
+[[cards]]
+id = "case-live-sse"
+part = "design-live-comments"
+question = "Why server-sent events for live comments, and not WebSocket or asking every 2 seconds?"
+answer = "Viewers mostly listen, and an ordinary `POST` sends the few comments they write. SSE is plain HTTP and the browser reconnects by itself. Asking costs 2M requests a second for 4M viewers, and most bring nothing on a small video."
+
+[[cards]]
+id = "case-live-channels"
+part = "design-live-comments"
+question = "How does one comment reach a million viewers on 20 servers?"
+answer = "It is published once, on the channel of its video. The 20 servers that have viewers of that video follow the channel, and each sends the comment to its own 50,000 connections."
+
+[[cards]]
+id = "case-live-group"
+part = "design-live-comments"
+question = "Why send all viewers of a small video to the same server?"
+answer = "Spread by chance, 150 viewers are on 78 of 100 servers, and every comment makes 78 trips. On one server it makes one. The balancer hashes the video's name, and moves on to another server when one is full."
+
+[[cards]]
+id = "case-live-numbers"
+part = "design-live-comments"
+question = "What do numbers without holes (88, 89, 90) give a live comment stream?"
+answer = "A viewer who comes back asks for what came after 88, so nothing is missed or repeated. A server that gets 90 right after 88 sees that 89 was lost, and reads it from the database."
+
+[[cards]]
+id = "case-live-pick"
+part = "design-live-comments"
+question = "A video gets 500 comments a second. What do you send to its million viewers?"
+answer = "About 5 a second, in one message: every 100th number and what the host writes. All servers follow the same rule, so everyone sees the same ones. That is 1M messages a second and not 500M. All 500 are still stored."
+
+[[cards]]
+id = "case-video-segments"
+part = "design-video"
+question = "Why cut an uploaded video into segments of 6 seconds, each in several sizes?"
+answer = "The film starts after one segment, a jump loads only that minute, and the player can change the size at every cut. It also turns one long piece of work into many small jobs that run side by side."
+
+[[cards]]
+id = "case-video-retry"
+part = "design-video"
+question = "A worker crashes while it makes segment 42 in 1080p. What brings the segment back?"
+answer = "The queue only hid the job. After 30 seconds without a \"done\", it shows the job again and another worker takes it. The file has the same name each time, so doing the work twice is harmless."
+
+[[cards]]
+id = "case-video-ready"
+part = "design-video"
+question = "When may an uploaded video be watched?"
+answer = "As soon as its smallest size is complete. With 20 workers, a film of 10 minutes is there in 360p after 5 seconds and in all sizes after a minute. The first viewers get a softer picture."
+
+[[cards]]
+id = "case-video-player"
+part = "design-video"
+question = "Who picks the size of each segment, and by what rule?"
+answer = "The player. It measures how fast the last segments came and takes the largest size that fits with some room. At 1 Mb/s, a segment takes 30 seconds in 1080p and 3 in 360p, so it takes 360p."
+
+[[cards]]
+id = "case-video-cost"
+part = "design-video"
+question = "What costs the most in a video service, and how do you spend less?"
+answer = "The bytes the CDN sends: 1,000 TB a day at $0.02 a GB is $20,000. Make popular videos again in a newer format that needs fewer bytes. For old ones, store fewer sizes and keep the original in a cheap class."
+
+[[cards]]
+id = "case-ride-positions"
+part = "design-ride-hailing"
+question = "Why keep the positions of drivers in memory, when a crash would lose them?"
+answer = "Each position is replaced 4 seconds later, so there is little to lose. After a crash, the phones send again and the map fills up within seconds. A database would work hard to save 500,000 of them a second for good."
+
+[[cards]]
+id = "case-ride-cells"
+part = "design-ride-hailing"
+question = "A map is cut into cells. Which cells does a search for near drivers read, and why?"
+answer = "The rider's own cell and the eight around it. A driver just over the edge is in another cell and can still be the closest. Then drop those outside the circle, and sort the rest by driving time."
+
+[[cards]]
+id = "case-ride-hold"
+part = "design-ride-hailing"
+question = "Two matchers want to offer a ride to the same driver. What stops the second one?"
+answer = "A hold: one command that writes an entry for the driver only if there is none, and that ends by itself after 10 seconds. The last guard is a unique index in the database that allows one open ride for each driver."
+
+[[cards]]
+id = "case-ride-timer"
+part = "design-ride-hailing"
+question = "A server offers a ride for 10 seconds and crashes. How does the ride reach the next driver?"
+answer = "Before the offer, the server left a note in a queue, due in 10 seconds. Any other server gets the note, reads the ride in the database, and makes the next offer if nobody has accepted."
+
+[[cards]]
+id = "case-ride-split"
+part = "design-ride-hailing"
+question = "Why split the positions of drivers by city instead of by driver?"
+answer = "A search is about one place, so by city it asks one node. By driver it would ask all 20. The load is uneven, but the biggest city, with 100,000 drivers, sends 25,000 positions a second, which one node can take."
+
+[[cards]]
+id = "case-crawl-queues"
+part = "design-web-crawler"
+question = "Why does a web crawler need a queue for each site instead of one long queue?"
+answer = "Most links of a page lead to its own site, so one queue sends them all there together. With a queue and a time for each site, a fetcher takes a site that has rested and stays busy while the others wait."
+
+[[cards]]
+id = "case-crawl-owner"
+part = "design-web-crawler"
+question = "15 machines crawl together. How do they keep one site to a page every 5 seconds without a shared lock?"
+answer = "Each site belongs to one machine, picked by a hash of its name. That machine holds the site's queue, rules and clock, so nobody else fetches there."
+
+[[cards]]
+id = "case-crawl-robots"
+part = "design-web-crawler"
+question = "What may you fetch when `/robots.txt` answers `404`, and what when it answers `503`?"
+answer = "After a `404`, everything: the site has made no rules. After a `503`, nothing: there may be rules that you can't read, so ask again later."
+
+[[cards]]
+id = "case-crawl-machines"
+part = "design-web-crawler"
+question = "How long does a site of a million pages take at one page every 5 seconds, and what follows from it?"
+answer = "58 days, however many machines you have. So limit the pages of each site: 200,000 take 11.6 days and fit in a crawl of 14. The same limit also ends traps."
+
+[[cards]]
+id = "case-crawl-crash"
+part = "design-web-crawler"
+question = "A crawler machine crashes in the middle of a page. Why is the page not lost?"
+answer = "Its link is marked done only after the page is stored. The machine's lease ends after 30 seconds, another machine takes over its sites, finds the link started but not done, and fetches it again."
+
+[[cards]]
+id = "case-click-log"
+part = "design-ad-click-counter"
+question = "Why write an ad click into a log before you redirect, and count it later?"
+answer = "Saving to a log takes a few milliseconds, so the visitor hardly waits. Once the click is in the log it isn't lost, and the counting behind it can be slow, crash or have a bug and still start again."
+
+[[cards]]
+id = "case-click-view"
+part = "design-ad-click-counter"
+question = "How do you tell a click that was sent twice from a second, real click?"
+answer = "Give each showing of an ad its own view id, and put it in the link. Two clicks with one view id count once. When the ad is shown again it has a new id, so a click on it counts."
+
+[[cards]]
+id = "case-click-crash"
+part = "design-ad-click-counter"
+question = "Which two habits make a crash of the click counter harmless?"
+answer = "It saves its counts together with its place in the log, so a new counter goes on from there. And it writes the whole count, never \"add 8\", so writing it a second time changes nothing."
+
+[[cards]]
+id = "case-click-busy"
+part = "design-ad-click-counter"
+question = "One ad gets 4,000 clicks a second and a part of the log takes 1,000. How do you spread it, and why that way?"
+answer = "Pick the part by the view id, for busy ads only. A random part would spread it as well, but a repeated click could then reach a counter that hasn't seen the first one."
+
+[[cards]]
+id = "case-click-recount"
+part = "design-ad-click-counter"
+question = "Why count yesterday's clicks again every night when you already have a count?"
+answer = "The quick count misses clicks that came very late and repeats that came hours later. The recount reads all of the day's clicks, replaces the numbers that differ, and is what the bill uses."
+
+[[cards]]
+id = "case-top-slide"
+part = "design-top-videos"
+question = "How do you keep each video's views of the last 60 minutes without adding up 60 minutes every time?"
+answer = "Keep a total, and a box of counts for each minute. Every minute, add the new box to the totals and subtract the box that is now too old. The price is keeping the old boxes, which can wait on disk."
+
+[[cards]]
+id = "case-top-boxes"
+part = "design-top-videos"
+question = "Counts by the minute for a whole month are 43,200 boxes. How do you get by with far fewer?"
+answer = "Use bigger boxes for longer windows: 60 minutes for the hour, 24 hours for the day and 30 days for the month. That's 114 boxes. In return, the day's list moves once an hour and the month's once a day."
+
+[[cards]]
+id = "case-top-merge"
+part = "design-top-videos"
+question = "Why can you merge the top 100 of each counter into the right overall top 100, and when does it fail?"
+answer = "A video in the overall top 100 has at most 99 above it, so it's in its own counter's top 100 too. It fails when a video's views are spread over counters: it can be number 101 everywhere, so nobody sends it, and still belong in the top 100."
+
+[[cards]]
+id = "case-top-fall"
+part = "design-top-videos"
+question = "A heap holds the top 100 of the last hour. Why build a new one each minute instead of updating it?"
+answer = "Counts fall when old views leave. If a video in the heap falls, the one that should replace it is outside, and the heap has kept nothing about it. For all time, counts only go up, so there one heap can stay."
+
+[[cards]]
+id = "case-top-sketch"
+part = "design-top-videos"
+question = "What does a count-min sketch save, and what does it get wrong?"
+answer = "It counts in a small table that all videos share: 6 MB in place of 1.6 GB for our hour. A count is never too low and can be a little too high. It keeps no names, so you need a heap beside it."
+
+[[cards]]
+id = "case-search-likes"
+part = "design-post-search"
+question = "A post is in the lists of its 10 words, sorted by likes. How do you avoid 10 changes for each like?"
+answer = "Add up the likes for 10 seconds, and change the lists only when the count has doubled. Between 1,000 and 2,000 likes, nothing moves. A count in the lists is then rough, but at least half of the real one."
+
+[[cards]]
+id = "case-search-order"
+part = "design-post-search"
+question = "The like counts in a search index are rough. How does the page still show the right order?"
+answer = "Take the top 100 posts of the list, read their real counts, sort again and show 20. The list only has to find good candidates."
+
+[[cards]]
+id = "case-search-phrase"
+part = "design-post-search"
+question = "How do you answer a search for `\"meteor shower\"`, in quotes, from lists of single words?"
+answer = "Take the posts that are in both lists, then read their texts and keep those with the words side by side. A pair that many people search gets its own list, as if it were one word."
+
+[[cards]]
+id = "case-search-split"
+part = "design-post-search"
+question = "What do you gain and what do you pay when you split a search index by word instead of by post?"
+answer = "A search asks one server for each word. By post, it asks every server. You pay when you write: a new post goes to a server for each of its words, about 10 here."
+
+[[cards]]
+id = "case-search-small"
+part = "design-post-search"
+question = "The full lists of 788 billion posts take 126 TB. How do you serve most searches from 2 TB of memory?"
+answer = "Keep the million busiest words, and stop each list at 10,000 posts. The full lists are in cheap files, which are read for rare words and when the short lists are not enough."

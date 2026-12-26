@@ -1,0 +1,6 @@
+{
+  "caption": "The plan of a count by product. It starts at the bottom, and its one `Exchange` is the shuffle.",
+  "columns": [
+    {"pictures": [{"kind": "records", "cols": ["Line of the plan", "What it does"], "rows": [["AdaptiveSparkPlan", "may change it"], ["HashAggregate", "adds up"], ["Exchange", "the shuffle"], ["HashAggregate", "partial counts"], ["FileScan json", "reads clicks"]], "marks": {"2": "now"}}]}
+  ]
+}

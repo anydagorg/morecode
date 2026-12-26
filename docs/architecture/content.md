@@ -1,7 +1,8 @@
 # Content
 
 The pack format (`morecode-judge::pack`), the starter pack (`packs/starter/`), the System design pack
-(`packs/system-design-core/`) and the sample System design pack (`testdata/dev-packs/system-design/`).
+(`packs/system-design-core/`), the Data engineering pack (`packs/data-engineering-core/`) and the
+sample System design pack (`testdata/dev-packs/system-design/`).
 
 ## Decisions
 
@@ -58,7 +59,7 @@ which are also their `topics`. `NOTICE` credits the sources with their licences.
 ## The System design pack
 
 `packs/system-design-core/` is the shipped System design pack (`subject = "system-design"`, no
-`problems/`). Its learning path, `roadmaps/system-design.toml`, has one topic, **Foundations**, with
+`problems/`). Its learning path, `roadmaps/system-design.toml`, has two topics. **Foundations** has
 11 wiki parts, a deck and ten quizzes:
 
 | Order | Page | Title |
@@ -75,21 +76,444 @@ which are also their `topics`. `NOTICE` credits the sources with their licences.
 | 9 | `back-of-the-envelope` | Back-of-the-envelope estimation |
 | 10 | `interview-guide` | The interview guide |
 
+**Case studies** comes after it: whole designs, each worked through as in an interview
+([how to write one](#writing-a-case-study)). More come a few at a time, in this table's order:
+
+| Order | Page | Title |
+|---|---|---|
+| overview | `case-studies` | Case studies |
+| 1 | `design-url-shortener` | Design a URL shortener |
+| 2 | `design-file-storage` | Design a file storage service |
+| 3 | `design-local-delivery` | Design a local delivery service |
+| 4 | `design-rate-limiter` | Design a rate limiter |
+| 5 | `design-key-value-store` | Design a key-value store |
+| 6 | `design-ticket-booking` | Design a ticket booking service |
+| 7 | `design-hotel-reservation` | Design a hotel reservation service |
+| 8 | `design-online-judge` | Design an online judge |
+| 9 | `design-gaming-leaderboard` | Design a gaming leaderboard |
+| 10 | `design-news-feed` | Design a news feed |
+| 11 | `design-dating-app` | Design a dating app |
+| 12 | `design-chat` | Design a chat service |
+| 13 | `design-live-comments` | Design live comments |
+| 14 | `design-video` | Design a video service |
+| 15 | `design-ride-hailing` | Design a ride hailing service |
+| 16 | `design-web-crawler` | Design a web crawler |
+| 17 | `design-ad-click-counter` | Design an ad click counter |
+| 18 | `design-top-videos` | Design a top K videos service |
+| 19 | `design-post-search` | Design a post search service |
+
 - `cards/foundations.toml` is the deck of 50 cards, five for each of the ten ordered parts, each
   naming its part.
 - `quizzes/foundations-*.toml` are ten quizzes, one per part, five questions each on Foundations.
+- `cards/case-studies.toml` has five cards for each design (their ids start with `case-`), and
+  `quizzes/case-*.toml` one quiz of five questions for each.
 - The pack is named `system-design-core` because `testdata/dev-packs/system-design` holds the name
   `system-design`, which a pack of `packs/` may not reuse. Slugs are unique across packs, so a name
   the sample pack already uses is changed here: the wiki pages `caching-basics` and
   `consistent-hashing-basics`, the roadmap id `system-design`, the quiz slugs `foundations-*` and
   the card ids `foundations-*`. Both packs load in a debug build without a diagnostic.
-- The lessons are prose for System design interviews, not code: the judge's Python-example, visual
-  and template tests in `content_packs` cover the algorithm packs only.
+- The lessons are for System design interviews, not code: the judge's Python-example, visual and
+  template tests in `content_packs` cover the algorithm packs only.
+- **The lessons are being redrawn as [lessons in pictures](#writing-a-system-design-lesson)**, one
+  page at a time. `caching-basics` is the first; a page without a picture is still in the old form.
+  The sources of the pictures are in `content/system-design-core/wiki/`.
 - The prose comes from the maintainer's own notes and supplementary notes; no third-party
   attribution is needed, and the pack has no `NOTICE`.
-- `crates/morecode-judge/tests/system_design_pack.rs` holds this shape: the pack validates, the
-  eleven parts have one overview and orders 1 to 10, the deck has fifty cards grouped five per
-  part, and the ten quizzes have five questions each with one right choice and a part.
+- `crates/morecode-judge/tests/system_design_pack.rs` holds this shape: the pack validates; a topic
+  has one overview, parts that each have an `order` of their own, one deck with five cards per part,
+  and a quiz per part of five questions, each with one right choice and a part; the overview has a
+  line for each part, in their order; Foundations has ten parts after its overview; and a case study
+  has its six headings.
+
+### Writing a System design lesson
+
+A reader should get the lesson from its pictures, and find the rest when they want it. Read
+`caching-basics` first, in the app and as files. Its look was approved in a mock (issue #534).
+
+**What is on the page**, for each section, in this order:
+
+1. **A picture**, right under the heading. It carries the idea of the section by itself, and the page
+   opens with one too. Something that happens over time is an animation; a comparison or a choice is
+   a still. A page has one for each idea, and not one for decoration.
+2. **A paragraph of one or two sentences**, never over three lines (280 characters, which a test
+   holds). It says what the picture means for a design, not what it shows.
+3. **Bullets**, three or four of one line each, with the term in bold first.
+4. **The rest, folded**: a quote that starts with a paragraph of `**More detail.**` alone.
+
+````markdown
+> **More detail.**
+>
+> - An external cache grows with the application.
+````
+
+The app shows that quote as a closed "More detail". Elsewhere it is a quote. Nothing in it is needed
+to follow the page. No heading and no picture goes in it.
+
+**Nothing is lost.** When an old page is redrawn, each fact of it is in a picture, in the text or
+folded. Compare the two before you finish, line by line: numbers, names in brackets, links and the
+other names of a thing go missing first.
+
+**The pictures:**
+
+- **One example runs through an animation**: `user 42`, `old.jpg`, the homepage feed at 12:01:00. Name
+  the real thing, not "a request" or "the data".
+- **4 to 6 steps** with captions of one line on a laptop. One thing happens in each: something travels,
+  and then the picture has changed. It plays by itself, so a caption has to be read in about 3 seconds.
+- **The one solid thing is the cache**, in the primary colour, and so is the wire of the moment. The
+  rest is ink and paper. `bad` is for what goes wrong. A badge has a sign, so nothing depends on
+  the colour, and the primary colour may itself be green or red.
+- **The numbers are the page's**, and what can be worked out is: `assert` it in the source.
+- **The caption of a still, the title and note of its columns and the words in it** are all that a
+  terminal, an agent and a screen reader get, so they have to make sense without the drawing.
+
+**To check a page:** `build_visuals.py system-design-core`, then
+`cargo run -p morecode -- pack check packs/system-design-core`, which finds what is drawn over something
+else. Then look at it in the app at 390, 1440 and 2560 px, light and dark, let every animation play,
+and look at the last step of each.
+
+### Writing a case study
+
+A case study is a lesson in pictures, so all of the above holds. Read `design-url-shortener` first.
+What is its own:
+
+- **The same six headings, in this order**, which a test holds: Functional requirements,
+  Non-functional requirements, Core entities, API design, High-level design, Deep dives. `###`
+  headings go inside the last two only, and the last deep dive is "The whole design".
+- **One made-up example with its numbers** runs through the page, its pictures, its cards and its
+  quiz. The traffic is an assumption and reads as one. A limit, a price or a behaviour of a real
+  product is checked against its official documentation.
+- **A choice comes with its reason and its cost**, next to the other option when there is a real one.
+- **It links to Foundations** (`wiki:caching-basics`) instead of teaching the part again.
+- **11 to 13 pictures, 700 to 800 words** that a reader sees before they unfold anything.
+- **Our own words and pictures.** Other people's write-ups are read for facts only.
+- It brings five cards in `cards/case-studies.toml`, a quiz of five questions in
+  `quizzes/case-<name>.toml`, its line in `case-studies.md` and its row in the table above.
+
+## The Data engineering pack
+
+`packs/data-engineering-core/` is the shipped Data engineering pack (`subject = "data-engineering"`,
+no `problems/`): 43 lessons and 7 overviews, 215 cards and 43 quizzes. Its learning path,
+`roadmaps/data-engineering.toml`, has the seven topics below in this order, each its own group.
+Case studies comes `after` all the others, and those between come `after` Foundations only.
+
+**Foundations**, with the overview `data-foundations`:
+
+| Order | Page | Title |
+|---|---|---|
+| 1 | `data-engineer-role` | What a data engineer builds |
+| 2 | `transactions-vs-analytics` | Transactions vs analytics |
+| 3 | `row-vs-column-storage` | Row vs column storage |
+| 4 | `file-formats` | File formats and schema evolution |
+| 5 | `warehouse-lake-lakehouse` | Warehouse, lake and lakehouse |
+| 6 | `etl-vs-elt` | ETL vs ELT |
+
+**Data modeling**, with the overview `dimensional-modeling`:
+
+| Order | Page | Title |
+|---|---|---|
+| 1 | `grain-and-star-schema` | Grain and the star schema |
+| 2 | `fact-tables` | Fact tables |
+| 3 | `dimension-tables` | Dimension tables |
+| 4 | `slowly-changing-dimensions` | Slowly changing dimensions |
+| 5 | `conformed-dimensions` | Conformed dimensions |
+| 6 | `late-arriving-data` | Late-arriving data and bridge tables |
+
+**Pipelines**, with the overview `pipelines`:
+
+| Order | Page | Title |
+|---|---|---|
+| 1 | `incremental-extraction` | Full vs incremental extraction |
+| 2 | `change-data-capture` | Change data capture |
+| 3 | `loading-data` | Loading: append, replace, merge |
+| 4 | `transforming-data` | Transforming and deduplicating |
+| 5 | `idempotency-and-backfills` | Idempotency and backfills |
+| 6 | `orchestration` | Orchestration with DAGs |
+| 7 | `schema-changes-and-contracts` | Schema changes and data contracts |
+
+**Batch processing**, with the overview `batch-processing`:
+
+| Order | Page | Title |
+|---|---|---|
+| 1 | `mapreduce-to-spark` | From MapReduce to Spark |
+| 2 | `partitions-and-shuffles` | Partitions and shuffles |
+| 3 | `joins-at-scale` | Joins at scale |
+| 4 | `data-skew` | Data skew |
+| 5 | `file-layout-and-tuning` | File layout and query tuning |
+
+**Streaming**, with the overview `streaming`:
+
+| Order | Page | Title |
+|---|---|---|
+| 1 | `logs-and-kafka` | Logs and Kafka |
+| 2 | `event-time-and-windows` | Event time, windows and late data |
+| 3 | `delivery-guarantees` | Delivery guarantees |
+| 4 | `state-and-stream-joins` | State and stream joins |
+| 5 | `lambda-vs-kappa` | Lambda vs Kappa |
+
+**Quality and operations**, with the overview `quality-and-operations`:
+
+| Order | Page | Title |
+|---|---|---|
+| 1 | `data-quality-checks` | Data quality checks |
+| 2 | `monitoring-and-freshness` | Monitoring and freshness |
+| 3 | `catalog-and-lineage` | Catalog and lineage |
+| 4 | `failure-and-recovery` | Failure and recovery |
+| 5 | `privacy-and-access` | Privacy and access |
+| 6 | `data-platform-cost` | Cost |
+
+**Case studies**, with the overview `data-case-studies`:
+
+| Order | Page | Title |
+|---|---|---|
+| 1 | `design-retail-sales` | Design a retail sales warehouse |
+| 2 | `design-inventory-snapshots` | Design inventory snapshots |
+| 3 | `design-orders-pipeline` | Design an orders pipeline with CDC |
+| 4 | `design-bank-balances` | Design bank account balances |
+| 5 | `design-clickstream` | Design clickstream analytics |
+| 6 | `design-realtime-dashboard` | Design a real-time dashboard |
+| 7 | `design-customer-360` | Design a customer 360 |
+| 8 | `design-feature-store` | Design a feature store |
+
+**To write a lesson**, follow [Writing a System design lesson](#writing-a-system-design-lesson) and
+read `row-vs-column-storage` first, in the app and as files. It brings, all at once:
+
+- its page, with 5 to 8 pictures: one opens it, and one is right under each `##` heading;
+- the pictures' sources in `content/data-engineering-core/wiki/`, under the prefix its issue gives;
+- five cards in the topic's deck (`cards/foundations.toml`), their ids starting with `data-`;
+- a quiz of five questions, `quizzes/data-<page>.toml` (`quizzes/data-case-<name>.toml` for a case
+  study);
+- its line in the topic's overview, `- [Title](wiki:<page>): what it is about.`, in the table's order.
+
+A new lesson also goes into the table above and into the test's `PLAN` and counts. A case study
+follows [Writing a case study](#writing-a-case-study) with six headings of its own, in this order,
+which the pack's test holds (its `STEPS`):
+
+| Heading | What it answers |
+|---|---|
+| Requirements | who asks what, how fresh, how exact and how far back, and what is left out |
+| Sources and scale | what each source sends, and how many rows and bytes that makes |
+| Data model | what one row of each table is, and how the tables go together |
+| Pipeline design | what runs when, and why a second run does no harm |
+| Quality and operations | how a wrong or missing load is noticed, and what happens then |
+| Deep dives | the question's hard parts, one `###` heading each; the last one is "The whole design" |
+
+`###` headings may also go inside Data model and Pipeline design. A case study starts from the shops
+below (or, if they don't fit, from a made-up company of its own, as the bank does), and brings its
+cards in `cards/case-studies.toml` and its line in `data-case-studies.md`.
+
+**The example of Foundations is Quillby**, a made-up online shop for pens, ink and paper.
+`data-foundations.md` introduces it, and its numbers are assumptions:
+
+| What | How much |
+|---|---|
+| Orders | 40,000 a day |
+| Sales (one product in one order: a row of `sales`) | 2.5 for each order, 100,000 a day |
+| History | 1,000 days: 100 million sales |
+| `sales` | 20 columns of 8 bytes on average: 16 GB raw, 800 MB a column |
+| Countries, customers, products | 10, 2 million, 5,000 |
+| A disk | reads 1 GB a second |
+| A sale in a file | the pen line of order 1042, 6 values: 28 bytes as CSV, 91 as JSON, 14 as an Avro row |
+| The Parquet file | 40 days of sales, 1 October to 9 November 2026, sorted by day: 4 row groups of 1 million rows, 160 MB each before compression |
+| Orders in the examples | 4301: 2 bottles of `ink, blue` for €16; 4410: Mia's, with gift wrap; 4502: 2 pads for €6, quantity written `two` |
+| The lake folder | Sunday 1 November €800,000, corrected to €780,000; Monday €1,000,000 in 4 files of €250,000 |
+| Versions of `sales` | 1 Sunday, 2 adds Monday, 3 corrects Sunday, 4 a load in cents (Monday reads €100,000,000), 5 restores 3 |
+
+**Data modeling goes on with Quillby**, as its grain, one product in one order, is the first thing the
+section teaches. `dimensional-modeling.md` introduces what is new:
+
+| What | How much |
+|---|---|
+| Order 1042 | Ana, in Germany, on Monday 2 November 2026: 2 pens for €30 (cost €18), 1 ink for €8, 4 pads for €12, and €6 for delivery |
+| Its way | placed on the 2nd, packed on the 3rd, sent from Berlin on the 4th, delivered on the 6th |
+| A sale | €10 on average, so €1 million a day |
+| `sales`, the fact table | 10 columns, 8 GB raw: keys to date, product, customer, promotion and flags, then order number, quantity, revenue, cost, discount |
+| Product categories | 20, of 250 products each |
+| Warehouses | 2, Berlin and Lyon: 10,000 rows of stock an evening, 10 million in 1,000 days |
+| `date` | 2024 to 2033, 3,653 rows; the fiscal year begins on 1 February |
+| Lune | a small shop Quillby buys; both use product code 1007 (keys 71 and 5001) |
+| A5 pad, product code 2004 | key 140, in Paper from 1 January 2024; key 5002, in Drawing from 1 December 2026. Valid-to is the first day a row no longer holds, 9999 for no end |
+| The pad's sales around the move | orders 1042 (2 November, €12) and 6101 (30 November, €6) take key 140, so November has €18; 6102 (1 December, €3) takes 5002 |
+| Spend and frequency bands | 4 × 3, a mini-dimension of 12 rows. As type 2, 2 million customers changing 4 times a year would be 8 million rows |
+| Customers | 7 Ben in France, 8 Ana in Germany, 9 Cleo in Italy; 10, new, for the help desk contact that matches nobody |
+| Sales and tickets together | 4 sales (€58) and 3 tickets: Germany €50 and 2, France €8 and 0, Italy €0 and 1. Ana's 3 sales joined to Ana's 2 tickets are 6 rows and €100 |
+| Bus matrix | sales, stock, purchases and tickets: 4 use the date, 3 the product, 2 the customer |
+| Ben's account | private (key 7), a teacher's (key 21) from 5 November 2026; a school fair's sale of 3 November arrives on the 6th and takes key 7 |
+| Mia | customer no. 931, order 8002, in France; loaded first as a placeholder, key 22 |
+| Gold ink's supplier | Marsh (key 92; key 5003 from 1 November, a new category). Learned on 10 November: Reed from 1 October, so key 5004 until 1 November. A sale of 12 October moves from 92 to 5004, one of 20 September stays |
+| School order 8003 | €120, 40 notebooks for classes 4A (30, weight 0.75, €90) and 4B (10, 0.25, €30) |
+| Category tree | Writing above Pens and Refills, Refills above Ink: a bridge of 8 rows; order 1042 has €38 under Writing |
+
+**Pipelines goes on with Quillby**, and with the `orders` table of the shop's own database.
+`pipelines.md` introduces it. These numbers are assumptions too:
+
+| What | How much |
+|---|---|
+| `orders` | 1,000 days: 40 million rows of 250 bytes, 10 GB |
+| Changed in a day | 120,000 orders, 30 MB: 40,000 placed, 40,000 shipped, 40,000 delivered |
+| The run | every night at 02:00, by `updated_at` |
+| Payments, behind an API | 40,000 a day, 100 a page, 60 calls a minute |
+| The database's log | 2 GB an hour, for all its tables; 60 GB of disk free |
+| An average order | €25 of goods, so a day of 40,000 makes €1,000,000; delivery is not revenue |
+| Writing rows | 10 ms a statement and 10 µs a row |
+| `products` | 5,000 rows, written from 5 files |
+| A day, in a report | cut at midnight in `Europe/Berlin` |
+| The backfill | vouchers counted as revenue from 5 August to 2 November 2026: 90 days of 4 minutes, 3 at a time, beside tonight's run |
+| Orders in the examples | 5101–5105 for loading, 5201–5207 for transforming |
+| A part of the night's DAG | copies of products (done 02:01), orders (02:05) and payments, then `sales` (02:10), `daily_revenue` (02:12) and unpaid orders; the payments API fails at 02:02, is tried again after 5 minutes and takes 7, so unpaid orders is done at 02:16 |
+| Cron against a DAG | Tuesday 1 December 2026: the extract takes 25 minutes in place of 5, and cron starts the load at 02:15 |
+| The courier's file, waited for | arrives at 02:06, loaded by 02:10 |
+| A run's day | the run for Tuesday 3 November 2026 starts on Wednesday at 02:00 |
+| A schedule switched off | Friday 27 November 2026 at 12:00 to Monday at 10:00: three runs due |
+| The rename | `total` becomes `goods_total` on Wednesday 9 December 2026 at 15:00; the report is read on Thursday at 07:00; with delivery in it, €25 would be €31 |
+| The contract for `orders` | new orders within 1 minute, and changes told 2 weeks ahead |
+
+**Batch processing goes on with Quillby**, and with a year of the clicks on its products.
+`batch-processing.md` introduces them and the cluster. These numbers are assumptions too:
+
+| What | How much |
+|---|---|
+| Clicks | 100 a second, 365 days: 3.2 billion (3.15), one line of JSON text of 500 bytes each, 1.6 TB (1.58) |
+| The cluster | 10 machines, each with 16 cores, 64 GB of memory and disks that read 1 GB a second: 160 cores, 160 s to read it all |
+| The network | 1.25 GB a second for each machine |
+| An executor | one on each machine, 54 GB: about 2 GB of working memory for each of 16 tasks |
+| Partitions to read | 12,000 of up to 128 MB (2^27 bytes): 1,200 for each machine, 75 for each core |
+| Count by product | at most 60 million partial counts (12,000 × 5,000); by customer 3.0 billion |
+| Sort by customer | 1.6 TB through the shuffle: 8 GB each in 200 partitions, 200 MB each in 8,000 |
+| A pair of products | 16 bytes: 51 GB for all clicks, 154 GB as three copies in HDFS |
+| Joins | `products` 5,000 rows of 200 bytes, 1 MB; `customers` 2 million rows, 40 MB for two columns (4 MB for the German ones); two columns of the clicks of a join, 16 bytes a click |
+| `segments`, broadcast by a hint | 100 bytes a row: 20,000 rows (2 MB), 2 million (200 MB), then 60 million (6 GB), with a driver of 4 GB |
+| The reseller | a program that makes 22 of the 100 clicks a second: 694 million a year, 347 GB, and 6 GB for each of 200 tasks of the rest |
+| `profiles` | 2 million rows of 2 KB, 4 GB: 20 MB for each of 200 partitions |
+| Speeds, besides disks and network | a task sorts and joins 100 MB a second; opening a file takes 10 ms of a core |
+| Clicks as Parquet | a quarter of the JSON, 10 equal columns: 1.08 GB a day, 394 GB a year; 216 MB for 2 columns of one day |
+| Loads | one every 5 minutes, 10 files of 375 KB: 2,880 files a day, compacted to 8 of 135 MB; a folder for each customer gets 29,800 files a load |
+| A slow query | 90 days by product and country: 226 s as JSON, then 80, 22, 19 and 3 s after Parquet, day folders, a broadcast and compaction |
+
+**Streaming goes on with Quillby**, and with the clicks on its site and in its app. `streaming.md`
+introduces them; the later lessons add its orders. These numbers are assumptions too:
+
+| What | How much |
+|---|---|
+| Clicks, one event each | 100 a second, always even: 30,000 in five minutes, 8.64 million a day, 216 for each order |
+| A click | 500 bytes: 4.32 GB a day, 30 GB in the 7 days the log keeps |
+| The topic `clicks` | 3 partitions, by customer: Dan in 0, Ben and Mia in 1, Cleo in 2, as Kafka's own hash has it |
+| The topic `prices` | compacted, by product: pen €15, ink €8, pad €3 |
+| Its readers | a counter for the live dashboard, which can read 400 a second, and a loader for the warehouse, every hour |
+| Ben's late click | the pen's page, at 12:03 in a tunnel; it arrives at 12:11. Cleo's, on ink, is of 12:06 |
+| Clicks on the pen, 12:00 to 12:05 | 12:01, 12:02 and 12:04 in time, and Ben's too late: 3, corrected to 4 |
+| Windows | 5 minutes, with a watermark 3 minutes behind the newest click |
+| Delivery | orders 6001 to 6003 at offsets 20 to 22 of the topic `orders`: €30, €12 and €45 of goods, €87 together |
+| State | 2 million customers, an assumed 100 bytes a count (200 MB) and 200 bytes a row of a copy (400 MB) |
+| Checkpoint | partition 1, offsets 40 to 44: Ben, Mia, Ben, Mia, Ben, saved after three |
+| Joins | Ben views the pen at 14:02 and adds it at 14:07, Cleo views the ink at 14:04 and adds it at 14:20; a limit of 10 minutes, 60,000 clicks, or 78,000 with the watermark 3 minutes behind |
+| Customers | Ana in Germany; Mia moves from France to Spain between orders 6101 and 6102 |
+| Price | a pen €15 until 18:00, then €17; Ben adds 2 at 17:59 and the event arrives at 18:01 |
+| The pen put in a basket | 40 an hour, 960 a day, 7,680 from Sunday 1 to Sunday 8 November |
+| A replay | 7 days of clicks, 60.48 million, read at 2,100 a second while 100 come in: 8.4 hours |
+| Machine hours a day | a nightly job 10 × 1 h = 10, one that always runs 2 × 24 h = 48 |
+
+**Quality and operations goes on with Quillby**, and with the hours between its nightly run and the
+first reader. `quality-and-operations.md` introduces them. These numbers are assumptions too:
+
+| What | How much |
+|---|---|
+| Orders by weekday | Monday 40,000, Tuesday and Wednesday 44,000, Thursday 43,000, Friday 41,000, Saturday 36,000, Sunday 32,000: 280,000 a week, 40,000 a day on average |
+| The usual range | 10% either side of the weekday's number: a Monday has 36,000 to 44,000; one range for any day is 28,800 to 48,400 |
+| A morning | the run starts at 02:00 and is usually ready at 02:40, for €2; the team's target (SLO) is 07:00 on 95 of 100 mornings, the promise (SLA) 08:00 on 90 of 100; measured, 97 and 99 |
+| Orders 7101–7106 | six orders of Thursday 5 November 2026 with five faults: 7102 twice, 7103 missing, 7104 with −€16, 7105 from warehouse 7 (there are 1 and 2), 7106 two days late |
+| The day loaded twice | Tuesday 10 November, 44,000 orders and 88,000 rows, published at 07:40 on the 11th |
+| Orders without a country | a warning above 0, an error above 400: 3 on 11 November, 9,000 on the 12th |
+| Totals in cents | 25 orders of Monday 16 November, order 7203 one of them (€24) |
+| The file that wasn't loaded | 1 of 5 for Monday 9 November: 32,000 orders, then 40,000 |
+| The read copy | stops on Thursday 19 November at 02:00; on Friday at 07:00 the newest order is 29 hours old, and 8 is the limit |
+| The courier | its last parcel of a day arrives at 19:40, its file is loaded at 02:10; Thursday 26 November's file is missing on the 27th, with 2 tables and 4 reports waiting |
+| The slow step | from 7 December, 4 minutes more every night: 84 minutes on 18 December, past 07:00 on 11 February 2027 and past 08:00 on the 26th |
+| Five `customers` tables | in `shop`, `raw`, `warehouse` (a row per version, the one reports read), `support` and `scratch` |
+| The product listed twice | Tuesday 24 November: the report says €1,016,000 for Monday, as `ink, blue` is in `products` twice: 2,000 sales at €8 |
+| Country codes | `DE` for `Germany` in `country`: `revenue_by_country` selects it, `french_orders` filters on it, and there is a query by hand |
+| A page of payments | 02:03, page 212 of 400: three tries get no answer, with waits of about 1, 2 and 4 seconds; the fourth gets it; 5 tries at most |
+| A run of six steps | 8, 6, 4, 10, 8 and 4 minutes; step 4 fails on the status `returned`; run on from it at 06:30, it publishes at 06:52, and from step 1 at 07:10 |
+| The bad deploy | Monday 8 March 2027: each discount taken off twice; found on the 15th; `sales` rebuilt in a copy from its version of the 8th; a new check by the 29th |
+| A backup day | backup at 02:00, failure at 14:00, back at 17:00; RPO 24 hours, RTO 4 hours |
+| The wrong delete | November removed from `sales`, found after 21 days; old versions reach 7 days back, backups are kept 35 |
+| Personal data | `shop.customers` and `shop.orders`, tagged `personal`; emails at `example.com`; Ben in France, Cleo in Italy, Dan in Spain for the access rules |
+| “Delete my data” | Mia asks on Monday 5 April 2027 (ticket T-601): old versions gone on 12 April, the last backup with her on 10 May |
+| A month's bill | €2,060: a warehouse awake for a wall screen €1,260, the analysts €540, 6 TB stored €120, 1 TB sent out €80, the nightly runs €60 |
+| Its prices | €3 an hour for a warehouse of 10 machines, €5 a TB read, €20 (hot), €12 (cool) and €1 (archive) a TB a month, €80 a TB sent out |
+| The wall screen | asks every minute from 18:00 to 08:00, 840 queries of 2 seconds: €42 a night, €0.50 with the refresh stopped |
+| The forgotten cluster | 10 machines from Friday 9 April 2027, 17:00, to Monday 09:00: €192, against €3 with a stop after 30 idle minutes |
+| Unread tables | on 9 April: `scratch.customers` 219 days, `year_totals` 95 (read each January), `clicks_test` 120 |
+
+**Case studies go on with Quillby**, which gets 400 shops beside its web shop. The web shop's numbers
+stay as they are above: its orders, its €1 million a day and its two warehouses.
+`data-case-studies.md` introduces the shops. These numbers are assumptions too:
+
+| What | How much |
+|---|---|
+| Shops | 400 in the same 10 countries, 2 tills each, all 5,000 products; Lisbon is shop 118 |
+| A normal day | 100,000 receipts (250 a shop), 300,000 lines (3 a receipt), €1.5 million (€5 a line); an average till has 375 lines, €1,875 |
+| `shop_sales`, a row for each line of a receipt | 1,000 days: 300 million rows, 10 columns, 24 GB raw: keys to date, shop, product and promotion, then receipt, line, quantity, revenue, discount, cost |
+| Different products a shop sells in a day | 450, so 180,000 rows by product, shop and day; by category and shop at most 8,000 |
+| The nightly run | at 02:00, from 800 files (one a till); reports at 07:00 |
+| The examples' week | Monday 9 to Sunday 15 November 2026. Ink week: ink 25% off (€8 is €6), all 250 inks, shops only. Pads (the A5 pad, key 140): 3 for the price of 2 |
+| Receipt 417 | Lisbon, till 2, Thursday 12 November, 17:42: 1 pen €15, 2 blue inks €12, 3 pads €6, so €33 |
+| The late till | Ghent, till 2: Thursday's file comes on Saturday at 09:00; until then Thursday has €1,498,125 in place of €1,500,000 |
+| Places that hold stock | 403: 400 shops, 2 warehouses, and the road between them |
+| `stock_evenings`, a row for each product, place and evening | 2,015,000 an evening, 2.0 billion in 1,000 days, 4 columns, 64 GB raw; 200,000 differ from the evening before |
+| A day, for sales and stock in a shop | the shop's own time zone; for the web shop and both warehouses `Europe/Berlin`, as above |
+| `stock_moves`, a row for each movement | 500,000 a day: 300,000 lines in shops, 100,000 on the web, 25,000 transfer lines of 4 movements |
+| `stock_ranges`, a row for each change | for evenings older than 100 days: 0.4 billion rows with the 100 days |
+| Pads in Lisbon, Monday to Sunday | 31, 20, 12, 0, 0, 48, 43; 60 leave Berlin on Wednesday and arrive on Saturday (transfer T-212) |
+| Inks in Lisbon, Wednesday and Thursday evening | blue 23 and 14, red 26 and 22, green 0 and 0, gold 6 and 6 |
+| The orders pipeline, on the web shop's `orders` | first copy on Sunday 22 November 2026, 22:00 to 23:07: 40 million rows at 10,000 a second, at log position 900; then 120,000 changes a day, 417 in a load every 5 minutes; 10 minutes behind at most |
+| Its tables | `order_changes`, `orders_now`, `order_versions`; 160 million changes after 1,000 days, 160 GB as events and 40 GB as versions |
+| Its events | about 1 KB each, 120 MB a day, in the topic `shop.public.orders`; alerts at 2 minutes (reader), 8 minutes (newest change) and 10 GB of log (5 hours) |
+| Orders 9001–9012 | log positions 900 to 950. 9004: placed on Monday 23 November at 10:02 for €40, €25 from 10:09, shipped at 15:10, delivered on Wednesday at 11:30; 9006 and 9011 are deleted; 9008 is the first with the new column `speed` |
+| Clicks for `design-clickstream` | of the 100 a second, 22 by the reseller's program and 8 by other robots or sent twice; 70 by people: 6,048,000 a day, 2.2 billion a year |
+| Sessions | 30 quiet minutes end one; 6 clicks each, 1,008,000 a day, 368 million a year, kept 1,000 days. Of a day's: 720,000 open a product, 120,000 fill a basket, 54,000 begin the checkout, 36,000 order |
+| Visitors | 600,000 a day; 2.4 million different ones in a week, 4.2 million added up |
+| Its tables | `clicks` (a year), `sessions`, `funnel_days` (day, country, web or app: 7,300 rows a year); a year's funnel reads 1.6 TB of JSON, 158 GB of Parquet (4 of 10 columns) or 15 GB of sessions (5 columns of 8 bytes) |
+| Its night | the last three days again: robots marked at 02:05, sessions at 02:15, `funnel_days` at 02:20; a robot is also whoever sends over 600 clicks an hour |
+| Its examples | Thursday 3 December 2026: Ella 19:02 to 20:03 (19:35 arrives on Friday; click 801), Omar and Lena on one computer 20:10 to 20:44, clicks 811 to 814, Nina 23:41 to 00:17, Raul from 23:25 and still there at 02:00, Sara from 00:40 on Friday |
+| Orders with a click | usually 96% on the web and 99% in the app; that Thursday, of 25,800 and 17,200 orders, 96% and 50% |
+| The dashboard | 300 screens, each asks every 5 seconds; a busy hour has 3,000 orders and €75,000; 10 seconds at most: reader 2, job 1, API 2, screen 5; "old" after 30 seconds without a test change |
+| Its tables | `live_minutes` (minute, country: 14,400 rows a day, kept three days) and `daily_revenue`, the books; the job remembers 132,000 orders of 100 bytes |
+| Its price | €0.30 a machine hour: once a night 2 hours, every 5 minutes 4.8, always on 48 |
+| Orders 9201 and 9204 | Wednesday 2 December 2026: 9201 at 20:40:48, Germany, €40; 9204 at 20:12 for €60, €45 from 20:31, cancelled at 21:10 |
+| That Wednesday, live and in the books | 44,000 placed, 900 cancelled by midnight and 120 more by 02:00, 3 missed by the job at 14:07: live 43,097 and then 42,977, books 42,980 (€1,074,500), a night later 42,900 (€1,072,500); the screen takes them from the books at 02:40, when the run is ready. Tuesday has 43,000 and €1,075,000 |
+| Records of customers, for `design-customer-360` | 2,000,000 web accounts, 900,000 newsletter addresses, 800,000 club cards (new, for the shops) and 300,000 help desk contacts: 4.0 million of 500 bytes, 2.9 million customers. 12,000 records new or changed a night, and 1,200 customers more |
+| Its matching | an exact match on a cleaned email, unless the names differ; then points: name 4 (an initial 1), phone 4, street 3 (another street −2); joined from 10 on, looked at from 6 on; 40 million pairs compared |
+| Its tables | `source_people`, `links`, `customers`, `consents`, and `purchases` with the number each came with; a stop list of record numbers |
+| The Bergs | customer 40, Vera: account 5521 (€64), card 640 (€31), newsletter 302, contact H-415 (ticket T-701). Customer 41, Viktor: account 5790 (€20). Card 880 of "V. Berg" (€59): form filled in on Monday 14 December 2026 in Bonn, customer 42 from the 15th, Vera's from the 16th, Viktor's from the 18th (T-702). Card 655 is another Vera Berg, in Ghent |
+| Vera's answers | newsletter yes and post no on 2 March, newsletter no on 16 December; deleted on Monday 21 December (T-703) |
+| The rule that joined too many | the night to 17 December, not published: 2,881,200 customers in place of 2,901,200, customer 1207 with 412 cards and the shop's own phone number |
+| Profiles that change | 40,000 web orders and 30,000 receipts with a card a day: 51.1 million versions a year of "bought in 90 days", 34.8 million rows once a month, 145,000 new addresses |
+| The model of `design-feature-store` | will this customer order today? If not, free delivery. 60,000 of the 120,000 baskets a day are of signed-in customers, 21.9 million a year; 3 in 10 lead to an order |
+| Its stores | `feature_values`, 730 million rows a year with 20 features (134 GB), and `features_now`, 2 million rows (352 MB); one read takes 5 ms of the 50 for the offer; `served` is what the page has read |
+| Its night | values at 02:20, online and so known from 02:30 |
+| Iris | order 9301 on Monday 7 December 2026 at 20:15; clicks 901 to 903 on Tuesday at 14:12, 14:15 and 14:19; basket at 14:20, order 9302 at 14:31; orders of 90 days 2, 3 and 4 as of Sunday, Monday and Tuesday; €25 on average, €31 with delivery |
+| The new feature | `clicks_7d`, made on Wednesday 16 December: Ella has 4 clicks in the night to 4 December and 5 from the next night on |
+
+**The bank of `design-bank-balances` is Lowmere Bank**, made up as well, with no link to Quillby. Its
+page introduces it. These numbers are assumptions too:
+
+| What | How much |
+|---|---|
+| Accounts | 800,000 in euros: 500,000 current (€800 million), 240,000 savings (€1,200 million), 60,000 loans (−€1,800 million) |
+| A day | 1.5 million entries, 300,000 accounts with at least one, 800,000 balances; in 2,000 days 3.0 billion and 1.6 billion (51 GB raw) |
+| Its night | closed at 00:30, loaded at 00:40, built at 02:00, compared at 02:20, published at 02:30; the promise is 06:00 |
+| Tables | `entries` (booked on, counts for), `daily_balances` (day, account, balance, known on), `account_holders`, and `current_days`, `savings_days`, `loan_days` |
+| Account 3308, Ida | Monday 14 September 2026 €500, Tuesday €175, Wednesday €175, Thursday €2,075; on Friday +€25 for Tuesday, so €200, €200 and €2,100 |
+| Other accounts | 5120, held by Ida, Jonas and Noor (€900); 6043, Jonas (€325, pays €60 at 00:40:10); 4417, where a card payment of €20 is missing |
+
+`crates/morecode-judge/tests/data_engineering_pack.rs` holds all of this and has the tables above as
+its `PLAN`. It shares its checks with `system_design_pack.rs` (`tests/lesson_pack_common/`).
+
+**The two subjects link to each other** by a page's slug, as inside a pack: Data engineering links to
+System design for what that one teaches (sharding, consistent hashing, indexing, CAP), and System design links
+back where a page leads on. Both packs are shipped together. In a home with only one of them such a
+link stays in the text, opens a page that says there is no such page, and is a
+[diagnostic](catalog.md#the-wiki) of the catalog.
 
 ## The sample pack
 
@@ -124,6 +548,15 @@ and the tests load it, beside the shipped pack: a pack with `subject = "system-d
   pack stays for development and tests; it is in no package.
 - **The shipped pack is `packs/system-design-core/`** (above), and does not share a name, page slug,
   roadmap id, quiz slug or card id with the sample pack.
+
+### The packs of the same topics
+
+`testdata/same-topics/` holds two very small packs, `system-design-small` and
+`data-engineering-small`. Both paths have the topics Foundations and Case studies, each with an
+overview and a deck, and Foundations with a second part and a quiz of one question. The tests of every
+layer use them to hold that [two topics of the same name](catalog.md#subjects) stay apart. Nothing
+but the tests loads them, not even a debug build, and no package ships them. Their slugs and card ids
+start with `sd-` and `de-`, since those are unique across packs.
 
 ## Building packs
 
@@ -175,6 +608,8 @@ problem](#a-page-of-a-technique).
 
 How to turn a topic's single page into an overview and its techniques. Read the pages of Sliding
 Window first, in the app and as files: they are short, and show the tone better than rules do.
+They were the first in the shape below (issue #538), and the other topics follow them (issues #561 to
+#577).
 
 **Plan.** The names and the order of the pages are in the approved mock (issue #250). Give each bundled
 problem of the topic to the page whose technique solves it; a problem may be on two pages. A page with
@@ -185,7 +620,20 @@ about one technique to its page, and drop nothing useful.
 
 **Words.** Plain words and short sentences, all our own: never copy or rephrase LeetCode, NeetCode or
 anyone else. Explain a term where it is first used. Say **why** a thing works, not only what it does.
-A technique page has 400 to 650 words with its code, an overview 350 to 500.
+
+A reader should get the page from its pictures, and find the rest when they want it:
+
+- **A paragraph** has one to three short sentences, at most 280 characters, which a
+  test counts.
+- **A bullet** is one line, at most 110 characters.
+- **What is not needed to follow the page is folded**, in a quote that starts with a paragraph of
+  `**More detail.**` alone, as in [a System design lesson](#writing-a-system-design-lesson). Here a
+  fold may hold code, such as a second template. The tests run it too.
+- Without its code, a technique page has 200 to 320 words in the open, an overview about 150.
+
+**Nothing is lost.** When an old page is redrawn, each fact of it is in a picture, in the text or in a
+fold. Compare the two before you finish, sentence by sentence. The conditions go missing first: "as long
+as each update is cheap", "no number is negative".
 
 ##### The example as code
 
@@ -228,12 +676,14 @@ odd_one_out([6, 3, 6, 5, 3])  # 5
 Front matter: `overview`, one line for the wiki's home, and no `order`. Then:
 
 1. The idea in one or two sentences, with no heading.
-2. A visual, usually a still that shows how the techniques differ, or what goes wrong without them.
-3. `## What does your problem ask?`: a list with a line for each technique. It names what the problem
-   looks like, not the technique, and then links the page: `The longest or the shortest stretch that
-   follows a rule: [Variable window](wiki:variable-window)`.
-4. What holds for the whole topic: its cost, when it does not work and what to use then, a method that
-   every technique shares. Two or three short sections.
+2. `## What does your problem ask?`, with a still right under it: a column for each technique, its name
+   as the title and what the problem asks as the note. A still has at most three columns, so a topic
+   with more techniques shows what tells them apart. `which-window.py` is the model.
+3. Under the still, a list with a line for each technique. It names what the problem looks like, not
+   the technique, and then links the page: `The longest or the shortest stretch that follows a rule:
+   [Variable window](wiki:variable-window)`.
+4. What holds for the whole topic: why it is fast, when it does not work and what to use then, a
+   method that every technique shares. Two or three short sections, of a paragraph or three bullets.
 5. In one of those, or under `## In the code`, [the example as code](#the-example-as-code). It shows the
    idea that all the techniques share, or what the drawing shows, and does not copy a template of their
    pages.
@@ -243,16 +693,18 @@ Front matter: `overview`, one line for the wiki's home, and no `order`. Then:
 Front matter: `order`, from 1, and `problems`, easiest first. Then:
 
 1. The idea in one or two sentences, with no heading, and the step-through visual right after it.
-2. A short paragraph on why it works, where the idea does not say it.
+2. **Why it works**, under a heading that says it: `## Why it never steps back`. A still, and then one
+   short paragraph with what follows from it: the time and the space, in bold where it matters. There
+   is no section for the cost.
 3. `## The example in code`: [the example as code](#the-example-as-code), when the template does not
    answer the same question.
-4. `## Use it when`: the signs in a problem's text. Say when **not** to, with a link to what to use.
+4. `## Use it when`: the signs in a problem's text, as three bullets. When **not** to use it, with a
+   link to what to use, goes in the fold under them.
 5. `## Template`: Python to copy, with type hints where they help and a comment on the lines people get
    wrong. Let it add something to the example: the general form, a second question the technique
    answers, or the shorter way to write it. If it can answer the example too, call it with the picture's
-   data in a `python example` block after it.
-6. `## Cost`: time and space, in bold where it matters, and the reason.
-7. `## Common mistakes`: three to five. Point at the animation when it shows one.
+   data in a `python example` block after it. A second template goes in the fold.
+6. `## Common mistakes`: a still of the most common one, and then two to four others as bullets.
 
 The app adds the problems and the links to the pages before and after. Do not write them.
 
@@ -273,8 +725,15 @@ needed to solve the problem belongs on the page.
 
 ##### A good visual
 
-- **An algorithm is an animation, an idea is a still.** Each page has one or two visuals. How to record
-  one, and the limits, are under [Visuals](#visuals).
+- **An algorithm is an animation, an idea is a still.** A technique page has three visuals: the
+  animation, why it works, and its most common mistake. An overview has one. How to record one, and the
+  limits, are under [Visuals](#visuals).
+- **A still says one thing, in two columns.** Each has a title, plain text with no backticks, and
+  mostly a note of one line. Why it works: what a slower or a wrong way does, beside what this one does
+  (`window-never-back.py`, `window-one-in-one-out.py`). The mistake: wrong beside right, on the same
+  input at the same moment (`window-if-while.py`). Take the animation's input where it shows the case.
+- **The rows of two columns line up** when both have the same pictures: a pointer in one of them moves
+  its rows down. Say it in the note then.
 - **Choose the input first.** It is small, 5 to 8 items or nodes, shows the case that makes the technique
   interesting (the window that shrinks twice, the greedy choice that fails, the node that is fine beside
   its parent but not its ancestor), and ends in an answer a reader can check by eye. Avoid ties and
@@ -285,7 +744,8 @@ needed to solve the problem belongs on the page.
 - **A caption gives the reason**, not the assignment: "`2` is smaller and will leave sooner, so it can no
   longer become the largest", not "pop 2". It says in words what a colour shows, and never names the
   "left" or "right" column.
-- **Colours**: `now` is worked on, `open` waits, `done` is finished or the answer, `bad` breaks the rule.
+- **Colours**: `now` is worked on, `open` waits, `done` is finished or the answer and gets a tick,
+  `bad` breaks the rule.
 - **The code fits beside the picture** when its lines have at most 51 characters. Longer ones scroll.
 - **`assert` what a caption claims**, such as what a greedy choice gives, in the source itself.
 - A tree or a graph keeps its nodes in every step; only its edges may change, as the links of a list
@@ -419,8 +879,8 @@ not part of the pack and are ignored.
 format = 1                     # the pack format; this build reads 1
 name = "example"               # a slug, equal to the directory name
 version = "0.1.0"              # MAJOR.MINOR.PATCH
-licence = "MIT"                # SPDX, for the pack's own content
-subject = "algorithms"         # optional: what it teaches, `algorithms` or `system-design`
+licence = "AGPL-3.0-only"      # SPDX, for the pack's own content
+subject = "algorithms"         # optional: `algorithms`, `system-design` or `data-engineering`
 problems = ["two-sum"]         # optional: the display order, by slug
 
 [[sources]]                    # optional, one per upstream source; feeds NOTICE
@@ -431,9 +891,10 @@ provides = "tests"             # optional: what the pack took from it
 ```
 
 `subject` is what the pack teaches (`pack::Subject`): `algorithms`, problems and the lessons on
-their patterns, or `system-design`. A pack that names none is `algorithms`, as every pack made
+their patterns, `system-design` or `data-engineering`. A pack that names none is `algorithms`, as every pack made
 before 0.7.0 is; any other value is an error. Packs of a subject are listed together, each subject
-with its own learning path ([catalog](catalog.md#subjects)); a subject shows only when an installed
+with its own learning path ([catalog](catalog.md#subjects)), whose topics may be named as another
+subject's are; a subject shows only when an installed
 pack teaches it (S2). `packs/starter` and `packs/neetcode-150` say `algorithms`, and a test holds
 every pack of `packs/` to naming it.
 
@@ -935,7 +1396,7 @@ has a topic with an overview and two pages.
 
 ### Visuals
 
-A wiki page can show an animation of an algorithm, stepped through beside its code, or a still
+A wiki page can show an animation, stepped through beside its code when it has some, or a still
 drawing. A visual is a JSON file of the pack, shown as an image is, by its path from `wiki/`:
 
 ```markdown
@@ -943,8 +1404,9 @@ drawing. A visual is a JSON file of the pack, shown as an image is, by its path 
 ```
 
 The image is a paragraph of its own, and its text says what the visual shows. The file is **data:
-there is no code in it that a pack could run**. An animation has `code` and `steps`; a drawing has a
-`caption` and one to three `columns` of `pictures`, each column with an optional `title`:
+there is no code in it that a pack could run**. An animation has `steps`, and `code` when it is about
+some; a drawing has a `caption` and one to three `columns` of `pictures`, each column with an optional
+`title` and `note`:
 
 ```json
 {
@@ -961,11 +1423,15 @@ there is no code in it that a pack could run**. An animation has `code` and `ste
 - **Each step holds its whole picture**, not what changed since the one before, so any step can be
   drawn without the others.
 - `say` is the step's caption and must say in words what the colours show; `` `code` `` in it is set
-  as code. `lines` are the lines of `code` the step is about, from 1. `facts`, optional, are up to
+  as code, and `**strong**` in bold. `lines` are the lines of `code` the step is about, from 1. `facts`, optional, are up to
   four values written under the picture.
 - **`marks`** gives a thing one of four states, the same in every kind: `now` (worked on now) and
-  `open` (begun, or waiting) in the accent, `done` (finished, or the answer) in green, `bad` (what
-  breaks the rule) in red.
+  `open` (begun, or waiting) in the primary colour picked in Settings, `done` (finished, or the
+  answer) in green with a tick, as the primary colour may be the same green, `bad` (what breaks the
+  rule) in red.
+- **An animation without `code`** has no `lines`. It plays once by itself when it comes into view, one
+  of a page at a time, then waits on its last step; where the system asks for no movement it waits on
+  its first. One with code plays only when it is asked to.
 - Columns are side by side on a wide page and one under the other on a narrow one, so a caption
   names a column by its title, never as "left" or "right".
 
@@ -975,20 +1441,51 @@ there is no code in it that a pack could run**. An animation has `code` and `ste
 | `row` | a table of one row | `cells` (`null`: not filled in yet) over `names`; `top` and `below` say what each is; `arrows`; `marks` by index |
 | `table` | a table of two sides | `rows` and `cols`, the names, `""` for a base case; `cells` by row; `arrows`; `marks` by `"row,column"` |
 | `graph` | a tree or a graph | `nodes` `{id, text, x, y}`, with `y` the row from the top; `edges` `{from, to}`; `directed`; `labels` and `marks` by node id or `"from-to"`; `calls`, those that wait, the first one first |
+| `scene` | parts of a system joined by wires | [below](#scenes) |
+| `bars` | numbers drawn to scale, which grow when they are reached: the longest in 2.5 seconds | `bars` `{name, icon, value, text, mark}` |
+| `records` | the rows of a table | `cols`; `rows`; `focus`, the index of the column looked at; `marks` and `notes` by row |
+| `ring` | servers on a hash ring, and keys that walk clockwise to them | `size`, how many places it has, from 0 at the top; `nodes` `{id, name, at}`; `keys` `{at, to}`, which walk when they have a `to`; `arcs` `{from, to, mark}`, stretches of the circle; `marks` by node id; `gone`, the nodes that failed, and `hidden`, those not there yet; `title` and `note`, written in the middle |
+| `curves` | how fast each of some costs grows, drawn once when it is reached | `across` and `up` `{name, most}`, what each axis counts from 0 and where it ends; `lines` `{name, points, mark}`, each `{x, y}` in what the axes count |
+
+`scene`, `bars`, `records` and `ring` are about a system, not an algorithm.
 
 An arrow is `{from, to, label, mark}`, between keys of `marks`; `label` and `mark` are optional, and
 only a `row`'s have a label. What is empty may be left out. An unknown key or kind is an error.
 
-**Limits**, so that a visual reads well and fits a page 320 px wide: a file of 256 KiB
-(`MAX_VISUAL_BYTES`); 2 to 60 steps; 30 lines of code, 80 characters wide; captions of 240
-characters; 16 cells in a row and 9 × 12 in a table; 20 nodes and 30 edges, `x` from 0 to 7 and `y`
-from 0 to 5; 8 waiting calls. Texts in cells and nodes are short: the things in a row × (the longest
-text + 1) is at most 36 for `array` and `row`, 28 for `table` and 40 for `graph`. Nodes of one row
-are at least 1 apart, and an edge does not run over a node. Every step has the shape of the first:
-the same number of cells, the same names, the same nodes. The `edges` of a `graph` may change from
-step to step, as the links of a list do, and the drawing keeps still. In a `directed` graph two edges
-may go opposite ways, one that skips over nodes of its row is an arc around them, and one to another
-row does not leave its row so flat that it runs into the node beside it.
+#### Scenes
+
+| Key | What |
+|---|---|
+| `parts` | up to 16 `{id, icon, name, note, number, big, caches}`. `icon` is `server`, `database`, `cache`, `browser`, `phone`, `balancer`, `queue`, `person`, `file`, `table`, `clock`, `shield`, `cdn`, `key`, `block` (a box of any size) or `none` (words alone). `big` draws the name as a figure, `caches` puts a small cache at its corner |
+| `wires` | up to 24 `{id, label, number, width, plain, through}`. `width` says how much goes through it, `plain` leaves out the arrow head, `through` names the parts it goes behind |
+| `wide`, `narrow` | where everything is, in pixels: `{width, height, places, routes}`. A place is `{x, y, scale, size, beside, badge, value}`, by part, and a route `{points, label}`, by wire. `narrow` is for a page under 520 px; without one the wide layout is for every width |
+| `marks` | by part or wire. A `bad` wire is dashed, and so is an `open` one, which waits |
+| `filled` | by part: how many of a cache's three slots hold something, or 1 for a full `block` |
+| `badges`, `values` | by part, `{text, mark}`: what just happened there, and what it holds |
+| `back`, `hidden` | the wires whose arrow points the other way now, and those that are not there |
+| `moves` | what travels, all at once: `{along: [{wire, back}], tag, round, ms}` |
+
+**A step begins with its `moves`, and is as it says once they have arrived**: a cache fills, and a
+badge appears, when what was on its way is there.
+
+`pack check` knows the size of every part and text, and reports what is drawn over something else in
+either layout: parts, their text, badges, values, labels and wires. Those sizes are in
+`pack/scene.rs` and in `sceneGeometry.ts`, and have to be the same.
+
+#### Limits
+
+So that a visual reads well and fits a page 320 px wide: a file of 256 KiB (`MAX_VISUAL_BYTES`); 2
+to 60 steps, 12 without code; 30 lines of code, 80 characters wide; captions of 240 characters; 16
+cells in a row and 9 × 12 in a table; 20 nodes and 30 edges, `x` from 0 to 7 and `y` from 0 to 5; 8
+waiting calls. Texts in cells and nodes are short: the things in a row × (the longest text + 1) is
+at most 36 for `array` and `row`, 28 for `table` and 40 for `graph`. Nodes of one row are at least 1
+apart, and an edge does not run over a node. `curves` are up to 6 lines, each to the end of the axis or to the top, where
+their names may not meet. A `ring` has up to 24 nodes, small ones past 8, with
+room for their boxes between them; 4 keys and 8 arcs. Every step has the shape of the first: the
+same number of cells, the same names, the same nodes. The `edges` of a `graph` may change from step
+to step, as the links of a list do, and the drawing keeps still. In a `directed` graph two edges may
+go opposite ways, one that skips over nodes of its row is an arc around them, and one to another row
+does not leave its row so flat that it runs into the node beside it.
 
 #### Recording a visual
 
@@ -1032,6 +1529,23 @@ cargo run -p morecode -- pack check <the pack's directory>
   names beside their nodes. `waiting()` gives the calls that have not returned. `still(caption,
   column(…), …)` is a drawing. Each is documented in
   [`visuals.py`](../../scripts/content/visuals.py).
+- **A picture of a system** has no function to run. Its source places the parts once, and then says
+  its steps with `step(say, picture)`, or gives its picture to `still(…)`:
+
+  ```py
+  s = scene(wide=(680, 160), narrow=(340, 240))
+  s.part("app", "server", (120, 60), (60, 60), name="Server")
+  s.part("db", "database", (560, 60), (280, 160), name="Database")
+  s.wire("read", "app", "db")
+  step("It reads the **database**.", s.draw(now="read", moves=[go("read", tag="row?")]))
+  ```
+
+  A wire finds its own way between the sides that face each other; `shift` and `bend` move it, and
+  `points` is the whole way. `bars(…)` and `records(…)` are pictures too.
+- **Curves** are `curves(("items", 20), ("steps", 100), {"O(n)": lambda n: n})`: the recorder works out
+  the points, and cuts a line where it leaves at the top.
+- **A hash ring** is `ring((1, 0), (2, 25))`, each server with its place. `.owner(key)` is the server
+  a key belongs to, so a caption need not guess it, and `.draw(keys=…, arcs=…)` is the picture.
 - The example pack's sources, [`content/example/wiki/`](../../content/example/wiki/), have one of
   each kind.
 - `--check`, part of `scripts/checks.sh`, fails when a file is not what its source gives now.
@@ -1153,7 +1667,7 @@ day 1, 3, 7 and 30, as problems do (M4).
 ### Quizzes
 
 `quizzes/<slug>.toml` is a quiz (S8): multiple-choice questions on one topic, each with one right
-choice and why it is right. `quizzes/` is optional, and a pack of either subject may have it. The
+choice and why it is right. `quizzes/` is optional, and a pack of any subject may have it. The
 file's name without `.toml` is the quiz's slug, unique across packs.
 
 ```toml
@@ -1192,8 +1706,8 @@ drops a `part` no pack has. A quiz is practice only: it never changes a topic's 
 comes back in Review ([core](core.md#quizzes)); 8 of 10 (80 %) or more passes.
 
 The sample pack's [`choosing-a-cache`](../../testdata/dev-packs/system-design/quizzes/choosing-a-cache.toml)
-is a whole quiz. The shipped pack's ten quizzes are its `quizzes/foundations-*.toml` files, each
-five questions on a part of Foundations.
+is a whole quiz. The shipped pack's quizzes are five questions each on one part: its
+`quizzes/foundations-*.toml` on the parts of Foundations, its `quizzes/case-*.toml` on the designs.
 
 ### Validation
 
@@ -1236,7 +1750,7 @@ does not grow with the cases; its problems are `ProblemIndex`es.
 |---|---|
 | `load`, `validate`, `load_partial`, `load_index`, `load_problem`, `Pack`, `Problem`, `ProblemIndex`, `INDEX_FILES`, `Diagnostic` | read a pack, its valid part, what a list of it needs or one problem; list what is wrong |
 | `Manifest`, `Source`, `FORMAT` | `pack.toml` |
-| `Subject` | what a pack teaches: `as_str` (the slug), `name` ("System design"), `parse`, `ALL` |
+| `Subject` | what a pack teaches: `as_str` (the slug), `name` ("System design"), `parse`, `ALL` (Algorithms, System design, Data engineering: the order they are listed in) |
 | `Meta`, `Difficulty`, `Signature`, `Param`, `Checker`, `Limits` | `meta.toml`; `Meta::parse`, `to_toml`, `errors`, `expected_type` |
 | `ValueType`, `ReturnType` | the type grammar; `FromStr` and `Display` are inverses |
 | `Value`, `DecodeError` | a typed case value; `Value::decode(ty, json)`, `encode()` |

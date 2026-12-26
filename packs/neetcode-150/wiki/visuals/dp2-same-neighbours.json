@@ -1,0 +1,7 @@
+{
+  "caption": "`5` waits until the end, so the framed range has the same neighbours all the time. It needs only one answer.",
+  "columns": [
+    {"title": "While 1 is still there", "pictures": [{"kind": "array", "cells": ["2", "3", "5", "1"], "window": {"first": 0, "last": 1}, "marks": {"2": "open"}}], "note": "Burst `3`, then `2`: 30 + 10 = 40."},
+    {"title": "After 1 has gone", "pictures": [{"kind": "array", "cells": ["2", "3", "5", ""], "window": {"first": 0, "last": 1}, "marks": {"2": "open"}}], "note": "Burst `3`, then `2`: 30 + 10 = 40."}
+  ]
+}

@@ -37,6 +37,20 @@ pub fn write(path: PathBuf, text: &str) {
     fs::write(path, text).unwrap();
 }
 
+/// Copies the directory `from` to `to`.
+pub fn copy(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy(&entry.path(), &target);
+        } else {
+            fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
 pub fn write_problem(pack: &Path, spec: &Spec) {
     let dir = pack.join("problems").join(&spec.slug);
     let difficulty = match spec.difficulty {
@@ -122,6 +136,17 @@ impl World {
             .as_ref()
             .map_or_else(|| tmp.path().join("data"), |dir| dir.path().join("data"));
         let store = Store::open_with_clock(DataDir::new(root), clock).unwrap();
+        Self { tmp, data, store }
+    }
+
+    /// This world after its store closed, `between` had the database's file and the store opened
+    /// again, by `clock`.
+    pub fn reopen(self, clock: Arc<dyn Clock>, between: impl FnOnce(&Path)) -> Self {
+        let Self { tmp, data, store } = self;
+        let dir = store.data_dir().clone();
+        drop(store);
+        between(&dir.db_path());
+        let store = Store::open_with_clock(dir, clock).unwrap();
         Self { tmp, data, store }
     }
 

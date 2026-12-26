@@ -1,0 +1,7 @@
+{
+  "caption": "Once `a b c b` is broken, making it wider can't repair it. Only a later start can.",
+  "columns": [
+    {"title": "Same start, wider: still broken", "pictures": [{"kind": "array", "cells": ["a", "b", "c", "b", "a", "d"], "window": {"first": 0, "last": 3, "broken": true}, "marks": {"1": "bad", "3": "bad"}}, {"kind": "array", "cells": ["a", "b", "c", "b", "a", "d"], "window": {"first": 0, "last": 4, "broken": true}, "marks": {"1": "bad", "3": "bad"}}, {"kind": "array", "cells": ["a", "b", "c", "b", "a", "d"], "window": {"first": 0, "last": 5, "broken": true}, "marks": {"1": "bad", "3": "bad"}}]},
+    {"title": "Next start, until it holds", "pictures": [{"kind": "array", "cells": ["a", "b", "c", "b", "a", "d"], "window": {"first": 1, "last": 3, "broken": true}, "marks": {"1": "bad", "3": "bad"}}, {"kind": "array", "cells": ["a", "b", "c", "b", "a", "d"], "window": {"first": 2, "last": 3}}, {"kind": "array", "cells": ["a", "b", "c", "b", "a", "d"], "window": {"first": 2, "last": 5}, "marks": {"2": "done", "3": "done", "4": "done", "5": "done"}}]}
+  ]
+}

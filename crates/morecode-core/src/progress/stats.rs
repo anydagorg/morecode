@@ -5,6 +5,8 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
+use morecode_judge::pack::Subject;
+
 use super::{ACCEPTED, INTERNAL_ERROR};
 use crate::store::{
     Date, Difficulty, Mode, Result, StatsInput, StatsProblem, StatsSubmission, Store,
@@ -43,9 +45,11 @@ pub struct WeekStats {
     pub reviewed: usize,
 }
 
-/// One topic, under its main-topic name (`topics[0]`).
+/// One topic of a subject, under its main-topic name (`topics[0]`): two subjects may have a topic of
+/// the same name, and each is counted alone.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TopicStats {
+    pub subject: Subject,
     pub name: String,
     pub total: usize,
     pub solved: usize,
@@ -157,7 +161,7 @@ fn count_within(
 
     let mut solved = 0;
     let mut by_difficulty = DifficultyStats::default();
-    let mut topics: BTreeMap<String, TopicAccumulator> = BTreeMap::new();
+    let mut topics: BTreeMap<(Subject, String), TopicAccumulator> = BTreeMap::new();
     for problem in problems {
         let tally = match problem.difficulty {
             Difficulty::Easy => &mut by_difficulty.easy,
@@ -171,7 +175,7 @@ fn count_within(
             tally.solved += 1;
         }
         if let Some(name) = &problem.topic {
-            let topic = topics.entry(name.clone()).or_default();
+            let topic = topics.entry((problem.subject, name.clone())).or_default();
             topic.total += 1;
             if done {
                 topic.solved += 1;
@@ -186,7 +190,8 @@ fn count_within(
     }
     let mut topics: Vec<TopicStats> = topics
         .into_iter()
-        .map(|(name, mut topic)| TopicStats {
+        .map(|((subject, name), mut topic)| TopicStats {
+            subject,
             name,
             total: topic.total,
             solved: topic.solved,
@@ -300,8 +305,9 @@ fn median(times: &mut [u64]) -> Option<f64> {
 
 /// Ranked topics first, the weakest first: the smallest share right first time, then the longer
 /// usual time (a topic with no time after those with one), then the name. The unranked follow by
-/// name.
+/// name. Of two topics of the same name, the one of the first subject comes first.
 fn topic_order(a: &TopicStats, b: &TopicStats) -> Ordering {
+    let by_name = |a: &TopicStats, b: &TopicStats| (&a.name, a.subject).cmp(&(&b.name, b.subject));
     match (a.ranked, b.ranked) {
         (true, false) => Ordering::Less,
         (false, true) => Ordering::Greater,
@@ -315,9 +321,9 @@ fn topic_order(a: &TopicStats, b: &TopicStats) -> Ordering {
                     (None, Some(_)) => Ordering::Greater,
                     (None, None) => Ordering::Equal,
                 })
-                .then_with(|| a.name.cmp(&b.name))
+                .then_with(|| by_name(a, b))
         }
-        (false, false) => a.name.cmp(&b.name),
+        (false, false) => by_name(a, b),
     }
 }
 
@@ -347,6 +353,7 @@ mod tests {
         StatsProblem {
             slug: slug.into(),
             difficulty,
+            subject: Subject::Algorithms,
             topic: topic.map(str::to_owned),
         }
     }

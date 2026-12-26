@@ -1,0 +1,6 @@
+{
+  "caption": "A year of clicks goes through a shuffle to be sorted by customer: 1.6 TB. How large is one partition of it?",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "200 partitions, the default", "value": 8.0, "text": "8 GB", "icon": "file", "mark": "bad"}, {"name": "Memory for one task, assumed", "value": 2, "text": "2 GB", "icon": "server"}, {"name": "8,000 partitions", "value": 0.2, "text": "200 MB", "icon": "file", "mark": "done"}, {"name": "800,000 partitions", "value": 0.002, "text": "2 MB", "icon": "file", "mark": "bad"}]}]}
+  ]
+}

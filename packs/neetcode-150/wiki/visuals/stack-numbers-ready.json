@@ -1,0 +1,7 @@
+{
+  "caption": "The same formula, written in two ways. You have just read the `+`.",
+  "columns": [
+    {"title": "Operator in the middle", "pictures": [{"kind": "array", "cells": ["2", "+", "3", "*", "4"], "window": {"first": 0, "last": 1}, "marks": {"0": "done", "1": "now", "2": "bad", "3": "bad", "4": "bad"}}], "note": "Its second number is still to come."},
+    {"title": "Operator last", "pictures": [{"kind": "array", "cells": ["2", "3", "4", "*", "+"], "window": {"first": 0, "last": 4}, "marks": {"0": "done", "1": "done", "2": "done", "3": "done", "4": "now"}}], "note": "Both are there: `2`, and `3 × 4 = 12`."}
+  ]
+}

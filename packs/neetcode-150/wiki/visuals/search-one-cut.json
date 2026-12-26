@@ -1,0 +1,7 @@
+{
+  "caption": "Red is the cut. It is on one side of the middle, so the other side, in the frame, is in order.",
+  "columns": [
+    {"title": "Cut after the middle", "pictures": [{"kind": "array", "cells": ["4", "5", "6", "8", "9", "1", "2"], "window": {"first": 0, "last": 3}, "pointers": {"first": 0, "middle": 3}, "marks": {"4": "bad", "5": "bad"}}], "note": "`4 <= 8`: in order up to the middle."},
+    {"title": "Cut before the middle", "pictures": [{"kind": "array", "cells": ["8", "9", "1", "2", "4", "5", "6"], "window": {"first": 3, "last": 6}, "pointers": {"first": 0, "middle": 3}, "marks": {"1": "bad", "2": "bad"}}], "note": "`8 > 2`: in order from the middle on."}
+  ]
+}

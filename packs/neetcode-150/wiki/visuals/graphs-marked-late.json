@@ -1,0 +1,7 @@
+{
+  "caption": "`a`, `b` and `d` are taken, in green. Below the grid are the squares that wait.",
+  "columns": [
+    {"title": "Marked when taken out", "pictures": [{"kind": "table", "rows": ["0", "1"], "cols": ["0", "1"], "cells": [["a", "b"], ["c", "d"]], "marks": {"0,0": "done", "0,1": "done", "1,0": "bad", "1,1": "done"}}, {"kind": "array", "cells": ["c", "c"], "marks": {"0": "bad", "1": "bad"}}], "note": "`c` will be counted twice."},
+    {"title": "Marked when put in", "pictures": [{"kind": "table", "rows": ["0", "1"], "cols": ["0", "1"], "cells": [["a", "b"], ["c", "d"]], "marks": {"0,0": "done", "0,1": "done", "1,0": "open", "1,1": "done"}}, {"kind": "array", "cells": ["c", ""], "marks": {"0": "open"}}], "note": "`c` will be counted once."}
+  ]
+}

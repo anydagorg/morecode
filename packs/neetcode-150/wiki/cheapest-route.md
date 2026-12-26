@@ -10,26 +10,37 @@ final. Then see what can be reached through it.
 
 ![The lowest cost from a to every other node](visuals/nearest-first.json)
 
-Why is it final? Any other way there would leave the finished nodes through some node that still
-waits. That one costs at least as much already, and the rest of the way can't make it cheaper. This
-holds as long as **no cost is below 0**.
+## Why the lowest cost is final
 
-The algorithm is known as Dijkstra's. With equal costs it is the same as
-[Fewest steps](wiki:fewest-steps), where a queue is enough.
+![The straight way to b, beside a way round that starts with a higher cost](visuals/routes-lowest-is-final.json)
+
+Any other way passes a node that still waits. That one costs at least as much already, and going on
+can't make it cheaper, as long as **no cost is below 0**. Each edge puts at most one entry in the
+heap: **O(E log V) time** and O(V + E) space.
+
+> **More detail.**
+>
+> The algorithm is known as Dijkstra's. With equal costs it is the same as
+> [Fewest steps](wiki:fewest-steps), where a queue is enough.
 
 ## Use it when
 
 - You need the lowest cost, time or risk from one start, and steps have different costs.
 - You need the time until **all** are reached: that is the largest of the lowest costs.
-- A way is only as good as its **worst** step, such as the highest wall to climb. Use `max` in place
-  of the sum.
+- A way is only as good as its **worst** step, such as the highest wall. Use `max`, not the sum.
 
-With a limit on the number of steps, or with costs below 0, see [Limited stops](wiki:limited-stops).
+> **More detail.**
+>
+> With a limit on the number of steps, or with costs below 0, see
+> [Limited stops](wiki:limited-stops).
+>
+> With `max`, a way costs as much as its largest step. Going on can still never make it cheaper, so
+> the lowest cost that waits is final here too.
 
 ## Template
 
-A shorter form than in the animation. A node gets its cost only when it comes out of the heap, so an
-old entry is one whose node has a cost already.
+A node gets its cost only when it comes out of the heap. So an old entry is one whose node has a cost
+already.
 
 ```python
 from heapq import heappop, heappush
@@ -65,19 +76,17 @@ roads = {
 cheapest("a", roads.get)  # {"a": 0, "b": 2, "c": 3, "d": 7, "e": 8}
 ```
 
-With `join=max`, a way costs as much as its largest step. Going on can still never make it cheaper,
-so the reason above holds.
-
-## Cost
-
-**O(E log V) time**: each edge puts at most one entry in the heap. Space is O(V + E).
+> **More detail.**
+>
+> This is a shorter form than in the animation, which writes a cost down when the node goes in and
+> improves it later.
+>
+> For the worst step, call it with `join=max`.
 
 ## Common mistakes
 
-- Treating a cost as final when the node goes **in**. In the animation, `e` goes in with 9 and later
-  with 8.
-- Leaving out the test for old entries. In the template, a higher cost would then replace the right
-  one.
-- Putting `(node, cost)` in the heap. Tuples compare their first part first, so it would give the
-  nodes by name.
-- Using it with costs below 0. A node that is finished could still become cheaper.
+![The cost of e when it goes into the heap, and when it comes out](visuals/routes-final-too-soon.json)
+
+- No test for old entries. In the template, a higher cost would then replace the right one.
+- `(node, cost)` in the heap. Tuples compare their first part first, so nodes come out by name.
+- Costs below 0. A node that is finished could still become cheaper.

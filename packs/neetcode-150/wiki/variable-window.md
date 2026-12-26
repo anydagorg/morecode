@@ -15,18 +15,31 @@ again.
 
 ![Finding the longest stretch of abcbad in which no letter repeats](visuals/longest-window.json)
 
-It never has to step back. When a window breaks the rule, every wider one that starts at the same
-place breaks it too, so that start is finished and `left` can move on for good.
+## Why it never steps back
+
+![A broken window stays broken when it grows, so the start has to move](visuals/window-never-back.json)
+
+A start whose window is broken is finished. `left` moves on for good, so each item comes in once and
+leaves at most once: **O(n) time**. The space is what the window holds.
 
 ## Use it when
 
 - The question asks for the longest or the shortest **substring or subarray** that follows a rule.
-- Adding an item can only push one way, and removing one pushes back. For the longest window that is
-  towards breaking the rule, for the shortest towards meeting it.
-- You can keep what the rule needs, such as counts, up to date as items come and go.
+- Adding an item only pushes one way, and removing one pushes back.
+- You can keep what the rule needs, such as counts, up to date as you go.
 
-For sums with negative numbers, use [prefix sums](wiki:prefix-sums). When the width is given,
-use a [fixed window](wiki:fixed-window).
+> **More detail.**
+>
+> For sums with negative numbers, use [prefix sums](wiki:prefix-sums). When the width
+> is given, use a [fixed window](wiki:fixed-window).
+>
+> In *Best Time to Buy and Sell Stock* the window jumps instead. On a day cheaper than the day at
+> `left`, `left` moves straight to it: buying there beats every earlier day.
+>
+> For the longest window, adding an item pushes towards breaking the rule. For the shortest, it
+> pushes towards meeting it.
+>
+> There are two loops, and the time is still O(n), as long as `is_valid` takes a fixed time.
 
 ## Template
 
@@ -53,21 +66,6 @@ def longest_valid(items, is_valid) -> int:
             left += 1
         best = max(best, right - left + 1)
     return best
-
-
-def shortest_valid(items, is_valid) -> tuple[int, int] | None:
-    """The first and last index of the shortest stretch that is valid."""
-    window = Counter()
-    left = 0
-    best = None
-    for right, x in enumerate(items):
-        window[x] += 1
-        while is_valid(window):  # shrink for as long as the rule holds
-            if best is None or right - left < best[1] - best[0]:
-                best = (left, right)
-            drop(window, items[left])
-            left += 1
-    return best
 ```
 
 In the animation no letter may repeat. So there are as many different letters as letters:
@@ -80,22 +78,32 @@ def no_repeat(window: Counter) -> bool:
 longest_valid("abcbad", no_repeat)  # 4: cbad
 ```
 
-The two loops are mirrors. The **longest** shrinks while the window is invalid, and measures after
-the loop. The **shortest** shrinks while it is valid, and measures inside the loop. An empty window
-must pass the rule in the first and fail it in the second, or `left` runs past `right`.
-
-In *Best Time to Buy and Sell Stock* the window jumps instead. On a day cheaper than the day at
-`left`, `left` moves straight to it: buying there beats every earlier day.
-
-## Cost
-
-**O(n) time** when `is_valid` takes a fixed time. There are two loops, but each item enters once and
-leaves at most once. Space is what the window holds.
+> **More detail.**
+>
+> **The shortest window** is the mirror. Shrink while the window is **valid**, and
+> measure inside the loop. An empty window must pass the rule for the longest and fail it for the
+> shortest, or `left` runs past `right`.
+>
+> ```python
+> def shortest_valid(items, is_valid) -> tuple[int, int] | None:
+>     """The first and last index of the shortest stretch that is valid."""
+>     window = Counter()
+>     left = 0
+>     best = None
+>     for right, x in enumerate(items):
+>         window[x] += 1
+>         while is_valid(window):  # shrink for as long as the rule holds
+>             if best is None or right - left < best[1] - best[0]:
+>                 best = (left, right)
+>             drop(window, items[left])
+>             left += 1
+>     return best
+> ```
 
 ## Common mistakes
 
-- `if` where you need `while`. In the animation, the second `b` needs two removals.
-- A length of `right - left` instead of `right - left + 1`.
-- Leaving letters with a count of 0 behind, and then reading `len(window)` as the number of
-  different letters.
-- Building the counts again from the whole window at every step, which is O(n²).
+![One letter leaving, and letters leaving until the rule holds](visuals/window-if-while.json)
+
+- `right - left` is one short. The length is `right - left + 1`.
+- A count of 0 left behind makes `len(window)` too large.
+- Counting the whole window again at every step is O(n²).

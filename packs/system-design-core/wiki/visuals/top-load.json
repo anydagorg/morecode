@@ -1,0 +1,6 @@
+{
+  "caption": "How many a second. 8.6B views a day, and a peak of three times the average.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "Views", "value": 100000, "text": "100,000", "icon": "phone"}, {"name": "Views at the peak", "value": 300000, "text": "300,000", "icon": "phone", "mark": "now"}, {"name": "Lists asked for", "value": 20000, "text": "20,000", "icon": "browser"}]}]}
+  ]
+}

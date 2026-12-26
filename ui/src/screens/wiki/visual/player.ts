@@ -37,3 +37,31 @@ export function advance(state: PlayerState, action: PlayerAction, steps: number)
       return { at: Math.max(0, Math.min(last, action.to)), playing: false };
   }
 }
+
+/** How long a step without code stays once it is as its caption says: the time to read that. */
+export const readMs = (say: string) => 1100 + say.split(/\s+/).length * 110;
+
+/**
+ * The player of an animation without code. A step of it may begin with something that moves, and
+ * the next one waits for that.
+ */
+export interface PlainState extends PlayerState {
+  /** Whether nothing moves any more. */
+  readonly arrived: boolean;
+  /** How many times a step has begun, 0 for a player nobody has started. */
+  readonly turn: number;
+}
+
+export type PlainAction = PlayerAction | { type: "arrive" };
+
+export const PLAIN_START: PlainState = { ...START, arrived: true, turn: 0 };
+
+export function advancePlain(state: PlainState, action: PlainAction, steps: number): PlainState {
+  if (action.type === "arrive") return state.arrived ? state : { ...state, arrived: true };
+  // The first step moves too, so the first Play begins with it.
+  const fresh = action.type === "play" && state.turn === 0 && state.at === 0;
+  const next = fresh ? { at: 0, playing: true } : advance(state, action, steps);
+  if (next === state) return state;
+  if (fresh || next.at !== state.at) return { ...next, arrived: false, turn: state.turn + 1 };
+  return { ...next, arrived: true, turn: state.turn };
+}

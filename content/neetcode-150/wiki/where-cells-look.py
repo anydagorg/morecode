@@ -16,9 +16,9 @@ def blank(rows, cols, now, reads):
 
 
 still(
-    "In blue, a cell to fill in. In green, the cells it reads: they must be ready before it. So the kind "
+    "The marked cell is to be filled in. Those with a tick are what it reads: they must be ready first. So the kind "
     "of table says in which order to fill it.",
     column(blank(4, 5, (2, 3), [(1, 3), (2, 2), (1, 2)]), title="Grid paths, two strings: next to it"),
-    column(blank(4, 5, (2, 3), [(1, 3), (1, 1)]), title="Knapsack: above, and back by a size"),
+    column(blank(4, 5, (2, 3), [(1, 3), (1, 1)]), title="Knapsack: above and a size back"),
     column(blank(4, 5, (2, 3), [(2, 2), (2, 1), (1, 3), (0, 3)]), title="Ranges: every shorter one"),
 )

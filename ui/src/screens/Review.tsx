@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 import { Link } from "react-router";
-import { PROBLEMS, SYSTEM_DESIGN } from "../addresses";
+import { hasProblems, PROBLEMS } from "../addresses";
 import { useApi } from "../api/context";
 import { blindSettled, onBlindChange } from "../blind";
 import { ReviewStep, reviewStepOf } from "../components/ReviewStep";
@@ -339,7 +339,8 @@ function Queue({ reviews }: { reviews: Reviews }) {
   // Today's queue, in the server's order: a deck with cards due is one row of it (S11, S12).
   const due = reviews.queue;
   const listed = tab === "due" ? due : inTab(reviews, tab);
-  const cards = useSubjects().some((subject) => subject.id === SYSTEM_DESIGN);
+  // How it works says what a card does too, once a pack teaches a subject that has them.
+  const cards = useSubjects().some((subject) => !hasProblems(subject.id));
 
   const move = (event: KeyboardEvent) => {
     const at = TABS.findIndex(({ id: one }) => one === tab);

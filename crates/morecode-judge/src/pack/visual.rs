@@ -2,9 +2,9 @@
 //! JSON file of plain data that the page names as it names an image, `![label](visuals/x.json)`.
 //! Nothing in it is run: the app draws it.
 //!
-//! An animation ([`Player`]) has the code it explains and its steps; a step has a caption, the
-//! lines of the code it is about and the whole [`Picture`] at that moment, so a step never depends
-//! on the one before it. A [`Still`] has a caption and pictures side by side. Both draw with the
+//! An animation ([`Player`]) has its steps and the code it explains, or no code when it is about a
+//! system; a step has a caption, the lines of the code it is about and the whole [`Picture`] at that
+//! moment, so a step never depends on the one before it. A [`Still`] has a caption and pictures side by side. Both draw with the
 //! same [`Picture`]s and the same [`Mark`]s.
 //!
 //! `docs/architecture/content.md`, "Visuals", describes the format and how one is recorded from
@@ -17,12 +17,17 @@ use std::path::Path;
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use serde::{Deserialize, Serialize};
 
+use super::curves::CurvesPicture;
 use super::image::{plain_path, read_bounded, regular_file};
+use super::ring::RingPicture;
+use super::scene::{BarsPicture, RecordsPicture, ScenePicture};
 
 /// The largest visual a pack may ship.
 pub const MAX_VISUAL_BYTES: u64 = 256 << 10;
 
 const STEPS: RangeInclusive<usize> = 2..=60;
+/// Of an animation without code, which plays by itself.
+const PLAIN_STEPS: RangeInclusive<usize> = 2..=12;
 const CODE_LINES: RangeInclusive<usize> = 1..=30;
 const CODE_WIDTH: usize = 80;
 const CAPTION: usize = 240;
@@ -30,6 +35,7 @@ const FACTS: usize = 4;
 /// A fact, a label, a pointer's name, …: what is written beside a drawing.
 const FACT: usize = 24;
 const LABEL: usize = 16;
+const NOTE: usize = 120;
 const POINTER: usize = 8;
 const POINTERS: usize = 4;
 const CELLS: RangeInclusive<usize> = 1..=16;
@@ -57,20 +63,23 @@ pub enum Visual {
     Still(Still),
 }
 
-/// An animation: the code and its steps.
+/// An animation: its steps, and the code they are about.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Player {
-    pub code: String,
+    /// Left out when it is not about code.
+    #[serde(default)]
+    pub code: Option<String>,
     pub steps: Vec<Step>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Step {
-    /// The caption: text with `` `code` `` in it.
+    /// The caption: text with `` `code` `` and `**strong**` in it.
     pub say: String,
-    /// The lines of the code this step is about, from 1.
+    /// The lines of the code this step is about, from 1; none without code.
+    #[serde(default)]
     pub lines: Vec<u32>,
     /// Values worth watching, written under the picture.
     #[serde(default)]
@@ -101,6 +110,9 @@ pub struct Column {
     pub title: Option<String>,
     /// From top to bottom.
     pub pictures: Vec<Picture>,
+    /// Under the pictures, as a caption is written.
+    #[serde(default)]
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -110,6 +122,11 @@ pub enum Picture {
     Row(RowPicture),
     Table(TablePicture),
     Graph(GraphPicture),
+    Scene(Box<ScenePicture>),
+    Bars(BarsPicture),
+    Records(RecordsPicture),
+    Ring(RingPicture),
+    Curves(CurvesPicture),
 }
 
 /// What a cell, a node, an edge or an arrow is at this moment. Each has one colour everywhere.
@@ -276,28 +293,38 @@ impl Visual {
 impl Player {
     fn errors(&self) -> Vec<String> {
         let mut found = Found::default();
-        let lines = self.code.lines().count();
-        found.count("code", "line", lines, &CODE_LINES);
-        for (n, line) in (1..).zip(self.code.lines()) {
+        let code = self.code.as_deref().unwrap_or_default();
+        let lines = code.lines().count();
+        if self.code.is_some() {
+            found.count("code", "line", lines, &CODE_LINES);
+        }
+        for (n, line) in (1..).zip(code.lines()) {
             if line.chars().count() > CODE_WIDTH || line.chars().any(char::is_control) {
                 found.say(format!(
                     "code: line {n} is over {CODE_WIDTH} characters or has a tab"
                 ));
             }
         }
-        found.count("steps", "step", self.steps.len(), &STEPS);
+        let most = if self.code.is_some() {
+            &STEPS
+        } else {
+            &PLAIN_STEPS
+        };
+        found.count("steps", "step", self.steps.len(), most);
         for (n, step) in (1..).zip(&self.steps) {
             found.at = format!("step {n}: ");
             found.caption("say", &step.say);
             let mut seen = BTreeSet::new();
             for &line in &step.lines {
-                if line == 0 || line as usize > lines {
+                if self.code.is_none() {
+                    found.say(format!("lines has {line}, and there is no code"));
+                } else if line == 0 || line as usize > lines {
                     found.say(format!("lines has {line}; the code has lines 1 to {lines}"));
                 } else if !seen.insert(line) {
                     found.say(format!("lines has {line} twice"));
                 }
             }
-            if step.lines.is_empty() {
+            if step.lines.is_empty() && self.code.is_some() {
                 found.say("lines is empty; say which lines of the code it is about".to_owned());
             }
             if step.facts.len() > FACTS {
@@ -331,6 +358,9 @@ impl Still {
             if let Some(title) = &column.title {
                 found.text("title", title, 2 * FACT);
             }
+            if let Some(note) = &column.note {
+                found.said("note", note, NOTE);
+            }
             found.count("pictures", "picture", column.pictures.len(), &PICTURES);
             for (p, picture) in (1..).zip(&column.pictures) {
                 found.at = format!("column {c}, picture {p}: ");
@@ -348,6 +378,11 @@ impl Picture {
             Self::Row(row) => row.check(found),
             Self::Table(table) => table.check(found),
             Self::Graph(graph) => graph.check(found),
+            Self::Scene(scene) => scene.check(found),
+            Self::Bars(bars) => bars.check(found),
+            Self::Records(records) => records.check(found),
+            Self::Ring(ring) => ring.check(found),
+            Self::Curves(curves) => curves.check(found),
         }
     }
 
@@ -358,6 +393,11 @@ impl Picture {
             Self::Row(_) => "kind, number of cells, `names`, `top` and `below`",
             Self::Table(_) => "kind, `rows` and `cols`",
             Self::Graph(_) => "kind, `nodes` and `directed`, with or without `calls`",
+            Self::Scene(_) => "kind, `wide`, `narrow`, `parts` and `wires`",
+            Self::Bars(_) => "kind and names",
+            Self::Records(_) => "kind, `cols` and number of rows",
+            Self::Ring(_) => "kind, `size` and `nodes`",
+            Self::Curves(_) => "kind, axes and names",
         }
     }
 
@@ -376,6 +416,11 @@ impl Picture {
                     && a.directed == b.directed
                     && a.calls.is_some() == b.calls.is_some()
             }
+            (Self::Scene(a), Self::Scene(b)) => a.same_shape(b),
+            (Self::Bars(a), Self::Bars(b)) => a.same_shape(b),
+            (Self::Records(a), Self::Records(b)) => a.same_shape(b),
+            (Self::Ring(a), Self::Ring(b)) => a.same_shape(b),
+            (Self::Curves(a), Self::Curves(b)) => a.same_shape(b),
             _ => false,
         }
     }
@@ -479,11 +524,7 @@ impl GraphPicture {
         let mut nodes: BTreeMap<&str, &Node> = BTreeMap::new();
         for node in &self.nodes {
             let id = node.id.as_str();
-            if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
-                found.say(format!(
-                    "the node id `{id}` is not letters, digits and `_` alone"
-                ));
-            }
+            found.id("node", id);
             if nodes.insert(id, node).is_some() {
                 found.say(format!("two nodes have the id `{id}`"));
             }
@@ -612,17 +653,17 @@ fn indices(cells: usize) -> BTreeSet<String> {
 
 /// What is wrong so far, each with where it is.
 #[derive(Default)]
-struct Found {
+pub(super) struct Found {
     at: String,
     errors: Vec<String>,
 }
 
 impl Found {
-    fn say(&mut self, reason: String) {
+    pub(super) fn say(&mut self, reason: String) {
         self.errors.push(format!("{}{reason}", self.at));
     }
 
-    fn count(&mut self, what: &str, one: &str, n: usize, range: &RangeInclusive<usize>) {
+    pub(super) fn count(&mut self, what: &str, one: &str, n: usize, range: &RangeInclusive<usize>) {
         if !range.contains(&n) {
             let (least, most) = (range.start(), range.end());
             self.say(format!(
@@ -633,13 +674,13 @@ impl Found {
     }
 
     /// Text drawn on one line: no line ends or other control characters.
-    fn plain(&mut self, what: &str, text: &str) {
+    pub(super) fn plain(&mut self, what: &str, text: &str) {
         if text.chars().any(char::is_control) {
             self.say(format!("{what} has a line end or a control character"));
         }
     }
 
-    fn text(&mut self, what: &str, text: &str, most: usize) {
+    pub(super) fn text(&mut self, what: &str, text: &str, most: usize) {
         self.plain(what, text);
         if text.trim().is_empty() {
             self.say(format!("{what} is empty"));
@@ -649,14 +690,32 @@ impl Found {
     }
 
     fn caption(&mut self, what: &str, text: &str) {
+        self.said(what, text, CAPTION);
+    }
+
+    /// A sentence with `` `code` `` and `**strong**` in it.
+    fn said(&mut self, what: &str, text: &str, most: usize) {
         self.plain(what, text);
         if text.trim().is_empty() {
             self.say(format!("{what} is empty"));
-        } else if text.chars().count() > CAPTION {
-            self.say(format!("{what} is over {CAPTION} characters"));
+        } else if text.chars().count() > most {
+            self.say(format!("{what} is over {most} characters"));
         }
         if text.matches('`').count() % 2 == 1 {
             self.say(format!("{what} has a ` that is not closed"));
+        }
+        // Every other piece is code, where two stars are a power.
+        let words: String = text.split('`').step_by(2).collect();
+        if words.matches("**").count() % 2 == 1 {
+            self.say(format!("{what} has a ** that is not closed"));
+        }
+    }
+
+    pub(super) fn id(&mut self, what: &str, id: &str) {
+        if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+            self.say(format!(
+                "the {what} id `{id}` is not letters, digits and `_` alone"
+            ));
         }
     }
 
@@ -677,13 +736,13 @@ impl Found {
         }
     }
 
-    fn known(&mut self, what: &str, key: &str, keys: &BTreeSet<String>) {
+    pub(super) fn known(&mut self, what: &str, key: &str, keys: &BTreeSet<String>) {
         if !keys.contains(key) {
             self.say(format!("{what} names `{key}`, which is not in the picture"));
         }
     }
 
-    fn marks(&mut self, marks: &BTreeMap<String, Mark>, keys: &BTreeSet<String>) {
+    pub(super) fn marks(&mut self, marks: &BTreeMap<String, Mark>, keys: &BTreeSet<String>) {
         for key in marks.keys() {
             self.known("marks", key, keys);
         }

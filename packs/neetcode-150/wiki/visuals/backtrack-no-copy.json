@@ -1,0 +1,7 @@
+{
+  "caption": "The subsets of `1` and `2`, once the search is over: the places of `found`, and the list in each.",
+  "columns": [
+    {"title": "found.append(chosen)", "pictures": [{"kind": "graph", "nodes": [{"id": "at0", "text": "0", "x": 0, "y": 0}, {"id": "at1", "text": "1", "x": 1, "y": 0}, {"id": "at2", "text": "2", "x": 2, "y": 0}, {"id": "at3", "text": "3", "x": 3, "y": 0}, {"id": "list0", "text": "empty", "x": 1.5, "y": 1}], "edges": [{"from": "at0", "to": "list0"}, {"from": "at1", "to": "list0"}, {"from": "at2", "to": "list0"}, {"from": "at3", "to": "list0"}], "directed": true, "marks": {"list0": "bad"}}], "note": "One list, four times."},
+    {"title": "found.append(chosen.copy())", "pictures": [{"kind": "graph", "nodes": [{"id": "at0", "text": "0", "x": 0, "y": 0}, {"id": "at1", "text": "1", "x": 1, "y": 0}, {"id": "at2", "text": "2", "x": 2, "y": 0}, {"id": "at3", "text": "3", "x": 3, "y": 0}, {"id": "list0", "text": "empty", "x": 0, "y": 1}, {"id": "list1", "text": "[1]", "x": 1, "y": 1}, {"id": "list2", "text": "[1,2]", "x": 2, "y": 1}, {"id": "list3", "text": "[2]", "x": 3, "y": 1}], "edges": [{"from": "at0", "to": "list0"}, {"from": "at1", "to": "list1"}, {"from": "at2", "to": "list2"}, {"from": "at3", "to": "list3"}], "directed": true, "marks": {"list0": "done", "list1": "done", "list2": "done", "list3": "done"}}], "note": "Four lists, one for each answer."}
+  ]
+}

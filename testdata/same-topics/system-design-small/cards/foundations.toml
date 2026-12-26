@@ -1,0 +1,11 @@
+[[cards]]
+id = "sd-ask-first"
+part = "sd-foundations"
+question = "What comes before a design?"
+answer = "Its requirements."
+
+[[cards]]
+id = "sd-day"
+part = "sd-estimates"
+question = "How many seconds are in a day, rounded?"
+answer = "About 100,000."

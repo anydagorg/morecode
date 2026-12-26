@@ -1,0 +1,57 @@
+title = "State and stream joins"
+topic = "Streaming"
+
+[[questions]]
+question = "One job counts views per product, another per customer. Quillby has 5,000 products and 2 million customers. Which job can end up with more state?"
+choices = [
+  { text = "The one per product, as each product gets many views" },
+  { text = "The one per customer, as it has far more keys", right = true },
+  { text = "Both the same, as they read the same views" },
+  { text = "Neither, as a count is forgotten after each view" },
+]
+why = "State grows with the number of keys, not with the number of events. A million views of one product change one number."
+part = "state-and-stream-joins#a-count-is-state"
+
+[[questions]]
+question = "A counter saves a checkpoint: next offset 100, Ben = 4. It reads offsets 100 to 102, all Ben's, and then crashes. From what does it go on?"
+choices = [
+  { text = "Offset 103, with Ben = 7" },
+  { text = "Offset 100, with Ben = 7" },
+  { text = "Offset 103, with Ben = 4" },
+  { text = "Offset 100, with Ben = 4", right = true },
+]
+why = "The count and the offset come from the same checkpoint. The three clicks are read again and take Ben to 7. Starting at 103 with 4 would lose them, and starting at 100 with 7 would count them twice."
+part = "state-and-stream-joins#a-checkpoint-lets-it-carry-on"
+
+[[questions]]
+question = "A job joins a product view with a basket add of the same customer and product in the 10 minutes after it. Mia views a pad at 11:00 and adds it at 11:12. What is the result for the view?"
+choices = [
+  { text = "No match, as 12 minutes is past the limit", right = true },
+  { text = "A match, as customer and product are the same" },
+  { text = "A match, as the job keeps views until a basket add comes" },
+  { text = "Nothing yet, as the job waits for another view" },
+]
+why = "The job keeps the view for 10 minutes and then drops it. The add at 11:12 finds no view from the 10 minutes before it."
+part = "state-and-stream-joins#two-streams-meet-inside-a-window"
+
+[[questions]]
+question = "Delivery costs more from midnight. Today a job reads yesterday's orders again and looks up each order's delivery fee. Which join gives the answers of yesterday?"
+choices = [
+  { text = "With the fee that holds when the job runs" },
+  { text = "With the newest fee that the job's copy has" },
+  { text = "With the fee that held at each order's time", right = true },
+  { text = "With the fee of the start of yesterday's run" },
+]
+why = "A temporal join takes the version that held at the time of the event, so it gives the same answer whenever it runs. The job has to keep the old versions for that."
+part = "state-and-stream-joins#which-price-did-the-order-get"
+
+[[questions]]
+question = "A count per customer has a TTL of 24 hours after the last write. Dan views a product on Monday at 08:00, Monday at 20:00 and Tuesday at 19:00. What is Dan's count after the third view?"
+choices = [
+  { text = "1, as the first view was over 24 hours before" },
+  { text = "3, as the second view started the 24 hours again", right = true },
+  { text = "2, as the first view has expired on its own" },
+  { text = "1, as an entry expires a day after it is made" },
+]
+why = "The count is one entry. The view on Monday at 20:00 wrote it, so it lasts until Tuesday at 20:00, and the view at 19:00 finds 2 and makes it 3."
+part = "state-and-stream-joins#state-needs-an-end"

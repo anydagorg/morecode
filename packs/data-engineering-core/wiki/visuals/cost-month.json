@@ -1,0 +1,6 @@
+{
+  "caption": "An assumed month of Quillby's bill, €2,060: €1,860 is compute, €120 storage and €80 moving data.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "Compute: a wall screen, its nights only", "value": 1260.0, "text": "€1,260", "icon": "browser", "mark": "now"}, {"name": "Compute: the analysts' queries", "value": 540.0, "text": "€540", "icon": "person"}, {"name": "Storage: 6 TB", "value": 120, "text": "€120", "icon": "database"}, {"name": "Moving data: 1 TB sent out", "value": 80, "text": "€80", "icon": "cdn"}, {"name": "Compute: the nightly runs", "value": 60.0, "text": "€60", "icon": "clock"}]}]}
+  ]
+}

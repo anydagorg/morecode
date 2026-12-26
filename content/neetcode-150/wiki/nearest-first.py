@@ -28,7 +28,7 @@ def cheapest(start, roads):
     heap = [(0, start)]
     show(
         "What does it cost to get from `a` to each node? The number beside a node is its cost so far, and "
-        "only `a` has one: 0. What waits in the heap is blue.",
+        "only `a` has one: 0. What waits in the heap is marked.",
         draw(best, heap),
         at=["best =", "heap ="],
         **facts(heap),

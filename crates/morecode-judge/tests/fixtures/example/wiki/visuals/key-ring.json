@@ -1,0 +1,7 @@
+{
+  "steps": [
+    {"say": "Four servers sit on a circle.", "picture": {"kind": "ring", "size": 100, "nodes": [{"id": "1", "name": "1", "at": 0}, {"id": "2", "name": "2", "at": 25}, {"id": "3", "name": "3", "at": 50}, {"id": "4", "name": "4", "at": 75}, {"id": "5", "name": "5", "at": 90}], "hidden": ["5"], "title": "4 servers", "note": "0 to 100"}},
+    {"say": "A key belongs to the first server **clockwise**.", "picture": {"kind": "ring", "size": 100, "nodes": [{"id": "1", "name": "1", "at": 0}, {"id": "2", "name": "2", "at": 25}, {"id": "3", "name": "3", "at": 50}, {"id": "4", "name": "4", "at": 75}, {"id": "5", "name": "5", "at": 90}], "keys": [{"at": 10, "to": 25}], "arcs": [{"from": 10, "to": 25, "mark": "now"}], "hidden": ["5"], "title": "key 10", "note": "goes to server 2"}},
+    {"say": "Server 5 joins at 90. Only the keys from 75 to 90 change hands.", "picture": {"kind": "ring", "size": 100, "nodes": [{"id": "1", "name": "1", "at": 0}, {"id": "2", "name": "2", "at": 25}, {"id": "3", "name": "3", "at": 50}, {"id": "4", "name": "4", "at": 75}, {"id": "5", "name": "5", "at": 90}], "arcs": [{"from": 75, "to": 90, "mark": "now"}], "marks": {"5": "now"}, "title": "15%", "note": "of the ring moves"}}
+  ]
+}

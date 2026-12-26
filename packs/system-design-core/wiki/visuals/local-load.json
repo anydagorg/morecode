@@ -1,0 +1,6 @@
+{
+  "caption": "3M orders a day, at the evening peak. We assume 100 looks for each order.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "Orders", "value": 173.61111111111111, "text": "170 a second", "icon": "file"}, {"name": "Looks", "value": 17361.111111111113, "text": "17,000 a second", "icon": "phone", "mark": "now"}]}]}
+  ]
+}

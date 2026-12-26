@@ -1,0 +1,7 @@
+{
+  "caption": "`)` comes in, while `[` is still open. These two pairs cross.",
+  "columns": [
+    {"title": "Counting: sees no mistake", "pictures": [{"kind": "array", "cells": ["(", "[", ")", "]"], "marks": {"0": "bad", "2": "bad"}}], "note": "One `(`, one `)`: looks fine."},
+    {"title": "Looking at the top: sees it", "pictures": [{"kind": "array", "cells": ["(", "[", ")", "]"], "marks": {"1": "open", "2": "now"}}], "note": "`[` is on top. `)` does not fit."}
+  ]
+}

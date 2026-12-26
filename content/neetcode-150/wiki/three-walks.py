@@ -27,19 +27,18 @@ def in_order(node):
         yield from in_order(node.right)
 
 
-def drawn(walk, title):
+def drawn(walk, title, note):
     root = Node()
     root.left, root.right = Node(0, Node(), Node()), Node(0, Node(), Node())
     for turn, node in enumerate(walk(root), 1):
         node.val = turn
-    return column(tree(root).draw(open=[1, 2, 3]), title=title)
+    return column(tree(root).draw(open=[1, 2, 3]), title=title, note=note)
 
 
 still(
     "One tree, walked in three orders. The number in a node is its turn, and the first three turns "
-    "are blue. Depth-first finishes one side before the other, level by level goes down row by row, "
-    "and in order takes left, node, right.",
-    drawn(depth_first, "Depth-first"),
-    drawn(by_level, "Level by level"),
-    drawn(in_order, "In order"),
+    "are marked.",
+    drawn(depth_first, "Depth-first", "Finishes one side before the other."),
+    drawn(by_level, "Level by level", "Goes down row by row."),
+    drawn(in_order, "In order", "Takes left, node, right."),
 )

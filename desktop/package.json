@@ -3,11 +3,11 @@
   "productName": "MoreCode",
   "desktopName": "morecode-desktop.desktop",
   "private": true,
-  "version": "0.9.2",
+  "version": "0.10.0",
   "description": "The Electron shell of MoreCode",
   "homepage": "https://github.com/timscave/morecode",
   "author": "AnyDag",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "main": "dist/main.js",
   "scripts": {

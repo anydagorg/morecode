@@ -63,6 +63,27 @@ impl World {
         self.store.mark_lesson_read(slug).unwrap();
     }
 
+    /// Answers `cards`, each in a session of its own of them all, as a session asks again later.
+    fn answer(&self, cards: &[(&str, bool)]) {
+        let ids: Vec<String> = cards.iter().map(|&(card, _)| card.to_owned()).collect();
+        let session = self
+            .store
+            .start_card_session("system-design", Some("caching"), None, true, &ids)
+            .unwrap();
+        for &(card, right) in cards {
+            self.clock.advance(1000);
+            self.store
+                .answer_card(session.id, card, right, |_, _| true)
+                .unwrap()
+                .unwrap();
+        }
+    }
+
+    fn quiz(&self, slug: &str) {
+        self.clock.advance(1000);
+        self.store.record_quiz_attempt(slug, &[0], 0, 1).unwrap();
+    }
+
     fn counts(&self) -> Vec<Counts> {
         activity::activity(&self.store, 2)
             .unwrap()
@@ -82,6 +103,7 @@ fn counts(solved: usize, reviewed: usize, read: usize) -> Counts {
         solved,
         reviewed,
         read,
+        ..Counts::default()
     }
 }
 
@@ -170,6 +192,38 @@ fn a_lesson_counts_on_the_day_it_was_marked_and_not_after_it_is_unmarked() {
     world.store.unmark_lesson_read("a").unwrap();
     let days = world.counts();
     assert_eq!(days[days.len() - 2], counts(0, 0, 1));
+}
+
+#[test]
+fn a_card_and_a_quiz_count_once_a_day_each_and_keep_the_streak() {
+    let world = World::new();
+    world.solve("alpha");
+    world.clock.advance(DAY);
+    // Wrong, then right: the same card. Another session the same day adds only the new one.
+    world.answer(&[("ttl", false), ("lru", true), ("ttl", true)]);
+    world.answer(&[("lru", true), ("cdn", false)]);
+    world.quiz("choosing-a-cache");
+    world.quiz("choosing-a-cache");
+    let found = Counts {
+        cards: 3,
+        quizzes: 1,
+        ..Counts::default()
+    };
+    assert_eq!(world.today(), found);
+    // A day of one card alone, the same as the day before: it counts again, and the run goes on.
+    world.clock.advance(DAY);
+    world.answer(&[("ttl", false)]);
+    assert_eq!(world.today().cards, 1);
+    let streak = activity::activity(&world.store, 1).unwrap().streak;
+    assert_eq!(
+        (streak.current, streak.longest, streak.today_done),
+        (3, 3, true)
+    );
+    // And so does a day of one quiz.
+    world.clock.advance(DAY);
+    world.quiz("choosing-a-cache");
+    let streak = activity::activity(&world.store, 1).unwrap().streak;
+    assert_eq!((streak.current, streak.today_done), (4, true));
 }
 
 #[test]
@@ -266,7 +320,7 @@ fn across_a_change(zone: &str, events: [(&str, i64); 4], local: [(u8, u8); 4]) {
     let done: Vec<((u8, u8), usize)> = found
         .days
         .iter()
-        .filter(|day| day.counts.total() > 0)
+        .filter(|day| day.counts.amount() > 0)
         .map(|day| ((day.date.month(), day.date.day()), day.counts.solved))
         .collect();
     let mut expected: Vec<((u8, u8), usize)> = Vec::new();

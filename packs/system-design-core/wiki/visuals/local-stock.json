@@ -1,0 +1,7 @@
+{
+  "caption": "One row says what candles are. Another says how many of them Mill Lane has.",
+  "columns": [
+    {"title": "Products: 5,000 rows", "pictures": [{"kind": "records", "cols": ["product", "price"], "rows": [["Candles", "€2.90"], ["Cake mix", "€3.40"], ["Lemonade", "€1.80"]], "marks": {"0": "now"}}], "note": "The same for every customer. It rarely changes."},
+    {"title": "Stock: 15 million rows", "pictures": [{"kind": "records", "cols": ["shop", "product", "count"], "rows": [["Mill Lane", "Candles", "1"], ["Mill Lane", "Cake mix", "8"], ["Station", "Cake mix", "3"], ["Harbour", "Candles", "6"]], "marks": {"0": "now"}, "focus": 2}], "note": "One for each product in each shop. It changes with every order."}
+  ]
+}

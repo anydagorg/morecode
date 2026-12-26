@@ -38,8 +38,11 @@ export function SubjectsProvider({ children }: { children: ReactNode }) {
   return <Subjects value={subjects}>{children}</Subjects>;
 }
 
+/** One list for "none", so that what depends on the subjects does not read again on each draw. */
+const NONE: readonly SubjectSummary[] = [];
+
 /** The subjects that are known, or none. */
-export const useSubjects = (): readonly SubjectSummary[] => useContext(Subjects) ?? [];
+export const useSubjects = (): readonly SubjectSummary[] => useContext(Subjects) ?? NONE;
 
 /** What the UI knows of a subject by itself: one it does not know needs nothing here to have a page. */
 interface Look {

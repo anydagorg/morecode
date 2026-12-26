@@ -1,0 +1,6 @@
+{
+  "caption": "One table, five columns, four kinds of answer. The type is chosen column by column.",
+  "columns": [
+    {"pictures": [{"kind": "records", "cols": ["column", "the change", "type"], "rows": [["first_sold", "never", "0"], ["name", "a typo mended", "1"], ["category", "a real move", "2"], ["supplier", "a new one", "2"], ["shop_section", "site redrawn", "3"]], "focus": 2}], "note": "0 keeps the first value, 1 overwrites, 2 adds a row, 3 adds a column."}
+  ]
+}

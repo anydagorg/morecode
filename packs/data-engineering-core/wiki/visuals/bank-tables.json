@@ -1,0 +1,7 @@
+{
+  "caption": "Ida pays €300 of rent into a joint account, and a fee of €25. Each time two entries add up to zero.",
+  "columns": [
+    {"title": "entries, on Tuesday", "pictures": [{"kind": "records", "cols": ["entry", "account", "amount"], "rows": [["71", "3308", "−€300"], ["72", "5120", "+€300"], ["73", "3308", "−€25"], ["74", "fees", "+€25"]], "marks": {"0": "now", "1": "now"}}]},
+    {"title": "daily_balances", "pictures": [{"kind": "records", "cols": ["account", "Mon", "Tue"], "rows": [["3308", "€500", "€175"], ["5120", "€600", "€900"]], "focus": 2}]}
+  ]
+}

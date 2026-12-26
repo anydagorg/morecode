@@ -1,0 +1,57 @@
+title = "Design a feature store"
+topic = "Case studies"
+
+[[questions]]
+question = "A hotel counts each guest's stays at night. The number for a day can be read from 03:00 on the next morning. For one guest it is 4 for Sunday, 5 for Monday and 6 for Tuesday. Which number belongs to an example of Tuesday, 02:00?"
+choices = [
+  { text = "4", right = true },
+  { text = "5" },
+  { text = "6" },
+  { text = "None, as the run was still going" },
+]
+why = "Monday's number, 5, can be read from Tuesday at 03:00. At 02:00 the newest one that could be read was still Sunday's, 4. That Monday was over doesn't matter."
+part = "design-feature-store#features-as-they-were-at-the-time"
+
+[[questions]]
+question = "A model guesses whether a train ticket will be cancelled. In the test it is right 97 times in 100, and in use 60. One of its features is \"messages sent to the traveller about this ticket\", counted up to today for all old tickets. What is the likely fault?"
+choices = [
+  { text = "The model had too few examples" },
+  { text = "The feature also counts the message that confirms the cancellation", right = true },
+  { text = "The online store is too slow for this feature" },
+  { text = "The feature is a day older in use than in the test" },
+]
+why = "For old tickets the count goes up to today, so a cancelled one has a message more. In the test the model reads the answer from it. When a ticket has just been bought, that message doesn't exist."
+part = "design-feature-store#features-as-they-were-at-the-time"
+
+[[questions]]
+question = "\"Hours since the last delivery\" may be 24 hours old at most. In the shop an older value is read as \"unknown\". For training, somebody takes the newest value known at the time, however old. What goes wrong?"
+choices = [
+  { text = "The examples leak from the future" },
+  { text = "The online store returns values that are too old" },
+  { text = "The model meets \"unknown\" in the shop, and has never learned from it", right = true },
+  { text = "Nothing, as both sides use one definition" },
+]
+why = "An older value isn't from the future, so nothing leaks. But the two sides treat it differently: training shows a number where the shop says \"unknown\". The age limit has to be the same on both."
+part = "design-feature-store#an-offline-store-and-an-online-one-that-agree"
+
+[[questions]]
+question = "A game counts a player's moves in the last 5 minutes. A job adds 1 online for each move, and takes 1 off for each move that is over 5 minutes old, but only when the player's next move comes. The moves were at 20:00, 20:01 and 20:02. The store has no age limit. What does it say at 20:30?"
+choices = [
+  { text = "0" },
+  { text = "1" },
+  { text = "3", right = true },
+  { text = "\"Unknown\"" },
+]
+why = "No move has come since 20:02, so nothing was taken off, and the 3 stays. The right number is 0. The job has to lower it by its own clock, or the count is made when somebody asks."
+part = "design-feature-store#a-feature-that-is-minutes-old"
+
+[[questions]]
+question = "On 10 June a new feature, \"visits in the last week\", is worked out for the night to 2 May. The run is always ready at 04:00. A visit of 1 May was reported only on 3 May. What should the row for that night say?"
+choices = [
+  { text = "With that visit, known from 2 May, 04:00" },
+  { text = "Without that visit, known from 2 May, 04:00", right = true },
+  { text = "With that visit, known from 1 May, as it happened then" },
+  { text = "Without that visit, known from 1 May, 00:00" },
+]
+why = "The run of that night couldn't have seen a visit that was reported a day later, and its result would have been ready at 04:00. That the row was made on 10 June goes into another column."
+part = "design-feature-store#a-backfill-for-a-new-feature"

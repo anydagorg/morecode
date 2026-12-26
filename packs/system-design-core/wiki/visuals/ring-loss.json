@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"say": "Server 2 owns the keys from 0 to 25.", "picture": {"kind": "ring", "size": 100, "nodes": [{"id": "1", "name": "1", "at": 0}, {"id": "2", "name": "2", "at": 25}, {"id": "3", "name": "3", "at": 50}, {"id": "4", "name": "4", "at": 75}], "arcs": [{"from": 0, "to": 25, "mark": "now"}], "marks": {"2": "now"}, "title": "server 2", "note": "works"}},
+    {"say": "It dies. Those keys have no server now.", "picture": {"kind": "ring", "size": 100, "nodes": [{"id": "1", "name": "1", "at": 0}, {"id": "2", "name": "2", "at": 25}, {"id": "3", "name": "3", "at": 50}, {"id": "4", "name": "4", "at": 75}], "arcs": [{"from": 0, "to": 25, "mark": "bad"}], "gone": ["2"], "title": "server 2", "note": "is gone"}},
+    {"say": "They walk on to the next one: **all of them** to server 3.", "picture": {"kind": "ring", "size": 100, "nodes": [{"id": "1", "name": "1", "at": 0}, {"id": "2", "name": "2", "at": 25}, {"id": "3", "name": "3", "at": 50}, {"id": "4", "name": "4", "at": 75}], "keys": [{"at": 8, "to": 50}, {"at": 16, "to": 50}, {"at": 24, "to": 50}], "arcs": [{"from": 0, "to": 25, "mark": "bad"}], "gone": ["2"], "title": "server 3", "note": "takes them all"}},
+    {"say": "Now server 3 has twice the work of its neighbours, and may be the next to fall.", "picture": {"kind": "ring", "size": 100, "nodes": [{"id": "1", "name": "1", "at": 0}, {"id": "2", "name": "2", "at": 25}, {"id": "3", "name": "3", "at": 50}, {"id": "4", "name": "4", "at": 75}], "arcs": [{"from": 0, "to": 25, "mark": "bad"}, {"from": 25, "to": 50, "mark": "bad"}], "marks": {"3": "bad"}, "gone": ["2"], "title": "2 times", "note": "the load on server 3"}}
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "caption": "Find the picture that looks like your question. Green is the answer.",
+  "columns": [
+    {"title": "Find a boundary", "pictures": [{"kind": "array", "cells": ["2", "4", "5", "8", "9"], "marks": {"2": "done"}}], "note": "The list is sorted. Where is 5?"},
+    {"title": "Rotated arrays", "pictures": [{"kind": "array", "cells": ["6", "8", "9", "1", "3"], "marks": {"3": "done"}}], "note": "It was cut and swapped. Where is 1?"},
+    {"title": "Search on the answer", "pictures": [{"kind": "array", "cells": ["1", "2", "3", "4", "5"], "marks": {"0": "bad", "1": "bad", "2": "done"}}], "note": "No list. Which guess is enough first?"}
+  ]
+}

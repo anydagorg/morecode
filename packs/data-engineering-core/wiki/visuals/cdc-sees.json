@@ -1,0 +1,7 @@
+{
+  "caption": "One day at Quillby: order 2042 is placed and ships, and order 2041 is deleted.",
+  "columns": [
+    {"title": "A query at night", "pictures": [{"kind": "records", "cols": ["order", "status"], "rows": [["2042", "shipped"]]}], "note": "It finds one row, as it is now. Nothing says that order 2041 ever was."},
+    {"title": "The database's log", "pictures": [{"kind": "records", "cols": ["position", "change", "status"], "rows": [["501", "insert 2042", "placed"], ["502", "update 2042", "shipped"], ["503", "delete 2041", "gone"]], "marks": {"0": "now", "1": "now", "2": "now"}}], "note": "It has all three changes, in the order they were made."}
+  ]
+}

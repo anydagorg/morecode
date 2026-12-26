@@ -1,0 +1,6 @@
+{
+  "caption": "1M new links and 1B clicks a day. The peak is ten times the average.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "New links", "value": 11.574074074074074, "text": "12 a second", "icon": "file"}, {"name": "Clicks", "value": 11574.074074074075, "text": "12,000 a second", "icon": "phone"}, {"name": "At the peak", "value": 115740.74074074074, "text": "120,000 a second", "icon": "phone", "mark": "now"}]}]}
+  ]
+}

@@ -1,8 +1,8 @@
 /*
  * The sidebar (M2, B12, C9; docs/design/mvp.md, "The sidebar"; docs/architecture/ui.md, "The
  * sidebar"): on every screen but a problem, which has its own bar (`WorkspaceBar`). The brand, Search,
- * Today and Review, a line, a row per subject the packs teach, and at the foot the update button and
- * Settings (the page, not the quick panel, which is the problem bar's). It names places only, so one
+ * Today and Review, a line, a row per subject the packs teach, and at the foot Settings and the update
+ * button (the page, not the quick panel, which is the problem bar's). It names places only, so one
  * item is lit at a time and it fits any window height. Under 900 px of window it is a rail of icons,
  * each with its name as its tooltip and its accessible name.
  *
@@ -16,9 +16,9 @@ import { REVIEW, SETTINGS, TODAY } from "../addresses";
 import { useApi } from "../api/context";
 import { useJumpBox } from "./JumpBox";
 import { Mark } from "./Mark";
-import { placeAt, subjectAt, useSubjectAddress } from "./places";
+import { placeAt, useLitSubject, useSubjectAddress } from "./places";
 import { subjectIcon, useSubjectRows } from "./subjects";
-import { UpdateCard } from "./UpdateCard";
+import { UpdateButton } from "./UpdateButton";
 import { useDueCount } from "./useDueCount";
 import "./Sidebar.css";
 
@@ -87,7 +87,7 @@ export function Sidebar() {
   const { pathname } = useLocation();
   const badge = useDueCount(api, pathname);
   const subjects = useSubjectRows();
-  const lit = subjectAt(pathname);
+  const lit = useLitSubject(api, pathname);
   const address = useSubjectAddress(api);
   return (
     <nav className="mc-sidebar" aria-label="Main">
@@ -139,8 +139,8 @@ export function Sidebar() {
         })}
       </div>
       <div className="mc-side-foot">
-        <UpdateCard />
         <Item to={SETTINGS} icon={<SlidersHorizontal aria-hidden="true" />} name="Settings" />
+        <UpdateButton placement="over" />
       </div>
     </nav>
   );

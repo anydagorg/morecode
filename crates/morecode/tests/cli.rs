@@ -892,7 +892,7 @@ fn activity_draws_the_weeks_and_the_streak_and_the_json_is_the_routes() {
             "Last 16 weeks",
             "Mon  ",
             "Sun  ",
-            "0 solved, 0 reviewed, 0 read",
+            "0 solved, 0 reviewed, 0 read, 0 cards, 0 quizzes",
             "Streak: 0 days, longest 0 days; nothing done today",
         ],
     );
@@ -1822,9 +1822,23 @@ fn subjects_list_algorithms_alone_without_the_sample_pack() {
     assert_eq!(refused["code"], "unknown_subject");
 }
 
+/// How many pages a pack's `wiki/` holds.
+fn pages_in(wiki: &Path) -> usize {
+    std::fs::read_dir(wiki)
+        .unwrap()
+        .filter(|entry| entry.as_ref().unwrap().path().extension() == Some("md".as_ref()))
+        .count()
+}
+
+/// How many topics a learning path's file names.
+fn topics_in(roadmap: &Path) -> usize {
+    let file = std::fs::read_to_string(roadmap).unwrap();
+    file.lines().filter(|line| *line == "[[topics]]").count()
+}
+
 /// A debug build, with no `$MORECODE_PACKS`, loads the checkout's packs and its sample pack.
 #[test]
-fn a_debug_build_teaches_system_design_from_the_shipped_pack_and_the_sample_pack() {
+fn a_debug_build_teaches_the_subjects_of_the_shipped_packs_and_the_sample_pack() {
     if !has_runtime() {
         return;
     }
@@ -1844,9 +1858,28 @@ fn a_debug_build_teaches_system_design_from_the_shipped_pack_and_the_sample_pack
         subjects[1]["packs"],
         json!(["system-design-core", "system-design"])
     );
+    // Every page of both packs, however many the shipped one has by now.
+    let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let shipped = pages_in(&checkout.join("packs/system-design-core/wiki"));
+    let count = shipped + pages_in(&checkout.join("testdata/dev-packs/system-design/wiki"));
+    // The columns are as wide as the longest subject, so only the words are compared.
+    let listed = run(&["subjects"]);
+    let words = listed.split_whitespace().collect::<Vec<_>>().join(" ");
     contains(
-        &run(&["subjects"]),
-        &["\n  System design  system-design  0 of 1 topics done, 0 of 22 pages read"],
+        &words,
+        &[&format!(
+            "System design system-design 0 of 2 topics done, 0 of {count} pages read"
+        )],
+    );
+
+    // Data engineering comes after it, with the topics and pages written so far.
+    assert_eq!(subjects[2]["id"], "data-engineering", "{subjects}");
+    assert_eq!(subjects[2]["packs"], json!(["data-engineering-core"]));
+    let data = checkout.join("packs/data-engineering-core");
+    assert_eq!(subjects[2]["pages"], pages_in(&data.join("wiki")));
+    assert_eq!(
+        subjects[2]["topics"],
+        topics_in(&data.join("roadmaps/data-engineering.toml"))
     );
 
     // The bundled pack's path comes before the sample pack's.
@@ -1854,14 +1887,16 @@ fn a_debug_build_teaches_system_design_from_the_shipped_pack_and_the_sample_pack
     contains(
         &path,
         &[
-            "  Learning path of System design: 0 of 1 topics done, now 1. Foundations",
+            "  Learning path of System design: 0 of 2 topics done, now 1. Foundations",
             "\n\n  Foundations\n",
-            "1. Foundations  not started  lesson not read",
+            "1. Foundations   not started  lesson not read",
+            "\n\n  Case studies\n",
+            "2. Case studies  not started  lesson not read",
         ],
     );
     let pages: Value =
         serde_json::from_str(&run(&["wiki", "--subject", "system-design", "--json"])).unwrap();
-    assert_eq!(pages.as_array().unwrap().len(), 22);
+    assert_eq!(pages.as_array().unwrap().len(), count);
     assert_eq!(pages[0]["subject"], "system-design");
     assert_eq!(pages[0]["slug"], "foundations");
     // Left out, the subject is Algorithms.
@@ -1959,6 +1994,16 @@ fn a_deck_is_studied_with_study_and_a_wrong_card_comes_back() {
         &home.ok(&["path", "--subject", "system-design"]),
         &["2. Load balancing     in progress  lesson not read  1 min  3/3 known"],
     );
+    // Three cards, one of them twice: a light square in the heat map (and in its key).
+    let shown = home.ok(&["activity"]);
+    contains(
+        &shown,
+        &[
+            "0 read, 3 cards, 0 quizzes",
+            "Streak: 1 day, longest 1 day; done today",
+        ],
+    );
+    assert_eq!(shown.matches('░').count(), 2, "{shown}");
 }
 
 /// A deck's lesson parts: `deck` lists them with their counts, and `study --part` studies one.
@@ -2152,4 +2197,65 @@ fn a_quiz_is_listed_read_checked_and_taken() {
         &["there is no quiz `nope`"],
     );
     assert_eq!(home.json(&["quizzes"])[0]["attempts"], 2);
+}
+
+/// Data engineering through every command that takes a subject, beside a pack of System design whose
+/// topics have the same names. With no `--subject`, a deck is still System design's.
+#[test]
+fn data_engineering_answers_on_every_command_that_takes_a_subject() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let packs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/same-topics");
+    copy_dir(&packs, &home.path().join("packs"));
+    let data = ["--subject", "data-engineering"];
+    let of = |args: &[&'static str]| [args, &data[..]].concat();
+
+    contains(
+        &home.ok(&["subjects"]),
+        &["\n  Data engineering  data-engineering  0 of 2 topics done, 0 of 3 pages read"],
+    );
+    contains(
+        &home.ok(&of(&["path"])),
+        &["  Learning path of Data engineering: 0 of 2 topics done, now 1. Foundations"],
+    );
+    contains(&home.ok(&of(&["wiki"])), &["de-columns", "de-case-studies"]);
+    let decks = home.json(&of(&["decks"]));
+    assert_eq!(decks.as_array().unwrap().len(), 2);
+    assert_eq!(decks[0]["cards"], 3);
+    contains(
+        &home.ok(&of(&["deck", "foundations"])),
+        &["Foundations (foundations) · Data engineering · 3 cards · new"],
+    );
+    contains(
+        &home.ok(&["deck", "foundations"]),
+        &["Foundations (foundations) · System design · 2 cards · new"],
+    );
+    let quizzes = home.json(&of(&["quizzes", "--topic", "foundations"]));
+    assert_eq!(quizzes.as_array().unwrap().len(), 1);
+    contains(
+        &home.ok(&["quiz", "show", "de-basics"]),
+        &["\nFoundations · Data engineering · 1 question"],
+    );
+
+    // A session says which Foundations it is of, and what is due is its subject's alone.
+    contains(
+        &home.ok(&of(&["study", "foundations", "--all"])),
+        &["Session 1 of Foundations · Data engineering: 0 of 3 right"],
+    );
+    contains(
+        &home.ok(&["study", "foundations", "--all"]),
+        &["Session 2 of Foundations: 0 of 2 right"],
+    );
+    home.ok(&["study", "answer", "1", "de-source", "wrong"]);
+    assert!(
+        home.refused(&["study", "due"])
+            .contains("no card of System design is due")
+    );
+    contains(
+        &home.ok(&of(&["study", "due"])),
+        &["Session 3 of the due cards of Data engineering: 0 of 1 right"],
+    );
+    contains(&home.ok(&["today"]), &["Data engineering"]);
 }

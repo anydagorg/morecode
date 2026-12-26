@@ -25,9 +25,9 @@
 
 MoreCode is a desktop app with the whole loop in one window: pick a problem, write Python, run it
 against real test cases, see exactly what failed, fix it, and watch your progress grow. It comes
-with the NeetCode 150 and System design's Foundations lesson, a judge that runs on your machine, and
-a wiki that explains each technique step by step. It is free and open source, and there is no
-account to make.
+with the NeetCode 150, lessons on System design and Data engineering, a judge that runs on your
+machine, and a wiki that explains each technique step by step. It is free and open source, and there
+is no account to make.
 
 ## Who it is for
 
@@ -81,14 +81,14 @@ Stuck? Open a hint, one at a time, or the solution.
 ### Start from today
 
 The app opens on Today: one line with your streak and your numbers (due and the time it takes,
-solved, cards known), the problems and decks due for review, the topic to pick up in each subject,
-and this week's seven days with your best streak. No daily goal: a day counts when you
-solve a problem, do a review, answer a card or read a lesson.
+solved, cards known), your last year of activity as a map with your best streak, the problems and
+decks due for review, and the topic to pick up in each subject. No daily goal: a day counts when you
+solve a problem, do a review, read a lesson, answer a card or take a quiz.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/home-dark.png">
-    <img src="docs/assets/home.png" alt="Today: a streak and one line of numbers that counts the cards known too, problems and a System design deck due for review with their topics, the two topics to pick up, and this week's seven days">
+    <img src="docs/assets/home.png" alt="Today: a streak and one line of numbers that counts the cards known too, the last year's activity as a map, and problems and a System design deck due for review with their topics">
   </picture>
 </p>
 
@@ -161,7 +161,8 @@ System design has its own page beside Algorithms: a lesson path, flashcards and 
 the same Today and Review. The **Foundations** lesson covers networking, API design, data modeling,
 database indexing, caching, sharding, consistent hashing, CAP theorem, back-of-the-envelope
 estimation and the interview guide. Its parts are read one at a time, then practised with a deck of
-50 cards and ten quizzes.
+50 cards and ten quizzes. The **Case studies** then design 19 whole systems, from a URL shortener to a
+web crawler.
 
 <p align="center">
   <picture>
@@ -181,6 +182,21 @@ estimation and the interview guide. Its parts are read one at a time, then pract
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/system-design-quiz-dark.png">
     <img src="docs/assets/system-design-quiz.png" alt="A Foundations quiz after checking an answer: the right choice marked, the explanation and a link back to the Caching part">
+  </picture>
+</p>
+
+### Study data engineering
+
+Data engineering is the third subject, on a page of its own like System design's. It has seven
+topics: **Foundations**, **Data modeling**, **Pipelines**, **Batch processing**, **Streaming**,
+**Quality and operations**, and **Case studies**, which design whole systems from the questions
+people ask to the checks at night. Its 43 lessons are told in pictures, nearly all about one made-up
+shop, and each comes with five cards and a quiz. You need no product or cloud account to follow them.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/data-engineering-lesson-dark.png">
+    <img src="docs/assets/data-engineering-lesson.png" alt="A part of the Data modeling lesson: Grain and the star schema, with a drawing of one row of the sales table whose keys lead to the date, the product, the customer and the promotion, and the lesson's parts beside the text">
   </picture>
 </p>
 
@@ -377,14 +393,15 @@ More on what each package needs, and on how the image keeps submitted code apart
 
 ### Updates
 
-The desktop app updates itself. The sidebar shows a dot when a newer version exists and downloads it
-in the background, and a **Restart to update** button once it is ready. For an AppImage the new file
+The desktop app updates itself. When a newer version exists, a round button appears beside Settings at
+the foot of the sidebar: click it to download, and click it again to restart on the new version. Hover
+it to read what changed. For an AppImage the new file
 replaces the old one, and the `morecode` link keeps working (one run with `--appimage-extract-and-run`
 comes back the same way, unpacked, and leaves another ~590 MB in `/tmp`). For a .deb, the system's
 password dialog asks to install it. While a run is going, the button waits for it to end.
 
 In **Settings** you choose the channel: **Stable** gets releases only, **Nightly** gets a build of
-`develop` each night too (it can break), and you can turn **Check for updates** off, after which
+`develop` each night too (it can break), and you can turn **Look for updates** off, after which
 MoreCode never goes online. `MORECODE_UPDATES=off` in the environment turns it off whatever the
 Settings say. Without a network the app says nothing. More in
 [`docs/architecture/updates.md`](docs/architecture/updates.md).
@@ -419,7 +436,7 @@ checkout, the checks, and how changes are agreed.
 One Rust binary, `morecode`, is the server, the command line and the MCP server. The server holds the
 catalog, the judge and your progress; the app, the commands and the tools all call the same HTTP
 routes, so they can do the same things. The screens are React, and Electron only draws the window.
-Problems, System design lessons, decks and quizzes are plain files in [packs](packs/), and your
+Problems, lessons, decks and quizzes are plain files in [packs](packs/), and your
 progress is in SQLite. Python and ruff are bundled, so the app never uses your system's Python.
 
 [`docs/plan.md`](docs/plan.md) has the design, and [`docs/architecture/`](docs/architecture/README.md)
@@ -427,10 +444,13 @@ one page for each part.
 
 ## Licence
 
-[MIT](LICENSE). The problems build on the work of others, with thanks:
+[AGPL-3.0-only](LICENSE). Copyright (c) 2026 Mouhcine Toumi.
+
+The problems build on the work of others, with thanks:
 [NeetCode](https://github.com/neetcode-gh/leetcode) (MIT) for the hints, solution articles, reference
 solutions and lists, [openleetcode](https://github.com/mbucko/openleetcode) (MIT) for statements and
 test cases, and [LeetCodeDataset](https://huggingface.co/datasets/newfacade/LeetCodeDataset)
 (Apache-2.0) for test inputs. Each pack's `NOTICE` says what came from where:
-[starter](packs/starter/NOTICE), [neetcode-150](packs/neetcode-150/NOTICE). The System design pack is
-original material under the same licence. MoreCode is not affiliated with NeetCode or LeetCode.
+[starter](packs/starter/NOTICE), [neetcode-150](packs/neetcode-150/NOTICE). The System design and
+Data engineering packs are original material under the same licence. MoreCode is not affiliated with
+NeetCode or LeetCode.

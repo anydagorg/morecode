@@ -1,0 +1,6 @@
+{
+  "caption": "The database knows the technical facts, runs and queries leave the next, people write the last.",
+  "columns": [
+    {"title": "warehouse.customers", "pictures": [{"kind": "records", "cols": ["kind", "fact", "value"], "rows": [["technical", "key", "a number"], ["technical", "country", "text"], ["operational", "last load", "02:31"], ["operational", "queries", "410/month"], ["business", "one row", "a version"], ["business", "owner", "data team"]]}], "note": "The figures are assumed."}
+  ]
+}

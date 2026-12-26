@@ -33,9 +33,16 @@ def apart(i, j):
 
 right, wrong, better = largest_first(any_two), largest_first(apart), best(apart)
 assert right == best(any_two) and total(wrong) < total(better)
+first, second = (nums[i] for i in right)
+low, high = (nums[i] for i in better)
+assert (first, second) == (6, 5) and [nums[i] for i in wrong] == [6, 1]
 still(
-    f"Pick two numbers, the largest first. With no rule that gives {total(right)}, the best. When neighbours are not "
-    f"allowed, 6 rules out both 4 and 5: 6 + 1 is {total(wrong)}, in red, but 4 + 5 is {total(better)}.",
-    column(array(nums, done=right), title="Any two"),
-    column(array(nums, bad=wrong), array(nums, done=better), title="No two neighbours"),
+    "Pick two numbers with the largest sum, the largest number first.",
+    column(array(nums, done=right), title="Any two", note=f"`{first} + {second} = {total(right)}`. The best."),
+    column(
+        array(nums, bad=wrong),
+        array(nums, done=better),
+        title="No two neighbours",
+        note=f"`6 + 1 = {total(wrong)}`, but `{low} + {high} = {total(better)}`.",
+    ),
 )

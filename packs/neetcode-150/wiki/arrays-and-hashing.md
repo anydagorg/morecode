@@ -19,20 +19,23 @@ problems = [
 A list finds an item by its place. A dictionary finds it by its key: the key itself says where to
 look. So "have I met this before?" takes one lookup, not a walk over the list.
 
-![Looking for a repeat by comparing every pair, and by remembering what came before](visuals/every-pair.json)
-
 ## What does your problem ask?
 
-- Whether something came by before, or where the partner of an item is:
+![Three kinds of question about the same row](visuals/arrays-which-question.json)
+
+- Whether something came by before, or where its partner is:
   [Look up what you need](wiki:look-up-what-you-need)
 - How often things occur, or which of them belong together:
   [Counting and grouping](wiki:counting-and-grouping)
-- The sum or the product of everything before a place, or of a stretch:
+- The sum or the product of a stretch, or of everything before a place:
   [Prefix sums](wiki:prefix-sums)
 
-## In the code
+## Why it is fast
 
-A `set` is a dictionary with only the keys. It finds the repeat of the drawing in one pass:
+![Looking for a repeat by comparing every pair, and by remembering what came before](visuals/every-pair.json)
+
+One pass with a lookup for each item is **O(n) time**. The price is memory: O(n) space for what you
+keep. A `set` is a dictionary with only the keys:
 
 ```python example
 def first_repeat(nums: list[int]) -> int | None:
@@ -48,24 +51,28 @@ def first_repeat(nums: list[int]) -> int | None:
 first_repeat([7, 3, 9, 5, 3])  # 3
 ```
 
-## Why it is fast
-
-`x in nums` goes over a list item by item, so it is O(n). A `set` and a `dict` work out from the key
-where it would be kept, and look only there. That takes O(1) on average, however many keys there
-are. One pass with a lookup for each item is then **O(n) time**. The price is memory: O(n) space for
-what you keep. See [Big-O at a glance](wiki:big-o#dict-and-set).
+> **More detail.**
+>
+> `x in nums` goes over a list item by item, so it is O(n). A `set` and a `dict` work out from the
+> key where it would be kept, and look only there. That takes O(1) on average, however many keys
+> there are. See [Big-O at a glance](wiki:big-o#dict-and-set).
 
 ## What can be a key
 
 A key must be something that can't change: a number, a string, or a `tuple` of those. A list can't
-be one, so write `tuple(row)`. A tuple also joins several facts into one key, such as `(row,
-digit)`.
+be one, so write `tuple(row)`.
+
+> **More detail.**
+>
+> A tuple also joins several facts into one key, such as `(row, digit)`.
 
 ## When it does not work
 
-A dictionary only finds what is **equal** to the key. It can't find the nearest value, or the next
-larger one. For those you need an order: [binary search](wiki:binary-search) in a sorted list, or a
-[monotonic stack](wiki:monotonic-stack).
+- A dictionary only finds what is **equal** to the key, not the nearest value or the next larger one.
+- Those need an order: [binary search](wiki:binary-search) in a sorted list, or a
+  [monotonic stack](wiki:monotonic-stack).
 
-When the list is sorted already, [two pointers](wiki:two-pointers) find a pair with no extra memory.
-Sorting it yourself is O(n log n), and the items lose their old places.
+> **More detail.**
+>
+> When the list is sorted already, [two pointers](wiki:two-pointers) find a pair with no extra
+> memory. Sorting it yourself is O(n log n), and the items lose their old places.

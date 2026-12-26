@@ -1,0 +1,6 @@
+{
+  "caption": "Ida's account, number 3308. It has a balance on Wednesday too, a day on which nothing happened.",
+  "columns": [
+    {"pictures": [{"kind": "records", "cols": ["evening", "in and out", "balance"], "rows": [["Mon 14", "…", "€500"], ["Tue 15", "−€325", "€175"], ["Wed 16", "nothing", "€175"], ["Thu 17", "+€1,900", "€2,075"]], "marks": {"2": "now"}, "focus": 2}]}
+  ]
+}

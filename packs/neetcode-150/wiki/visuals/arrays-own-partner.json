@@ -1,0 +1,7 @@
+{
+  "caption": "`4` needs `4` to make 8, and there is only one. This is the dictionary when it looks.",
+  "columns": [
+    {"title": "Keep it, then look", "pictures": [{"kind": "row", "cells": ["0", "", "", "", "", ""], "names": ["4", "9", "1", "5", "3", "6"], "top": "place", "below": "number", "marks": {"0": "bad"}}], "note": "`4` finds itself: a wrong pair."},
+    {"title": "Look, then keep it", "pictures": [{"kind": "row", "cells": ["", "", "", "", "", ""], "names": ["4", "9", "1", "5", "3", "6"], "top": "place", "below": "number"}], "note": "The dictionary is empty: no pair yet."}
+  ]
+}

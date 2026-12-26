@@ -1,0 +1,57 @@
+title = "Design a rate limiter"
+topic = "Case studies"
+
+[[questions]]
+question = "The limit is 60 a minute with a fixed window. What is the most a client can get through in two seconds?"
+choices = [
+  { text = "60, because the count never goes over the limit" },
+  { text = "120", right = true },
+  { text = "2, because the limit is spread evenly over the minute" },
+  { text = "Any number, as long as it stops before the window ends" },
+]
+why = "60 requests at the end of one minute and 60 at the start of the next are each within their own window. A sliding window or a token bucket has no such edge."
+part = "design-rate-limiter#why-not-a-simple-count"
+
+[[questions]]
+question = "20 gateways each keep their own bucket of 10 tokens for a client, and requests are spread evenly. How many can the client send at once?"
+choices = [
+  { text = "10, because every gateway has the same rule" },
+  { text = "20, because each gateway lets one request in" },
+  { text = "None, until the gateways have agreed on a count" },
+  { text = "200", right = true },
+]
+why = "Every gateway sees only its own part of the traffic, so the limit is multiplied by 20. One shared bucket that all of them ask makes it 10 again."
+part = "design-rate-limiter#share-the-count"
+
+[[questions]]
+question = "A gateway reads the count from Redis, checks it, and then writes the new count. What is wrong with that?"
+choices = [
+  { text = "Another gateway can read the old count in between", right = true },
+  { text = "Redis can't keep a count that changes so often" },
+  { text = "The count is lost when the gateway restarts" },
+  { text = "Nothing, because Redis runs one command at a time" },
+]
+why = "Each command runs alone, but there is a gap between the read and the write. Both gateways see one token and both use it. A script that does the whole check runs as one step."
+part = "design-rate-limiter#what-if-two-gateways-take-the-last-token"
+
+[[questions]]
+question = "A client is over its limit. Which answer tells it what happened and when to come back, using only standards?"
+choices = [
+  { text = "`503` with `X-RateLimit-Reset`, so that it waits for the server" },
+  { text = "`403` with a message that names the rule and the time" },
+  { text = "`429` with `Retry-After`", right = true },
+  { text = "`200` with an empty body and a `RateLimit` header" },
+]
+why = "`429 Too Many Requests` and `Retry-After` are standards. The `X-RateLimit-*` headers are a custom of many APIs, and `RateLimit` is still a draft."
+part = "design-rate-limiter#api-design"
+
+[[questions]]
+question = "The store holding the counts stops answering. What should happen to requests for a forecast?"
+choices = [
+  { text = "They get in, with a rough count in each gateway", right = true },
+  { text = "They wait in the gateway until the store is back" },
+  { text = "They get a `429`, because nobody can say they are within the limit" },
+  { text = "They all get in without any count, and the rules are turned off" },
+]
+why = "The limiter protects the API, so it shouldn't take the API down. The rough count still stops the worst floods. A rule for sign-in tries would refuse instead."
+part = "design-rate-limiter#what-if-the-store-is-down"

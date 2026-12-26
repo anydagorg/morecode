@@ -185,6 +185,7 @@ enum Sort {
 enum Subject {
     Algorithms,
     SystemDesign,
+    DataEngineering,
 }
 
 /// An enum above as the query writes it.
@@ -953,7 +954,7 @@ impl Server {
 
     #[tool(
         description = "See when solved problems come back for review: on day 1, 3, 7 and 30, \
-                       then they are mastered. `queue` is today's queue in order, both subjects \
+                       then they are mastered. `queue` is today's queue in order, every subject \
                        in one: each row's `kind` is `problem` (a review, as in `today`) or `deck` \
                        (a deck of flashcards with `due` cards, one row however many: study it \
                        with `start_card_session`), the most overdue first; `due` counts its rows. \
@@ -1088,7 +1089,8 @@ impl Server {
     #[tool(
         description = "See the user's progress numbers, good for choosing what to practise next: \
                        solved of the total and by difficulty, the last 12 weeks of new and \
-                       reviewed solves, and for each main topic its solved of the total, how many \
+                       reviewed solves, and for each main topic, with its `subject`, its solved of \
+                       the total, how many \
                        were right first time, and the usual (median) time in seconds; ranked \
                        topics (three solved) come first, the weakest first. A problem that left \
                        its pack counts only in the weeks, and an empty history answers zeros.",
@@ -1099,8 +1101,9 @@ impl Server {
     }
 
     #[tool(
-        description = "See what to work on today, for each area (one per subject: Algorithms, and \
-                       System design when a pack teaches it), with `cards` and `cards_known` (its \
+        description = "See what to work on today, for each area (one per subject: Algorithms, then \
+                       System design and Data engineering when a pack teaches them), with \
+                       `cards` and `cards_known` (its \
                        flashcards, and how many are known), as a list of steps in the order to do \
                        them, each left out when there is none: `review`, the problems due today \
                        with the time they take and the area's `decks` with cards due; \
@@ -1119,8 +1122,10 @@ impl Server {
         description = "See what was done on each day of the last `weeks` weeks (1 to 53; 16 when \
                        left out), and the streak. `days` has one entry for each day, oldest \
                        first and ending today, with `solved` (problems solved for the first \
-                       time), `reviewed` (reviews done: a problem that was due, solved again) \
-                       and `read` (lessons marked read), in every area, on the user's local \
+                       time), `reviewed` (reviews done: a problem that was due, solved again), \
+                       `read` (lessons marked read), `cards` (different flashcards answered), \
+                       `quizzes` (different quizzes taken) and `amount` (how much that makes: one \
+                       each, but one for ten cards), in every area, on the user's local \
                        days. `streak` has `current` (days in a row with something done; it \
                        still counts today if it reached yesterday, so one more today keeps \
                        it), `longest` (over all the days there are) and `today_done`.",
@@ -1172,7 +1177,9 @@ impl Server {
 
     #[tool(
         description = "List the subjects the installed packs teach: `algorithms` (problems and \
-                       their lessons), and `system-design` when a pack teaches it. Each has its \
+                       their lessons), and `system-design` and `data-engineering` when a pack \
+                       teaches them. Two subjects may have a topic of the same name: each is a \
+                       topic of its own. Each has its \
                        `id` (the `subject` of `get_path` and `list_wiki_pages`), `name`, `packs`, \
                        and its counts: `topics` and `topics_done` on its path, `pages` and \
                        `pages_read` of its wiki, `problems` and `solved`.",
@@ -1331,7 +1338,7 @@ impl Server {
     #[tool(
         description = "List the quizzes, of one subject or all (see `list_subjects`), and of one \
                        topic or all, in the learning path's order. Each has its slug, title, \
-                       topic, `question_count`, `attempts`, the `best` attempt (`score` of \
+                       `subject`, topic, `question_count`, `attempts`, the `best` attempt (`score` of \
                        `questions`, `passed`, `taken_at`; null when never taken) and `passed`: \
                        80 % right or more, 8 of 10. A quiz changes no topic's state and is not \
                        reviewed.",
@@ -1662,5 +1669,20 @@ impl rmcp::ServerHandler for Server {
         };
         let call = rmcp::handler::server::tool::ToolCallContext::new(self, request, context);
         CALLER.scope(caller, Self::tool_router().call(call)).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `subject` takes every subject a pack may teach, as the server names it, and no other.
+    #[test]
+    fn every_subject_of_the_packs_is_a_value_of_subject() {
+        for subject in morecode_judge::pack::Subject::ALL {
+            let given = Value::String(subject.as_str().to_owned());
+            let read: Subject = serde_json::from_value(given).unwrap();
+            assert_eq!(word(read), subject.as_str());
+        }
     }
 }

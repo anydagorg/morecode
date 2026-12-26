@@ -423,6 +423,11 @@ pub fn progress(progress: &Value) -> String {
     shown
 }
 
+/// A topic of the stats, with its subject when it is not Algorithms.
+fn stats_topic(topic: &Value) -> String {
+    topic_of(text(&topic["name"]), text(&topic["subject"]), "algorithms")
+}
+
 /// The stats as the plan shows them: the solved counts, the last 12 weeks and the ranked topics.
 pub fn stats(stats: &Value) -> String {
     if stats["solved"].as_u64() == Some(0) {
@@ -484,7 +489,7 @@ pub fn stats(stats: &Value) -> String {
                 let solved = topic["solved"].as_u64().unwrap_or(0);
                 vec![
                     // Indented under its heading, and counted in the column's width.
-                    format!("  {}", text(&topic["name"])),
+                    format!("  {}", stats_topic(topic)),
                     format!("{solved} of {}", topic["total"].as_u64().unwrap_or(0)),
                     format!(
                         "{} of {solved}",
@@ -526,10 +531,10 @@ pub fn stats(stats: &Value) -> String {
         for row in &rows {
             let _ = write!(shown, "\n{}", line(row));
         }
-        let unranked: Vec<&str> = topics
+        let unranked: Vec<String> = topics
             .iter()
             .filter(|topic| topic["ranked"] != true)
-            .map(|topic| text(&topic["name"]))
+            .map(|topic| stats_topic(topic))
             .collect();
         if !unranked.is_empty() {
             let _ = write!(
@@ -567,14 +572,23 @@ fn short_date(iso: &str) -> String {
     format!("{day} {name}")
 }
 
-/// The learning path: the topics in order, under their group's heading, with a `✓` on a topic
-/// that is done and a `▶` on the current one.
 /// A subject's name, as `GET /api/subjects` gives it, from its id.
 fn subject_name(id: &str) -> &str {
     match id {
         "algorithms" => "Algorithms",
         "system-design" => "System design",
+        "data-engineering" => "Data engineering",
         other => other,
+    }
+}
+
+/// The topic `name` of `subject`, which is named after it unless it is `usual`, the one the command
+/// takes when none is given: two subjects may have a topic of the same name.
+fn topic_of(name: &str, subject: &str, usual: &str) -> String {
+    if subject.is_empty() || subject == usual {
+        name.to_owned()
+    } else {
+        format!("{name} · {}", subject_name(subject))
     }
 }
 
@@ -754,6 +768,7 @@ pub fn card_session(session: &Value) -> String {
     let id = session["id"].as_i64().unwrap_or(0);
     // A session of every due card of a subject has no deck: its cards say their topic.
     let section = session["deck"].is_null();
+    let topic = |name: &Value| topic_of(text(name), text(&session["subject"]), "system-design");
     let name = if section {
         format!(
             "the due cards of {}",
@@ -763,9 +778,9 @@ pub fn card_session(session: &Value) -> String {
         let title = part["title"]
             .as_str()
             .unwrap_or_else(|| text(&part["slug"]));
-        format!("{} · {title}", text(&session["deck"]["name"]))
+        format!("{} · {title}", topic(&session["deck"]["name"]))
     } else {
-        text(&session["deck"]["name"]).to_owned()
+        topic(&session["deck"]["name"])
     };
     let total = items(&session["cards"]).count();
     let left = items(&session["left"]).count();
@@ -823,6 +838,8 @@ pub fn card_answered(answered: &Value) -> String {
     format!("{said}\n{}", card_session(&answered["session"]))
 }
 
+/// The learning path: the topics in order, under their group's heading, with a `✓` on a topic
+/// that is done and a `▶` on the current one.
 pub fn path(path: &Value) -> String {
     let current = path["current"].as_str();
     let rows: Vec<_> = items(&path["topics"])
@@ -1158,7 +1175,11 @@ pub fn quiz(quiz: &Value) -> String {
     let mut shown = format!(
         "{} ({slug})\n{} · {questions} questions · {} · passed at {} of {questions}",
         text(&quiz["title"]),
-        text(&quiz["topic"]),
+        topic_of(
+            text(&quiz["topic"]),
+            text(&quiz["subject"]),
+            "system-design"
+        ),
         quiz_standing(quiz),
         pass_line(questions, percent),
     );
@@ -1587,7 +1608,6 @@ pub fn activity(found: &Value) -> String {
     const NAMES: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
     let count = |day: &Value, key: &str| day[key].as_u64().unwrap_or(0);
     let days: Vec<&Value> = items(&found["days"]).collect();
-    let total = |day: &Value| count(day, "solved") + count(day, "reviewed") + count(day, "read");
     let first = days
         .first()
         .and_then(|day| weekday(text(&day["date"])))
@@ -1601,7 +1621,7 @@ pub fn activity(found: &Value) -> String {
                 blank.push_str("  ");
             }
         }
-        rows[row].push_str(match total(day) {
+        rows[row].push_str(match count(day, "amount") {
             0 => "· ",
             1 => "░ ",
             2 => "▒ ",
@@ -1620,10 +1640,12 @@ pub fn activity(found: &Value) -> String {
     let sum = |key: &str| days.iter().map(|day| count(day, key)).sum::<u64>();
     let _ = write!(
         shown,
-        "\n\n  {} solved, {} reviewed, {} read\n  less · ░ ▒ ▓ █ more (1, 2, 3 to 4, 5 or more a day)",
+        "\n\n  {} solved, {} reviewed, {} read, {} cards, {} quizzes\n  less · ░ ▒ ▓ █ more (1, 2, 3 to 4, 5 or more a day; ten cards are one)",
         sum("solved"),
         sum("reviewed"),
-        sum("read")
+        sum("read"),
+        sum("cards"),
+        sum("quizzes")
     );
     let streak = &found["streak"];
     let current = streak["current"].as_u64().unwrap_or(0);
@@ -1649,7 +1671,7 @@ pub fn today(found: &Value, now: i64) -> String {
     let areas: Vec<String> = items(&found["areas"])
         .map(|area| {
             let count = |key: &str| area[key].as_u64().unwrap_or(0);
-            // An area with no problems of its own (System design's) says only its cards.
+            // An area with no problems of its own (any but Algorithms') says only its cards.
             let problems = area["id"].as_str().is_none_or(|id| id == "algorithms");
             let mut shown = if problems || count("total") > 0 {
                 format!(
@@ -2073,6 +2095,33 @@ mod tests {
              It was from an older MoreCode (schema version 4) and is now up to date.\n\
              Your data as it was before is in \
              /d/backups/morecode-before-restore-2026-12-15-101112.db"
+        );
+    }
+
+    #[test]
+    fn a_topic_is_named_with_its_subject_unless_it_is_the_usual_one() {
+        for subject in morecode_judge::pack::Subject::ALL {
+            assert_eq!(subject_name(subject.as_str()), subject.name());
+        }
+        let quiz = |subject: &str| {
+            quiz(
+                &json!({"slug": "basics", "title": "Basics", "topic": "Foundations",
+                         "subject": subject, "questions": [{}, {}]}),
+            )
+        };
+        assert!(quiz("system-design").contains("\nFoundations · 2 questions"));
+        assert!(
+            quiz("data-engineering").contains("\nFoundations · Data engineering · 2 questions"),
+            "{}",
+            quiz("data-engineering")
+        );
+        assert_eq!(
+            stats_topic(&json!({"name": "Graphs", "subject": "algorithms"})),
+            "Graphs"
+        );
+        assert_eq!(
+            stats_topic(&json!({"name": "Graphs", "subject": "data-engineering"})),
+            "Graphs · Data engineering"
         );
     }
 

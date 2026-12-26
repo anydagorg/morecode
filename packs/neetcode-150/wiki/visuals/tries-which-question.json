@@ -1,0 +1,7 @@
+{
+  "caption": "Find the picture that looks like your question.",
+  "columns": [
+    {"title": "Insert and search", "pictures": [{"kind": "array", "cells": ["c", "a", "t"], "marks": {"0": "open", "1": "open"}}, {"kind": "array", "cells": ["c", "a", "r"], "marks": {"0": "open", "1": "open"}}, {"kind": "array", "cells": ["c", "o", "w"]}], "note": "Does any word begin with `ca`?"},
+    {"title": "Search a board", "pictures": [{"kind": "table", "rows": ["0", "1", "2"], "cols": ["0", "1", "2"], "cells": [["c", "a", "r"], ["o", "t", "e"], ["w", "s", "n"]], "marks": {"0,0": "done", "0,1": "done", "1,1": "done"}}], "note": "Which words hide in this grid?"}
+  ]
+}

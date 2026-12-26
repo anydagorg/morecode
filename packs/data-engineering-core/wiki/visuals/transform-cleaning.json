@@ -1,0 +1,7 @@
+{
+  "caption": "Cleaning needs no knowledge of the business. Modeling is where someone has to decide.",
+  "columns": [
+    {"title": "Cleaning", "pictures": [{"kind": "records", "cols": ["loaded", "cleaned"], "rows": [["de", "DE"], ["\"39.00\"", "39.00"], ["5201, 5201", "5201"]]}], "note": "Right for every report that reads it."},
+    {"title": "Modeling", "pictures": [{"kind": "records", "cols": ["question", "Quillby says"], "rows": [["delivery counts?", "no"], ["cancelled counts?", "no"], ["whose midnight?", "Berlin's"]]}], "note": "Another company may say otherwise."}
+  ]
+}

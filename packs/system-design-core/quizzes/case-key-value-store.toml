@@ -1,0 +1,57 @@
+title = "Design a key-value store"
+topic = "Case studies"
+
+[[questions]]
+question = "A store keeps three copies. Which setting lets a read meet the last finished write and still works with one machine down?"
+choices = [
+  { text = "Wait for one copy on a write, and ask one on a read" },
+  { text = "Wait for all three on a write, and ask one on a read" },
+  { text = "Wait for two copies on a write, and ask two on a read", right = true },
+  { text = "Wait for one copy on a write, and ask all three on a read" },
+]
+why = "Two and two always share a copy, and either can be done without the third machine. Three and one, or one and three, share a copy too, but one dead machine stops the writes or the reads."
+part = "design-key-value-store#how-many-copies-must-answer"
+
+[[questions]]
+question = "Three copies, W = 2 and R = 2. Maya's write reached only one copy, and she saw an error. What can a later read show?"
+choices = [
+  { text = "Always the old value, because a failed write is undone on every copy" },
+  { text = "The old value or the new one", right = true },
+  { text = "Always the new value, because the two groups share a copy" },
+  { text = "An error, until all three copies hold the same value again" },
+]
+why = "Nobody undoes the write on the copy that took it. A read that asks this copy finds the newer version, and a read of the other two doesn't. The rule only covers writes that finished."
+part = "design-key-value-store#do-two-and-two-always-give-the-newest-value"
+
+[[questions]]
+question = "Machine 12 was down for a week, and the hints for it were stopped after three hours. How do you bring all its keys up to date with little traffic?"
+choices = [
+  { text = "Wait until every key has been read once, so that reads repair them all" },
+  { text = "Copy everything from machines 7 and 3 again" },
+  { text = "Ask the other machines to gossip about the keys it missed" },
+  { text = "Compare hash trees, and send the ranges that differ", right = true },
+]
+why = "Two hashes that match rule out everything below them, so the machines soon find the few ranges that differ. Read repair never reaches keys that nobody reads, and gossip only carries news about machines."
+part = "design-key-value-store#how-do-you-find-what-hints-and-reads-missed"
+
+[[questions]]
+question = "Two people add a song to the same playlist at the same moment. The store lets the last one win. What happens?"
+choices = [
+  { text = "One song is lost, and nobody gets an error", right = true },
+  { text = "The second write is refused, and that person has to try again" },
+  { text = "Both songs are kept, because the store joins the two lists" },
+  { text = "The three copies keep different lists until someone chooses one" },
+]
+why = "Each write holds a whole list with one new song. The one with the later timestamp replaces the other, and both people saw \"saved\". Keeping both versions, or storing each song by itself, avoids that."
+part = "design-key-value-store#who-joins-the-two-versions"
+
+[[questions]]
+question = "A Bloom filter says \"maybe\" for a file. What does the machine know?"
+choices = [
+  { text = "The key is in the file, but its value may be an old one" },
+  { text = "The key may be in the file, so it has to look", right = true },
+  { text = "The key was in the file once and has been deleted since" },
+  { text = "The file is damaged, so the key must come from another copy" },
+]
+why = "A filter is never wrong when it says no, so most files are skipped. A \"maybe\" is sometimes a false alarm: at 10 bits a key, about once in 100 times for a key that isn't there."
+part = "design-key-value-store#what-does-one-machine-do-with-a-write"

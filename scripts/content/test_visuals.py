@@ -141,7 +141,7 @@ class Recording(unittest.TestCase):
         )
 
     def test_a_source_has_one_visual(self):
-        self.wrong("x = 1", "neither play")
+        self.wrong("x = 1", "none of play")
         self.wrong(
             """
             from visuals import array, column, still
@@ -256,6 +256,89 @@ class Documentation(unittest.TestCase):
         shown, recorded = json.loads(data), record(source)
         self.assertEqual(shown["code"], recorded["code"])
         self.assertEqual(shown["steps"], recorded["steps"][: len(shown["steps"])])
+
+
+MISS = """
+    from visuals import at, go, scene, step
+
+    s = scene(wide=(680, 250), narrow=(340, 330))
+    s.part("app", "server", (120, 120), (170, 50), name="Server")
+    s.part("db", "database", at(520, 180, 0.5), (264, 230))
+    s.wire("read", "app", "db", shift=10, narrow={"bend": 146})
+    step("It asks.", s.draw(now="read", moves=[go("-read", tag="row")]))
+"""
+
+
+class Systems(unittest.TestCase):
+    def wrong(self, source, reason):
+        with self.assertRaisesRegex(visuals.VisualError, reason):
+            record(source)
+
+    def test_steps_without_code_are_an_animation(self):
+        visual = record(MISS)
+        self.assertEqual(list(visual), ["steps"])
+        [step] = visual["steps"]
+        self.assertEqual(list(step), ["say", "picture"])
+        picture = step["picture"]
+        self.assertEqual(picture["marks"], {"read": "now"})
+        self.assertEqual(
+            picture["moves"], [{"along": [{"wire": "read", "back": True}], "tag": "row"}]
+        )
+        self.assertNotIn("badges", picture)
+
+    def test_a_wire_goes_between_the_sides_that_face_each_other(self):
+        picture = record(MISS)["steps"][0]["picture"]
+        points = {
+            name: [(p["x"], p["y"]) for p in picture[name]["routes"]["read"]["points"]]
+            for name in ("wide", "narrow")
+        }
+        # From past the server's right side to before the smaller database's left one.
+        self.assertEqual(points["wide"], [(154, 130), (326.5, 130), (326.5, 180), (499, 180)])
+        # Down, from under the server's name, turning where it is told to.
+        self.assertEqual(points["narrow"], [(170, 108), (170, 146), (264, 146), (264, 191)])
+
+    def test_what_is_not_there_is_named(self):
+        self.wrong(MISS.replace('"database"', '"robot"'), "no icon 'robot'")
+        self.wrong(MISS.replace('"app", "db"', '"app", "dc"'), "names dc, which is no part")
+        self.wrong(MISS.replace('now="read"', 'now="reads"'), "no part or wire reads")
+        self.wrong(MISS.replace(", (264, 230)", ""), "db has no narrow place")
+
+    def test_a_source_is_of_one_kind(self):
+        self.wrong(MISS + "    from visuals import still\n    still('A', s)\n", "one play")
+        self.wrong(TOTAL + MISS, "neither play")
+
+    def test_records_name_the_column_looked_at(self):
+        picture = visuals.records(["a", "b"], [[1, 2]], focus="b", bad=0, notes={0: "gone"})
+        self.assertEqual(
+            picture,
+            {
+                "kind": "records",
+                "cols": ["a", "b"],
+                "rows": [["1", "2"]],
+                "marks": {"0": "bad"},
+                "notes": {"0": "gone"},
+                "focus": 1,
+            },
+        )
+
+    def test_a_key_of_a_ring_belongs_to_the_first_server_clockwise(self):
+        servers = visuals.ring(("a1", "a", 10), ("b1", "b", 40), ("a2", "a", 80))
+        self.assertEqual([servers.owner(key) for key in (10, 11, 40, 81)], ["a1", "b1", "b1", "a1"])
+        self.assertEqual(servers.owner(11, without=["b1"]), "a2")
+        picture = servers.draw(keys=[5, (90, servers.at("a1"))], arcs=[(80, 10, "now")], now="a1")
+        self.assertEqual(picture["keys"], [{"at": 5}, {"at": 90, "to": 10}])
+        self.assertEqual(picture["arcs"], [{"from": 80, "to": 10, "mark": "now"}])
+        self.assertEqual(picture["marks"], {"a1": "now"})
+        self.assertNotIn("gone", picture)
+
+    def test_a_curve_is_cut_where_it_leaves_at_the_top(self):
+        picture = visuals.curves(
+            ("items", 20), ("steps", 100), {"n²": lambda n: n * n, "n": lambda n: n}, bad="n²"
+        )
+        steep, straight = picture["lines"]
+        self.assertEqual(steep["points"][-1], {"x": 10, "y": 100})
+        self.assertEqual((steep["mark"], len(steep["points"])), ("bad", 41))
+        self.assertEqual(straight, {"name": "n", "points": [{"x": 0, "y": 0}, {"x": 20, "y": 20}]})
 
 
 class Building(unittest.TestCase):

@@ -1,0 +1,7 @@
+{
+  "caption": "A day has 86,400 seconds. A thousand times the requests, a thousand times the rate.",
+  "columns": [
+    {"title": "A million a day", "pictures": [{"kind": "scene", "wide": {"width": 280, "height": 250, "places": {"day": {"x": 66, "y": 40, "beside": true, "badge": {"x": 31, "y": -30}}, "second": {"x": 66, "y": 206, "beside": true, "badge": {"x": 40, "y": -32}}}, "routes": {"rate": {"points": [{"x": 66, "y": 92}, {"x": 66, "y": 154}], "label": {"x": 79.5, "y": 127}}}}, "parts": [{"id": "day", "icon": "person", "name": "1M", "note": "requests a day", "big": true}, {"id": "second", "icon": "server", "name": "≈ 12", "note": "requests a second", "big": true}], "wires": [{"id": "rate", "label": "÷ 86,400 s", "width": 3}]}]},
+    {"title": "A billion a day", "pictures": [{"kind": "scene", "wide": {"width": 280, "height": 250, "places": {"day": {"x": 66, "y": 40, "beside": true, "badge": {"x": 31, "y": -30}}, "second": {"x": 66, "y": 206, "beside": true, "badge": {"x": 40, "y": -32}}}, "routes": {"rate": {"points": [{"x": 66, "y": 92}, {"x": 66, "y": 154}], "label": {"x": 92, "y": 127}}}}, "parts": [{"id": "day", "icon": "person", "name": "1B", "note": "requests a day", "big": true}, {"id": "second", "icon": "server", "name": "≈ 12,000", "note": "requests a second", "big": true}], "wires": [{"id": "rate", "label": "÷ 86,400 s", "width": 28}], "marks": {"rate": "now"}}]}
+  ]
+}

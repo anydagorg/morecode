@@ -1,0 +1,57 @@
+title = "Change data capture"
+topic = "Pipelines"
+
+[[questions]]
+question = "An order is placed at 9:00, paid at 9:05 and cancelled at 15:00. A query on `updated_at` runs once a night. A CDC reader follows the log. What does each of them get?"
+choices = [
+  { text = "The query gets all three changes, and the reader the last one" },
+  { text = "Both get all three changes, the reader sooner" },
+  { text = "The query gets the cancelled order, and the reader all three changes", right = true },
+  { text = "Both get the cancelled order, the reader sooner" },
+]
+why = "The table holds one version of the order, and a query finds that one: cancelled. The log has a line for each change, so the reader gets placed, paid and cancelled, in this order."
+part = "change-data-capture#the-database-already-writes-a-list"
+
+[[questions]]
+question = "An event has a `before` with order 2041 and no `after`. What happened to the order?"
+choices = [
+  { text = "It was deleted", right = true },
+  { text = "It was placed" },
+  { text = "It was changed, but the new values were not logged" },
+  { text = "It was read for the first copy" },
+]
+why = "There was a row before and there is none after, so it is a delete. A new order has only an after, and an update has one too, as the row is still there."
+part = "change-data-capture#a-change-as-an-event"
+
+[[questions]]
+question = "You start CDC on a table. The log is at position 800 when the copy of the table begins, and at 950 when it ends. The copy shows the table as it was at 800. From where do you follow the log?"
+choices = [
+  { text = "From 950, as the copy ended there" },
+  { text = "From 800, as the copy shows the table at that position", right = true },
+  { text = "From 875, as the copy was half done there" },
+  { text = "From the first change after today's midnight" },
+]
+why = "The copy has nothing of what changed between 800 and 950, so those changes have to come from the log. From 950 on they would be lost."
+part = "change-data-capture#first-a-copy-then-the-log"
+
+[[questions]]
+question = "To avoid a dual write, a team swaps the two steps: the shop first sends the order to the queue, then saves it in its database. What can still go wrong?"
+choices = [
+  { text = "Nothing, as the order is safe in the queue before it is saved" },
+  { text = "The queue gets each order twice" },
+  { text = "The database gets the order before the queue does" },
+  { text = "The warehouse gets an order that the shop never saved", right = true },
+]
+why = "If the save fails or the server stops after the first step, the queue has an order that doesn't exist in the shop. The order of the two writes doesn't matter, as long as there are two."
+part = "change-data-capture#dont-write-to-two-places"
+
+[[questions]]
+question = "A PostgreSQL database writes 5 GB of log an hour and has 100 GB free. Its CDC reader stops on Saturday at 10:00, and no limit is set for its slot. When is the disk full?"
+choices = [
+  { text = "Never, as PostgreSQL deletes the log after some days" },
+  { text = "On Sunday at 06:00", right = true },
+  { text = "On Saturday at 15:00" },
+  { text = "On Monday at 06:00" },
+]
+why = "100 GB ÷ 5 GB an hour = 20 hours. The slot keeps the log for the reader however long it is away. An alarm on how far behind the reader is gives you those 20 hours to act, and a limit on the slot saves the shop at the price of a new snapshot."
+part = "change-data-capture#when-the-reader-stops"

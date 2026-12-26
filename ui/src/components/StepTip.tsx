@@ -27,7 +27,8 @@ export function StepTip({
   const place = useRef<HTMLSpanElement>(null);
   const tip = useRef<HTMLSpanElement>(null);
 
-  useEffect(() => {
+  // As the row is drawn, not after: a focus that comes at once would find nobody listening.
+  useLayoutEffect(() => {
     const row = place.current?.closest<HTMLElement>(".mc-link-row");
     if (!row) return;
     const stop = new AbortController();

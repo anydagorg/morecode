@@ -1,0 +1,7 @@
+{
+  "caption": "Account 5120 pays the rent of three people. Joined to them it counts three times: €1,800 too much.",
+  "columns": [
+    {"title": "The accounts", "pictures": [{"kind": "records", "cols": ["account", "balance"], "rows": [["3308", "€175"], ["6043", "€325"], ["5120", "€900"], ["sum", "€1,400"]], "marks": {"3": "done"}}]},
+    {"title": "Joined to their holders", "pictures": [{"kind": "records", "cols": ["holder", "account", "balance"], "rows": [["Ida", "3308", "€175"], ["Jonas", "6043", "€325"], ["Ida", "5120", "€900"], ["Jonas", "5120", "€900"], ["Noor", "5120", "€900"], ["sum", "", "€3,200"]], "marks": {"2": "now", "3": "now", "4": "now"}}]}
+  ]
+}

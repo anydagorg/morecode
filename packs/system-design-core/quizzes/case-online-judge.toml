@@ -1,0 +1,57 @@
+title = "Design an online judge"
+topic = "Case studies"
+
+[[questions]]
+question = "Submissions arrive far faster than the workers can run them. They pull from a queue. What happens?"
+choices = [
+  { text = "The workers take on more runs at once, and each run gets slower" },
+  { text = "The queue gets longer, and verdicts come later", right = true },
+  { text = "The servers stop accepting code until a worker is free again" },
+  { text = "The oldest submissions are dropped to make room for new ones" },
+]
+why = "A worker takes a new submission only when it is free, so no machine is overloaded and nothing is lost. The price is waiting: with 200 boxes for 100 arrivals a second, 20,000 wait after ten minutes."
+part = "design-online-judge#answer-first-judge-later"
+
+[[questions]]
+question = "You run strangers' code in ordinary containers with strict limits. Which danger is left?"
+choices = [
+  { text = "A program that never ends blocks the machine for everyone" },
+  { text = "A program reads the files of the machine through its normal paths" },
+  { text = "A bug in the kernel lets a program out", right = true },
+  { text = "A program uses up all the memory and other runs are stopped" },
+]
+why = "Limits stop loops and greed, and a container has its own view of the files. But all containers use the machine's kernel, so one bug there opens every run. A small virtual machine has a kernel of its own."
+part = "design-online-judge#where-the-code-runs"
+
+[[questions]]
+question = "What makes a forged verdict useless?"
+choices = [
+  { text = "Right answers stay outside the box, and we compare there", right = true },
+  { text = "The program isn't allowed to print anything while it runs" },
+  { text = "The box signs the score with a key before it sends it to the worker" },
+  { text = "Each submission runs on two workers, and their scores must agree" },
+]
+why = "If the box only gives answers, a printed score is one more wrong answer. A key inside the box could be read by the program, and two runs of the same cheat would agree."
+part = "design-online-judge#can-a-program-fake-its-verdict"
+
+[[questions]]
+question = "In a contest's last minutes, 50 submissions arrive a second and a run takes 4 seconds. How many boxes are busy if nobody waits?"
+choices = [
+  { text = "About 13" },
+  { text = "50" },
+  { text = "200", right = true },
+  { text = "3,000" },
+]
+why = "Arrivals times seconds for each run: 50 × 4 = 200. Take some more, because arrivals come in bursts, and start them before the contest."
+part = "design-online-judge#what-happens-in-the-last-ten-minutes"
+
+[[questions]]
+question = "Worker A was cut off, and worker B judged the submission in its place. Now A is back and writes its own result. What should happen?"
+choices = [
+  { text = "A's result replaces B's, because A was given the submission first" },
+  { text = "Both are stored, and the person sees the better of the two" },
+  { text = "The submission goes back to the queue for a third run that decides" },
+  { text = "Nothing", right = true },
+]
+why = "The verdict is written only where there is none yet. A run may happen twice, as the queue can deliver a message again, but the first verdict that is stored stays."
+part = "design-online-judge#what-if-a-worker-dies-in-the-middle-of-a-run"

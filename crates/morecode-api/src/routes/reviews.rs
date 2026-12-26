@@ -159,7 +159,7 @@ pub(crate) enum QueueRow {
 /// overdue first, then by difficulty and title, and `coming` goes on where `today` ends.
 #[derive(Serialize, ToSchema)]
 pub(crate) struct Reviews {
-    /// Today's queue, both subjects in one (S11): the problems of `today` and the decks with a
+    /// Today's queue, every subject in one (S11): the problems of `today` and the decks with a
     /// card due, the most overdue first (a deck by its earliest due card), a problem before a
     /// deck on the same day. Without decks it is `today`, in its order.
     queue: Vec<QueueRow>,

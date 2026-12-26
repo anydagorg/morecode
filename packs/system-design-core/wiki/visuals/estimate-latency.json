@@ -1,0 +1,6 @@
+{
+  "caption": "One trip across the ocean takes as long as 150 trips inside the datacenter.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "SSD, one random read", "value": 0.1, "text": "0.1 ms", "icon": "table"}, {"name": "Datacenter, there and back", "value": 1, "text": "1 ms", "icon": "server"}, {"name": "Hard disk, one seek", "value": 10, "text": "10 ms", "icon": "database"}, {"name": "California to Netherlands and back", "value": 150, "text": "150 ms", "icon": "cdn", "mark": "now"}]}], "note": "Memory takes 100 ns, a thousandth of the SSD's time: too short to draw."}
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "caption": "One question and its answer. Played about 30 times slower than real life.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "New York to London and back", "value": 80, "text": "over 80 ms", "icon": "cdn"}, {"name": "The same trip at the speed of light in fiber", "value": 56, "text": "56 ms", "icon": "clock"}, {"name": "A server nearby", "value": 1, "text": "under 1 ms", "icon": "server", "mark": "now"}]}]}
+  ]
+}

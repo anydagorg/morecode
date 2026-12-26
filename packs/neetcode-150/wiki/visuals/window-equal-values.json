@@ -1,0 +1,7 @@
+{
+  "caption": "The first `5` goes out, and the second is still in the window. Below it, the line that waits.",
+  "columns": [
+    {"title": "With <= only one 5 waited", "pictures": [{"kind": "array", "cells": ["5", "5", "1", "2"], "window": {"first": 1, "last": 3}, "pointers": {"out": 0}}, {"kind": "array", "cells": ["2"], "pointers": {"front": 0}, "marks": {"0": "bad"}}], "note": "`pop` took it. The front says `2`."},
+    {"title": "With < both waited", "pictures": [{"kind": "array", "cells": ["5", "5", "1", "2"], "window": {"first": 1, "last": 3}, "pointers": {"out": 0}}, {"kind": "array", "cells": ["5", "2"], "pointers": {"front": 0}, "marks": {"0": "done"}}], "note": "`pop` took one. The front says `5`."}
+  ]
+}

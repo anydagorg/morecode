@@ -84,6 +84,34 @@ fn the_sample_pack_has_a_quiz_of_ten_questions() {
     }
 }
 
+/// The packs of the same topics: two subjects whose paths name their topics alike, each with a deck
+/// per topic and a quiz, for the tests that keep the subjects apart.
+#[test]
+fn the_packs_of_the_same_topics_are_valid_and_name_their_topics_alike() {
+    let packs: Vec<_> = dirs("testdata/same-topics")
+        .into_iter()
+        .map(|dir| {
+            assert_eq!(pack::validate(&dir), [], "{}", dir.display());
+            pack::load(&dir).expect("a pack of the same topics loads")
+        })
+        .collect();
+    let subjects: Vec<_> = packs.iter().map(|pack| pack.manifest.subject).collect();
+    assert_eq!(subjects, [Subject::DataEngineering, Subject::SystemDesign]);
+    for pack in &packs {
+        let topics: Vec<&str> = pack.roadmaps[0]
+            .roadmap
+            .topics
+            .iter()
+            .map(|topic| topic.name.as_str())
+            .collect();
+        assert_eq!(topics, ["Foundations", "Case studies"]);
+        let mut decks: Vec<&str> = pack.decks.iter().map(|d| d.topic.as_str()).collect();
+        decks.sort_unstable();
+        assert_eq!(decks, ["Case studies", "Foundations"]);
+        assert_eq!(pack.quizzes[0].quiz.topic, "Foundations");
+    }
+}
+
 #[test]
 fn no_package_ships_a_development_pack() {
     let shipped: Vec<_> = dirs("packs")
@@ -95,7 +123,8 @@ fn no_package_ships_a_development_pack() {
                 .manifest
         })
         .collect();
-    for dir in dirs("testdata/dev-packs") {
+    let same_topics = dirs("testdata/same-topics");
+    for dir in dirs("testdata/dev-packs").into_iter().chain(same_topics) {
         let dev = pack::load(&dir).expect("a development pack loads").manifest;
         for bundled in &shipped {
             assert_ne!(bundled.name, dev.name, "packs/ has the development pack");

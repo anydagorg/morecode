@@ -1,0 +1,7 @@
+{
+  "caption": "The first try for `eels` went from the upper `e` to the lower one, and failed.",
+  "columns": [
+    {"title": "The marks stay", "pictures": [{"kind": "table", "rows": ["0", "1", "2"], "cols": ["0", "1", "2"], "cells": [["l", "#", "x"], ["s", "#", "r"], ["o", "n", "t"]], "marks": {"0,1": "bad", "1,1": "bad"}}], "note": "No `e` is left: the word is missed."},
+    {"title": "The squares are given back", "pictures": [{"kind": "table", "rows": ["0", "1", "2"], "cols": ["0", "1", "2"], "cells": [["l", "e", "x"], ["s", "e", "r"], ["o", "n", "t"]], "marks": {"0,0": "done", "0,1": "done", "1,0": "done", "1,1": "done"}}], "note": "From the lower `e`, the word is found."}
+  ]
+}

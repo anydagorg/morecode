@@ -10,13 +10,21 @@ earlier one.
 
 ![The sum of a stretch as the difference of two totals](visuals/running-totals.json)
 
-Turn that around, and you can search for a sum. A stretch that ends here adds up to `k` when some
-earlier total is exactly `k` smaller than the one you have now. So keep the totals you have seen in
-a dictionary, with how often each occurred.
+## Why one subtraction is enough
+
+![The numbers in the total at the end of a stretch, and in the total before it](visuals/arrays-shared-start.json)
+
+The totals take **O(n) time** to build. After that the sum of each stretch takes O(1), however long
+it is. They need O(n) space, or O(1) when only the last total is needed.
+
+## Search for a sum
+
+Turn it around. A stretch that ends here adds up to `k` when an earlier total is exactly `k` smaller
+than the one you have now.
 
 ![Counting the stretches that add up to 5 in a list with negative numbers](visuals/stretches-with-sum.json)
 
-## The example in code
+So keep the totals you have seen in a dictionary, with how often each occurred:
 
 ```python example
 from collections import Counter
@@ -42,8 +50,10 @@ count_stretches([2, 3, -1, 1, 5, -3], 5)  # 5
 - You look for a stretch with a given sum, and there may be **negative** numbers.
 - Each answer depends on everything before a place, or on everything after it.
 
-When no number is negative and you want the longest or the shortest stretch, a
-[variable window](wiki:variable-window) does it without the extra memory.
+> **More detail.**
+>
+> When no number is negative and you want the longest or the shortest stretch, a
+> [variable window](wiki:variable-window) does it without the extra memory.
 
 ## Template
 
@@ -87,19 +97,17 @@ totals = prefix_sums([4, 1, 6, 2, 5, 3])
 totals[5] - totals[2]  # 13: 18 - 5
 ```
 
-It works for more than sums. `product_of_others` keeps a product from each side. In *Trapping Rain
-Water*, keep the **highest** wall from each side: the water above a place reaches the lower of the
-two.
-
-## Cost
-
-**O(n) time** to build the totals, then O(1) for the sum of each stretch. O(n) space, or O(1) when
-only the last total is needed.
+> **More detail.**
+>
+> It works for more than sums. `product_of_others` keeps a product from each side.
+>
+> In *Trapping Rain Water*, keep the **highest** wall from each side: the water above a place reaches
+> the lower of the two.
 
 ## Common mistakes
 
-- Forgetting the total 0 before the first number. In the animation, the stretches that begin at the
-  start would be missed.
+![Looking for a total of 0, without it and with it in front](visuals/arrays-first-zero.json)
+
 - Being one off. With the 0 in front, `totals[j]` holds the first `j` numbers, without `nums[j]`.
 - Dividing the product of everything by each number. One 0 in the list breaks it.
 - Keeping the new total before you look. With `k = 0` it would find itself.

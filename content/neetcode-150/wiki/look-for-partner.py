@@ -34,7 +34,7 @@ def pair_with_sum(nums, target):
         if needs in place:
             return place[needs], i
         place[x] = i
-        say = "Blue numbers are in the dictionary."  # hide
+        say = "The marked numbers are in the dictionary."  # hide
         if needs == x:  # hide
             say = f"Doing this first would have made `{x}` its own partner."  # hide
         show(

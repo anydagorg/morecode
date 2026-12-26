@@ -1,0 +1,6 @@
+{
+  "caption": "One day of stock. That 200,000 of the rows change is an assumption: 1 in 10.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "Rows in one evening's snapshot", "value": 2015000, "text": "2,015,000 rows", "icon": "table"}, {"name": "Movements on that day", "value": 500000, "text": "500,000 rows", "icon": "file"}, {"name": "Rows that differ from the evening before", "value": 200000, "text": "200,000 rows", "icon": "table", "mark": "now"}]}]}
+  ]
+}

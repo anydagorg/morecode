@@ -1,0 +1,7 @@
+{
+  "caption": "`5` comes in at `right`, and the block holds three. The marked numbers are in the total.",
+  "columns": [
+    {"title": "right - k + 1 goes out", "pictures": [{"kind": "array", "cells": ["4", "-1", "2", "6", "-3", "5", "1"], "pointers": {"right": 5, "out": 3}, "marks": {"2": "bad", "4": "bad", "5": "bad"}}], "note": "`2 - 3 + 5 = 4`. Not neighbours."},
+    {"title": "right - k goes out", "pictures": [{"kind": "array", "cells": ["4", "-1", "2", "6", "-3", "5", "1"], "window": {"first": 3, "last": 5}, "pointers": {"right": 5, "out": 2}, "marks": {"3": "done", "4": "done", "5": "done"}}], "note": "`6 - 3 + 5 = 8`. Three neighbours."}
+  ]
+}

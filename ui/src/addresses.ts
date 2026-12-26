@@ -24,6 +24,9 @@ export type SubjectId = Schemas["Subject"];
 export const ALGORITHMS: SubjectId = "algorithms";
 export const SYSTEM_DESIGN: SubjectId = "system-design";
 
+/** Only Algorithms has problems: every other subject is practised with its Cards & quizzes. */
+export const hasProblems = (subject: SubjectId): boolean => subject === ALGORITHMS;
+
 /**
  * The addresses of the subjects that came before a subject had a page. They keep them; every other
  * subject has its own under `/subjects/<id>` (C9).
@@ -54,6 +57,44 @@ export const cardsAt = (topic: string, subject: SubjectId = SYSTEM_DESIGN): stri
  */
 export const lessonPath = (topic: string, part?: string, subject: SubjectId = ALGORITHMS): string =>
   `${learnPath(subject)}/${encodeURIComponent(topic)}${part ? `/${encodeURIComponent(part)}` : ""}`;
+
+/** What an address of a subject names: its Cards & quizzes, or its learning path or a lesson of it. */
+export interface SubjectAddress {
+  readonly subject: SubjectId;
+  readonly place: "learn" | "cards";
+  /** The lesson's topic and part, on an address of one. */
+  readonly topic?: string;
+  readonly part?: string;
+}
+
+/** The subject an address under `/subjects/<id>/` names. */
+const UNDER_SUBJECT = /^\/subjects\/([^/]+)\//;
+
+/**
+ * `learnPath`, `cardsPath` and `lessonPath` read back: what a pathname names, whichever subject's it
+ * is; null for any other address.
+ */
+export function readSubjectAddress(pathname: string): SubjectAddress | null {
+  const path = pathname.replace(/\/$/, "");
+  const named = UNDER_SUBJECT.exec(path)?.[1];
+  const subjects = Object.keys(OWN) as SubjectId[];
+  if (named !== undefined) subjects.push(decodeURIComponent(named) as SubjectId);
+  for (const subject of subjects) {
+    if (path === cardsPath(subject)) return { subject, place: "cards" };
+    const learn = learnPath(subject);
+    if (path === learn) return { subject, place: "learn" };
+    if (!path.startsWith(`${learn}/`)) continue;
+    const [topic, part, more] = path.slice(learn.length + 1).split("/");
+    if (!topic || more !== undefined) return null;
+    return {
+      subject,
+      place: "learn",
+      topic: decodeURIComponent(topic),
+      ...(part ? { part: decodeURIComponent(part) } : {}),
+    };
+  }
+  return null;
+}
 
 /**
  * A card session: `/study/<subject>/<topic>`, or `/study/<subject>` for the section's; its pathname,

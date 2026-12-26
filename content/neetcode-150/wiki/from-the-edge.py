@@ -24,8 +24,8 @@ def drawn(title, **state):
 
 
 still(
-    "Which O are enclosed by X? Asking each one is hard. Flood from every O on the edge instead, in blue: "
-    "those are open to the outside. What the flood did not reach, in green, is enclosed.",
+    "Which O are enclosed by X? The marked ones are open to the outside. What the flood did not reach, "
+    "in green, is enclosed.",
     drawn("Flood from the edge", open=reached),
     drawn("What is left", done=enclosed),
 )

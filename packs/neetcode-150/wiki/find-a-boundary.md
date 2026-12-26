@@ -10,20 +10,31 @@ to yes. That works when the value is missing, and when it is there several times
 
 ![Finding the first number that is at least 6, where 6 comes three times](visuals/find-first.json)
 
-A yes keeps the middle, because it may be the first yes. A no drops it. So the answer never leaves
-the range, and when one place is left, that is it.
+## Why half can go
+
+![A no goes for all before it, and a yes for all after it](visuals/search-one-look.json)
+
+The answer never leaves the range, and when one place is left, that is it. Each look halves the
+range: **O(log n) time, O(1) space**.
 
 ## Use it when
 
-- A list is sorted, and you want a value, the first or last of several equal ones, or the place
-  where a new one would go.
+- A list is sorted, and you want a value, the first or last of equal ones, or the place for a new one.
 - You want the nearest value on one side: the last entry not later than some moment.
 - Any question about the places is no first, and then yes.
 
-If you only ask whether a value is there, and ask often, a [set](wiki:look-up-what-you-need) is
-faster. If the list was rotated, see [Rotated arrays](wiki:rotated-arrays).
+> **More detail.**
+>
+> If you only ask whether a value is there, and ask often, a [set](wiki:look-up-what-you-need) is
+> faster. If the list was rotated, see [Rotated arrays](wiki:rotated-arrays).
+>
+> A table whose rows follow on from each other is one long list. Place `i` is in row `i // columns`,
+> at column `i % columns`.
 
 ## Template
+
+The last yes is always the place before the first no. So one loop finds the first and the last, and
+there is only one to get right.
 
 ```python
 def first_true(low: int, high: int, ok) -> int:
@@ -56,22 +67,16 @@ find(nums, 6)  # 4: the first of the three
 last_up_to(nums, 6)  # 6: the last of them
 ```
 
-The last yes is always the place before the first no. So one loop answers both questions, and there
-is only one to get right. In Python, [`bisect`](wiki:python-for-interviews#heapq-and-bisect) has it
-built in: `bisect_left` is the first place that is at least `x`, `bisect_right` the first that is
-larger.
-
-A table whose rows follow on from each other is one long list. Place `i` is in row `i // columns`,
-at column `i % columns`.
-
-## Cost
-
-**O(log n) time, O(1) space.** Copying a part of the list, as in `nums[:middle]`, makes it O(n).
+> **More detail.**
+>
+> In Python, [`bisect`](wiki:python-for-interviews#heapq-and-bisect) has it built in: `bisect_left`
+> is the first place that is at least `x`, `bisect_right` the first that is larger.
 
 ## Common mistakes
 
-- `high = middle - 1` in this loop. In the animation, the first middle **is** the answer.
+![The middle thrown away, and the middle kept](visuals/search-lost-middle.json)
+
 - `low = middle`. With two places left, the middle is `low` again, and the loop never ends.
-- Starting with `high = len(nums) - 1`. When every number is too small, the answer is one past the
-  last.
+- `high = len(nums) - 1` at the start. When all are too small, the answer is one past the last.
 - Reading `nums[i]` without asking whether `i` is inside the list.
+- Copying a part of the list, as in `nums[:middle]`. That makes it O(n).

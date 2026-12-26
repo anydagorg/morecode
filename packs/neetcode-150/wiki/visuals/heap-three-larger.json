@@ -1,0 +1,7 @@
+{
+  "caption": "Is `2` one of the three largest? The marked numbers are larger than `2`.",
+  "columns": [
+    {"title": "Up to two are larger: it stays", "pictures": [{"kind": "array", "cells": ["5", "2", "·", "·", "·", "·", "·"], "marks": {"0": "open", "1": "done"}}, {"kind": "array", "cells": ["5", "2", "8", "·", "·", "·", "·"], "marks": {"0": "open", "1": "done", "2": "open"}}], "note": "`2` is still one of the three largest."},
+    {"title": "Three are larger: it leaves", "pictures": [{"kind": "array", "cells": ["5", "2", "8", "4", "·", "·", "·"], "marks": {"0": "open", "1": "bad", "2": "open", "3": "open"}}, {"kind": "array", "cells": ["5", "2", "8", "4", "9", "1", "6"], "marks": {"0": "open", "1": "bad", "2": "open", "3": "open", "4": "open", "6": "open"}}], "note": "Later numbers can't change that."}
+  ]
+}

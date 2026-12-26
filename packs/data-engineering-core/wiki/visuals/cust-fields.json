@@ -1,0 +1,7 @@
+{
+  "caption": "Assumed: 70,000 purchases a day by known customers, and 5 in 100 customers move in a year.",
+  "columns": [
+    {"title": "A rule for each field", "pictures": [{"kind": "records", "cols": ["field", "from", "old value"], "rows": [["name", "web shop", "overwritten"], ["address", "newest", "a version"], ["90 days", "purchases", "monthly"], ["newsletter", "consents", "all kept"]], "focus": 2}]},
+    {"title": "Rows in a year", "pictures": [{"kind": "bars", "bars": [{"name": "“90 days”, a version each time", "value": 51100000, "text": "51.1 million", "icon": "table", "mark": "bad"}, {"name": "“90 days”, once a month", "value": 34800000, "text": "34.8 million", "icon": "table"}, {"name": "Address, a version each time", "value": 145000, "text": "145,000", "icon": "table", "mark": "done"}]}]}
+  ]
+}

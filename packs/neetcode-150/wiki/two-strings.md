@@ -16,8 +16,19 @@ other. Only the last letter of each is new. What comes before them is a cell you
 
 ![The fewest edits that turn lane into plan](visuals/edit-distance.json)
 
-For the two last letters there are only three things to do: use both up (the diagonal), or leave one
-of them out (above, or on the left). No other case exists, so the best of the three is right.
+## Why three cells are enough
+
+![The last letters used up together, or one of them left out](visuals/dp2-last-letters.json)
+
+Use both letters up (the diagonal), or leave one of them out (above, or on the left). No other case
+exists, so the best of the three is right. A cell takes a fixed time: **O(n × m) time**.
+
+> **More detail.**
+>
+> The third case, on the left, adds the `n`: 3 + 1 = 4 edits.
+>
+> Each row reads only the one above, so O(m) space is enough. To tell **which** letters were used you
+> need the whole table: walk back from the corner, as at the end of the animation.
 
 ## The example in code
 
@@ -50,13 +61,20 @@ fewest_edits("lane", "plan")  # 2: add a p, remove the e
 
 ## Use it when
 
-- Two texts or lists are compared, matched or mixed, and the **order** of the letters counts.
+- Two texts or lists are compared, matched or mixed.
+- The **order** of the letters counts.
 - Letters may be skipped, added or changed.
 
-For the longest part that is in one piece, a cell only looks at the diagonal, and is 0 when the
-letters differ. If order does not count, compare [letter counts](wiki:counting-and-grouping).
+> **More detail.**
+>
+> For the longest part that is in one piece, a cell only looks at the diagonal, and is 0 when the
+> letters differ.
+>
+> If order does not count, compare [letter counts](wiki:counting-and-grouping).
 
 ## Template
+
+Two more questions for the same table, each with one row kept:
 
 ```python
 def longest_common(a: str, b: str) -> int:
@@ -83,23 +101,19 @@ def ways_to_pick(text: str, word: str) -> int:
     return ways[-1]
 ```
 
-The same table answers more questions:
-
-- **Is `c` a mix of `a` and `b`?** After `i` and `j` letters you are at place `i + j` of `c`, so two
-  numbers still say it all.
-- **Does a pattern with `x*` match?** The star has two choices: match nothing, so step over both
-  signs of the pattern, or match one letter and stay at the star.
-
-## Cost
-
-**O(n × m) time.** Each row reads only the one above, so O(m) space is enough. To tell **which**
-letters were used you need the whole table: walk back from the corner, as at the end of the
-animation.
+> **More detail.**
+>
+> The same table answers more questions.
+>
+> **Is `c` a mix of `a` and `b`?** After `i` and `j` letters you are at place `i + j` of `c`, so two
+> numbers still say it all.
+>
+> **Does a pattern with `x*` match?** The star has two choices: match nothing, so step over both signs
+> of the pattern, or match one letter and stay at the star.
 
 ## Common mistakes
 
-- Mixing up letters and cells. Cell `i` is about the first `i` letters, so the last of them is
-  `a[i - 1]`.
+![Four letters compared in place, and the same letters moved by one](visuals/dp2-place-by-place.json)
+
+- Mixing up letters and cells. The last of the first `i` letters is `a[i - 1]`.
 - Leaving the first row and column at 0 when they should count up, as they do for edits.
-- Comparing the texts place by place. One added letter moves all the others: in the animation that
-  gives 4 edits instead of 2.

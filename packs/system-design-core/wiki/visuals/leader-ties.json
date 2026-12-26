@@ -1,0 +1,8 @@
+{
+  "caption": "Kofi reached 12,500 points at 20:14 and Zoe at 20:31. Who is ahead?",
+  "columns": [
+    {"title": "By name", "pictures": [{"kind": "records", "cols": ["#", "Player", "Points"], "rows": [["1.", "Zoe", "12,500"], ["2.", "Kofi", "12,500"]]}], "note": "What Redis does with equal scores. Read from the top, Z comes before K."},
+    {"title": "The same place", "pictures": [{"kind": "records", "cols": ["#", "Player", "Points"], "rows": [["1.", "Kofi", "12,500"], ["1.", "Zoe", "12,500"]]}], "note": "Count the players with more points, and add one. Easy to explain."},
+    {"title": "First to get there", "pictures": [{"kind": "records", "cols": ["#", "Player", "Time"], "rows": [["1.", "Kofi", "20:14"], ["2.", "Zoe", "20:31"]], "marks": {"0": "now"}}], "note": "Kofi got there 17 minutes before Zoe. This is our choice."}
+  ]
+}

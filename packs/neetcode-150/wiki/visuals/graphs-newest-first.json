@@ -1,0 +1,7 @@
+{
+  "caption": "How many steps from `a` to `e`? The coloured way is the one that was found first.",
+  "columns": [
+    {"title": "pop takes the newest", "pictures": [{"kind": "graph", "nodes": [{"id": "a", "text": "a", "x": 0, "y": 1}, {"id": "b", "text": "b", "x": 1, "y": 0}, {"id": "c", "text": "c", "x": 1, "y": 2}, {"id": "d", "text": "d", "x": 2, "y": 2}, {"id": "e", "text": "e", "x": 2, "y": 0}], "edges": [{"from": "a", "to": "b"}, {"from": "a", "to": "c"}, {"from": "c", "to": "d"}, {"from": "d", "to": "e"}, {"from": "b", "to": "e"}], "marks": {"a": "bad", "a-c": "bad", "c": "bad", "c-d": "bad", "d": "bad", "d-e": "bad", "e": "bad"}, "labels": {"a": "0", "b": "1", "c": "1", "d": "2", "e": "3"}}], "note": "After `a` comes `c`, then `d`. `e` gets 3."},
+    {"title": "popleft takes the oldest", "pictures": [{"kind": "graph", "nodes": [{"id": "a", "text": "a", "x": 0, "y": 1}, {"id": "b", "text": "b", "x": 1, "y": 0}, {"id": "c", "text": "c", "x": 1, "y": 2}, {"id": "d", "text": "d", "x": 2, "y": 2}, {"id": "e", "text": "e", "x": 2, "y": 0}], "edges": [{"from": "a", "to": "b"}, {"from": "a", "to": "c"}, {"from": "c", "to": "d"}, {"from": "d", "to": "e"}, {"from": "b", "to": "e"}], "marks": {"a": "done", "a-b": "done", "b": "done", "b-e": "done", "e": "done"}, "labels": {"a": "0", "b": "1", "c": "1", "e": "2", "d": "2"}}], "note": "After `a` comes `b`. `e` gets 2."}
+  ]
+}

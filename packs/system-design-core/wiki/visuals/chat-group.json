@@ -1,0 +1,7 @@
+{
+  "caption": "\"Platform 7\" is message 204 of the Ski trip group, which has six people.",
+  "columns": [
+    {"title": "The text, once", "pictures": [{"kind": "records", "cols": ["number", "from", "text"], "rows": [["202", "Priya", "I'm here"], ["203", "Yuki", "Two minutes"], ["204", "Farah", "Platform 7"]], "marks": {"2": "now"}}], "note": "The chat keeps its messages in order. Opening it reads the last few."},
+    {"title": "A line for each member", "pictures": [{"kind": "records", "cols": ["inbox of", "line", "message"], "rows": [["Farah", "1,872", "Ski trip 204"], ["Jonas", "320", "Ski trip 204"], ["Milo", "96", "Ski trip 204"], ["Priya", "2,415", "Ski trip 204"], ["Sven", "741", "Ski trip 204"], ["Yuki", "58", "Ski trip 204"]], "focus": 0}], "note": "A line is small: which chat, and which number."}
+  ]
+}

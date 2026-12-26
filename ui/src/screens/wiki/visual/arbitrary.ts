@@ -12,6 +12,7 @@ const cell = fc.oneof(fc.constant(""), character);
 const caption = fc.oneof(
   word(240).map((text) => text.replaceAll("`", "")),
   word(20).map((text) => `Take \`${text.replaceAll("`", "")}\` out`),
+  word(20).map((text) => `It is **${text.replaceAll("`", "")}** now`),
 );
 const marksOf = (keys: string[]) =>
   fc.dictionary(fc.constantFrom(...keys), mark, { maxKeys: keys.length });
@@ -114,7 +115,190 @@ const graphs = fc
       });
   });
 
-const pictures = fc.oneof(arrays, rows, tables, graphs) as fc.Arbitrary<fc.Arbitrary<Picture>>;
+/** Anywhere: whether two things are drawn on top of each other is for the pack's check to say. */
+const spot = fc.record({ x: fc.nat({ max: 680 }), y: fc.nat({ max: 260 }) });
+const icon = fc.constantFrom(
+  ...["server", "database", "cache", "browser", "phone", "balancer", "queue", "person"],
+  ...["file", "table", "clock", "shield", "cdn", "key", "block", "none"],
+);
+const sceneTag = fc.record({ text: word(16), mark: fc.option(mark) });
+const byKey = <T>(keys: string[], one: fc.Arbitrary<T>) =>
+  fc.dictionary(fc.constantFrom(...keys), one, { maxKeys: keys.length });
+const all = <T>(keys: string[], one: fc.Arbitrary<T>) =>
+  fc.record(Object.fromEntries(keys.map((key) => [key, one])));
+
+/** The parts, the wires and both layouts stay from step to step. */
+const scenes = fc
+  .record({ parts: fc.array(icon, { minLength: 1, maxLength: 6 }), wires: fc.nat({ max: 5 }) })
+  .chain((shape) => {
+    const parts = shape.parts.map((_, i) => `p${i}`);
+    const wires = Array.from({ length: shape.wires }, (_, i) => `w${i}`);
+    const layout = fc.record({
+      width: fc.integer({ min: 160, max: 680 }),
+      height: fc.integer({ min: 40, max: 480 }),
+      places: fc
+        .tuple(
+          ...shape.parts.map((one) =>
+            fc.record({
+              x: fc.nat({ max: 680 }),
+              y: fc.nat({ max: 260 }),
+              scale: fc.constantFrom(0.5, 1),
+              size: one === "block" ? spot : fc.constant(null),
+              beside: fc.boolean(),
+              badge: spot,
+              value: spot,
+            }),
+          ),
+        )
+        .map((places) => Object.fromEntries(places.map((place, i) => [`p${i}`, place]))),
+      routes: all(
+        wires,
+        fc.record({ points: fc.array(spot, { minLength: 2, maxLength: 5 }), label: spot }),
+      ),
+    });
+    return fc
+      .record({
+        wide: layout,
+        narrow: fc.option(layout),
+        parts: fc.tuple(
+          ...shape.parts.map((one, i) =>
+            fc.record({
+              id: fc.constant(`p${i}`),
+              icon: fc.constant(one),
+              name: fc.option(word(24)),
+              note: fc.option(word(24)),
+              number: fc.option(fc.nat({ max: 9 })),
+              caches: fc.boolean(),
+              big: fc.boolean(),
+            }),
+          ),
+        ),
+        wires: fc.tuple(
+          ...wires.map((id) =>
+            fc.record({
+              id: fc.constant(id),
+              label: fc.option(word(24)),
+              number: fc.option(fc.nat({ max: 9 })),
+              width: fc.option(fc.integer({ min: 1, max: 40 })),
+              plain: fc.boolean(),
+            }),
+          ),
+        ),
+      })
+      .map((fixed) =>
+        fc.record({
+          kind: fc.constant("scene"),
+          ...Object.fromEntries(Object.entries(fixed).map(([key, one]) => [key, fc.constant(one)])),
+          marks: marksOf([...parts, ...wires]),
+          filled: byKey(parts, fc.nat({ max: 3 })),
+          badges: byKey(parts, sceneTag),
+          values: byKey(parts, sceneTag),
+          back: fc.subarray(wires),
+          hidden: fc.constant([]),
+          moves: fc.array(
+            fc.record({
+              along: fc.array(
+                fc.record({
+                  wire: wires.length ? fc.constantFrom(...wires) : fc.constant(""),
+                  back: fc.boolean(),
+                }),
+                { minLength: 1, maxLength: 3 },
+              ),
+              tag: fc.option(word(16)),
+              round: fc.boolean(),
+              ms: fc.option(fc.integer({ min: 300, max: 4000 })),
+            }),
+            { maxLength: wires.length ? 3 : 0 },
+          ),
+        }),
+      );
+  });
+
+const bars = fc.uniqueArray(word(24), { minLength: 1, maxLength: 6 }).map((names) =>
+  fc.record({
+    kind: fc.constant("bars"),
+    bars: fc.tuple(
+      ...names.map((name) =>
+        fc.record({
+          name: fc.constant(name),
+          icon: fc.option(icon),
+          value: fc.nat({ max: 1000 }),
+          text: word(16),
+          mark: fc.option(mark),
+        }),
+      ),
+    ),
+  }),
+);
+
+const records = fc
+  .record({
+    cols: fc.uniqueArray(word(6), { minLength: 2, maxLength: 5 }),
+    rows: fc.integer({ min: 1, max: 8 }),
+  })
+  .map(({ cols, rows }) =>
+    fc.record({
+      kind: fc.constant("records"),
+      cols: fc.constant(cols),
+      rows: exactly(exactly(cell, cols.length), rows),
+      focus: fc.option(fc.nat({ max: cols.length - 1 })),
+      marks: marksOf(indices(rows)),
+      notes: byKey(indices(rows), word(16)),
+    }),
+  );
+
+const rings = fc.integer({ min: 1, max: 12 }).map((count) => {
+  const at = fc.nat({ max: 99 });
+  const id = fc.constantFrom(...indices(count));
+  return fc.record({
+    kind: fc.constant("ring"),
+    size: fc.constant(100),
+    nodes: fc.constant(
+      indices(count).map((n) => ({ id: n, name: n, at: Math.floor((Number(n) * 100) / count) })),
+    ),
+    keys: fc.array(fc.record({ at, to: fc.option(at) }), { maxLength: 4 }),
+    arcs: fc.array(fc.record({ from: at, to: at, mark }), { maxLength: 8 }),
+    marks: marksOf(indices(count)),
+    gone: fc.uniqueArray(id),
+    hidden: fc.uniqueArray(id),
+    title: fc.option(word(12)),
+    note: fc.option(word(20)),
+  });
+});
+
+/** Each line ends at the right, or at the top far enough from the others. */
+const curves = fc.uniqueArray(word(12), { minLength: 1, maxLength: 6 }).map((names) =>
+  fc.record({
+    kind: fc.constant("curves"),
+    across: fc.record({ name: word(12), most: fc.constant(names.length) }),
+    up: fc.record({ name: word(12), most: fc.constant(100) }),
+    lines: fc.tuple(
+      ...names.map((name, i) =>
+        fc.record({
+          name: fc.constant(name),
+          points: fc
+            .tuple(fc.nat({ max: 100 }), fc.nat({ max: 100 }), fc.boolean())
+            .map(([from, to, leaves]) => [
+              { x: 0, y: from },
+              leaves ? { x: i + 1, y: 100 } : { x: names.length, y: to },
+            ]),
+          mark: fc.option(mark),
+        }),
+      ),
+    ),
+  }),
+);
+
+const system = fc.oneof(scenes, bars, records, rings, curves) as unknown as fc.Arbitrary<
+  fc.Arbitrary<Picture>
+>;
+const pictures = fc.oneof(
+  arrays,
+  rows,
+  tables,
+  graphs,
+  system as unknown as typeof graphs,
+) as fc.Arbitrary<fc.Arbitrary<Picture>>;
 export const picture = pictures.chain((one) => one);
 
 const playerOf = (shapes: typeof pictures): fc.Arbitrary<Schemas["VisualPlayer"]> =>
@@ -133,6 +317,22 @@ const playerOf = (shapes: typeof pictures): fc.Arbitrary<Schemas["VisualPlayer"]
     }),
   );
 
+/** An animation without code. */
+export const plainPlayer: fc.Arbitrary<Schemas["VisualPlayer"]> = system.chain((one) =>
+  fc.record({
+    code: fc.constant(null),
+    steps: fc.array(
+      fc.record({
+        say: caption,
+        lines: fc.constant([]),
+        facts: fc.constant([]),
+        picture: one,
+      }),
+      { minLength: 2, maxLength: 8 },
+    ),
+  }),
+);
+
 export const player = playerOf(pictures);
 export const graphPlayer = playerOf(graphs as unknown as typeof pictures);
 
@@ -142,6 +342,7 @@ export const still: fc.Arbitrary<Schemas["VisualStill"]> = fc.record({
     fc.record({
       title: fc.option(word(48)),
       pictures: fc.array(picture, { minLength: 1, maxLength: 4 }),
+      note: fc.option(word(120)),
     }),
     { minLength: 1, maxLength: 3 },
   ),

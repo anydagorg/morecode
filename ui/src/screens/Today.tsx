@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from "react";
-import { SYSTEM_DESIGN } from "../addresses";
+import { hasProblems } from "../addresses";
 import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { blindSettled, onBlindChange } from "../blind";
@@ -9,10 +9,11 @@ import { useSubjects } from "../shell/subjects";
 import { useLoad } from "../shell/useLoad";
 import { readPath } from "./learn/path";
 import { StartReview } from "./review/StartReview";
+import { ActivityMap } from "./today/ActivityMap";
 import { DueForReview } from "./today/DueTable";
+import { YEAR } from "./today/model";
 import { Numbers } from "./today/Numbers";
 import { PickUp } from "./today/PickUp";
-import { ThisWeek } from "./today/ThisWeek";
 import { todayHeading } from "./today/words";
 import "./today/today.css";
 
@@ -33,8 +34,8 @@ function Waiting({
 
 /**
  * `#/today`, where the app opens (docs/design/mvp.md, "Today"): the date, Today and Start review;
- * one line of numbers; what is due, in a group per subject; where the learning path stands (or
- * Start here, on a first start); and this week. How many are due is in the line of numbers and on
+ * one line of numbers; the last year's activity; what is due, in a group per subject; and where the
+ * learning path stands (or Start here, on a first start). How many are due is in the line of numbers and on
  * the button, and nowhere else (C12). The one primary button is Start review while something is due,
  * else Pick up's. The reviews, the path, the activity and the totals load apart, so one failing still
  * shows the rest; all are read each time the screen opens, and the reviews again when the topics are
@@ -54,25 +55,35 @@ export function Today() {
     async (signal: AbortSignal) => unwrap(await api.client.GET("/api/path", { signal })),
     [api],
   );
-  // Monday to today is at most seven days.
   const loadActivity = useCallback(
     async (signal: AbortSignal) =>
-      unwrap(await api.client.GET("/api/activity", { params: { query: { weeks: 1 } }, signal })),
+      unwrap(await api.client.GET("/api/activity", { params: { query: { weeks: YEAR } }, signal })),
     [api],
   );
   const loadTotals = useCallback(
     async (signal: AbortSignal) => unwrap(await api.client.GET("/api/today", { signal })),
     [api],
   );
-  // System design's path, for its Pick up card (S13), once a pack of it is installed.
-  const design = useSubjects().some((subject) => subject.id === SYSTEM_DESIGN);
-  const loadDesign = useCallback(
-    async (signal: AbortSignal) => (design ? readPath(api, signal, SYSTEM_DESIGN) : null),
-    [api, design],
+  // The paths of the subjects with no problems, for their Pick up cards (S13), once a pack teaches
+  // one. One that cannot be read leaves its own card out.
+  const subjects = useSubjects();
+  const loadOthers = useCallback(
+    async (signal: AbortSignal) => {
+      const read = subjects
+        .filter((subject) => !hasProblems(subject.id))
+        .map(({ id, name }) =>
+          readPath(api, signal, id).then(
+            (path) => [{ subject: id, name, path }],
+            () => [],
+          ),
+        );
+      return (await Promise.all(read)).flat();
+    },
+    [api, subjects],
   );
   const reviews = useLoad(loadReviews);
   const path = useLoad(loadPath);
-  const designPath = useLoad(loadDesign);
+  const others = useLoad(loadOthers);
   const activity = useLoad(loadActivity);
   const totals = useLoad(loadTotals);
   // The quick settings can hide the topics over this screen: the Topic pills follow at once.
@@ -126,6 +137,12 @@ export function Today() {
           )}
         </div>
 
+        {activity.status === "ready" ? (
+          <ActivityMap days={activity.data.days} streak={activity.data.streak} />
+        ) : (
+          <Waiting what="your activity" load={activity} />
+        )}
+
         {reviews.status === "ready" ? (
           <DueForReview due={due} />
         ) : (
@@ -135,17 +152,11 @@ export function Today() {
         {path.status === "ready" ? (
           <PickUp
             path={path.data}
-            design={designPath.status === "ready" ? designPath.data : null}
+            others={others.status === "ready" ? others.data : undefined}
             primary={due.length === 0}
           />
         ) : (
           <Waiting what="your path" load={path} />
-        )}
-
-        {activity.status === "ready" ? (
-          <ThisWeek days={activity.data.days} streak={activity.data.streak} />
-        ) : (
-          <Waiting what="this week" load={activity} />
         )}
       </div>
     </div>

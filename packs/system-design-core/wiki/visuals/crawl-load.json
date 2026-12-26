@@ -1,0 +1,6 @@
+{
+  "caption": "6B pages in 14 days, with about 50 links on each. Most links are known already.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "Pages to fetch", "value": 5000, "text": "5,000 a second", "icon": "browser"}, {"name": "Links to check", "value": 250000, "text": "250,000 a second", "icon": "queue", "mark": "now"}]}]}
+  ]
+}

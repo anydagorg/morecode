@@ -73,7 +73,7 @@ def allowed(low, high):
         return f"< {high}"
     if high == inf:
         return f"> {low}"
-    return f"{low} to {high}"
+    return f"{low}–{high}"
 
 
 def draw():

@@ -1,0 +1,57 @@
+title = "Design inventory snapshots"
+topic = "Case studies"
+
+[[questions]]
+question = "Two shops hold these umbrellas on three evenings: 9, 5 and 4 in the first, and 21, 15 and 18 in the second. What was the average stock of both shops together?"
+choices = [
+  { text = "12" },
+  { text = "24", right = true },
+  { text = "36" },
+  { text = "72" },
+]
+why = "Add up each evening first: 30, 20 and 22. Their average is 72 / 3 = 24. A plain average over the six rows gives 12, which is one shop on one evening."
+part = "design-inventory-snapshots#stock-cant-be-added-up-over-days"
+
+[[questions]]
+question = "A manager asks why a shop lost 30 notebooks between two evenings. Where do you look?"
+choices = [
+  { text = "In the movements between the two evenings", right = true },
+  { text = "In the snapshots of the two evenings" },
+  { text = "In the ranges, for the evening on which the number changed" },
+  { text = "In the stock system's table of what is there now" },
+]
+why = "Snapshots and ranges show that the number fell, and when. Only the movements say what it was: a sale, a transfer or a count, each with its number."
+part = "design-inventory-snapshots#movements-snapshots-or-both"
+
+[[questions]]
+question = "A snapshot covers 50 places and 2,000 products, with a row for each pair. Tonight it has 98,000 rows. What is the most likely reason?"
+choices = [
+  { text = "2,000 products had no stock left anywhere" },
+  { text = "2,000 products didn't move that day" },
+  { text = "One place was not loaded", right = true },
+  { text = "50 products were counted twice" },
+]
+why = "It should have 50 × 2,000 = 100,000 rows. The 2,000 that are missing are exactly one place. Products that didn't move, or have run out, keep their row."
+part = "design-inventory-snapshots#quality-and-operations"
+
+[[questions]]
+question = "On Friday a movement arrives that happened on Tuesday: 5 lamps were sold. The evenings up to Thursday are built. Which of them have to be built again?"
+choices = [
+  { text = "None of them. The movement is booked on Friday" },
+  { text = "Tuesday only" },
+  { text = "Thursday only, as it is the last one" },
+  { text = "Tuesday, Wednesday and Thursday", right = true },
+]
+why = "The lamps left on Tuesday, so Tuesday evening had 5 fewer. Each later evening was made from the one before it, so Wednesday and Thursday are 5 too high as well."
+part = "design-inventory-snapshots#who-is-right-when-they-disagree"
+
+[[questions]]
+question = "A snapshot has 1,000,000 rows each evening, and 50,000 of them differ from the evening before. About how many rows do 100 evenings take if you write a row only when a number changes?"
+choices = [
+  { text = "50,000" },
+  { text = "6 million", right = true },
+  { text = "95 million" },
+  { text = "100 million" },
+]
+why = "One million rows to begin with, and 50,000 for each of the 99 evenings after the first: about 6 million. A row for every evening would make 100 million."
+part = "design-inventory-snapshots#billions-of-rows-that-hardly-change"

@@ -16,8 +16,12 @@ def widest(a, b):
 
 n = len(heights)
 assert area == max(widest(a, b) for a in range(n) for b in range(a + 1, n + 1))
+assert (heights[i], width, area) == (4, 4, 16)
 still(
-    f"Bars of these heights. A rectangle as tall as the bar of {heights[i]}, in green, reaches until the first lower bar on "
-    f"each side, in red. Here {width} bars fit, in the frame, so its area is {heights[i]} × {width} = {area}.",
-    column(array(heights, (before + 1, after - 1), done=i, bad=[before, after])),
+    f"A rectangle as tall as the bar of `{heights[i]}` reaches until the first lower bar on each side.",
+    column(
+        array(heights, (before + 1, after - 1), done=i, bad=[before, after]),
+        title="Bars of these heights",
+        note=f"{width} bars wide and {heights[i]} tall: {heights[i]} × {width} = {area}.",
+    ),
 )

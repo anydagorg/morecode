@@ -15,9 +15,12 @@ and move past it.
 
 ![Finding two numbers that add up to 10 in a sorted list, from both ends](visuals/both-ends.json)
 
-The right one to move is the one that is **finished**. When the sum is too large, `right` was tried
-with the smallest number left, the best it could hope for. Nothing can save it, so it goes. `left`
-may still find a partner, so it has to stay.
+## Why one sum is enough
+
+![The largest number with the smallest one, beside its sums with all the others](visuals/pointers-one-sum.json)
+
+`11` is **finished**, so `right` moves. `1` may still find a partner, so `left` stays. Every step
+moves one pointer and they never turn back: **O(n) time, O(1) space**.
 
 ## The example in code
 
@@ -43,14 +46,17 @@ pair_with_sum([1, 3, 4, 6, 8, 11], 10)  # (2, 3): 4 + 6
 
 - The list is sorted, and you look for a pair with a given sum, or one close to it.
 - You want the best two places, and the weaker of the two decides, as with two walls.
-- The two ends belong together, as in a palindrome. Compare them, and stop at the first difference.
+- The two ends belong together, as in a palindrome. Stop at the first difference.
 
-In a list that is not sorted, [look up](wiki:look-up-what-you-need) the partner. For three numbers,
-[fix one, move two](wiki:fix-one-move-two).
+> **More detail.**
+>
+> In a list that is not sorted, [look up](wiki:look-up-what-you-need) the partner. For three numbers,
+> [fix one, move two](wiki:fix-one-move-two).
 
 ## Template
 
-The same question, "which one is finished?", with walls:
+The same question, "which one is finished?", with walls. The **lower** wall is: it sets the height,
+and any other partner it has left is nearer.
 
 ```python
 def most_water(walls: list[int]) -> int:
@@ -82,19 +88,18 @@ def trapped(walls: list[int]) -> int:
     return water
 ```
 
-In `most_water`, the lower wall sets the height. Any other partner it has left is nearer, so the
-water gets narrower and never higher. That wall has done its best.
-
-In `trapped`, the water above a place reaches the lower of the highest walls on its two sides. If
-`high_left` is the lower one, it decides, whatever is still unseen in the middle.
-
-## Cost
-
-**O(n) time, O(1) space.** Every step moves one pointer, and they never turn back.
+> **More detail.**
+>
+> In `most_water`, a nearer partner makes the water narrower and never higher. So the lower wall has
+> done its best.
+>
+> In `trapped`, the water above a place reaches the lower of the highest walls on its two sides. If
+> `high_left` is the lower one, it decides, whatever is still unseen in the middle.
 
 ## Common mistakes
 
-- `left <= right` when you need two different items. An item would be its own partner.
+![One number left, added to itself or left alone](visuals/pointers-own-partner.json)
+
 - Moving the higher wall, or both. The lower one keeps the water low, so nothing can get better.
 - Comparing letters in a palindrome before skipping spaces and commas, or `A` with `a`.
 - Sorting first when the answer is a pair of old places.

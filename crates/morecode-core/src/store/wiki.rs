@@ -6,7 +6,7 @@ use rusqlite::{Row, named_params, params};
 
 use super::Store;
 use super::error::Result;
-use super::index::topics_from_column;
+use super::index::{subject_from_column, topics_from_column};
 use super::search::{fold, text_parameters};
 
 /// A wiki page as the index lists it.
@@ -46,7 +46,7 @@ fn summary_from_row(row: &Row<'_>) -> rusqlite::Result<WikiSummary> {
         slug: row.get(0)?,
         pack: row.get(1)?,
         // The index is rebuilt from the packs, which name only subjects this build knows.
-        subject: Subject::parse(&row.get::<_, String>(2)?).unwrap_or_default(),
+        subject: subject_from_column(row, 2)?,
         title: row.get(3)?,
         topics: topics_from_column(row, 4)?,
         overview: row.get(5)?,

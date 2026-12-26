@@ -77,9 +77,9 @@ def spreads(cell, new, stack):
     say = f"Take the square in row {cell[0]}, column {cell[1]}, and count it."
     if len(new) > 1:
         assert len(new) == 2
-        return f"{say} Two land squares beside it are new. Both wait, in blue."
+        return f"{say} Two land squares beside it are new. Both wait, marked."
     if new:
-        return f"{say} One land square beside it is new, so it waits, in blue."
+        return f"{say} One land square beside it is new, so it waits, marked."
     if stack:
         return f"{say} Nothing new beside it, but another square still waits."
     return f"{say} Nothing new beside it."

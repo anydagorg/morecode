@@ -1,0 +1,181 @@
+# Foundations deck: 5 cards for each lesson, in the order of the lessons.
+
+[[cards]]
+id = "data-role-engineer"
+part = "data-engineer-role"
+question = "What does a data engineer build?"
+answer = "What carries data from where it is made to where it is read: pipelines that copy it, and tables ready for questions. The data engineer also keeps them running, right and on time."
+
+[[cards]]
+id = "data-role-stages"
+part = "data-engineer-role"
+question = "Name the five stages data goes through, from where it is made to where it is used."
+answer = "Sources, where it is made. Ingestion, bringing a copy in. Storage, keeping it. Transformation, cleaning and joining it. Serving, handing the result to dashboards, people and programs."
+
+[[cards]]
+id = "data-role-prepared"
+part = "data-engineer-role"
+question = "A shop knows when each order was due, and its courier knows when each parcel arrived. Why build one table that joins them?"
+answer = "Neither source can say which orders were late. A pipeline joins them once into a table with one row for each order, so that everyone asks a simple question and gets the same answer."
+
+[[cards]]
+id = "data-role-titles"
+part = "data-engineer-role"
+question = "Data engineer, analytics engineer, analyst, data scientist: what does each mainly hand over?"
+answer = "Data engineer: pipelines and tables that run on time. Analytics engineer: clean, tested tables with one meaning for each number. Analyst: answers and dashboards. Data scientist: models that predict, and experiments. In small teams one person may do several."
+
+[[cards]]
+id = "data-role-good"
+part = "data-engineer-role"
+question = "Which four things make a pipeline good?"
+answer = "It is right (it says what the source says), on time (ready before it is needed), repeatable (running it again leaves the same result) and affordable (it costs less than the answers are worth)."
+
+[[cards]]
+id = "data-oltp-olap"
+part = "transactions-vs-analytics"
+question = "What is the difference between transaction processing (OLTP) and analytics (OLAP)?"
+answer = "OLTP fetches and changes a few rows at a time, by key, for the people using an app. OLAP reads very many rows, often a few columns of them, to add up and compare, for people deciding something."
+
+[[cards]]
+id = "data-oltp-report"
+part = "transactions-vs-analytics"
+question = "Why can a big report slow down a shop's checkout when both run on one database?"
+answer = "They share one disk, processor and memory. A report that needs every row takes much of them for a while, and checkouts wait. Locks are not the reason: in PostgreSQL, reading does not block writing."
+
+[[cards]]
+id = "data-oltp-history"
+part = "transactions-vs-analytics"
+question = "An app replaces a customer's address when they move. How can a warehouse still say where they lived last year?"
+answer = "Only if a pipeline copied the old value before it was replaced and the warehouse keeps each version. A warehouse can't bring back what nobody copied."
+
+[[cards]]
+id = "data-oltp-replica"
+part = "transactions-vs-analytics"
+question = "When is a read copy of the app's database enough for reports, and when is it not?"
+answer = "Enough when a few reports use the app's own tables and may be a moment old. Not enough when they need data from other systems or old values, or when sums stay too slow, as the copy stores rows the same way."
+
+[[cards]]
+id = "data-oltp-two-stores"
+part = "transactions-vs-analytics"
+question = "Why does the same sum over 100 million sales run much faster in a warehouse than in the app's database?"
+answer = "A column-store warehouse reads only the columns that the question names, and many warehouses split the work over several machines. The app's database keeps whole rows, so it reads them all."
+
+[[cards]]
+id = "data-column-layout"
+part = "row-vs-column-storage"
+question = "How do a row store and a column store put the same table on disk?"
+answer = "A row store writes all the values of one row side by side, then the next row. A column store writes all the values of one column side by side, then the next column. Every column keeps the same order of rows, so the third value of each column belongs to the third row."
+
+[[cards]]
+id = "data-column-bytes"
+part = "row-vs-column-storage"
+question = "A table of 20 columns, all about the same size, takes 16 GB. A query uses 3 of them on every row. How much does a row store read, and how much a column store?"
+answer = "The row store reads all 16 GB, as it can't load one value without the rest of its row. The column store reads 3 of 20 columns, about 2.4 GB, and less once they are compressed."
+
+[[cards]]
+id = "data-column-runs"
+part = "row-vs-column-storage"
+question = "What is run-length encoding, and why does sorting the table help it?"
+answer = "It stores a value once with how many times it repeats in a row: `DE × 5`. Sorting puts equal values side by side, so there are fewer and longer runs. The first columns of the sort order gain the most."
+
+[[cards]]
+id = "data-column-writes"
+part = "row-vs-column-storage"
+question = "Why do you load a column store in batches and not one row at a time?"
+answer = "One new row touches every column, and the columns are sorted and compressed. A batch does that work once for many rows: a few large writes in place of very many small ones. The price is that new data shows up later."
+
+[[cards]]
+id = "data-column-choice"
+part = "row-vs-column-storage"
+question = "Which work belongs in a row store, and which in a column store?"
+answer = "A row store suits work on a few whole rows, with changes all day: a checkout, a profile, one order. A column store suits questions that read a few columns of very many rows: reports, dashboards, trends. Many companies run both and copy from the first to the second."
+
+[[cards]]
+id = "data-format-four"
+part = "file-formats"
+question = "CSV, JSON, Avro, Parquet: which are text, which are binary, and how does each lay out the data?"
+answer = "CSV and JSON are text. CSV has a line for each row. JSON names the fields in every record and can nest them. Avro and Parquet are binary, and their files carry the schema: Avro writes row after row, Parquet column by column."
+
+[[cards]]
+id = "data-format-csv"
+part = "file-formats"
+question = "A product named `ink, blue` turns up as two values when a CSV file is read. Why, and what fixes it?"
+answer = "The reader split the line at every comma. The writer must put quotes around the value, and the reader must be a CSV reader that knows quotes. Checking each row against a schema also stops a line with the wrong number of values, or a word where a number belongs."
+
+[[cards]]
+id = "data-format-parquet"
+part = "file-formats"
+question = "What is in a Parquet file, and what does its footer hold?"
+answer = "Row groups, each a slice of the rows, stored as one chunk per column, cut into pages. The footer at the end holds the schema, where each chunk lies, and often each chunk's lowest and highest value."
+
+[[cards]]
+id = "data-format-skip"
+part = "file-formats"
+question = "When can a query skip a row group of a Parquet file, and what makes that happen often?"
+answer = "When the group's lowest and highest value show that no row in it can match the filter. It happens often when the file is sorted by the column in the filter, so that each group covers its own range."
+
+[[cards]]
+id = "data-format-compat"
+part = "file-formats"
+question = "What do backward and forward compatible mean for a schema change?"
+answer = "Backward: a reader with the new schema can read data written with the old one. Forward: a reader with the old schema can read data written with the new one. Full compatibility is both."
+
+[[cards]]
+id = "data-lake-three"
+part = "warehouse-lake-lakehouse"
+question = "Data warehouse, data lake, lakehouse: what does each hold?"
+answer = "A warehouse is a database for analytics, holding tables. A lake is cheap storage for files of any kind. A lakehouse is a lake's files with a table format, whose log makes them behave as tables."
+
+[[cards]]
+id = "data-lake-schema"
+part = "warehouse-lake-lakehouse"
+question = "Schema on write or schema on read: what happens to a bad row in each?"
+answer = "On write, the data is checked as it is stored, so the bad row is refused or set aside then. On read, it is stored as it is, and every reader that meets it later has to deal with it."
+
+[[cards]]
+id = "data-lake-commit"
+part = "warehouse-lake-lakehouse"
+question = "Why can a reader of a plain folder in a lake see a half-written result, and how does a table format stop that?"
+answer = "Each file appears by itself, so a reader may find only some of a job's files. In a table format a file counts once the log lists it, and a job adds all its files in one commit."
+
+[[cards]]
+id = "data-lake-travel"
+part = "warehouse-lake-lakehouse"
+question = "What makes time travel possible in a table format, and what ends it?"
+answer = "A change writes new files and leaves the old ones in place, and the log says which files each version had. It ends for a version once a clean-up has deleted files it needs, or its log history is gone."
+
+[[cards]]
+id = "data-lake-layers"
+part = "warehouse-lake-lakehouse"
+question = "What do the raw, cleaned and ready-to-use layers hold, and why keep the raw one?"
+answer = "Raw: data as it arrived. Cleaned: one row for each thing, in the right types. Ready to use: tables shaped for questions. With the raw data kept, the other layers can be built again when a rule changes or was wrong."
+
+[[cards]]
+id = "data-elt-order"
+part = "etl-vs-elt"
+question = "What is the difference between ETL and ELT?"
+answer = "ETL extracts, transforms the data on a system of its own, and loads the result. ELT extracts, loads the data as it is, and transforms it inside the warehouse, where the raw data stays."
+
+[[cards]]
+id = "data-elt-why"
+part = "etl-vs-elt"
+question = "Why did ELT become common?"
+answer = "Storage became cheap, so the raw data can be kept. Cloud warehouses can give a job many machines for a short time and take them back. So transforming inside the warehouse became practical, and analysts can write it in SQL."
+
+[[cards]]
+id = "data-elt-redefine"
+part = "etl-vs-elt"
+question = "A metric's definition changes. What can ELT do that ETL without a raw copy can't?"
+answer = "Rebuild the tables from the raw data in the warehouse. Without a raw copy you must extract from the source again, which only works for the data the source still has, unchanged."
+
+[[cards]]
+id = "data-elt-etlt"
+part = "etl-vs-elt"
+question = "What is EtLT, and when is it used?"
+answer = "A small transform before the load, then ELT. It is used when something must not arrive in the warehouse as it is, such as an email: it is replaced or removed, or a format is converted. It applies no business rules."
+
+[[cards]]
+id = "data-elt-choose"
+part = "etl-vs-elt"
+question = "When would you still transform before loading (ETL)?"
+answer = "When the data may not be stored as it is, when the work suits code better than SQL (such as odd file formats or images), or when the target can't do the transforming."

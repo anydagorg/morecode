@@ -10,61 +10,82 @@ export type Path = Schemas["Path"];
 export type PathItem = Schemas["PathItem"];
 export type Day = Schemas["Day"];
 
-/** What was done on a day, in any way: a solve, a review or a lesson. */
-export const done = (day: Day): number => day.solved + day.reviewed + day.read;
-
 /** The weekday of a `YYYY-MM-DD` day, Monday being 0. */
 export function weekdayOf(date: string): number {
   const [year = 0, month = 1, day = 1] = date.split("-").map(Number);
   return (new Date(Date.UTC(year, month - 1, day)).getUTCDay() + 6) % 7;
 }
 
-/** One of the week's seven days. `day` is null for one still to come, or one the server did not list. */
-export interface WeekDay {
-  readonly key: string;
-  /** M, T, W, T, F, S, S. */
-  readonly letter: string;
-  readonly day: Day | null;
-  readonly isToday: boolean;
-  /** After today. */
-  readonly ahead: boolean;
-  /** Something was done that day. */
-  readonly done: boolean;
-}
-
-const LETTERS = ["M", "T", "W", "T", "F", "S", "S"] as const;
 const NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 /** The name of the weekday at `index` (Monday is 0). */
 export const weekdayName = (index: number): string => NAMES[index] ?? "";
 
-/**
- * This week, Monday to Sunday, from the server's days (oldest first, the last one today): the days
- * up to today are what the server says, those after it have no day.
- */
-export function weekOf(days: readonly Day[]): WeekDay[] {
-  const today = days.at(-1);
-  const at = today ? weekdayOf(today.date) : -1;
-  const sofar = days.slice(Math.max(0, days.length - (at + 1)));
-  return LETTERS.map((letter, index) => {
-    const day = at < 0 ? null : (sofar[index - (at + 1 - sofar.length)] ?? null);
-    return {
-      key: day?.date ?? `${index}`,
-      letter,
-      day,
-      isToday: index === at,
-      ahead: index > at,
-      done: day !== null && done(day) > 0,
-    };
-  });
+/** The weeks the map asks for: a year, the most the route gives. */
+export const YEAR = 53;
+
+/** How strong a day is drawn, by its `amount`: nothing, 1, 2, 3 or 4, and 5 or more (the CLI's steps). */
+export type Level = 0 | 1 | 2 | 3 | 4;
+
+export function levelOf(amount: number): Level {
+  if (amount <= 0) return 0;
+  if (amount <= 2) return amount === 1 ? 1 : 2;
+  return amount <= 4 ? 3 : 4;
 }
 
-/** What a day says to a screen reader: "Monday: done", "Thursday, today: nothing yet". */
-export function dayWords(day: WeekDay, index: number): string {
-  const name = weekdayName(index);
-  if (day.ahead) return `${name}: to come`;
-  if (day.done) return `${name}${day.isToday ? ", today" : ""}: done`;
-  return day.isToday ? `${name}, today: nothing yet` : `${name}: nothing`;
+/** A column of the map: seven places from Monday, `null` before the first day and after today. */
+export interface Week {
+  readonly key: string;
+  /** `Dec`, over the first week that starts in a new month. */
+  readonly month: string | null;
+  readonly days: readonly (Day | null)[];
+}
+
+const MONTH = new Intl.DateTimeFormat("en-GB", { month: "short", timeZone: "UTC" });
+const DATE = new Intl.DateTimeFormat("en-GB", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  timeZone: "UTC",
+});
+
+/** The server's days (oldest first, the last one today) as weeks, each from Monday to Sunday. */
+export function weeksOf(days: readonly Day[]): Week[] {
+  const first = days[0];
+  if (!first) return [];
+  const places: (Day | null)[] = [...Array(weekdayOf(first.date)).fill(null), ...days];
+  while (places.length % 7 !== 0) places.push(null);
+  const weeks = Array.from({ length: places.length / 7 }, (_, at) =>
+    places.slice(at * 7, at * 7 + 7),
+  );
+  const months = weeks.map((week) =>
+    MONTH.format(new Date(week.find((day) => day !== null)?.date ?? first.date)),
+  );
+  return weeks.map((week, at) => ({
+    key: week.find((day) => day !== null)?.date ?? `${at}`,
+    // The first week is most often a month's end, and the last has no room at its right.
+    month:
+      at > 0 && at < weeks.length - 1 && months[at] !== months[at - 1]
+        ? (months[at] ?? null)
+        : null,
+    days: week,
+  }));
+}
+
+/** "1 card", "12 cards". */
+const some = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+/** What a day holds: "Monday 14 December: 2 solved, 12 cards", "Today: nothing yet". */
+export function dayWords(day: Day, isToday: boolean): string {
+  const parts = [
+    day.solved > 0 && `${day.solved} solved`,
+    day.reviewed > 0 && `${day.reviewed} reviewed`,
+    day.read > 0 && `${day.read} read`,
+    day.cards > 0 && some(day.cards, "card", "cards"),
+    day.quizzes > 0 && some(day.quizzes, "quiz", "quizzes"),
+  ].filter(Boolean);
+  const name = isToday ? "Today" : DATE.format(new Date(day.date));
+  return `${name}: ${parts.join(", ") || (isToday ? "nothing yet" : "nothing")}`;
 }
 
 /** "6-day streak" and what follows it. `due` is how many problems wait for review today. */

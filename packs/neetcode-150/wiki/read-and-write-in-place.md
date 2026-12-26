@@ -10,8 +10,12 @@ one to keep goes.
 
 ![Keeping one of each value in a sorted list, without a second list](visuals/read-and-write.json)
 
-The writer can never overtake the reader, because it moves only when the reader has found something.
-So it only writes over items that were read already, and nothing is lost.
+## Why it writes over
+
+![One number taken out of the list, beside one number written over it](visuals/pointers-one-write.json)
+
+The reader visits each item once, and each visit writes at most once: **O(n) time, O(1) space**.
+The writer never overtakes the reader, so it only writes over what was read already. Nothing is lost.
 
 ## Use it when
 
@@ -19,10 +23,17 @@ So it only writes over items that were read already, and nothing is lost.
 - Some items stay and the others go, and those that stay keep their order.
 - The list has to be split into a few parts, such as small, middle and large.
 
-When you may use a second list, build that: `[x for x in nums if keep(x)]` is shorter and harder to
-get wrong.
+> **More detail.**
+>
+> When you may use a second list, build that: `[x for x in nums if keep(x)]` is shorter and harder to
+> get wrong.
+>
+> The writer can't overtake, because it moves only when the reader has found something to keep.
 
 ## Template
+
+`keep_at_most` has one writer. `three_parts` has one at each end, and *Sort Colors* is
+`three_parts(nums, 1)`.
 
 ```python
 def keep_at_most(nums: list[int], most: int) -> int:
@@ -58,21 +69,18 @@ size = keep_at_most(nums, 1)
 nums[:size]  # [2, 5, 7, 9]
 ```
 
-`keep_at_most` looks back from the writer, not from the reader. If the value `most` places back is
-equal to `x`, there are enough of them already.
-
-`three_parts` has a writer at each end. *Sort Colors* is `three_parts(nums, 1)`. What lies between
-`low` and `i` is always equal to `middle`, so a swap with `low` brings back something that was
-looked at. A swap with `high` brings back something new.
-
-## Cost
-
-**O(n) time, O(1) space.** The reader visits each item once, and each visit writes at most once.
+> **More detail.**
+>
+> `keep_at_most` looks back from the writer, not from the reader. If the value `most` places back is
+> equal to `x`, there are enough of them already.
+>
+> In `three_parts`, what lies between `low` and `i` is always equal to `middle`. So a swap with `low`
+> brings back something that was looked at. A swap with `high` brings back something new.
 
 ## Common mistakes
 
-- Removing items from the list while you go over it. `nums.pop(i)` moves all that follow, so it is
-  O(n) each time, and the loop skips an item.
+![After a swap with the far end, i moves on or stays](visuals/pointers-swapped-in.json)
+
+- `nums.pop(i)` while you go over the list. It is O(n) each time, and the loop skips an item.
 - Comparing with `nums[read - 1]` when more than one copy may stay. Compare with what was **kept**.
-- Moving `i` on after a swap with `high`.
 - Reading the leftovers. Only the first `write` places count.

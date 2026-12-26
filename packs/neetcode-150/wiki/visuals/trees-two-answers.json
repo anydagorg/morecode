@@ -1,0 +1,7 @@
+{
+  "caption": "The two trees differ below `20`, but `3` gets the same two answers. It never has to look deeper.",
+  "columns": [
+    {"title": "Two nodes below 20", "pictures": [{"kind": "graph", "nodes": [{"id": "3", "text": "3", "x": 0.75, "y": 0}, {"id": "9", "text": "9", "x": 0, "y": 1}, {"id": "20", "text": "20", "x": 1.5, "y": 1}, {"id": "15", "text": "15", "x": 1, "y": 2}, {"id": "7", "text": "7", "x": 2, "y": 2}], "edges": [{"from": "3", "to": "9"}, {"from": "3", "to": "20"}, {"from": "20", "to": "15"}, {"from": "20", "to": "7"}], "marks": {"20": "done", "3": "now", "9": "done", "3-9": "done", "3-20": "done"}, "labels": {"9": "1 tall", "20": "2 tall", "3": "3 tall"}}]},
+    {"title": "One node below 20", "pictures": [{"kind": "graph", "nodes": [{"id": "3", "text": "3", "x": 0.75, "y": 0}, {"id": "9", "text": "9", "x": 0, "y": 1}, {"id": "20", "text": "20", "x": 1.5, "y": 1}, {"id": "7", "text": "7", "x": 2, "y": 2}], "edges": [{"from": "3", "to": "9"}, {"from": "3", "to": "20"}, {"from": "20", "to": "7"}], "marks": {"20": "done", "3": "now", "9": "done", "3-9": "done", "3-20": "done"}, "labels": {"9": "1 tall", "20": "2 tall", "3": "3 tall"}}]}
+  ]
+}

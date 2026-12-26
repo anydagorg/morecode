@@ -34,13 +34,16 @@
 
 mod cards;
 mod case;
+mod curves;
 mod design;
 mod image;
 mod load;
 mod manifest;
 mod meta;
 mod quiz;
+mod ring;
 mod roadmap;
+mod scene;
 mod set;
 mod statement;
 mod types;
@@ -50,6 +53,7 @@ mod wiki;
 
 pub use cards::{Card, Deck, DeckFile, topic_slug};
 pub use case::{Case, CaseInput, TypedCase};
+pub use curves::{Axis, Curve, CurvesPicture};
 pub use design::{
     CALLS, CALLS_TYPE, CONSTRUCTOR, Call, Design, Method, RoundTrip, describe_call, encode_calls,
     encode_results,
@@ -62,7 +66,12 @@ pub use load::{
 pub use manifest::{FORMAT, Manifest, Source, Subject, is_slug};
 pub use meta::{Checker, DEFAULT_TOLERANCE, Difficulty, Limits, Meta, Param, Signature};
 pub use quiz::{Choice, MAX_CHOICES, MIN_CHOICES, Question, Quiz, QuizFile};
+pub use ring::{RingArc, RingKey, RingNode, RingPicture};
 pub use roadmap::{Roadmap, RoadmapFile, RoadmapTopic};
+pub use scene::{
+    Bar, BarsPicture, Hop, Icon, Layout, Move, Place, RecordsPicture, Route, ScenePart,
+    ScenePicture, SceneWire, Spot, Tag,
+};
 pub use set::{ProblemSet, SetSection};
 pub use statement::{defines_expected, defines_method, parse_hints, statement_errors};
 pub use types::{ReturnType, UnknownType, ValueType};

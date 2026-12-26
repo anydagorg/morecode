@@ -1,0 +1,7 @@
+{
+  "caption": "Every mix of the three flags is one of 12 rows, so a sale needs only the number of its row.",
+  "columns": [
+    {"title": "Flags in the fact table", "pictures": [{"kind": "records", "cols": ["channel", "payment", "gift"], "rows": [["web", "card", "yes"], ["web", "card", "no"], ["web", "card", "yes"], ["app", "card", "no"]]}], "note": "3 columns × 100M sales: 2.4 GB."},
+    {"title": "One junk dimension", "pictures": [{"kind": "records", "cols": ["key", "channel", "payment", "gift"], "rows": [["1", "web", "card", "no"], ["2", "web", "card", "yes"], ["3", "web", "bank", "no"], ["…", "…", "…", "…"], ["12", "app", "voucher", "yes"]]}], "note": "12 rows, and 1 key in each sale: 0.8 GB."}
+  ]
+}

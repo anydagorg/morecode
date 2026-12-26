@@ -5,9 +5,13 @@ import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest"
 import type { Schemas } from "../../../api/client";
 import { visuals } from "../../../api/mockVisuals";
 import { Markdown } from "../../workspace/Markdown";
-import { graphPlayer, player, still } from "./arbitrary";
-import { STEP_MS } from "./player";
+import { graphPlayer, plainPlayer, player, still } from "./arbitrary";
+import { namesAt } from "./Curves";
+import { PictureView } from "./Picture";
+import { readMs, STEP_MS } from "./player";
+import { wayOf } from "./Ring";
 import { Visual } from "./Visual";
+import { pictureWords } from "./words";
 
 const consoleError = vi.spyOn(console, "error");
 
@@ -27,7 +31,7 @@ const click = (name: string) => fireEvent.click(button(name));
 const slider = () => screen.getByRole<HTMLInputElement>("slider", { name: "Step" });
 const said = () => document.querySelector("[aria-live]")?.textContent;
 const count = () => screen.getByText(/^Step \d+ of \d+$/).textContent;
-const plain = (text?: string) => text?.replaceAll("`", "");
+const plain = (text?: string) => text?.replaceAll("`", "").replaceAll("**", "");
 
 test("an animation shows a step's picture, its caption and its lines of the code", () => {
   show(fixture("longest-window"), "The longest window");
@@ -46,6 +50,32 @@ test("an animation shows a step's picture, its caption and its lines of the code
       expect(figure.querySelector(".mc-pic-array-window")?.getAttribute("data-mark")).toBe("bad");
     }
     click("Next");
+  }
+});
+
+test("what is done has a tick in every picture of an algorithm, and nothing else has one", () => {
+  const marks: Record<string, Schemas["Mark"]> = { "0": "done", "1": "now" };
+  const nodes = [
+    { id: "0", text: "A", x: 0, y: 0 },
+    { id: "1", text: "B", x: 1, y: 0 },
+  ];
+  const pictures = [
+    { kind: "array", cells: ["3", "1"], pointers: {}, marks },
+    { kind: "row", cells: ["3", "1"], names: ["a", "b"], arrows: [], marks },
+    {
+      kind: "table",
+      rows: ["a"],
+      cols: ["b", "c"],
+      cells: [["3", "1"]],
+      arrows: [],
+      marks: { "0,0": "done" },
+    },
+    { kind: "graph", nodes, edges: [], labels: {}, calls: [], marks },
+  ] as unknown as Schemas["Picture"][];
+  for (const picture of pictures) {
+    const { container, unmount } = render(<PictureView picture={picture} all={[picture]} />);
+    expect(container.querySelectorAll(".mc-pic-tick"), picture.kind).toHaveLength(1);
+    unmount();
   }
 });
 
@@ -218,6 +248,170 @@ test("plays only when asked to, stops at the end, and plays again from the start
   expect(count()).toBe("Step 2 of 12");
 });
 
+/** Lets the test say what is in view, and the system whether things may move. */
+function viewer({ still = false } = {}) {
+  const watched: { element: Element; say: (seen: boolean) => void }[] = [];
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(private readonly tell: (entries: unknown[]) => void) {}
+      observe(element: Element) {
+        const say = (seen: boolean) =>
+          this.tell([
+            {
+              rootBounds: { height: 900 },
+              intersectionRect: { height: 200 },
+              intersectionRatio: seen ? 1 : 0,
+            },
+          ]);
+        watched.push({ element, say });
+      }
+      disconnect() {
+        watched.splice(0, watched.length, ...watched.filter((one) => one.element.isConnected));
+      }
+    },
+  );
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: still && query.includes("reduced-motion"),
+  }));
+  onTestFinished(() => void vi.unstubAllGlobals());
+  return (seen: boolean) => act(() => watched.at(-1)?.say(seen));
+}
+
+test("an animation without code plays by itself once it is in view, and then waits", () => {
+  vi.useFakeTimers();
+  const see = viewer();
+  show(fixture("cache-miss"));
+  const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+  wait(60_000);
+  expect(count()).toBe("Step 1 of 3");
+  expect(button("Play")).toBeTruthy();
+  see(true);
+  expect(button("Pause")).toBeTruthy();
+  // Nothing moves in the first step: it stays for the time to read it.
+  const [first] = steps("cache-miss");
+  wait(readMs(first?.say ?? "") - 1);
+  expect(count()).toBe("Step 1 of 3");
+  wait(1);
+  expect(count()).toBe("Step 2 of 3");
+  // On its way, and not there yet.
+  wait(100);
+  expect(document.querySelectorAll(".mc-travellers circle")).toHaveLength(1);
+  expect(document.querySelector(".mc-tag[data-mark='bad']")).toBeNull();
+  wait(2500);
+  expect(document.querySelector(".mc-travellers")).toBeNull();
+  expect(document.querySelector(".mc-tag[data-mark='bad']")?.textContent).toBe("miss");
+  wait(20_000);
+  wait(20_000);
+  expect(count()).toBe("Step 3 of 3");
+  expect(button("Again")).toBeTruthy();
+  see(false);
+  see(true);
+  wait(60_000);
+  expect(count()).toBe("Step 3 of 3");
+});
+
+test("where the system asks for no movement, nothing plays or moves unless it is asked to", () => {
+  vi.useFakeTimers();
+  const see = viewer({ still: true });
+  show(fixture("cache-miss"));
+  see(true);
+  act(() => void vi.advanceTimersByTime(60_000));
+  expect(count()).toBe("Step 1 of 3");
+  click("Next");
+  expect(document.querySelector(".mc-travellers")).toBeNull();
+  expect(document.querySelector(".mc-tag[data-mark='bad']")?.textContent).toBe("miss");
+});
+
+test("a key walks clockwise around a ring, and past the top, before its step is done", () => {
+  expect(wayOf(10, 25, 100)).toBeCloseTo(0.15);
+  expect(wayOf(90, 10, 100)).toBeCloseTo(0.2);
+  vi.useFakeTimers();
+  const see = viewer();
+  show(fixture("key-ring"));
+  // The server that has not joined yet is not drawn, and not said.
+  expect(document.querySelectorAll(".mc-ring-node")).toHaveLength(4);
+  const [first] = steps("key-ring");
+  expect(first && pictureWords(first.picture)).toBe(
+    "4 servers, 0 to 100; 1 at 0; 2 at 25; 3 at 50; 4 at 75",
+  );
+  see(true);
+  const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+  const key = () => document.querySelector(".mc-travellers g")?.getAttribute("transform");
+  wait(readMs(first?.say ?? ""));
+  expect(count()).toBe("Step 2 of 3");
+  wait(100);
+  const early = key();
+  wait(700);
+  const later = key();
+  expect(later).not.toBe(early);
+  wait(1500);
+  expect(key()).not.toBe(later);
+  const there = key();
+  wait(100);
+  expect(key()).toBe(there);
+  wait(20_000);
+  expect(count()).toBe("Step 3 of 3");
+  expect(document.querySelectorAll(".mc-ring-node")).toHaveLength(5);
+  expect(document.querySelector(".mc-ring-node[data-mark='now'] text")?.textContent).toBe("5");
+});
+
+test("two keys at one place of a ring, and two equal arcs, are all drawn", () => {
+  const [, second] = steps("key-ring");
+  if (second?.picture.kind !== "ring") throw new Error("the fixture has changed");
+  const { keys, arcs } = second.picture;
+  const twice = { ...second.picture, keys: [...keys, ...keys], arcs: [...arcs, ...arcs] };
+  const { container } = render(<PictureView picture={twice} all={[twice]} />);
+  expect(container.querySelectorAll(".mc-ring-start")).toHaveLength(2);
+  expect(container.querySelectorAll(".mc-ring-arc")).toHaveLength(2);
+  expect(consoleError).not.toHaveBeenCalled();
+});
+
+test("curves are named where they end, and no name is over another", () => {
+  show(fixture("pairs-or-lookups"));
+  const figure = screen.getByRole("figure");
+  expect(figure.querySelector(".mc-sr-only")?.textContent).toBe(
+    "O(n²): 100 steps at 10 items; O(n): 20 steps at 20 items",
+  );
+  expect(figure.querySelector(".mc-curves-top")?.textContent).toBe("O(n²)");
+  // The lowest keeps its place, and those over it make room.
+  expect(namesAt([100, 98, 40, 99], 200)).toEqual([100, 66, 40, 83]);
+  fc.assert(
+    fc.property(fc.array(fc.integer({ min: 46, max: 254 }), { maxLength: 6 }), (ends) => {
+      const names = namesAt(ends, 254).sort((a, b) => a - b);
+      for (const [i, name] of names.entries()) {
+        if (i > 0) expect(name - (names[i - 1] ?? 0)).toBeGreaterThanOrEqual(17);
+      }
+    }),
+  );
+});
+
+test("a drawing of a system says in words what it shows", () => {
+  show(fixture("read-times"));
+  const figure = screen.getByRole("figure");
+  const words = [...figure.querySelectorAll(".mc-sr-only")].map((one) => one.textContent);
+  expect(words).toEqual([
+    "Database: 50 ms; Cache: 1 ms",
+    "key, last read; feed, 2 min; cart, 30 min",
+  ]);
+  expect(figure.querySelector(".mc-still-note b")?.textContent).toBe("50 times");
+});
+
+test("a quote that starts with More detail is a fold, and any other is a quote", () => {
+  const text =
+    "> **More detail.**\n>\n> - One\n> - Two\n\n> **More detail.** In a sentence.\n\n> Said.";
+  const { container } = render(<Markdown text={text} />);
+  const fold = container.querySelector("details");
+  expect(fold?.open).toBe(false);
+  expect(fold?.querySelector("summary")?.textContent).toBe("More detail");
+  expect([...(fold?.querySelectorAll("li") ?? [])].map((li) => li.textContent)).toEqual([
+    "One",
+    "Two",
+  ]);
+  expect(fold?.textContent).not.toContain("More detail.");
+  expect(container.querySelectorAll("blockquote")).toHaveLength(2);
+});
+
 test("the arrow keys step it, from the figure and from its buttons", () => {
   show(fixture("fewest-coins"));
   const figure = screen.getByRole("figure");
@@ -252,6 +446,21 @@ test("a button that has nothing to do says so and keeps the focus", () => {
   expect(count()).toBe(`Step ${last} of ${last}`);
 });
 
+test("three columns ask for less room than two, so that a wide page fits them side by side", () => {
+  const drawing = fixture("up-and-down").visual as Schemas["VisualStill"];
+  const room = (columns: number) => {
+    const { container, unmount } = show({
+      visual: { ...drawing, columns: Array(columns).fill(drawing.columns[0]) },
+    });
+    const style = container.querySelector<HTMLElement>(".mc-still-columns")?.style;
+    unmount();
+    return Number.parseInt(style?.getPropertyValue("--room") ?? "", 10);
+  };
+  // A lesson gives its drawings 692 px, with 16 px between two columns.
+  expect(3 * room(3) + 2 * 16).toBeLessThanOrEqual(692);
+  expect(room(2)).toBeGreaterThan(room(3));
+});
+
 test("a still drawing has its pictures and its caption, and nothing to press", () => {
   show(fixture("up-and-down"));
   const figure = screen.getByRole("figure");
@@ -264,7 +473,7 @@ test("a still drawing has its pictures and its caption, and nothing to press", (
 
 test("any valid data draws, at every step", () => {
   fc.assert(
-    fc.property(fc.oneof(player, still), (visual) => {
+    fc.property(fc.oneof(player, plainPlayer, still), (visual) => {
       const { container } = show({ visual });
       expect(container.querySelector(".mc-visual-broken")).toBeNull();
       if ("steps" in visual) {
@@ -306,7 +515,7 @@ test("data that is wrong never blanks the page around it", () => {
   const wrong = fc.oneof(
     anything,
     fc
-      .tuple(fc.oneof(player, still), fc.nat(), anything)
+      .tuple(fc.oneof(player, plainPlayer, still), fc.nat(), anything)
       .map(([visual, at, by]) => spoilt(visual, at, by)),
   );
   fc.assert(

@@ -141,7 +141,7 @@ const log = (profile: string) => {
 };
 const kinds = (states: UpdateState[]) => [...new Set(states.map((state) => state.kind))];
 
-/** What the card shows of a release the fake feed published: its notes cut before Install. */
+/** What the button's popover shows of a release the fake feed published: its notes cut before Install. */
 const about = (tag: string): UpdateRelease => {
   const version = tag.replace(/^v/, "");
   const file = join(dir, "feed", tag, `MoreCode-${version}-${arch}.AppImage`);
@@ -334,6 +334,30 @@ describe("an update", () => {
     await updater.check();
     expect(await updater.state()).toMatchObject({ kind: "available" });
     expect(feed.requests.length).toBe(after + 2);
+  });
+
+  it("whose Retry has no answer is still there to retry, with why", async () => {
+    feed.publish("v0.2.1", { damaged: true });
+    const { updater, states } = rig("0.2.0");
+    await updater.check();
+    await updater.download();
+    await until(updater, "error");
+    const before = states.length;
+    feed.failList(503);
+    await updater.retry();
+    await until(updater, "error");
+    expect(kinds(states.slice(before))).toEqual(["checking", "error"]);
+    expect(await updater.state()).toEqual({
+      kind: "error",
+      ...about("v0.2.1"),
+      stage: "download",
+      message: "The download failed: GitHub is not answering (503)",
+    });
+    // Back online, Retry downloads it.
+    feed.failList(null);
+    feed.publish("v0.2.2");
+    await updater.retry();
+    expect(await until(updater, "ready")).toMatchObject({ version: "0.2.2" });
   });
 
   it("downloaded survives a restart of the app: the next launch goes straight to ready", async () => {
@@ -583,7 +607,7 @@ describe("the file of a manifest", () => {
     "MoreCode-0.2.1-amd64.deb": Buffer.from("a .deb, a little longer"),
   });
 
-  it("is the one a package type downloads, whose size the card shows", () => {
+  it("is the one a package type downloads, whose size the popover shows", () => {
     expect(fileFor(info, "AppImage")?.url).toBe("MoreCode-0.2.1-x86_64.AppImage");
     expect(fileFor(info, "deb")?.size).toBe("a .deb, a little longer".length);
     expect(fileFor({ ...info, files: [] }, "deb")).toBeNull();

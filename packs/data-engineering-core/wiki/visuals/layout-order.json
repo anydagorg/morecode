@@ -1,0 +1,8 @@
+{
+  "caption": "16 clicks in 4 files, each with its lowest and highest values. A file that can't match is skipped.",
+  "columns": [
+    {"title": "As they arrived", "pictures": [{"kind": "records", "cols": ["customers", "products"], "rows": [["Ana–Dan", "card–pen"], ["Ana–Dan", "card–pen"], ["Ana–Dan", "card–pen"], ["Ana–Dan", "card–pen"]]}], "note": "Cleo: 4 files of 4. Pen: 4 of 4."},
+    {"title": "Sorted by customer", "pictures": [{"kind": "records", "cols": ["customers", "products"], "rows": [["Ana", "card–pen"], ["Ben", "card–pen"], ["Cleo", "card–pen"], ["Dan", "card–pen"]]}], "note": "Cleo: 1 file of 4. Pen: 4 of 4."},
+    {"title": "Z-order by both", "pictures": [{"kind": "records", "cols": ["customers", "products"], "rows": [["Ana–Ben", "card–ink"], ["Ana–Ben", "pad–pen"], ["Cleo–Dan", "card–ink"], ["Cleo–Dan", "pad–pen"]]}], "note": "Cleo: 2 files of 4. Pen: 2 of 4."}
+  ]
+}

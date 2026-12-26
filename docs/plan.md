@@ -38,7 +38,7 @@ https://claude.ai/artifact/Fn2NMLU4RdqKLJ4i5Rwn6i.
 | M4 | Reviews come back on day 1, 3, 7 and 30, then the problem is mastered. A miss (today's struggle rule) starts it again at day 1. |
 | M5 | Your own problem lists are cut, with their routes, commands and tools. Blind 75 and NeetCode 150 stay, as a Set filter on Problems. |
 | M6 | The Progress tab is removed; solved per topic and the streak are on Today and Learn. The stats route stays for the CLI and MCP. |
-| M7 | Today shows this week's seven days and the best streak, in place of the 16-week heat map. |
+| M7 | Today shows the last year as an activity map, a square a day, with the best streak. (Changed 2026-12-24, #623: 0.5.0 had this week's seven days in place of the first 16-week heat map, which was missed.) |
 | M8 | A topic's lesson is the wiki's topic page, with its pattern pages as parts; no content is rewritten. |
 | M9 | The learning path is in seven groups, written in the pack: Foundations, Core patterns, Data structures, Search and graphs, Ranges and choices, Dynamic programming, Extras. The pack's order of topics is the path; the Roadmap graph is removed. |
 | M10 | A topic is Done when its lesson is read and every problem is solved, In progress as soon as either has started. |
@@ -51,7 +51,7 @@ https://claude.ai/artifact/Fn2NMLU4RdqKLJ4i5Rwn6i.
 | M17 | The redesign lands on `develop` one PR at a time and is released whole as 0.5.0. |
 
 Stars (favorites) are kept. Out of the MVP: your own lists, the Roadmap graph, the full Settings
-page, the heat map and charts, email or push reminders.
+page, charts, email or push reminders.
 
 ## The UI baseline (agreed 2026-12-18)
 
@@ -122,7 +122,7 @@ pictures are also on the branch `assets/polish-0.8`. Issues #477 to #483, milest
 | P3 | A key is shown once, on the button it presses: Space on Show answer, 1 and 2 on the two answers, Enter on Check and Next. The hint lines under the card and the quiz go (#479). |
 | P4 | The done dot's tick is drawn at the dot's full size on a 16-unit grid, so it is centred and sharp at every text size (#480). |
 | P5 | A deck on Cards & quizzes folds open into its lesson parts, each with its counts and its own Study. Every lesson part ends with "Practice this part": its cards, and its quiz when one belongs to it. Today and Review still show one row per deck. Route, CLI and MCP (#481). A part's own Study is replaced by its row, which has its quiz too, by C4. The last part's "Practice this topic" is replaced in System design by C11. |
-| P6 | Updates live in a card over Settings at the foot of the sidebar: "Up to date · Check", then "MoreCode 0.8.0 · Download", then a bar with "37 of 91 MB", then "Restart to update". Downloading waits for the click; the timed checks stay. Hovering shows the release's notes (a nightly's: its commits). Settings › Updates keeps all it has (#482). |
+| P6 | Updates live in one round button beside Settings at the foot of the sidebar, as T3 Code has it: click to download, a ring while it does, click to restart. Hovering shows the release's notes (a nightly's: its commits). Downloading waits for the click; the timed checks stay. Settings › Updates has Check now and the rest. (Changed 2026-12-24, #622: #482 had a card over Settings, with "Up to date · Check".) |
 | P7 | Settings › Appearance has a primary colour: green (the default), blue (the logo's), purple, rose or graphite, each with a light and a dark shade in the theme files. The done dots follow it; the success colours stay green. Route, CLI and MCP (#483). |
 
 ## The consistency round (agreed 2026-12-22)
@@ -149,6 +149,23 @@ https://claude.ai/artifact/4bfwKCBBTUURJgv7ZDASzD. The pictures are also on the 
 | C10 | The problem's bar shows the mark alone (B10 said so, and the bar still wrote MoreCode). Reset and Settings are icons with their names as tooltips; Run keeps its icon and its word, Submit its word. The problem's name is cut only when the bar has no room left (#504). |
 | C11 | The last part of a lesson ends with "Practice this part", then "The whole topic" in two rows: its flashcards and its quizzes ("2 of 10 passed"), each opening Cards & quizzes at the topic. It no longer lists every quiz a second time. Algorithms keeps its list of problems there. Changes P5's "Practice this topic" (#505). |
 | C12 | Today says what is due once: "6 due · about 116 min" in the line of numbers, and "Start review · 6" on the button, as on Review. The count beside "Due for review", View queue, "48 in review" and "0 mastered" go. The due list is grouped by subject as on Review (C2), so a deck has no pill, and its count follows its name ("15 cards due") (#506). |
+
+## Data engineering (agreed 2026-12-25)
+
+Version 0.10.0 adds data engineering as a third subject: seven topics, 43 lessons in pictures, 215
+cards and 43 quizzes. The plan, the rules of every content issue and the order of the work are in
+[#629](https://github.com/timscave/morecode/issues/629). The lessons, with their slugs and orders, are
+in [`architecture/content.md`](architecture/content.md), "The Data engineering pack".
+
+| ID | Decision |
+|---|---|
+| E1 | The subject has the form of System design: topics with an overview and lessons in pictures, each with five cards and a quiz of five questions. Its topics are Foundations, Data modeling, Pipelines, Batch processing, Streaming, Quality and operations, and Case studies, in that order. |
+| E2 | Everything ships together in 0.10.0. Nightlies get each topic as it lands. |
+| E3 | SQL and PySpark come later, as lessons and as exercises the judge can run. This round leaves them out, but for a few lines of SQL that show an idea. |
+| E4 | Left out for good: Hadoop hardware and data centres, NiFi, team organisation and model training. |
+| E5 | A lesson works without knowing a product. Products are named as examples, and what one does is checked in its official documentation. |
+| E6 | What System design teaches already (sharding, indexing, replication, CAP) is linked to, not taught again. |
+| E7 | A data case study has six headings of its own: Requirements, Sources and scale, Data model, Pipeline design, Quality and operations, Deep dives, the last of which ends with "The whole design". |
 
 ## Repository layout (target)
 

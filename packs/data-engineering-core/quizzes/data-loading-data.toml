@@ -1,0 +1,57 @@
+title = "Loading: append, replace, merge"
+topic = "Pipelines"
+
+[[questions]]
+question = "A Monday has only three sales, €67 in all. A load appends them, stops before it records that, and runs again. What does the table say for Monday?"
+choices = [
+  { text = "€67, as the warehouse skips rows that it already has" },
+  { text = "€134, and no error says that something is wrong", right = true },
+  { text = "€67, after an error that stops the second load" },
+  { text = "Nothing, as the stop undoes the first load" },
+]
+why = "The rows were in when the script stopped. Append adds rows without looking at what is there, so the second run adds the three sales again."
+part = "loading-data#a-load-that-runs-twice"
+
+[[questions]]
+question = "A batch from the log holds two changes of order 5105: 'paid' at position 701 and 'shipped' at 703. What should the load do?"
+choices = [
+  { text = "Keep only the change at 703, then merge", right = true },
+  { text = "Merge the batch as it is, so that the later change wins" },
+  { text = "Keep only the change at 701, as it came first" },
+  { text = "Append both changes to `orders`, as both happened" },
+]
+why = "Two rows of the batch that match one row of the table don't settle which one wins: BigQuery and PostgreSQL stop with an error. Keep the last change by its position first."
+part = "loading-data#updates-and-deletes-keep-the-last"
+
+[[questions]]
+question = "Each night the pipeline gets the shop's whole `products` table, 5,000 rows. The warehouse should list only what the shop sells now. How do you load it?"
+choices = [
+  { text = "Append the 5,000 rows each night" },
+  { text = "Merge by product id: update the known ones, add the new ones" },
+  { text = "Replace the whole table with what arrived", right = true },
+  { text = "Append only the products that are new tonight" },
+]
+why = "Replacing writes exactly what the shop has now, so removed products go. A merge that only updates and adds keeps them for ever, and 5,000 rows are cheap to write whole."
+part = "loading-data#which-way-for-which-table"
+
+[[questions]]
+question = "A load empties `products` and writes its 5,000 rows from 5 files of 1,000, each in a transaction of its own. A report reads after two files. What does it get?"
+choices = [
+  { text = "Yesterday's 5,000 products, until the load has ended" },
+  { text = "An error, until all five files are in" },
+  { text = "5,000 products, some of them yesterday's and some today's" },
+  { text = "2,000 products, with no sign that some are missing", right = true },
+]
+why = "Each file's rows show as soon as its transaction commits, and the table had been emptied. Load into a staging table that nobody reads, then swap it in."
+part = "loading-data#staging-then-swap"
+
+[[questions]]
+question = "A pipeline writes each of a day's 100,000 sales with its own `INSERT`, and the load takes too long. What helps most?"
+choices = [
+  { text = "An index on the sale id" },
+  { text = "Writing thousands of sales in each statement, or in one load", right = true },
+  { text = "Sorting the sales by id before writing them" },
+  { text = "Replacing the day instead of appending to it" },
+]
+why = "The time goes into the fixed cost of 100,000 statements. Collecting rows pays that cost a hundred times, or once."
+part = "loading-data#load-in-bulk"

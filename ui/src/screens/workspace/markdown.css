@@ -23,3 +23,51 @@
   margin-top: 0.2em;
   color: var(--mc-color-warning);
 }
+
+/* A quote that starts "**More detail.**": what a reader can leave out, folded. */
+.mc-more {
+  margin: 14px 0 6px;
+  border-block: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+}
+
+.mc-more > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: calc(40px * var(--mc-text-scale));
+  color: var(--mc-color-slate);
+  font-size: calc(14px * var(--mc-text-scale));
+  font-weight: 500;
+  list-style: none;
+  cursor: pointer;
+}
+
+.mc-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.mc-more > summary::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-inline: 3px;
+  border: solid currentColor;
+  border-width: 0 1.6px 1.6px 0;
+  transform: rotate(-45deg);
+}
+
+.mc-more[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.mc-more > summary:hover {
+  color: var(--mc-color-ink);
+}
+
+.mc-more > div {
+  padding: 0 0 10px 20px;
+}
+
+.mc-more > div > :first-child {
+  margin-top: 2px;
+}

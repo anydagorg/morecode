@@ -10,13 +10,22 @@ problems = [
 ]
 +++
 
-Forget which start belongs to which end. Walk through the day: at every start one more meeting runs,
-and at every end one less. The largest count on the way is the number of rooms.
+Walk through the day. At every start one more meeting runs, and at every end one less. The largest
+count on the way is the number of rooms.
 
 ![Counting how many of four meetings run at once](visuals/rooms-at-once.json)
 
-That many rooms are needed, since so many meetings run at one moment. They are also enough: when a
-meeting starts, the others that run are fewer than that, so a room is free.
+## Why the pairs do not matter
+
+![The same starts and ends in two different pairings, with the same count at every hour](visuals/intervals-pairs-do-not-matter.json)
+
+A start adds one and an end takes one away, whichever meeting it belongs to. So forget the pairs and
+sort all the hours: **O(n log n) time** and O(n) space.
+
+> **More detail.**
+>
+> That many rooms are needed, since so many meetings run at one moment. They are also enough: when a
+> meeting starts, the others that run are fewer than that, so a room is free.
 
 ## The example in code
 
@@ -43,14 +52,18 @@ most_at_once([[1, 4], [2, 6], [4, 7], [5, 8]])  # 3
 
 ## Keep the most
 
-Sort by **end**, and take each one that starts after the last one you took is over.
-
 ![Three orders in which to keep meetings, and what each leaves](visuals/which-first.json)
 
-It is [safe](wiki:is-the-greedy-choice-safe): take any best answer and swap its first meeting for
-the one that ends first. It ends no later, so the rest still fits.
+Sort by **end**, and take each one that starts after the last one you took is over.
+
+> **More detail.**
+>
+> It is [safe](wiki:is-the-greedy-choice-safe): take any best answer and swap its first meeting for
+> the one that ends first. It ends no later, so the rest still fits.
 
 ## Template
+
+`most_kept` keeps the most, and `shortest_around` finds the best interval for each point.
 
 ```python
 import heapq
@@ -80,20 +93,23 @@ def shortest_around(intervals: list[list[int]], points: list[int]) -> dict[int, 
     return found
 ```
 
-With the meetings of the drawing:
+With the meetings of the last drawing:
 
 ```python example
 most_kept([[1, 9], [2, 5], [4, 6], [5, 8]])  # 2: 2-5 and 5-8
 ```
 
-## Cost
-
-**O(n log n) time** for the sort. With `p` points, `shortest_around` sorts those too, and each
-interval joins the heap once and leaves it at most once: O((n + p) log (n + p)). Space is O(n + p).
+> **More detail.**
+>
+> `most_kept` takes O(n log n) time for the sort.
+>
+> With `p` points, `shortest_around` sorts those too, and each interval joins the heap once and
+> leaves it at most once: O((n + p) log (n + p)). Space is O(n + p).
 
 ## Common mistakes
 
-- Letting a start come before an end at the same hour, when the room is free again by then.
-- Keeping the shortest meeting first, or the one that starts first. The drawing shows how both fail.
+![Two meetings that touch at 4, counted with the start first and with the end first](visuals/intervals-start-before-end.json)
+
+- Keeping the shortest meeting first, or the one that starts first. Both can fail, as drawn above.
 - Returning how many you kept when the question is how many to **remove**.
 - Clearing the whole [heap](wiki:heap-priority-queue) of what is over. Only the top has to be right.

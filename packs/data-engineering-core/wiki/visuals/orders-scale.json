@@ -1,0 +1,6 @@
+{
+  "caption": "The first copy is as much as 333 days of changes. All numbers are assumptions.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "Orders in the first copy, once", "value": 40000000, "text": "40,000,000", "icon": "database"}, {"name": "Changes in a day", "value": 120000, "text": "120,000", "icon": "file", "mark": "now"}, {"name": "Changes in one load, every 5 minutes", "value": 416.6666666666667, "text": "about 417", "icon": "file"}]}]}
+  ]
+}

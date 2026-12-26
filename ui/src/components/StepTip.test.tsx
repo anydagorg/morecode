@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useLayoutEffect, useRef } from "react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, expect, test, vi } from "vitest";
 import { RowLink } from "./RowLink";
@@ -64,6 +65,31 @@ test("it shows while the row's link has the keyboard's focus, with no tab stop o
   act(() => screen.getByRole("button").focus());
   expect(tip()).toBeNull();
   expect(row().querySelectorAll("a, button, [tabindex]")).toHaveLength(1);
+});
+
+/** A row whose link has the focus before anything after the drawing runs. */
+function FocusedAtOnce() {
+  const list = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => list.current?.querySelector("a")?.focus(), []);
+  return (
+    <ul ref={list}>
+      <li className="mc-link-row">
+        <RowLink to="/there" does="review" describedBy="tip">
+          Two Sum
+        </RowLink>
+        <StepTip step={0} id="tip">
+          {TIP}
+        </StepTip>
+      </li>
+    </ul>
+  );
+}
+
+test("it shows for a focus that comes as the row is drawn", () => {
+  cleanup();
+  render(<FocusedAtOnce />, { wrapper: MemoryRouter });
+  expect(document.activeElement).toBe(link());
+  expect(tip()?.textContent).toBe(TIP);
 });
 
 test("Escape hides it until the pointer or the focus comes again", () => {

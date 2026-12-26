@@ -1,0 +1,6 @@
+{
+  "caption": "Time a service may be down in a year. Each extra nine leaves a tenth of it.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "99% up", "value": 87.66, "text": "3.65 days", "icon": "clock"}, {"name": "99.9% up", "value": 8.766, "text": "8.76 hours", "icon": "clock", "mark": "now"}, {"name": "99.99% up", "value": 0.8766, "text": "52.6 minutes", "icon": "clock"}]}]}
+  ]
+}

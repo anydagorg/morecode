@@ -21,6 +21,18 @@ A source, `content/<pack>/wiki/<name>.py`, is a Python function with `show(...)`
 The picture and the caption are made from the variables of the run, and the lines a step marks are
 those that ran, so neither can disagree with the code. `build_visuals.py` writes the steps as plain
 data into the pack; the app never runs a source. See docs/architecture/content.md, "Visuals".
+
+A picture of a system has no code. Its source says where things are, and then its steps, or puts it
+in a still:
+
+    from visuals import go, scene, step
+
+    s = scene(wide=(680, 160), narrow=(340, 240))
+    s.part("app", "server", (120, 60), (60, 60), name="Server")
+    s.part("db", "database", (560, 60), (280, 160), name="Database")
+    s.wire("read", "app", "db")
+    step("The server needs a row.", s.draw())
+    step("It reads the **database**.", s.draw(now="read", moves=[go("read", tag="row?")]))
 """
 
 import ast
@@ -74,7 +86,11 @@ def _marks(key, now, open, done, bad) -> dict:
 
 def _picture(kind: str, **fields) -> dict:
     """Leaves out what is empty; a reader of the data takes it as such."""
-    optional = ("window", "pointers", "marks", "arrows", "labels", "calls", "directed")
+    optional = (
+        *("window", "pointers", "marks", "arrows", "labels", "calls", "directed"),
+        *("narrow", "wires", "filled", "badges", "values", "back", "hidden", "moves", "notes"),
+        *("keys", "arcs", "gone", "title", "note"),
+    )
     kept = {
         k: v for k, v in fields.items() if k not in optional or (v or (k == "calls" and v == []))
     }
@@ -384,6 +400,379 @@ def lists(*heads, columns=None) -> Lists:
     return Lists(heads, columns)
 
 
+# ---------------------------------------------------------------- the pictures of a system
+
+# Half the width and half the height of each part, as pack/scene.rs has them.
+ICONS = {
+    "server": (26, 32),
+    "database": (26, 31),
+    "cache": (30, 30),
+    "browser": (34, 26),
+    "phone": (17, 31),
+    "balancer": (35, 28),
+    "queue": (36, 16),
+    "person": (17, 30),
+    "file": (20, 28),
+    "table": (32, 24),
+    "clock": (27, 27),
+    "shield": (24, 31),
+    "cdn": (28, 28),
+    "key": (29, 13),
+    "block": (0, 0),
+    "none": (0, 0),
+}
+GAP = 8
+SIDES = ("left", "right", "top", "bottom")
+
+
+def _full(**fields) -> dict:
+    """Without what is empty or as it is when left out."""
+    return {k: v for k, v in fields.items() if v is not None and v is not False and v != ()}
+
+
+def _number(value):
+    """A length as it is written: whole where it is."""
+    rounded = round(value, 1)
+    return int(rounded) if rounded == int(rounded) else rounded
+
+
+def _spot(of) -> dict:
+    return {"x": _number(of[0]), "y": _number(of[1])}
+
+
+def at(x, y, scale=1, size=None, beside=False, badge=None, value=None) -> dict:
+    """A place: the middle of a part, how large it is, and whether its words are `beside` it rather
+    than under it. `size` is a block's (width, height). `badge` and `value` are where the middle of
+    those is, from the part's own: over its corner and beside it unless said."""
+    return {"x": x, "y": y, "scale": scale, "size": size, "beside": beside} | {
+        "badge": badge,
+        "value": value,
+    }
+
+
+def go(*wires, tag=None, round=False, ms=None) -> dict:
+    """Something that travels along `wires`, one after the other: `go("read", "-ask")` takes the
+    second from its end to its start. `tag` is written beside it, and `round` brings it back."""
+    along = [{"wire": w[1:], "back": True} if w[0] == "-" else {"wire": w} for w in wires]
+    return {"along": along} | _full(tag=tag, round=round, ms=ms)
+
+
+class Scene:
+    """Parts and wires in their places; `draw` is a picture of them at one moment."""
+
+    def __init__(self, wide, narrow):
+        self.sizes = {"wide": wide} | ({"narrow": narrow} if narrow else {})
+        self.parts: dict[str, dict] = {}
+        self.wires: dict[str, dict] = {}
+        self.places = {name: {} for name in self.sizes}
+        self.routes = {name: {} for name in self.sizes}
+
+    def part(self, id, icon, wide, narrow=None, **words):
+        """One part: its icon, and its place in each layout, (x, y) or `at(…)`. `words` are its
+        `name`, the `note` under it, its `number` in an order, `big` for a figure drawn large, and
+        `caches` for a small cache at its corner."""
+        if icon not in ICONS:
+            raise VisualError(f"there is no icon {icon!r}; there are {', '.join(ICONS)}")
+        known = {"name", "note", "number", "big", "caches"}
+        if words.keys() - known:
+            raise VisualError(f"a part has no {', '.join(sorted(words.keys() - known))}")
+        if id in self.parts:
+            raise VisualError(f"two parts have the id {id}")
+        self.parts[id] = {"id": id, "icon": icon} | _full(**words)
+        for name, place in (("wide", wide), ("narrow", narrow)):
+            if name not in self.sizes:
+                continue
+            if place is None:
+                raise VisualError(f"{id} has no {name} place")
+            self.places[name][id] = place if isinstance(place, dict) else at(*place)
+
+    def _half(self, id, place) -> tuple[float, float]:
+        if place["size"]:
+            return place["size"][0] / 2, place["size"][1] / 2
+        w, h = ICONS[self.parts[id]["icon"]]
+        return w * place["scale"], h * place["scale"]
+
+    def _port(self, layout, id, side, shift):
+        """Where a wire meets a side of a part: past its words, where they are on that side."""
+        place, part = self.places[layout][id], self.parts[id]
+        x, y = place["x"], place["y"]
+        half_w, half_h = self._half(id, place)
+        if side in ("left", "right"):
+            return (x + (half_w + GAP) * (1 if side == "right" else -1), y + shift)
+        if side == "top":
+            return (x + shift, y - half_h - GAP)
+        lines = ("name" in part) + ("note" in part)
+        if lines and not place["beside"] and part["icon"] != "block":
+            return (x + shift, y + 34 * place["scale"] + 7 + 17 * lines)
+        return (x + shift, y + half_h + GAP)
+
+    def _route(self, layout, a, b, leave=None, enter=None, shift=0, bend=None, points=None):
+        """The points from one part to the other: straight where they face each other, else with a
+        corner or two, half-way between them or at `bend`."""
+        if points:
+            return list(points)
+        one, other = self.places[layout][a], self.places[layout][b]
+        dx, dy = other["x"] - one["x"], other["y"] - one["y"]
+        across = abs(dy) < 10 or (layout == "wide" and abs(dx) >= 60)
+        near, far = ("right", "left") if across else ("bottom", "top")
+        if (dx if across else dy) < 0:
+            near, far = far, near
+        leave, enter = leave or near, enter or far
+        for side in (leave, enter):
+            if side not in SIDES:
+                raise VisualError(f"a part has no side {side!r}")
+        shifts = shift if isinstance(shift, tuple) else (shift, 0)
+        start = self._port(layout, a, leave, shifts[0])
+        end = self._port(layout, b, enter, shifts[1])
+        flat = [side in ("left", "right") for side in (leave, enter)]
+        if flat == [True, True]:
+            if abs(start[1] - end[1]) < 1:
+                return [start, end]
+            x = (start[0] + end[0]) / 2 if bend is None else bend
+            return [start, (x, start[1]), (x, end[1]), end]
+        if flat == [False, False]:
+            if abs(start[0] - end[0]) < 1:
+                return [start, end]
+            y = (start[1] + end[1]) / 2 if bend is None else bend
+            return [start, (start[0], y), (end[0], y), end]
+        return [start, (end[0], start[1]) if flat[0] else (start[0], end[1]), end]
+
+    def wire(
+        self,
+        id,
+        a,
+        b,
+        label=None,
+        number=None,
+        width=None,
+        plain=False,
+        through=(),
+        label_at=None,
+        narrow=None,
+        **route,
+    ):
+        """A wire from part `a` to part `b`. It leaves and enters by the sides that face each other,
+        or by `leave` and `enter`; `shift` moves it along the side it leaves, or along both as a
+        pair; `bend` is where it turns, and `points` is the whole way. `narrow` has the same
+        for the narrow layout, `label_at` too, or is False to leave it out there. `width` is for a
+        wire whose width says how much goes through it, `plain` for one without an arrow head, and
+        `through` names the parts it goes behind."""
+        for part in (a, b, *through):
+            if part not in self.parts:
+                raise VisualError(f"the wire {id} names {part}, which is no part")
+        if id in self.wires or id in self.parts:
+            raise VisualError(f"two things have the id {id}")
+        self.wires[id] = {"id": id} | _full(
+            label=label, number=number, width=width, plain=plain, through=list(through) or None
+        )
+        for name in self.sizes:
+            how = route | {"label_at": label_at} if name == "wide" else narrow
+            if how is False:
+                continue
+            how = dict(how or {})
+            spot = how.pop("label_at", None)
+            points = self._route(name, a, b, **how)
+            self.routes[name][id] = {"points": [_spot(point) for point in points]}
+            if label:
+                spot = spot or self._label(points, label, number, width or 2)
+                self.routes[name][id]["label"] = _spot(spot)
+
+    @staticmethod
+    def _label(points, label, number, width):
+        """Beside the longest piece of the wire, or on it where it is wide enough."""
+        a, b = max(zip(points, points[1:]), key=lambda s: abs(s[0][0] - s[1][0]) + abs(s[0][1] - s[1][1]))
+        x, y = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+        if abs(a[0] - b[0]) < 1:
+            return (x + width / 2 + (34 if number else 12), y + 4)
+        start = x - len(label) * 7.8 / 2 + (11 if number else 0)
+        return (start, y + 4.5 if width >= 20 else y - width / 2 - 8)
+
+    def _layout(self, name) -> dict:
+        places = {}
+        for id, place in self.places[name].items():
+            half_w, half_h = self._half(id, place)
+            block = self.parts[id]["icon"] == "block"
+            badge = place["badge"] or ((0, 0) if block else (half_w + 14, -half_h))
+            value = place["value"]
+            places[id] = _spot((place["x"], place["y"])) | _full(
+                scale=None if place["scale"] == 1 else place["scale"],
+                size=_spot(place["size"]) if place["size"] else None,
+                beside=place["beside"],
+                badge=_spot(badge),
+                value=_spot(value) if value else None,
+            )
+        width, height = self.sizes[name]
+        return {"width": width, "height": height, "places": places, "routes": self.routes[name]}
+
+    def _tags(self, tags) -> dict:
+        found = {}
+        for id, tag in (tags or {}).items():
+            text_, mark = (tag, None) if isinstance(tag, str) else tag
+            found[id] = {"text": text_} | _full(mark=mark)
+        return found
+
+    def draw(
+        self,
+        now=None,
+        open=None,
+        done=None,
+        bad=None,
+        filled=None,
+        badges=None,
+        values=None,
+        back=(),
+        hidden=(),
+        moves=(),
+    ):
+        """`now`, `open`, `done` and `bad` each take a part, a wire or a list of them. `filled` is
+        how many of a cache's three slots hold something, or 1 for a full block. `badges` say what
+        just happened at a part and `values` what it holds, each a text or (text, mark). `back` are
+        the wires whose arrow points the other way now, and `hidden` those that are not there.
+        `moves` are what travels, all at once, before the picture is as it says: see `go`."""
+        names = self.parts.keys() | self.wires.keys()
+
+        def key(of):
+            if of not in names:
+                raise VisualError(f"there is no part or wire {of}")
+            return of
+
+        return _picture(
+            "scene",
+            wide=self._layout("wide"),
+            narrow=self._layout("narrow") if "narrow" in self.sizes else None,
+            parts=list(self.parts.values()),
+            wires=list(self.wires.values()),
+            marks=_marks(key, now, open, done, bad),
+            filled={id: n for id, n in (filled or {}).items() if n},
+            badges=self._tags(badges),
+            values=self._tags(values),
+            back=[back] if isinstance(back, str) else list(back),
+            hidden=[hidden] if isinstance(hidden, str) else list(hidden),
+            moves=list(moves),
+        )
+
+
+def scene(wide, narrow=None) -> Scene:
+    """A system drawn with flat parts, on a drawing of these (width, height) in pixels: about 680
+    wide, and 340 for a narrow page. A small scene that fits everywhere needs no `narrow`."""
+    return Scene(wide, narrow)
+
+
+def bars(*bars) -> dict:
+    """Numbers drawn to scale, each (name, value, text), then optionally its icon and its mark:
+    `bars(("Postgres", 50, "50 ms", "database"), ("Redis", 1, "1 ms", "cache", "now"))`. They grow
+    when they are reached, the longest in 2.5 seconds and the others as much faster."""
+    found = []
+    for name, value, label, *rest in bars:
+        icon, mark = [*rest, None, None][:2]
+        found.append({"name": name, "value": value, "text": label} | _full(icon=icon, mark=mark))
+    return {"kind": "bars", "bars": found}
+
+
+def records(
+    cols, rows, focus=None, notes=None, now=None, open=None, done=None, bad=None
+) -> dict:
+    """The rows of a table. `focus` is the name of the column looked at. The marks take the index of
+    a row, or a list of them, and `notes` say what happened to a row, by its index."""
+    cols = list(cols)
+    picture = _picture(
+        "records",
+        cols=cols,
+        rows=[[text(cell) for cell in line] for line in rows],
+        marks=_marks(_key, now, open, done, bad),
+        notes={_key(of): note for of, note in (notes or {}).items()},
+    )
+    return picture | ({} if focus is None else {"focus": cols.index(focus)})
+
+
+def curves(
+    across, up, lines, begin=0, now=None, open=None, done=None, bad=None
+) -> dict:
+    """How fast each of some costs grows: `lines` are a name and a function of the number across,
+    `curves(("items", 20), ("steps", 100), {"O(n)": lambda n: n})`. Each axis is what it counts and
+    where it ends. A line begins at `begin`, and is cut where it leaves at the top. The marks take the
+    name of a line, or a list of them."""
+    (across_name, last), (up_name, top) = across, up
+    marks = _marks(text, now, open, done, bad)
+    found = []
+    for name, cost in lines.items():
+        end = last
+        if cost(last) > top:  # where it reaches the top, to a thousandth
+            low, end = begin, last
+            while end - low > last / 100_000:
+                middle = (low + end) / 2
+                low, end = (middle, end) if cost(middle) <= top else (low, middle)
+        # A straight line is its two ends.
+        half = cost((begin + end) / 2)
+        straight = abs(half - (cost(begin) + cost(end)) / 2) < top / 100_000
+        count = 1 if straight else 40
+        places = [begin + (end - begin) * i / count for i in range(count + 1)]
+        points = [{"x": round(x, 2), "y": round(min(cost(x), top), 2)} for x in places]
+        if end < last:
+            points[-1]["y"] = top
+        found.append({"name": name, "points": points} | _full(mark=marks.get(name)))
+    return {
+        "kind": "curves",
+        "across": {"name": across_name, "most": last},
+        "up": {"name": up_name, "most": top},
+        "lines": found,
+    }
+
+
+class Ring:
+    """Servers at their places on a circle; `draw` is a picture of them at one moment."""
+
+    def __init__(self, size, nodes):
+        self.size = size
+        self.nodes = [{"id": text(id), "name": text(name), "at": at} for id, name, at in nodes]
+
+    def owner(self, key, without=()) -> str:
+        """The id of the server a key belongs to: the first one clockwise from it."""
+        without = {text(id) for id in without}
+        there = [node for node in self.nodes if node["id"] not in without]
+        return min(there, key=lambda node: (node["at"] - key) % self.size)["id"]
+
+    def at(self, id) -> int:
+        return next(node["at"] for node in self.nodes if node["id"] == text(id))
+
+    def draw(
+        self,
+        keys=(),
+        arcs=(),
+        gone=(),
+        hidden=(),
+        title=None,
+        note=None,
+        now=None,
+        open=None,
+        done=None,
+        bad=None,
+    ) -> dict:
+        """`keys` are places, or (from, to) for a key that walks there, clockwise. `arcs` are
+        stretches of the circle, (from, to, mark). `gone` are the servers that failed and `hidden`
+        those that are not there yet. `title` and `note` are written in the middle. The marks take
+        the id of a server, or a list of them."""
+        pairs = [key if isinstance(key, tuple) else (key, None) for key in keys]
+        return _picture(
+            "ring",
+            size=self.size,
+            nodes=copy.deepcopy(self.nodes),
+            keys=[{"at": at} | _full(to=to) for at, to in pairs],
+            arcs=[{"from": a, "to": b, "mark": mark} for a, b, mark in arcs],
+            marks=_marks(_key, now, open, done, bad),
+            gone=[text(id) for id in gone],
+            hidden=[text(id) for id in hidden],
+            title=title,
+            note=note,
+        )
+
+
+def ring(*nodes, size=100) -> Ring:
+    """A hash ring with room for `size` places, from 0 at the top, clockwise. A server is its name
+    and its place, `ring((1, 0), (2, 25))`, or (id, name, place) where one server has several."""
+    return Ring(size, [node if len(node) == 3 else (node[0], *node) for node in nodes])
+
+
 # ---------------------------------------------------------------- the code shown
 
 
@@ -478,6 +867,8 @@ class Recording:
         self.shown: Shown | None = None
         self.steps: list[dict] = []
         self.still: dict | None = None
+        # The steps of an animation without code.
+        self.plain: list[dict] = []
         # The lines that ran since the last step, each with the frame it ran in. A call runs the
         # `def` line, but in no frame: a step marks it only when asked to.
         self.ran: list[tuple[object, int]] = []
@@ -524,7 +915,7 @@ _recording = Recording()
 def play(function, *args):
     """Runs `function(*args)` and records the steps it shows. Gives what it returns."""
     record = _recording
-    if record.shown or record.still:
+    if record.shown or record.still or record.plain:
         raise VisualError("a source has one play(...) or one still(...)")
     record.shown = Shown(function)
     again = copy.deepcopy(args)
@@ -566,6 +957,8 @@ def show(say: str, picture: dict, at=(), **facts):
     must run between the step before and the step after this one. After `play(...)`, a last step
     marks the last line that ran."""
     record = _recording
+    if record.plain:
+        raise VisualError("a source has show(...) for code or step(...) without, not both")
     if record.shown is None:
         raise VisualError("show(...) belongs in the function given to play(...), or after it")
     caller = sys._getframe(1)
@@ -605,14 +998,21 @@ def waiting() -> list:
     return found[::-1]
 
 
-def column(*pictures, title=None) -> dict:
-    """Pictures one above the other, with a title over them."""
-    return ({"title": title} if title else {}) | {"pictures": list(pictures)}
+def step(say: str, picture: dict):
+    """One step of an animation without code: its caption and its picture."""
+    if _recording.shown or _recording.still:
+        raise VisualError("step(...) is for a source with neither play(...) nor still(...)")
+    _recording.plain.append({"say": say, "picture": copy.deepcopy(picture)})
+
+
+def column(*pictures, title=None, note=None) -> dict:
+    """Pictures one above the other, with a title over them and a note under them."""
+    return _full(title=title) | {"pictures": list(pictures)} | _full(note=note)
 
 
 def still(caption: str, *columns):
     """A drawing that does not move: `still("…", column(array(…)), column(array(…)))`."""
-    if _recording.shown or _recording.still:
+    if _recording.shown or _recording.still or _recording.plain:
         raise VisualError("a source has one play(...) or one still(...)")
     _recording.still = {"caption": caption, "columns": list(columns)}
 
@@ -627,7 +1027,9 @@ def record(source: str, name: str) -> dict:
     done = _recording
     if done.still:
         return done.still
+    if done.plain:
+        return {"steps": done.plain}
     if done.shown is None:
-        raise VisualError("has neither play(...) nor still(...)")
+        raise VisualError("has none of play(...), step(...) and still(...)")
     done.settle()
     return {"code": done.shown.code, "steps": done.steps}

@@ -1,0 +1,7 @@
+{
+  "caption": "The day, the customer and the offer have tables of their own. Of the order, only its number is left.",
+  "columns": [
+    {"title": "An order dimension", "pictures": [{"kind": "records", "cols": ["order_key", "order_number"], "rows": [["1", "1042"], ["2", "1043"], ["…", "…"]]}], "note": "40M rows that say nothing about an order."},
+    {"title": "The number in the fact", "pictures": [{"kind": "records", "cols": ["order_number", "product", "revenue"], "rows": [["1042", "pen", "€30"], ["1042", "ink", "€8"], ["1042", "pad", "€12"]], "marks": {"0": "now", "1": "now", "2": "now"}}], "note": "It groups three sales: one order of €50."}
+  ]
+}

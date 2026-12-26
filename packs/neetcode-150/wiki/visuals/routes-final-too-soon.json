@@ -1,0 +1,7 @@
+{
+  "caption": "`e` goes into the heap with 9. But `d`, with 7, comes out before it.",
+  "columns": [
+    {"title": "Final when it goes in", "pictures": [{"kind": "graph", "nodes": [{"id": "a", "text": "a", "x": 0, "y": 1}, {"id": "b", "text": "b", "x": 1, "y": 0}, {"id": "c", "text": "c", "x": 1, "y": 2}, {"id": "d", "text": "d", "x": 2, "y": 1}, {"id": "e", "text": "e", "x": 3, "y": 2}], "edges": [{"from": "a", "to": "b"}, {"from": "a", "to": "c"}, {"from": "b", "to": "c"}, {"from": "b", "to": "d"}, {"from": "c", "to": "d"}, {"from": "c", "to": "e"}, {"from": "d", "to": "e"}], "marks": {"a": "bad", "a-c": "bad", "c": "bad", "c-e": "bad", "e": "bad"}, "labels": {"a-b": "2", "a-c": "3", "b-c": "2", "b-d": "7", "c-d": "4", "c-e": "6", "d-e": "1", "e": "9"}}], "note": "`e` keeps 9, the first way found."},
+    {"title": "Final when it comes out", "pictures": [{"kind": "graph", "nodes": [{"id": "a", "text": "a", "x": 0, "y": 1}, {"id": "b", "text": "b", "x": 1, "y": 0}, {"id": "c", "text": "c", "x": 1, "y": 2}, {"id": "d", "text": "d", "x": 2, "y": 1}, {"id": "e", "text": "e", "x": 3, "y": 2}], "edges": [{"from": "a", "to": "b"}, {"from": "a", "to": "c"}, {"from": "b", "to": "c"}, {"from": "b", "to": "d"}, {"from": "c", "to": "d"}, {"from": "c", "to": "e"}, {"from": "d", "to": "e"}], "marks": {"a": "done", "a-c": "done", "c": "done", "c-d": "done", "d": "done", "d-e": "done", "e": "done"}, "labels": {"a-b": "2", "a-c": "3", "b-c": "2", "b-d": "7", "c-d": "4", "c-e": "6", "d-e": "1", "e": "8"}}], "note": "`d` came first: `7 + 1 = 8`."}
+  ]
+}

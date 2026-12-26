@@ -9,6 +9,7 @@ use std::sync::{Arc, Barrier, mpsc};
 use std::thread;
 use std::time::Duration;
 
+use morecode_core::catalog::Subject;
 use morecode_core::store::{
     CaseOrigin, CaseResult, DataDir, Date, Difficulty, IndexProblem, LATEST_VERSION, ManualClock,
     Mode, NewCustomCase, NewSubmission, Progress, Status, Store, StoreError, backup::KEEP_DAILY,
@@ -55,6 +56,7 @@ fn problem(slug: &str, title: &str, difficulty: Difficulty, topics: &[&str]) -> 
     IndexProblem {
         slug: slug.into(),
         pack: "starter".into(),
+        subject: Subject::Algorithms,
         position: 0,
         title: title.into(),
         difficulty,

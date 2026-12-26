@@ -10,6 +10,8 @@ Remember what you have seen in a `dict`, and each question about the past takes 
 You compare every element with the ones before it. When the input is sorted,
 [two pointers](wiki:two-pointers) need no extra memory.
 
+![Comparing every pair, and looking each number up](visuals/pairs-or-lookups.json)
+
 ## Template
 
 ```python
@@ -33,3 +35,17 @@ for i, x in enumerate(nums):
 ![The calls made by ways(5)](visuals/repeated-calls.json)
 
 ![Filling a table for the longest common subsequence of ace and abcde](visuals/common-letters.json)
+
+## Remembering for others
+
+A cache is a hash map that many servers share.
+
+![A read that misses the cache](visuals/cache-miss.json)
+
+![What a read costs, and which key goes](visuals/read-times.json)
+
+![Which server a key belongs to](visuals/key-ring.json)
+
+> **More detail.**
+>
+> - The same words are a plain quote to a reader that cannot fold them.

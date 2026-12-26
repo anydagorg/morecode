@@ -1,0 +1,6 @@
+{
+  "caption": "60M people open the app 10 times a day. The peak is the minute an owlet hatches.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "New posts", "value": 69.44444444444444, "text": "70 a second", "icon": "file"}, {"name": "Feed pages", "value": 6944.444444444444, "text": "7,000 a second", "icon": "phone"}, {"name": "At the peak", "value": 50000.0, "text": "50,000 a second", "icon": "phone", "mark": "now"}]}]}
+  ]
+}

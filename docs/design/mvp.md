@@ -138,6 +138,11 @@ From the top:
   today." at 0), "**6** due · about 116 min" (no time when nothing is due), "**23** of 150 solved"
   (in Easy text), and with flashcards "**12** of 50 cards known" (S13). What is in review and what is
   mastered are the counts on Review's tabs, not here.
+- **Activity** (M7), with "Best streak: 11 days" (13px, Muted) at the right: the last year as a map, a
+  column a week, Monday at the top, the newest at the right. A day is an 11 to 16px square, radius 3,
+  3px apart, in five steps from paper200 to Action; today has a 1.5px Action frame. The months are
+  over the columns, Mon, Wed and Fri beside the rows, and "Less ▢▢▢▢▢ More" under it (12px, Muted). A
+  narrow window drops the oldest weeks.
 - **Due for review**, with nothing beside it: how many are due is in the line and on the button, and
   nowhere else (rule 3). A list with no header (B6), each row with a chevron: the row opens the
   review (C3).
@@ -164,9 +169,6 @@ From the top:
 - **Start here** (B11), in its place on a first start, when nothing is read or solved: the same
   card, with "Foundations · 2 min read", and **Read <topic>** (primary) alone. A
   topic with no lesson offers its first problem instead.
-- **This week**, with "Best: 11 days": seven 24px squares, radius 5, Monday to today, labelled with
-  the day's letter; a done day is Action, today is white with a 1.5px dashed Action border and "Today" in
-  600.
 
 **One primary button** (B11): Start review while something is due, else the card's one main button
 (Read on a first start, Solve for the topic, Continue for a half-done problem). Pick up's main
@@ -174,7 +176,7 @@ button is an ordinary one while Start review is on the page.
 
 Progress by topic is cut (B6): every topic's progress is on Learn.
 
-The 16-week heat map and the area cards go.
+The area cards go.
 
 ## Review (`/review`; M4)
 
@@ -395,7 +397,8 @@ title and a 13px Muted line at the left, the control at the right.
   progress** ("Clears every solution, streak and review. A backup is taken first.", a **Reset
   progress** button in Hard text with its border, and a confirmation where the word RESET is typed).
 - **Updates** (D13): **Look for updates**, a switch, "Asks GitHub for a newer version. Off,
-  MoreCode never goes online." The channel goes under it when on.
+  MoreCode never goes online." The channel goes under it when on. An update itself is one round
+  32px button at the foot of the sidebar, at the right of Settings (P6).
 - **Advanced**, folded: the agents (MCP) set-up, this machine, open where you left off, **Start the
   timer when I type** (on; "The first change to the code starts it. The play button still starts it,
   and a timer you paused stays paused."), the other text sizes.

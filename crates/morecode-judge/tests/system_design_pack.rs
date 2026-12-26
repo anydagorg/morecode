@@ -1,99 +1,57 @@
-//! The shipped System design pack (`packs/system-design-core/`): Foundations, its lesson parts, deck
-//! and quizzes, as `docs/architecture/content.md` describes them.
+//! The shipped System design pack (`packs/system-design-core/`): Foundations and the case studies,
+//! their lesson parts, decks and quizzes, as `docs/architecture/content.md` describes them.
 
-use std::path::{Path, PathBuf};
+mod lesson_pack_common;
 
-use morecode_judge::pack::{self, Subject};
+use lesson_pack_common::{a_topic, is_in_pictures, load, sections, topics};
+use morecode_judge::pack::{self, Pack, Subject};
 
-fn dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/system-design-core")
+/// Loading it checks that it is valid and teaches System design from lessons.
+fn pack() -> Pack {
+    load("system-design-core", Subject::SystemDesign)
 }
 
 #[test]
-fn the_pack_is_valid_and_teaches_system_design_from_lessons() {
-    assert_eq!(pack::validate(&dir()), []);
-    let pack = pack::load(&dir()).expect("the System design pack loads");
-    assert_eq!(pack.manifest.name, "system-design-core");
-    assert_eq!(pack.manifest.subject, Subject::SystemDesign);
-    assert!(pack.problems.is_empty());
+fn the_path_is_foundations_then_the_case_studies() {
+    assert_eq!(topics(&pack()), ["Foundations", "Case studies"]);
 }
 
 #[test]
-fn foundations_has_eleven_parts_a_deck_of_fifty_cards_and_ten_quizzes() {
-    let pack = pack::load(&dir()).expect("the System design pack loads");
-    let [path] = &pack.roadmaps[..] else {
-        panic!("one learning path, not {}", pack.roadmaps.len());
-    };
-    let topics: Vec<&str> = path
-        .roadmap
-        .topics
-        .iter()
-        .map(|t| t.name.as_str())
-        .collect();
-    assert_eq!(topics, ["Foundations"]);
+fn foundations_has_ten_parts_after_its_overview() {
+    assert_eq!(a_topic(&pack(), "Foundations", "foundations").len(), 10);
+}
 
-    let parts: Vec<&pack::WikiPage> = pack
+/// What every case study goes through, in the order of an interview.
+const STEPS: [&str; 6] = [
+    "Functional requirements",
+    "Non-functional requirements",
+    "Core entities",
+    "API design",
+    "High-level design",
+    "Deep dives",
+];
+
+#[test]
+fn every_case_study_has_the_six_steps_of_an_interview() {
+    let pack = pack();
+    let designs = a_topic(&pack, "Case studies", "case-studies");
+    assert!(!designs.is_empty());
+    for page in designs {
+        assert_eq!(sections(page), STEPS, "{}.md", page.slug);
+    }
+}
+
+/// The pages without a picture are not written as lessons in pictures yet.
+#[test]
+fn a_lesson_in_pictures_opens_with_one_and_keeps_its_paragraphs_short() {
+    let pack = pack();
+    let drawn: Vec<_> = pack
         .wiki
         .iter()
-        .filter(|page| {
-            page.topics
-                .first()
-                .is_some_and(|topic| topic == "Foundations")
-        })
+        .filter(|page| !pack::visual_references(&page.body).is_empty())
         .collect();
-    assert_eq!(parts.len(), 11);
-    let overviews: Vec<_> = parts
-        .iter()
-        .filter(|page| page.overview.is_some())
-        .collect();
-    assert_eq!(overviews.len(), 1);
-    assert_eq!(overviews[0].slug, "foundations");
-    assert!(overviews[0].order.is_none());
-    let mut orders: Vec<u32> = parts.iter().filter_map(|page| page.order).collect();
-    orders.sort();
-    assert_eq!(orders, (1..=10).collect::<Vec<_>>());
-
-    let [deck] = &pack.decks[..] else {
-        panic!("one deck, not {}", pack.decks.len());
-    };
-    assert_eq!(
-        (deck.slug.as_str(), deck.topic.as_str()),
-        ("foundations", "Foundations")
-    );
-    assert_eq!(deck.cards.len(), 50);
-    for card in &deck.cards {
-        let part = card.part.as_deref().expect("every card names its part");
-        assert!(
-            parts.iter().any(|page| page.slug == part),
-            "`{}` is no part of Foundations",
-            card.id
-        );
-    }
-    for page in &parts {
-        let cards = deck
-            .cards
-            .iter()
-            .filter(|card| card.part.as_deref() == Some(page.slug.as_str()))
-            .count();
-        let want = if page.overview.is_some() { 0 } else { 5 };
-        assert_eq!(cards, want, "{}: {cards} cards", page.slug);
-    }
-
-    assert_eq!(pack.quizzes.len(), 10);
-    for file in &pack.quizzes {
-        assert_eq!(file.quiz.topic, "Foundations");
-        assert_eq!(file.quiz.questions.len(), 5, "{}", file.slug);
-        for question in &file.quiz.questions {
-            assert!((2..=6).contains(&question.choices.len()));
-            assert_eq!(question.choices.iter().filter(|c| c.right).count(), 1);
-            let part = question
-                .part_page()
-                .expect("every question links to its part");
-            assert!(
-                parts.iter().any(|page| page.slug == part),
-                "{}: `{part}` is no part of Foundations",
-                file.slug
-            );
-        }
+    assert!(!drawn.is_empty());
+    for page in drawn {
+        is_in_pictures(page);
     }
 }

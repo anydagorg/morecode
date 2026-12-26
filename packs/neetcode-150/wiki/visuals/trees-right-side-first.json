@@ -1,0 +1,7 @@
+{
+  "caption": "The root `3` is placed. The next value of the preorder list, `9`, belongs to its left side.",
+  "columns": [
+    {"title": "Right side first", "pictures": [{"kind": "array", "cells": ["3", "9", "4", "20", "15", "7"], "marks": {"1": "now"}}, {"kind": "graph", "nodes": [{"id": "3", "text": "3", "x": 0.5, "y": 0}, {"id": "9", "text": "9", "x": 1, "y": 1}], "edges": [{"from": "3", "to": "9"}], "marks": {"9": "bad", "3-9": "bad"}}], "note": "`9` is on the wrong side."},
+    {"title": "Left side first", "pictures": [{"kind": "array", "cells": ["3", "9", "4", "20", "15", "7"], "marks": {"1": "now"}}, {"kind": "graph", "nodes": [{"id": "3", "text": "3", "x": 0.5, "y": 0}, {"id": "9", "text": "9", "x": 0, "y": 1}], "edges": [{"from": "3", "to": "9"}], "marks": {"9": "done", "3-9": "done"}}], "note": "`9` is where it belongs."}
+  ]
+}

@@ -1,7 +1,7 @@
 format = 1
 name = "system-design-core"
 version = "0.1.0"
-licence = "MIT"
+licence = "AGPL-3.0-only"
 subject = "system-design"
 # System design lessons, decks and quizzes. Foundations is the first lesson; further topics
 # follow on the same learning path.

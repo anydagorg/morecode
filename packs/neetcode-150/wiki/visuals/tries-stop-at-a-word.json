@@ -1,0 +1,7 @@
+{
+  "caption": "The words are `car` and `card`. The walk has just found `car`.",
+  "columns": [
+    {"title": "It turns back", "pictures": [{"kind": "table", "rows": ["0", "1"], "cols": ["0", "1", "2"], "cells": [["c", "a", "r"], ["o", "t", "d"]], "marks": {"0,0": "done", "0,1": "done", "0,2": "done", "1,2": "bad"}}], "note": "`d` is not tried: no `card`."},
+    {"title": "It goes on", "pictures": [{"kind": "table", "rows": ["0", "1"], "cols": ["0", "1", "2"], "cells": [["c", "a", "r"], ["o", "t", "d"]], "marks": {"0,0": "done", "0,1": "done", "0,2": "done", "1,2": "done"}}], "note": "`d` may follow: `card` is found."}
+  ]
+}

@@ -2,7 +2,7 @@ The MoreCode starter pack
 
 The pack's own content (the statements, the metadata, the starter code, check.py, the hand-written
 cases of Maximum Depth of Binary Tree and the generated 100,000-element case of Trapping Rain Water)
-is MIT licensed, as the rest of MoreCode. The statements are written in our own words.
+is AGPL-3.0-only, as the rest of MoreCode. The statements are written in our own words.
 
 It includes material from the two projects below, both under the MIT License. Their copyright and
 permission notices follow in full.

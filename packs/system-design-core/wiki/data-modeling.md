@@ -4,31 +4,64 @@ topics = ["Foundations"]
 order = 3
 +++
 
-Data modeling decides what entities exist, how each is identified, and how they relate. In a system design interview the bar is lower than in a dedicated data modeling round: no full normalization or complete diagram is expected, only a schema that is clear, functional, and matches the requirements. Core entities from requirements usually map one to one onto tables or collections. In the high-level design step, sketch them with key fields and relationships beside the database choice, plus a note on indexing or partitioning.
+![Two posts hold the id of user 42, which joins them to that user's row](visuals/model-keys.json)
+
+Data modeling decides what entities exist, how each is identified, and how they relate. In an interview, a clear schema that works and meets the requirements is enough.
+
+> **More detail.**
+>
+> - The bar is lower than in a dedicated data modeling round: no full normalization and no complete diagram.
+> - Core entities from the requirements usually map one to one onto tables or collections.
+> - In the high-level design step, sketch them with key fields and relationships beside the database choice. Add a note on indexing or partitioning.
 
 ## Picking a database model
 
+![Five database models: relational, document, key-value, wide-column and graph](visuals/model-databases.json)
+
 Relational is the default for almost every problem. Reach for PostgreSQL unless the requirements clearly call for something else.
 
-- **Relational (SQL)** uses tables with fixed schemas, foreign keys, and ACID transactions. A social app is users, posts, comments, likes; a shop is users, products, orders, payments. Joins answer complex questions like "posts by users I follow, newest first", though deep multi-table joins become performance traps at scale, and raising reporting-style queries in an interview draws attention to that cost. SQL scales further than its reputation suggests: read replicas, connection pooling, caching, and [sharding](wiki:sharding). Examples: PostgreSQL, MySQL, SQLite.
-- **Document** stores hold JSON-like documents with flexible schemas. Pick one only when the interviewer mentions rapidly evolving schemas, deeply nested data, or records with very different shapes, such as profiles where some users have long work histories and others almost none. Related data is embedded instead of joined, so updating one embedded post rewrites the whole user document. Examples: MongoDB, Firestore.
-- **Key-value** stores fetch a value by exact key and nothing more: no joins, no range scans. They mostly serve as a cache in front of a durable main database (sessions, feature flags, hot rows) rather than replacing it. The schema is flat, with data copied under several keys for different lookups. Examples: Redis, Memcached, DynamoDB.
-- **Wide-column** stores are built for write-heavy workloads: telemetry, logging, IoT, event streams. Rows are keyed by a partition key and timestamp, like `(user_id, timestamp)`, and rows sharing a partition key sit together, so appends are fast and a range scan returns one user's posts in order. Time is a first-class column, modeling follows query patterns, and advanced querying is minimal. Examples: Cassandra, HBase.
-- **Graph** databases store nodes and edges for relationship traversal. In interviews, avoid them: they add operational complexity for gains that rarely appear in the problem. Even Facebook keeps its social graph in MySQL. Examples: Neo4j, Amazon Neptune.
+- **Document**: only for fast-changing schemas, deep nesting, or records with very different shapes.
+- **Key-value**: mostly a cache in front of a durable main database.
+- **Wide-column**: for many writes, such as telemetry, logging, IoT and event streams.
+- **Graph**: avoid it in interviews. Even Facebook keeps its social graph in MySQL.
+
+> **More detail.**
+>
+> | Model | How it works | Examples |
+> |---|---|---|
+> | Relational (SQL) | tables with fixed schemas, foreign keys, ACID transactions | PostgreSQL, MySQL, SQLite |
+> | Document | JSON-like documents with flexible schemas | MongoDB, Firestore |
+> | Key-value | a value by its exact key and nothing more: no joins, no range scans | Redis, Memcached, DynamoDB |
+> | Wide-column | rows keyed by a partition key and a timestamp, like `(user_id, timestamp)` | Cassandra, HBase |
+> | Graph | nodes and edges, to follow relationships | Neo4j, Amazon Neptune |
+>
+> - **Relational**: a social app is users, posts, comments, likes. A shop is users, products, orders, payments.
+> - Joins answer complex questions like "posts by users I follow, newest first". Deep joins over many tables become performance traps at scale. Raising reporting-style queries in an interview draws attention to that cost.
+> - SQL scales further than its reputation suggests: read replicas, connection pooling, caching, and [sharding](wiki:sharding).
+> - **Document**: pick one only when the interviewer mentions such data. An example is profiles where some users have long work histories and others almost none.
+> - Related data is embedded in place of a join, so updating one embedded post rewrites the whole user document.
+> - **Key-value**: it holds sessions, feature flags and hot rows, and rarely replaces the main database. The schema is flat, with data copied under several keys for different lookups.
+> - **Wide-column**: rows with the same partition key sit together. Appends are fast, and a range scan returns one user's posts in order.
+> - Time is a first-class column there. Modeling follows query patterns, and advanced querying is minimal.
+> - **Graph**: it adds operational complexity for gains that rarely appear in the problem.
 
 ## Schema design drivers
 
-Three factors from the requirements decide every schema choice:
+Three factors from the requirements decide every schema choice. Access patterns matter most, so ask what each API endpoint queries.
 
-- **Data volume** decides whether the data fits one store or must spread across systems. Separate stores need separate schemas and a plan for how they reference each other.
-- **Access patterns** matter most. Ask what each API endpoint queries. A feed of recent posts from followed users wants denormalized data or a composite index; an analytics dashboard wants different table shapes.
-- **Consistency requirements** decide how tightly coupled the data must be. Payments and inventory need strong consistency, so related rows stay in one ACID database. Feeds and like counts can be eventually consistent, which lets that data live on separate systems optimized per access pattern.
+- **Data volume**: does it fit one store, or must it spread across systems?
+- **Access patterns**: a feed and an analytics dashboard want different table shapes.
+- **Consistency**: payments and inventory need it strong. Feeds and like counts can lag.
 
-Tie the choice to a requirement: "likes can lag a few seconds, so I'll denormalize the like count onto the post row."
+> **More detail.**
+>
+> - Separate stores need separate schemas, and a plan for how they reference each other.
+> - A feed of recent posts from followed users wants denormalized data or a composite index.
+> - Consistency requirements decide how tightly coupled the data must be. With strong consistency, related rows stay in one ACID database.
+> - Eventually consistent data can live on separate systems, each optimized for its access pattern.
+> - Tie the choice to a requirement: "likes can lag a few seconds, so I'll denormalize the like count onto the post row."
 
 ## Entities, keys and relationships
-
-Each core entity becomes a table or collection with a **primary key**, ideally a stable, system-generated ID like `user_id` or `post_id` rather than business data such as an email address that can change.
 
 ```sql
 users:    id (PK), username, email
@@ -37,32 +70,83 @@ comments: id (PK), post_id (FK -> posts.id), user_id (FK -> users.id), content
 likes:    user_id (FK -> users.id), post_id (FK -> posts.id)
 ```
 
-The relationships are **one-to-many** (a user has many posts, a post has many comments), **many-to-many** (likes connect users and posts through a linking table), and **one-to-one**, which is rare and usually means the two tables should be merged.
+Each core entity becomes a table or collection with a **primary key** (PK). A **foreign key** (FK) holds the primary key of a row in another table.
 
-Foreign keys enforce referential integrity, so a comment cannot point at a deleted post, but each insert or update validates them and costs write throughput; very large systems sometimes drop foreign keys and check integrity in application code. Constraints (`NOT NULL`, `UNIQUE`, `CHECK`) protect data quality, such as unique emails or positive prices, with similar write overhead. Keep names tied to the domain: users, tweets, follows.
+- **Primary key**: a stable ID the system makes, such as `user_id` or `post_id`.
+- **One-to-many**: a user has many posts, and a post has many comments.
+- **Many-to-many**: likes connect users and posts through a linking table.
+- **One-to-one**: rare. It usually means the two tables should be merged.
+
+> **More detail.**
+>
+> - Business data makes a poor primary key: an email address can change.
+> - Foreign keys enforce referential integrity: a comment cannot point at a deleted post.
+> - Each insert or update validates them, which costs write throughput. Very large systems sometimes drop foreign keys and check integrity in application code.
+> - Constraints (`NOT NULL`, `UNIQUE`, `CHECK`) protect data quality, such as unique emails or positive prices. Their write overhead is similar.
+> - Keep names tied to the domain: users, tweets, follows.
 
 ## Normalization and denormalization
 
-Normalization stores each fact once: a username lives only in the users table. Denormalization deliberately duplicates data to make queries cheap, copying `username` into every post row so a feed needs no join. The cost moves to writes: when a user renames themselves, every post they ever wrote must be updated, and one missed row leaves inconsistent data.
+![A user changes their name: one write when it is stored once, four when every post has a copy](visuals/model-rename.json)
 
-Start normalized and denormalize only where a read pattern justifies it. It fits analytics and reporting, event logs and audit trails (snapshots at a point in time), and heavily read-optimized systems such as search. Often a denormalized cache is better: keep the source of truth clean and let a cache hold precomputed joins or counts; see [caching basics](wiki:caching-basics).
+Normalization stores each fact once. Denormalization copies data on purpose to make reads cheap, and the cost moves to writes.
+
+- **Start normalized.** Denormalize only where a read pattern justifies it.
+- **It fits** [analytics](wiki:grain-and-star-schema), event logs, and systems built for heavy reads such as search.
+- **Often a cache is better**: the source of truth stays clean. See [caching basics](wiki:caching-basics).
+
+> **More detail.**
+>
+> - A normalized username lives only in the users table. A denormalized one is in every post row too, so a feed needs no join.
+> - A rename must update every post the user ever wrote. One missed row leaves inconsistent data.
+> - Denormalized data also fits reporting, and audit trails, which are snapshots at a point in time.
+> - A denormalized cache can hold precomputed joins or counts.
 
 ## Indexing for access patterns
 
-Indexes avoid scanning every row; most are B-trees kept in sorted order, so equality lookups, range scans, and ordered reads stay fast. Index the columns filtered or joined on most. For the schema above:
+![The two newest posts of user 42: eight rows read with no index, two with one](visuals/model-index.json)
 
-- `posts.user_id` serves `GET /users/{id}/posts`.
-- `posts.created_at` loads recent posts chronologically.
-- A composite index on `(user_id, created_at)` returns one user's recent posts without touching their older ones.
+An index finds rows without scanning them all. Index the columns you filter or join on most.
 
-Each index adds write cost and storage, so tie it to a query. The mechanics are in [database indexing](wiki:database-indexing).
+- **`posts.user_id`** serves `GET /users/{id}/posts`.
+- **`posts.created_at`** loads recent posts in time order.
+- **`(user_id, created_at)`**, a composite index, returns one user's recent posts.
+- **The price**: each index adds write cost and storage, so tie it to a query.
+
+> **More detail.**
+>
+> - Most indexes are B-trees kept in sorted order, so equality lookups, range scans and ordered reads stay fast.
+> - The composite index never touches that user's older posts.
+> - The mechanics are in [database indexing](wiki:database-indexing).
 
 ## Scaling and sharding
 
-When one database is too big, shard it: separate rows across multiple database instances by a column's range or hash. The logic matches partitioning a table, except each partition lives on its own database server. Shard on the primary access pattern. If the common query is "posts by user", shard by `user_id` so one user's posts stay on one shard.
+![New posts spread over three shards when split by user, and all land on one when split by date](visuals/model-shards.json)
 
-Avoid queries that routinely hit several shards and merge results; a timeline of posts from followed users gets expensive once it crosses shards. Time-range sharding is a trap: all new writes land on the latest range and heat one shard, so it suits archival and analytics more than write-heavy systems. Treat the shard key as permanent, since every query depends on it. More in [sharding](wiki:sharding).
+When one database is too big, shard it: put its rows on several servers. Shard on the primary access pattern, so that the common query stays on one shard.
+
+- **"Posts by user"** is the common query? Shard by `user_id`.
+- **Time ranges are a trap**: all new writes land on the latest range and heat one shard.
+- **Avoid queries that routinely hit several shards** and merge the results.
+- **The shard key is permanent**: every query depends on it.
+
+> **More detail.**
+>
+> - Rows are separated by a column's range or hash. The logic matches partitioning a table, except each partition lives on its own database server.
+> - A timeline of posts from followed users gets expensive once it crosses shards.
+> - Time-range sharding suits archival and analytics more than write-heavy systems.
+> - More in [sharding](wiki:sharding).
 
 ## What to put on the board
 
-Name the database model, list each entity's fields, mark primary and foreign keys, choose indexes for the main queries, decide where denormalization helps, and add sharding only if volume demands it. Tie each choice back to volume, access patterns, or consistency. See the [interview guide](wiki:interview-guide) for where this fits in a full session.
+![Six things to put on the board, in order](visuals/model-board.json)
+
+Tie each choice back to volume, access patterns, or consistency.
+
+- **Name** the database model and list each entity's fields.
+- **Mark** primary and foreign keys, and choose indexes for the main queries.
+- **Decide** where denormalization helps. Add sharding only if volume demands it.
+
+> **More detail.**
+>
+> See the [interview guide](wiki:interview-guide) for where this fits in a full session.
