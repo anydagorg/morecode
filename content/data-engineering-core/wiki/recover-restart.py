@@ -26,7 +26,7 @@ for i, (name, _) in enumerate(STEPS):
 s.part("clock", "clock", at(634, 120, value=(0, 40)), at(304, 440, value=(-70, 0)))
 for i in range(5):
     if i == 2:
-        s.wire("w2", "s2", "s3", points=[(472, 112), (472, 134), (92, 134), (92, 154)], narrow={"points": [(136, 205), (136, 229)]})
+        s.wire("w2", "s2", "s3", points=[(472, 88), (472, 121), (92, 121), (92, 154)], narrow={"points": [(136, 205), (136, 229)]})
     else:
         row, col = divmod(i, 3)
         s.wire(f"w{i}", f"s{i}", f"s{i + 1}", points=[(171 + col * 190, 56 + row * 130), (199 + col * 190, 56 + row * 130)], narrow={"points": [(136, 57 + i * 74), (136, 81 + i * 74)]})

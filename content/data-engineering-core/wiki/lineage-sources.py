@@ -10,5 +10,5 @@ SOURCES = [
 
 still(
     "Lineage from code, from tasks and from queries. Each sees a part, so a missing arrow proves nothing.",
-    column(records(["from", "sees", "misses"], SOURCES), title="Three places to look", note="Code as in dbt, tasks as in OpenLineage."),
+    column(records(["from", "sees", "misses"], SOURCES), title="Three places to look", note="dbt reads code, OpenLineage tasks."),
 )
