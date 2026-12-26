@@ -31,7 +31,7 @@ show(
     f"€{OLD}", RAW, f"€{NEW}", now=["l2"], filled={"esales": 1}, badges={"tsales": WRONG}, moves=[go("l2", tag="new SQL")],
 )
 show(
-    "**ETL** kept only the total, and €56 can't be split. It has to **read the shop again**: 40M orders.",
+    "**ETL** kept no raw order, only €56 with delivery in it. It **reads the shop again**: 40M orders.",
     f"€{OLD}", RAW, f"€{NEW}", now=["t1"], filled={"esales": 1}, badges={"shop": "40M orders", "tsales": WRONG}, moves=[go("t1", tag="all again", ms=2000)],
 )
 show(

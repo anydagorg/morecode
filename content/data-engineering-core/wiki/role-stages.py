@@ -29,7 +29,7 @@ for owner, stages in OWNS:
 assert [stage for _, stages in OWNS for stage in stages] == [id for id, *_ in STAGES]
 
 still(
-    "Five stages, left to right or top to bottom. At Quillby the app team owns the sources, the data engineers the middle three, and analysts work from what is served.",
+    "Five stages, left to right or top to bottom. At Quillby the app team owns the sources, the data engineers the middle three, and the analysts the last.",
     column(
         s.draw(
             filled={"de": 1},

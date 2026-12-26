@@ -12,7 +12,7 @@ still(
             ["work", "OLTP", "OLAP"],
             [
                 ["who asks", "Ana", "finance"],
-                ["rows read", "3", "100M"],
+                ["sales read", "3", "100M"],
                 ["writes", "each order", "at night"],
                 ["old values", "replaced", "kept"],
             ],

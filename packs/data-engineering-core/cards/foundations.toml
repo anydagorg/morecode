@@ -40,7 +40,7 @@ answer = "OLTP fetches and changes a few rows at a time, by key, for the people 
 id = "data-oltp-report"
 part = "transactions-vs-analytics"
 question = "Why can a big report slow down a shop's checkout when both run on one database?"
-answer = "They share one disk, processor and memory. A report that needs every row takes much of them for a while, and checkouts wait. In PostgreSQL this happens without any lock, as reading does not block writing."
+answer = "They share one disk, processor and memory. A report that needs every row takes much of them for a while, and checkouts wait. Locks are not the reason: in PostgreSQL, reading does not block writing."
 
 [[cards]]
 id = "data-oltp-history"

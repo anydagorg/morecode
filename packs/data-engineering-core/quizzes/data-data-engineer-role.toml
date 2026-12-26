@@ -32,7 +32,7 @@ choices = [
   { text = "A table with one row for each order: the day it was due and the day it arrived", right = true },
 ]
 why = "Lateness needs both days side by side. A pipeline joins the two sources by the parcel number, and after that the manager's question is a simple count."
-part = "data-engineer-role#a-question-the-raw-tables-cant-answer"
+part = "data-engineer-role#a-question-neither-source-can-answer"
 
 [[questions]]
 question = "Last night's run stopped half-way. You run it again, and Monday now shows 150,000 sales in place of 100,000. What should change?"

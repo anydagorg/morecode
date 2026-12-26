@@ -12,20 +12,20 @@ An app's database is built to fetch and change a few rows, quickly, all day long
 
 ![At month end a report reads all 16 GB of sales, and a payment that took 50 ms takes 900 ms](visuals/oltp-report.json)
 
-Both kinds of work are written in SQL, and at first both often run on the same database. But there they share one disk, processor and memory. A report that reads everything takes them from the customers, even in PostgreSQL, where reading never blocks writing.
+A young shop often runs its reports on the very database that takes its orders. There the two share one disk, processor and memory. A report that reads everything takes them from the customers, even in PostgreSQL, where reading never blocks writing.
 
 - **A checkout** needs a few rows, found with an index, in milliseconds.
-- **A report** like this one needs every sale, and an index doesn't shorten that.
+- **A report** like this one needs every sale, so an index can't help it skip any.
 - **The times** are assumptions. The pattern is what to remember.
 
 > **More detail.**
 >
-> - A small table has none of this trouble. It starts when a report reads much more than the memory already holds.
-> - [Row vs column storage](wiki:row-vs-column-storage#adding-up-one-column) shows where the 16 GB come from.
+> - A small table hardly shows this. It grows with the data, above all once a report reads much more than the memory already holds.
+> - [Foundations](wiki:data-foundations#the-shop-in-these-lessons) shows where the 16 GB come from.
 
 ## Two kinds of work
 
-![OLTP and OLAP side by side: who asks, how many rows are read, when they are written and what happens to old values](visuals/oltp-work.json)
+![OLTP and OLAP side by side: who asks, how many sales are read, when they are written and what happens to old values](visuals/oltp-work.json)
 
 The two differ so much that one design rarely serves both well at scale. So many companies copy their data into a second database made for questions, a **data warehouse**, and run the reports there.
 
@@ -35,7 +35,8 @@ The two differ so much that one design rarely serves both well at scale. So many
 
 > **More detail.**
 >
-> - Here a **transaction** is a group of reads and writes that succeed or fail together, such as placing an order. "Online" means that someone is waiting for the answer.
+> - OLTP and OLAP stand for online transaction processing and online analytical processing.
+> - A **transaction** is here several reads and changes that succeed or fail together, such as placing an order. "Online" means that someone is waiting for the answer.
 > - A warehouse only has the old values that a pipeline saved. It can't bring back what was replaced before anyone copied it. [Change data capture](wiki:change-data-capture) saves every change.
 > - An app's database stores each thing once, which makes changes small: [normalization](wiki:data-modeling#normalization-and-denormalization).
 
@@ -45,7 +46,7 @@ The two differ so much that one design rarely serves both well at scale. So many
 
 A warehouse is quicker here for two reasons. It reads only the columns that the question names, which is [column storage](wiki:row-vs-column-storage). And it can share the work between several machines.
 
-- **Same SQL, same answer**: what differs is how much is read, and by how many.
+- **Same SQL**: what differs is how much is read, and by how many machines.
 - **The price**: the warehouse holds a copy, as old as its last load.
 - **One row by its key** is where the app's database wins.
 
@@ -68,5 +69,5 @@ A **read replica** is a second server that gets every change of the first and an
 > **More detail.**
 >
 > - PostgreSQL calls such a server a **hot standby**. By default it follows without making the shop wait, typically less than a second behind when it can keep up.
-> - A long report on it can be cancelled when it holds up incoming changes, by default after 30 seconds. Settings trade this against a longer lag or more old rows kept on the first server.
+> - A report on it can be cancelled when it has held up incoming changes for 30 seconds, the default, even if it has run for less. Settings trade this against a longer lag or more old rows kept on the first server.
 > - In an interview, start with a replica if it solves the problem, and say what would make you add a warehouse.

@@ -20,7 +20,7 @@ still(
         records(
             ["a report needs", "on the copy"],
             [["today's orders", "yes"], ["sums over years", "slow"], ["courier's dates", "no"], ["old addresses", "no"]],
-            done=0, open=1, bad=[2, 3],
+            done=0, open=1,
         ),
         title="What it can do",
         note="The same tables and the same layout as the shop's.",

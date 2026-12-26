@@ -13,14 +13,14 @@ why = "In ELT the data is loaded as it is, and the transforming happens inside t
 part = "etl-vs-elt"
 
 [[questions]]
-question = "Finance changes what revenue means. The pipeline is ETL and kept no raw data, and the shop deletes orders after two years. For which orders can the new revenue still be worked out?"
+question = "Finance changes what revenue means. An ETL pipeline kept no raw data, only five years of totals, and its source deletes orders after two years. For which orders can the new revenue still be worked out?"
 choices = [
   { text = "All of them, by running the new transform on the totals in the warehouse" },
   { text = "None, as the old rule is already built into every total" },
   { text = "All of them, as a warehouse keeps every old version" },
-  { text = "Those of the last two years, by extracting them from the shop again", right = true },
+  { text = "Those of the last two years, by extracting them from the source again", right = true },
 ]
-why = "The warehouse has only the results of the old rule, which can't be split again. The shop can still give the orders of the last two years. Older ones are gone."
+why = "The warehouse has only the results of the old rule, which can't be split again. The source can still give the orders of the last two years. Older ones are gone."
 part = "etl-vs-elt#a-definition-changes"
 
 [[questions]]

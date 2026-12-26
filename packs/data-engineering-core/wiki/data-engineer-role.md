@@ -15,7 +15,7 @@ A **data engineer** builds what carries data from where it is made to where it i
 Data passes through five stages. At Quillby an app team owns the start, analysts work at the end, and the data engineers own the middle. Other companies draw these lines differently.
 
 - **Sources**: where data is made, such as the shop's database and the courier's files.
-- **Ingestion and storage**: bring a copy in, and keep it.
+- **Ingestion and storage**: bring a copy in and keep it, often in a **warehouse**, a database made for questions.
 - **Transformation**: clean and join the copies into tables that people can use.
 - **Serving**: hand those tables to dashboards, people and programs.
 
@@ -26,7 +26,7 @@ Data passes through five stages. At Quillby an app team owns the start, analysts
 > - Why not ask the shop's database directly? See [Transactions vs analytics](wiki:transactions-vs-analytics).
 > - Whether the transforming comes before or after the storing is the choice of [ETL vs ELT](wiki:etl-vs-elt).
 
-## A question the raw tables can't answer
+## A question neither source can answer
 
 ![The shop knows when order 1042 was due, the courier when parcel P-31 came, and a joined table says it was 1 day late](visuals/role-prepared.json)
 
@@ -41,6 +41,7 @@ The data is there, but in two places, under two names. A pipeline joins it once,
 > - With the prepared table, the count of late parcels is one line: `SELECT COUNT(*) FROM deliveries WHERE came > due;`
 > - The pipeline must also decide what to do with an order that has no delivery yet, or a parcel number that matches nothing.
 > - The courier picked up parcel P-31 on Wednesday 4 November and delivered it on Friday the 6th, a day after it was due.
+> - The shop may later mark the order as delivered, but the day the parcel reached the door is only in the courier's file.
 
 ## Who does what
 
@@ -56,13 +57,14 @@ The titles overlap, and in a small company one person does several of these jobs
 > **More detail.**
 >
 > - "Analytics engineer" is the newest of these titles. The work is mostly SQL inside the warehouse, often with a tool such as dbt.
+> - At Quillby the data engineers share the transformation stage with the analytics engineer.
 > - Who does what differs between companies. In an interview, ask what the role you apply for hands over.
 
 ## What makes a pipeline good
 
 ![A good night and a bad night of one pipeline: the right total, ready on time, unchanged by a rerun, and cheap](visuals/role-good.json)
 
-A pipeline that ran is not yet a good one. Four things are asked of it, and each can be checked after every run. The numbers in the picture are made up.
+A pipeline that ran is not yet a good one. Four things are asked of it, and each can be checked. The numbers in the picture are made up.
 
 - **Right**: the warehouse says what the source says.
 - **On time**: the tables are ready before someone needs them.

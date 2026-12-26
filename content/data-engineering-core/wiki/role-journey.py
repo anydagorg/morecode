@@ -15,7 +15,7 @@ still(
     ),
     column(
         records(["order", "item", "€"], [["1042", name, money] for name, money in LINES], now=[0, 1, 2]),
-        title="Tuesday 02:00: the warehouse",
+        title="Tuesday night: the warehouse",
         note="A pipeline copies it over and keeps one row for each product: €50.",
     ),
     column(

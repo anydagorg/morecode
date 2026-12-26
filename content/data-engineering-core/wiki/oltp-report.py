@@ -21,7 +21,7 @@ def show(say, ms, disk, on=(), **drawn):
     step(say, s.draw(values={"buyers": ms, "disk": disk}, hidden=[w for w in ("pay", "ask", "read") if w not in on], **drawn))
 
 
-show("A customer pays. The database reads and writes a few rows, in **50\u00a0ms**.", "50 ms", "idle", ["pay", "read"], now=["pay", "read"], moves=[go("pay", tag="pay")])
+show("A customer pays. The database reads and writes a few rows, in **50\u00a0ms**.", "50 ms", "a few rows", ["pay", "read"], now=["pay", "read"], moves=[go("pay", tag="pay")])
 show(
     "Last day of the month: finance asks for **revenue by country, month by month**, since the start.",
     "50 ms", "idle", ["pay", "ask"], now="ask", badges={"boss": "report"}, moves=[go("ask", tag="report")],
@@ -34,4 +34,4 @@ show(
     "Customers pay during those seconds. Their rows **wait for the same disk**: 900\u00a0ms.",
     "900 ms", "busy 16 s", ["pay", "ask", "read"], bad=["pay", "buyers"], filled={"disk": 1}, badges={"buyers": ("slow", "bad")}, moves=[go("pay", tag="pay", ms=2400)],
 )
-show("The report ends and checkouts are **quick again**, until someone asks another question.", "50 ms", "idle", ["pay", "read"], now="pay", moves=[go("pay", tag="pay")])
+show("The report ends and checkouts are **quick again**, until someone asks another question.", "50 ms", "a few rows", ["pay", "read"], now=["pay", "read"], moves=[go("pay", tag="pay")])

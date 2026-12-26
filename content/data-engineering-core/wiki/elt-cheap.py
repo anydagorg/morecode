@@ -17,6 +17,6 @@ still(
     column(
         bars(("1 machine", WORK, "ready 10:00", "server", "bad"), ("8 machines", WORK / 8, "ready 03:00", "server", "done")),
         title="Transforming it",
-        note="Both start at 02:00 and use 8 machine-hours, so rented by use they cost about the same.",
+        note="Say the job is 8 machine-hours. Both start at 02:00, and rented by use they cost about the same.",
     ),
 )
