@@ -1,0 +1,57 @@
+title = "Event time, windows and late data"
+topic = "Streaming"
+
+[[questions]]
+question = "On Monday at 23:50 Mia opens a page in the app, in flight mode. On Tuesday at 00:20 her phone is online again and sends the click. On which day does it count?"
+choices = [
+  { text = "Monday by event time, Tuesday by arrival time", right = true },
+  { text = "Tuesday by event time, Monday by arrival time" },
+  { text = "Monday by both, as the click carries its own time" },
+  { text = "Tuesday by both, as nobody knew of it before" },
+]
+why = "Event time is when it happened: Monday, 23:50. Arrival time is when the log got it: Tuesday, 00:20. A chart of clicks by day differs with the one you choose."
+part = "event-time-and-windows"
+
+[[questions]]
+question = "A chart of clicks by arrival time jumps every evening at 18:40, just when a full train leaves a long tunnel. Is it a real rush? What do you look at?"
+choices = [
+  { text = "How many partitions the topic has" },
+  { text = "How long the log keeps the clicks" },
+  { text = "The lag of the counter at 18:40" },
+  { text = "The same clicks, counted by event time", right = true },
+]
+why = "If the phones kept the clicks in the tunnel, their event times are spread over the minutes before 18:40, and the jump is gone. If it is still there by event time, people really did click more at 18:40."
+part = "event-time-and-windows#count-by-when-it-happened"
+
+[[questions]]
+question = "A dashboard shows the clicks of the last 15 minutes and gets a new number every 5 minutes. Which windows are these, and how many of them is one click in?"
+choices = [
+  { text = "Tumbling windows, and a click is in 1" },
+  { text = "Hopping windows, and a click is in 3", right = true },
+  { text = "Hopping windows, and a click is in 5" },
+  { text = "Session windows, and a click is in 1" },
+]
+why = "The windows are 15 minutes long and begin every 5 minutes, so they overlap. At any moment 15 ÷ 5 = 3 of them are open."
+part = "event-time-and-windows#four-ways-to-cut-time"
+
+[[questions]]
+question = "The watermark is the newest event time minus 2 minutes. Clicks of 10:01, 10:06 and 10:03 arrive, in this order. What is the watermark now, and what about the window from 10:00 to 10:05?"
+choices = [
+  { text = "10:01, and the window is open" },
+  { text = "10:06, and the window is closed" },
+  { text = "10:04, and the window is open", right = true },
+  { text = "10:04, and the window is closed" },
+]
+why = "The newest event time is 10:06, so the watermark is 10:04. The click of 10:03 doesn't move it back. The window closes when the watermark reaches 10:05, so it is still open and has both 10:01 and 10:03."
+part = "event-time-and-windows#when-is-a-window-finished"
+
+[[questions]]
+question = "Clicks are counted in five-minute windows. The live chart has to show each window within a minute of its end. The bill at the end of the month has to include every click, and some arrive hours late. What do you do with the late ones?"
+choices = [
+  { text = "Set them aside, and add them before the bill is written", right = true },
+  { text = "Drop them, and tell the customer how many there were" },
+  { text = "Make every window wait for 12 hours" },
+  { text = "Move the watermark back when one arrives, so that it's not late" },
+]
+why = "The chart gets its number in time, and the bill gets the rest later. Dropped clicks would be missing from the bill, a wait of 12 hours would make the chart useless, and a watermark never goes back."
+part = "event-time-and-windows#a-click-that-comes-too-late"

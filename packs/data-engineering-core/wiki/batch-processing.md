@@ -21,7 +21,7 @@ A **batch job** reads data that is complete, works for minutes or hours, and wri
 
 ![A year of clicks is 3.2 billion rows and 1.6 TB, and ten machines read it in 160 seconds](visuals/batch-cluster.json)
 
-These lessons go on with **Quillby**, the [made-up shop of Foundations](wiki:data-foundations#the-shop-in-these-lessons), and with a year of clicks on its products. The numbers are assumptions.
+These lessons go on with **Quillby**, the [made-up shop of Foundations](wiki:data-foundations#the-shop-in-these-lessons), and with a year of [its clicks](wiki:streaming#the-clicks-in-these-lessons). The numbers are assumptions.
 
 - **A click** is one line of JSON text, of 500 bytes: which customer opened which product, and when.
 - **A year** is 365 days at 100 clicks a second: about 3.2 billion clicks, or 1.6 TB.
