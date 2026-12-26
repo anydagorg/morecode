@@ -1,0 +1,61 @@
+# Streaming deck: 5 cards for each lesson, in the order of the lessons.
+
+[[cards]]
+id = "data-kafka-log"
+part = "logs-and-kafka"
+question = "What is the difference between a classic queue and a log such as Kafka?"
+answer = "A queue deletes a message once a reader has confirmed it. A log keeps its events for a set time, whether they were read or not, and each reader only remembers its own offset. So several systems can read the same events, and a new one can read the old ones."
+
+[[cards]]
+id = "data-kafka-keys"
+part = "logs-and-kafka"
+question = "How do you make sure that Kafka keeps the events of one customer in order?"
+answer = "Send them with the customer as the key. A hash of the key picks the partition, so they all go to the same one, and Kafka keeps the order within a partition. There is no order across partitions. Adding partitions later can send a key to another one."
+
+[[cards]]
+id = "data-kafka-group"
+part = "logs-and-kafka"
+question = "A reader in a Kafka consumer group crashes. What happens to its partitions?"
+answer = "After a timeout (45 seconds by default) the group gives them to its other readers, which is a rebalance. They go on from the last saved offset. What the crashed reader had read after that offset is read a second time."
+
+[[cards]]
+id = "data-kafka-idle"
+part = "logs-and-kafka"
+question = "A topic has 6 partitions. How many readers of one consumer group can work at the same time?"
+answer = "6. Each partition has one reader of the group at a time, so a seventh waits until another one fails. Another group can read the same 6 partitions as well. For more readers in one group, add partitions."
+
+[[cards]]
+id = "data-kafka-lag"
+part = "logs-and-kafka"
+question = "What is consumer lag, and how long does a reader need to work it off?"
+answer = "The number of events in the log that the reader has not handled yet. The time is lag ÷ (events read a second − new events a second). With a lag of 180,000, 400 read and 100 new a second, that is 600 seconds. If new events come faster than it reads, the lag grows."
+
+[[cards]]
+id = "data-window-event-time"
+part = "event-time-and-windows"
+question = "What are event time and processing time, and which do you use to count sales by hour?"
+answer = "Event time is when something happened, and the event carries it. Processing time is when your program works on it, by its own clock. Sales by hour need event time. Otherwise a delay on the way moves sales into the wrong hour and can make a rush that never was."
+
+[[cards]]
+id = "data-window-kinds"
+part = "event-time-and-windows"
+question = "What are tumbling, hopping and session windows?"
+answer = "**Tumbling**: a fixed length, one after the other, so each event is in one window. **Hopping**: a fixed length and a shorter step, so windows overlap and an event is in several. Many tools call this sliding. **Session**: no fixed length. It ends when nothing has come for a set time."
+
+[[cards]]
+id = "data-window-watermark"
+part = "event-time-and-windows"
+question = "What is a watermark in stream processing, and how is it often worked out?"
+answer = "A guess at how far event time has got: no older events are expected any more. When it reaches the end of a window, the window closes. It is often the newest event time so far minus a fixed wait. With a wait of 3 minutes, an event of 12:08 closes the window that ends at 12:05."
+
+[[cards]]
+id = "data-window-late"
+part = "event-time-and-windows"
+question = "An event arrives after its window has closed. What can you do with it?"
+answer = "Drop it, and count how many you drop. Or correct the result: keep the window's count a while longer and send a new one, which has to replace the old. Or set the event aside in a table, and add it in a later job. Bills need one of the last two."
+
+[[cards]]
+id = "data-window-wait"
+part = "event-time-and-windows"
+question = "What do you gain and lose when a window waits longer for late events?"
+answer = "The result is more complete, but you see it later, and the program keeps more open windows in memory. Measure how late your events are (arrival time minus event time), and ask who needs the number: an alarm can't wait, a bill can."
