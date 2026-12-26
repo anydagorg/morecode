@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"say": "`daily_revenue` as Sunday night's run left it. Monday is not in it yet.", "picture": {"kind": "records", "cols": ["day", "changes", "revenue"], "rows": [["Fri 30 Oct", "none", "€1,020,000"], ["Sat 31 Oct", "none", "€900,000"], ["Sun 1 Nov", "none", "€870,000"], ["Mon 2 Nov", "none", "not built"]]}},
+    {"say": "By Monday night, 40,000 orders of Monday are in, and 200 orders of **Saturday** were cancelled.", "picture": {"kind": "records", "cols": ["day", "changes", "revenue"], "rows": [["Fri 30 Oct", "none", "€1,020,000"], ["Sat 31 Oct", "cancelled", "€900,000"], ["Sun 1 Nov", "none", "€870,000"], ["Mon 2 Nov", "new", "not built"]], "marks": {"1": "now", "3": "now"}}},
+    {"say": "An **incremental** run reads the orders of those two days only, all of them, and adds each day up.", "picture": {"kind": "records", "cols": ["day", "changes", "revenue"], "rows": [["Fri 30 Oct", "none", "€1,020,000"], ["Sat 31 Oct", "cancelled", "adding up"], ["Sun 1 Nov", "none", "€870,000"], ["Mon 2 Nov", "new", "adding up"]], "marks": {"1": "now", "3": "now"}}},
+    {"say": "Saturday becomes €895,000 and Monday €1,000,000. Friday and Sunday are **not touched**.", "picture": {"kind": "records", "cols": ["day", "changes", "revenue"], "rows": [["Fri 30 Oct", "none", "€1,020,000"], ["Sat 31 Oct", "cancelled", "€895,000"], ["Sun 1 Nov", "none", "€870,000"], ["Mon 2 Nov", "new", "€1,000,000"]], "marks": {"1": "done", "3": "done"}}}
+  ]
+}

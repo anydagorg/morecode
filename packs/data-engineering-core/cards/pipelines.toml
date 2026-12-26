@@ -59,3 +59,93 @@ id = "data-cdc-disk"
 part = "change-data-capture"
 question = "A CDC reader stops and nobody notices. What happens in PostgreSQL, and what in MySQL?"
 answer = "In PostgreSQL its replication slot keeps the log, by default without a limit, until the disk is full and the database can shut down. `max_slot_wal_keep_size` limits it. MySQL deletes its binary log by age, after 30 days by default, whether it was read or not. Once the log it needs is gone, the reader needs a new snapshot."
+
+[[cards]]
+id = "data-load-ways"
+part = "loading-data"
+question = "Append, replace and merge: what does each of them do to the target table?"
+answer = "Append adds the new rows and leaves the old ones. Replace deletes a part of the table, such as one day, or all of it, and writes it anew. Merge finds each row by its key, changes it if it is there and adds it if it isn't."
+
+[[cards]]
+id = "data-load-retry"
+part = "loading-data"
+question = "A load's script stops after the rows are in and before it records that, so it runs again. What does that do with append, and with replacing the day?"
+answer = "With append the rows are in the table twice, so sums are too high, and no error says so. Replacing the day writes the same rows over themselves, and the table ends as it should. Append is safe only with a record of what has been loaded."
+
+[[cards]]
+id = "data-load-staging"
+part = "loading-data"
+question = "Why load into a staging table before the table that people read?"
+answer = "A load made of several files or statements can be read halfway. Nobody reads the staging table, so you can fill it and check it, and then publish it in one step, by a swap or in one statement."
+
+[[cards]]
+id = "data-load-last"
+part = "loading-data"
+question = "A batch of changes has two changes of one order. What do you do before a MERGE, and why?"
+answer = "Keep only the last change of each key, by its position in the log. Otherwise two rows of the batch match one row of the table: BigQuery and PostgreSQL stop with an error, and so does Snowflake by default."
+
+[[cards]]
+id = "data-load-bulk"
+part = "loading-data"
+question = "Why is writing 100,000 rows with a statement for each so much slower than one load?"
+answer = "Each statement has a cost of its own, to send, plan and commit, however little it holds. One row at a time pays it 100,000 times. A column store also wants large batches, as small inserts leave many small pieces to tidy up."
+
+[[cards]]
+id = "data-transform-layers"
+part = "transforming-data"
+question = "What is the difference between raw, cleaned and modeled data?"
+answer = "Raw is what was loaded, kept as it came. Cleaned has one row for each thing, with its values written one way. A model answers a business question, such as the revenue of each day, by rules that someone has chosen."
+
+[[cards]]
+id = "data-transform-dedup"
+part = "transforming-data"
+question = "How do you keep the newest row of each order with `ROW_NUMBER`, and what do you do when two have the same time?"
+answer = "Number the rows of each order id, sorted by the time from the newest, and keep number 1. With a tie it is not defined which row gets number 1, so sort by a second column that differs, such as the position in the log."
+
+[[cards]]
+id = "data-transform-cleaning"
+part = "transforming-data"
+question = "How do you tell cleaning from modeling?"
+answer = "Cleaning is right whatever the question: duplicates, types, spellings. Modeling needs someone who knows the business: whether delivery counts as revenue, or which day an order is on. Keep them apart, so that a new rule doesn't mean cleaning again."
+
+[[cards]]
+id = "data-transform-incremental"
+part = "transforming-data"
+question = "What does an incremental model do, and why rebuild a whole day rather than add the new orders to its old sum?"
+answer = "It redoes only what changed since its last run, such as the days whose orders changed. A day rebuilt from all its orders also takes in cancellations, and comes out the same when run twice. Adding to the old sum misses changes and can count rows twice."
+
+[[cards]]
+id = "data-transform-timezone"
+part = "transforming-data"
+question = "An order is placed at 00:30 in Berlin on 2 November. Why can two reports count it on different days?"
+answer = "That moment is 23:30 on 1 November in UTC, and the day depends on the time zone in which a report cuts days. Store the moment, pick one zone for what a day is, and name it, as its offset changes with summer time."
+
+[[cards]]
+id = "data-backfill-idempotent"
+part = "idempotency-and-backfills"
+question = "What does it mean that a job is idempotent, and why does a pipeline need it?"
+answer = "Running it twice leaves the same as running it once. Jobs do run again, after a failure, by hand or in a backfill, and without this a second run can double rows or send things twice."
+
+[[cards]]
+id = "data-backfill-breaks"
+part = "idempotency-and-backfills"
+question = "Name four things that make a job give something else on its second run, and a fix for each."
+answer = "`now()`: pass the day in as input. Appending: replace the day, or merge by key. A random id: make the id from the row's own values. An outside action such as an email: record what was sent, and look before sending."
+
+[[cards]]
+id = "data-backfill-date"
+part = "idempotency-and-backfills"
+question = "Why should a job be given its day as an input instead of reading the clock?"
+answer = "Then it can be run for any day, at any time: a run in December for 3 November reads and replaces 3 November. A job that takes its day from `now()` would work on a day in December instead."
+
+[[cards]]
+id = "data-backfill-pace"
+part = "idempotency-and-backfills"
+question = "You have to run 90 days again. How many at a time?"
+answer = "A few: enough to finish soon, and few enough to leave room for tonight's run and other work. Days that need the day before, such as a running total, go one by one, oldest first."
+
+[[cards]]
+id = "data-backfill-swap"
+part = "idempotency-and-backfills"
+question = "Why write a large backfill into a new table, and what do you do before and after the swap?"
+answer = "Readers never see old and new figures mixed. Before the swap, check that no day is missing and only the intended days changed, and bring over the days written meanwhile. After it, keep the old table for a way back, and rebuild what was made from the old figures."

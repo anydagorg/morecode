@@ -1,0 +1,57 @@
+title = "Idempotency and backfills"
+topic = "Pipelines"
+
+[[questions]]
+question = "A job adds up 'yesterday', which it takes from `now()`. It failed early on Tuesday, when it should have done Monday. You run it again on Thursday. What happens?"
+choices = [
+  { text = "It does Monday, as that is the run that failed" },
+  { text = "It does Wednesday, and Monday is still missing", right = true },
+  { text = "It does nothing, as Monday is too long ago" },
+  { text = "It does Monday, Tuesday and Wednesday" },
+]
+why = "The job asks the clock, and on Thursday yesterday is Wednesday. A job that is told its day can be run for Monday at any time."
+part = "idempotency-and-backfills#the-date-is-an-input"
+
+[[questions]]
+question = "A job gives each row a random id and merges the rows by that id. Which change makes it safe to run twice?"
+choices = [
+  { text = "Merging the rows in smaller batches" },
+  { text = "A longer random id, so that two never clash" },
+  { text = "An id made from the row's order and date, so it is the same on each run", right = true },
+  { text = "Counting the rows after each run" },
+]
+why = "A merge can only find a row that it wrote before if the row has the same id again. A random one is new each time, so the second run adds every row once more."
+part = "idempotency-and-backfills#what-breaks-it"
+
+[[questions]]
+question = "A backfill computes a running total of revenue, each day from the total of the day before. How should the 90 days run?"
+choices = [
+  { text = "All 90 at once, to be done soon" },
+  { text = "3 at a time, in any order" },
+  { text = "One at a time, newest first" },
+  { text = "One at a time, oldest first", right = true },
+]
+why = "Each day needs the new total of the day before it, so a day can only run when that one is done."
+part = "idempotency-and-backfills#a-backfill-a-few-days-at-a-time"
+
+[[questions]]
+question = "You have rebuilt the days since 5 August into a spare table, to take vouchers off revenue. Which finding should stop you from swapping it in?"
+choices = [
+  { text = "4 August has another figure than in the live table", right = true },
+  { text = "5 August has a lower figure than in the live table" },
+  { text = "The spare table has as many days as the live one" },
+  { text = "The live table still holds the old figures" },
+]
+why = "4 August was right before, so it must not change. Something else in the job changes figures too, and you need to know what before anyone reads them."
+part = "idempotency-and-backfills#write-to-a-new-table-then-swap"
+
+[[questions]]
+question = "A job is given its day and replaces that day. In December you run it for 3 November. What else does it need to get the right figure?"
+choices = [
+  { text = "No other day run since 3 November" },
+  { text = "The orders of 3 November as they were, still kept", right = true },
+  { text = "An empty table to write into" },
+  { text = "The shop's database as it is today" },
+]
+why = "The job can only compute a past day from that day's data. The shop's database shows orders as they are now, so keep the raw rows by date."
+part = "idempotency-and-backfills#the-date-is-an-input"

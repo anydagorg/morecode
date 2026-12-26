@@ -1,0 +1,57 @@
+title = "Transforming and deduplicating"
+topic = "Pipelines"
+
+[[questions]]
+question = "Order 5204 has two rows with the same `updated_at`, one 'placed' and one 'paid'. You number them by `updated_at DESC` only and keep number 1. What do you get?"
+choices = [
+  { text = "Always 'paid', as it was loaded later" },
+  { text = "Always 'placed', as it was loaded first" },
+  { text = "One of the two, and another run may keep the other", right = true },
+  { text = "Both, as they share number 1" },
+]
+why = "`ROW_NUMBER` gives each row its own number, and within a tie their order is not defined. Add a second column that differs, such as the position in the log."
+part = "transforming-data#keep-one-row-for-each-order"
+
+[[questions]]
+question = "Which of these is modeling, and not cleaning?"
+choices = [
+  { text = "Deciding that cancelled orders don't count as revenue", right = true },
+  { text = "Writing `de` and `DE` the same way" },
+  { text = "Reading the text `\"39.00\"` as a number" },
+  { text = "Dropping the second copy of a row" },
+]
+why = "Whether a cancelled order counts is a rule of the business, and another company may decide otherwise. The other three are right whatever the question is."
+part = "transforming-data#cleaning-is-not-modeling"
+
+[[questions]]
+question = "200 orders of Saturday are cancelled on Monday. An incremental `daily_revenue` only adds the newly placed orders to what it has. What goes wrong?"
+choices = [
+  { text = "Nothing, as a cancelled order is not a new one" },
+  { text = "Saturday stays too high, as the cancelled orders are never taken off", right = true },
+  { text = "Monday comes out too low, as the cancelled orders are taken off it" },
+  { text = "The model fails, as Saturday is already built" },
+]
+why = "Saturday's figure changes without a new order. Find the days whose orders changed, and rebuild each of them from all its orders."
+part = "transforming-data#rebuild-only-the-days-that-changed"
+
+[[questions]]
+question = "An order is placed at 00:10 on 3 November in Berlin, where the time is then UTC+1. A report cuts its days at midnight UTC. Which day does it count the order on?"
+choices = [
+  { text = "3 November, as it was that day for the customer" },
+  { text = "3 November, as the database keeps the customer's clock" },
+  { text = "4 November, as UTC is an hour ahead of Berlin" },
+  { text = "2 November, as it is then 23:10 in UTC", right = true },
+]
+why = "Berlin is an hour ahead of UTC in November, so the moment is 23:10 on 2 November there. To count it on the customer's day, cut days at Berlin's midnight."
+part = "transforming-data#one-order-two-days"
+
+[[questions]]
+question = "`daily_revenue` reads `clean_orders`, which reads `raw_orders`. You fix how `clean_orders` writes countries. What has to be built again?"
+choices = [
+  { text = "`raw_orders`, loaded from the shop again" },
+  { text = "`clean_orders`, and then what reads from it", right = true },
+  { text = "Only `daily_revenue`, as reports read that one" },
+  { text = "Only `clean_orders`, as the others are separate tables" },
+]
+why = "A model that is built from another one holds its old values until it is built again, in the order of the arrows. The raw rows haven't changed."
+part = "transforming-data#models-build-on-models"
