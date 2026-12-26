@@ -18,6 +18,11 @@ group = "Pipelines"
 after = ["Foundations"]
 
 [[topics]]
+name = "Batch processing"
+group = "Batch processing"
+after = ["Foundations"]
+
+[[topics]]
 name = "Streaming"
 group = "Streaming"
 after = ["Foundations"]

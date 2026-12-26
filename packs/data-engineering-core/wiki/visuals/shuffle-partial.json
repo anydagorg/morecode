@@ -1,0 +1,7 @@
+{
+  "steps": [
+    {"say": "Count a year of clicks for each product. Sent one by one, **3.2 billion rows** cross the shuffle.", "picture": {"kind": "bars", "bars": [{"name": "Count by product, every click sent", "value": 3.2, "text": "3.2 billion", "icon": "browser"}, {"name": "Count by product, partial counts sent", "value": 0, "text": "to come", "icon": "table"}, {"name": "Count by customer, partial counts sent", "value": 0, "text": "to come", "icon": "person"}]}},
+    {"say": "But each of 12,000 tasks can count first, and send one row for each product: **53 times fewer**.", "picture": {"kind": "bars", "bars": [{"name": "Count by product, every click sent", "value": 3.2, "text": "3.2 billion", "icon": "browser"}, {"name": "Count by product, partial counts sent", "value": 0.06, "text": "60 million", "icon": "table", "mark": "done"}, {"name": "Count by customer, partial counts sent", "value": 0, "text": "to come", "icon": "person"}]}},
+    {"say": "For each of 2 million customers, a task finds few repeats. If they are spread evenly, it **hardly helps**.", "picture": {"kind": "bars", "bars": [{"name": "Count by product, every click sent", "value": 3.2, "text": "3.2 billion", "icon": "browser"}, {"name": "Count by product, partial counts sent", "value": 0.06, "text": "60 million", "icon": "table", "mark": "done"}, {"name": "Count by customer, partial counts sent", "value": 3.0, "text": "3.0 billion", "icon": "person", "mark": "bad"}]}}
+  ]
+}
