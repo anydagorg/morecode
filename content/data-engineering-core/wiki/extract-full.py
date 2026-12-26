@@ -41,6 +41,6 @@ step(
     "Only 120,000 orders changed that day, all of them recent: **30 MB** of the 10 GB.",
     s.draw(
         hidden=[f"w{i}" for i in range(BLOCKS)], now=last[-1], filled={last[-1]: 1},
-        values={id: f"{million}M orders" for id in last} | {"copy": "40M orders"}, badges={"copy": ("30 MB was new", "done")},
+        values={id: f"{million}M orders" for id in last} | {"copy": "40M orders"}, badges={"copy": ("30 MB changed", "done")},
     ),
 )

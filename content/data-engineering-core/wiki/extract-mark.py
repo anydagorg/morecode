@@ -9,15 +9,15 @@ def key(time):
     return DAYS.index(time[:3]), time[4:]
 
 
-before = {"1039": "Fri 10:12", "1040": "Mon 21:15", "1041": "Mon 23:40"}
-after = before | {"1040": "Tue 14:20", "1042": "Tue 19:05"}
+before = {"3039": "Fri 10:12", "3040": "Mon 21:15", "3041": "Mon 23:40"}
+after = before | {"3040": "Tue 14:20", "3042": "Tue 19:05"}
 MARK = max(before.values(), key=key)
 new = [order for order, time in after.items() if key(time) > key(MARK)]
 NEXT = max((after[order] for order in new), key=key)
-assert (MARK, new, NEXT) == ("Mon 23:40", ["1040", "1042"], "Tue 19:05")
+assert (MARK, new, NEXT) == ("Mon 23:40", ["3040", "3042"], "Tue 19:05")
 
 s = scene(wide=(680, 254), narrow=(340, 334))
-ORDERS = ["1039", "1040", "1041", "1042"]
+ORDERS = ["3039", "3040", "3041", "3042"]
 for i, order in enumerate(ORDERS):
     y, below = 32 + i * 63, 30 + i * 62
     s.part(f"o{order}", "block", at(96, y, size=(180, 55)), at(84, below, size=(160, 54)), name=f"order {order}")
@@ -41,7 +41,7 @@ def show(say, times, mark, copy, on=(), moves=(), **drawn):
 
 show("Last night's run read every change up to `Mon 23:40`. It keeps that time as its **mark**.", before, MARK, MARK)
 show(
-    "On Tuesday order 1040 ships and order 1042 is placed. Each gets a new `updated_at`.",
+    "On Tuesday order 3040 ships and order 3042 is placed. Each gets a new `updated_at`.",
     after, MARK, MARK, filled={f"o{order}": 1 for order in new},
 )
 ways = [f"w{order}" for order in new]
@@ -50,7 +50,7 @@ show(
     after, MARK, MARK, on=ways, filled={f"o{order}": 1 for order in new}, moves=[go(way, tag=way[1:], ms=1500) for way in ways],
     badges={"pipe": "2 orders"},
 )
-show("It loads those two into the warehouse, over the old version of 1040.", after, MARK, NEXT, on=["load"], moves=[go("load", tag="2 orders")])
+show("It loads those two into the warehouse, over the old version of 3040.", after, MARK, NEXT, on=["load"], moves=[go("load", tag="2 orders")])
 show(
     "Then the mark moves up to the latest time it read: `Tue 19:05`.",
     after, NEXT, NEXT, badges={"pipe": ("new mark", "done")},

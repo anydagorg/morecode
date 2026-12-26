@@ -19,7 +19,7 @@ A **pipeline** copies data out of one system and makes it useful in another. Eac
 
 ## The orders in these lessons
 
-![Quillby's orders: 40,000 new ones and 120,000 changed ones a day, and 40 million kept](visuals/pipelines-orders.json)
+![Quillby's orders: 40,000 new a day, 120,000 changed with those included, and 40 million kept](visuals/pipelines-orders.json)
 
 These lessons go on with **Quillby**, the [made-up shop of Foundations](wiki:data-foundations#the-shop-in-these-lessons), and with its `orders` table. The numbers are assumptions.
 

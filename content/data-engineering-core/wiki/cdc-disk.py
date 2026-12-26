@@ -44,6 +44,6 @@ show(
     when(FREE // RATE), FREE, "at Fri 18:00", bad=["read", "reader", "db"], badges=stopped | {"db": ("down", "bad")},
 )
 show(
-    "With a **limit of 40 GB** the log goes on Saturday. The shop stays up, the reader starts over.",
+    "With a **limit of 40 GB** PostgreSQL deletes the log on Saturday. The shop stays up.",
     when(LIMIT // RATE + 1), 0, "must start again", bad=["read", "reader"], badges=stopped | {"db": ("up", "done")},
 )

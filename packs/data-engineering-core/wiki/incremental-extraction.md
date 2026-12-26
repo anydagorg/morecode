@@ -10,7 +10,7 @@ order = 1
 
 ## Copy everything
 
-![A full copy grows from 2 GB to 10 GB a night over 1,000 days, while 30 MB of it is new](visuals/extract-full.json)
+![A full copy grows from 2 GB to 10 GB a night over 1,000 days, while only 30 MB of it changed that day](visuals/extract-full.json)
 
 A full copy is the simplest way, and it repairs itself: a row that was wrong yesterday is right after tonight's copy. Its price grows with the table, not with what changed.
 
@@ -41,7 +41,7 @@ The pipeline remembers how far it got: the latest `updated_at` it has loaded. Th
 
 ## What the mark never sees
 
-![Order 1041 is deleted and order 1040 is changed without a new time, and the warehouse keeps the old version of both](visuals/extract-misses.json)
+![Order 3041 is deleted and order 3040 is changed without a new time, and the warehouse keeps the old version of both](visuals/extract-misses.json)
 
 The query finds a row only if the row is still there and its `updated_at` moved. Neither is sure, and the run ends without an error either way. You find out when two numbers don't agree.
 
@@ -57,7 +57,7 @@ The query finds a row only if the row is still there and its `updated_at` moved.
 
 ## The row that commits late
 
-![Order 1042 gets the time 01:58 but commits at 02:01, after a run at 02:00, and an overlap of 10 minutes finds it](visuals/extract-late.json)
+![Order 3042 gets the time 01:58 but commits at 02:01, after a run at 02:00, and an overlap of 10 minutes finds it](visuals/extract-late.json)
 
 `updated_at` says when a change was made. The run sees it only when it is **committed**, which can be later. In between, the mark may have moved past it. So each run starts a little before its mark.
 
@@ -69,7 +69,7 @@ The query finds a row only if the row is still there and its `updated_at` moved.
 >
 > - In PostgreSQL, `now()` is the time the transaction started, and it stays the same until the end. A transaction of an hour writes a time that is an hour old.
 > - An overlap also helps with two rows that have the same time, one of them read and one committed just after.
-> - An id from a sequence has the same problem: 1051 can commit before 1050 does.
+> - An id from a sequence has the same problem: 3051 can commit before 3050 does.
 
 ## Reading an API
 
@@ -84,7 +84,7 @@ Other companies don't let you into their database. You get an API, which hands o
 > **More detail.**
 >
 > - 40 million payments ÷ 100 a page ÷ 60 pages a minute = 6,667 minutes, or 4.6 days.
-> - A page is best asked for by the last id you have (a cursor). With page numbers, a new payment moves everything along, and you can miss or repeat one. See [pagination](wiki:api-design#pagination-filtering-and-sorting).
+> - A page is best asked for by the last id you have (a cursor). With page numbers, a payment added or removed moves the others along, and you can repeat or miss one. See [pagination](wiki:api-design#pagination-filtering-and-sorting).
 > - Wait longer after each failure, and add a random bit, as in [retries and backoff](wiki:networking#timeouts-retries-and-backoff).
 > - Keep the answers as they came. If your code read them wrongly, you can read them again without a single call.
 
@@ -96,9 +96,9 @@ Start with a full copy, and leave it when it takes too long or weighs on the sou
 
 - **Full copy**: the table is small, or has nothing that says what changed.
 - **Incremental**: the table is large, and every change moves `updated_at`.
-- **The log**: rows are deleted, or you need every change within seconds. That is [change data capture](wiki:change-data-capture).
+- **The log**: a large table loses rows, or you need every change within seconds. That is [change data capture](wiki:change-data-capture).
 
 > **More detail.**
 >
-> - In an interview, name what your choice misses before you are asked. "By `updated_at`, with an overlap, and a full copy on Sundays for the deletes" is a complete answer.
+> - In an interview, name what your choice misses before you are asked. "By `updated_at` with an overlap, replacing rows by id, and a full copy on Sundays for the deletes" is a good answer.
 > - Many pipelines mix them, a way for each table.

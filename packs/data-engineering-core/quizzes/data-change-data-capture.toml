@@ -28,7 +28,7 @@ question = "You start CDC on a table. The log is at position 800 when the copy o
 choices = [
   { text = "From 950, as the copy ended there" },
   { text = "From 800, as the copy shows the table at that position", right = true },
-  { text = "From the oldest position the log still has, and never from 800" },
+  { text = "From 875, as the copy was half done there" },
   { text = "From the first change after today's midnight" },
 ]
 why = "The copy has nothing of what changed between 800 and 950, so those changes have to come from the log. From 950 on they would be lost."

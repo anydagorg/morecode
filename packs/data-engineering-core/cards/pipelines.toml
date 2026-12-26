@@ -10,7 +10,7 @@ answer = "It copies the whole table each time. It is simple, needs no memory of 
 id = "data-extract-mark"
 part = "incremental-extraction"
 question = "What is a high-water mark in an incremental extraction, and when do you move it?"
-answer = "The latest `updated_at` (or id) that the pipeline has loaded. The next run asks only for rows after it. Move it once the rows are loaded, to the highest value among them. If a run fails before that, the next one reads the same rows again and none is lost."
+answer = "The latest `updated_at` (or id) that the pipeline has loaded. The next run asks only for rows after it. Move it once the rows are loaded, to the highest value among them. If a run fails before that, the next one reads the same rows again, so the failure skips none of them."
 
 [[cards]]
 id = "data-extract-misses"
@@ -34,13 +34,13 @@ answer = "**Pages**: ask for the next one until there is none, and save the plac
 id = "data-cdc-log"
 part = "change-data-capture"
 question = "What does change data capture from the log see that a nightly query on `updated_at` doesn't?"
-answer = "Deleted rows, and every change between two runs: a query finds a row only as it is now. The log has each committed insert, update and delete in order, so the copy is seconds behind and not a night."
+answer = "Deleted rows, every change between two runs, and rows changed without a new `updated_at`. A query finds a row only as it is now. The log has each committed insert, update and delete in order, and a reader that follows it is seconds behind, not a night."
 
 [[cards]]
 id = "data-cdc-event"
 part = "change-data-capture"
 question = "What is in a change event?"
-answer = "The operation (insert, update or delete), the table and the key of the row, the row before and after, the position in the log and the time. An insert has no before and a delete no after. The position gives the order, and the place to go on from after a stop."
+answer = "The operation (insert, update or delete), the table and the key of the row, the row before and after, the position in the log and the time. An insert has no before and a delete no after. The position gives the order, and the place to go on from after a stop. PostgreSQL gives the whole row before an update or a delete only with `REPLICA IDENTITY FULL`."
 
 [[cards]]
 id = "data-cdc-snapshot"
@@ -52,7 +52,7 @@ answer = "The log doesn't go back that far, so you need a snapshot first. Note t
 id = "data-cdc-dual"
 part = "change-data-capture"
 question = "What is a dual write, and why is it a problem?"
-answer = "An app writes the same change to two systems by itself, such as its database and a queue. Nothing makes both succeed or both fail. If it stops between them, the two differ from then on, and no error says so. Write once to the database and let CDC pass it on, or put the message in an outbox table in the same transaction."
+answer = "An app writes the same change to two systems by itself, such as its database and a queue. Often no one transaction covers both. If it stops between them, the two differ from then on, and no error says so. Write once to the database and let CDC pass it on, or put the message in an outbox table in the same transaction."
 
 [[cards]]
 id = "data-cdc-disk"

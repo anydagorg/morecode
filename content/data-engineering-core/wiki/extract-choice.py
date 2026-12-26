@@ -11,7 +11,7 @@ still(
                 ["products", "5,000 rows", "full copy"],
                 ["orders", "40M rows", "updated_at"],
                 ["payments", "an API", "new pages"],
-                ["carts", "rows deleted", "the log"],
+                ["carts", "big, deletes", "the log"],
             ],
             focus="Read by",
         )

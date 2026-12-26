@@ -7,7 +7,7 @@ still(
     column(
         records(
             ["Way", "Finds", "Costs"],
-            [["Query", "last version", "one query"], ["Triggers", "every change", "each write"], ["Log", "every change", "upkeep"]],
+            [["Query", "last version", "a query"], ["Triggers", "every change", "slow write"], ["Log", "every change", "a reader"]],
             now=2,
         )
     ),

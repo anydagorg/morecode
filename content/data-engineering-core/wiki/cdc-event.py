@@ -8,7 +8,7 @@ changed = [i for i, name in enumerate(before) if before[name] != after[name]]
 assert changed == [1]
 
 still(
-    "The event for change 502: order 2042 ships.",
+    "The event for change 502: order 2042 ships. The table is set to log the whole old row.",
     column(
         records(["about it", "value"], [["operation", "update"], ["table", "orders"], ["position", "502"], ["time", "16:30:07"]]),
         title="What happened", note="The position says where to go on after a stop.",
