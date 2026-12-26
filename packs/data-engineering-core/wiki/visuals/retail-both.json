@@ -1,7 +1,7 @@
 {
   "caption": "Joined line by line, each sale counts two or three times. Add up each table first, then join.",
   "columns": [
-    {"title": "A few rows", "pictures": [{"kind": "records", "cols": ["sold in", "€"], "rows": [["shops", "6"], ["shops", "9"], ["shops", "3"], ["web", "12"], ["web", "15"]]}], "note": "Pads on 12 November: 3 rows in shop_sales, 2 in sales."},
+    {"title": "A few rows", "pictures": [{"kind": "records", "cols": ["sold in", "€"], "rows": [["shops", "6"], ["shops", "9"], ["shops", "3"], ["web", "12"], ["web", "15"]]}], "note": "A few pad sales: 3 rows of shop_sales, 2 of sales."},
     {"title": "Joined first", "pictures": [{"kind": "records", "cols": ["product", "shops", "web"], "rows": [["pads", "6", "12"], ["pads", "6", "15"], ["pads", "9", "12"], ["pads", "9", "15"], ["pads", "3", "12"], ["pads", "3", "15"], ["sum", "36", "81"]], "marks": {"6": "bad"}}], "note": "3 × 2 = 6 rows, and €117."},
     {"title": "Added up first", "pictures": [{"kind": "records", "cols": ["product", "shops", "web"], "rows": [["pads", "18", "27"]], "marks": {"0": "done"}}], "note": "One row each, and €45."}
   ]

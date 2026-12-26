@@ -377,6 +377,23 @@ introduces them. These numbers are assumptions too:
 | Clicks on the pen, 12:00 to 12:05 | 12:01, 12:02 and 12:04 in time, and Ben's too late: 3, corrected to 4 |
 | Windows | 5 minutes, with a watermark 3 minutes behind the newest click |
 
+**Quality and operations goes on with Quillby**, and with the hours between its nightly run and the
+first reader. `quality-and-operations.md` introduces them. These numbers are assumptions too:
+
+| What | How much |
+|---|---|
+| Orders by weekday | Monday 40,000, Tuesday and Wednesday 44,000, Thursday 43,000, Friday 41,000, Saturday 36,000, Sunday 32,000: 280,000 a week, 40,000 a day on average |
+| The usual range | 10% either side of the weekday's number: a Monday has 36,000 to 44,000; one range for any day is 28,800 to 48,400 |
+| A morning | the run starts at 02:00 and is usually ready at 02:40, for €2; the team's target (SLO) is 07:00 on 95 of 100 mornings, the promise (SLA) 08:00 on 90 of 100; measured, 97 and 99 |
+| Orders 7101–7106 | six orders of Thursday 5 November 2026 with five faults: 7102 twice, 7103 missing, 7104 with −€16, 7105 from warehouse 7 (there are 1 and 2), 7106 two days late |
+| The day loaded twice | Tuesday 10 November, 44,000 orders and 88,000 rows, published at 07:40 on the 11th |
+| Orders without a country | a warning above 0, an error above 400: 3 on 11 November, 9,000 on the 12th |
+| Totals in cents | 25 orders of Monday 16 November, order 7203 one of them (€24) |
+| The file that wasn't loaded | 1 of 5 for Monday 9 November: 32,000 orders, then 40,000 |
+| The read copy | stops on Thursday 19 November at 02:00; on Friday at 07:00 the newest order is 29 hours old, and 8 is the limit |
+| The courier | its last parcel of a day arrives at 19:40, its file is loaded at 02:10; Thursday 26 November's file is missing on the 27th, with 2 tables and 4 reports waiting |
+| The slow step | from 7 December, 4 minutes more every night: 84 minutes on 18 December, past 07:00 on 11 February 2027 and past 08:00 on the 26th |
+
 **Case studies go on with Quillby**, which gets 400 shops beside its web shop. The web shop's numbers
 stay as they are above: its orders, its €1 million a day and its two warehouses.
 `data-case-studies.md` introduces the shops. These numbers are assumptions too:

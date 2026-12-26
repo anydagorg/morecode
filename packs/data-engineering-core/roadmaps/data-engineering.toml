@@ -28,6 +28,11 @@ group = "Streaming"
 after = ["Foundations"]
 
 [[topics]]
+name = "Quality and operations"
+group = "Quality and operations"
+after = ["Foundations"]
+
+[[topics]]
 name = "Case studies"
 group = "Case studies"
 after = ["Foundations"]

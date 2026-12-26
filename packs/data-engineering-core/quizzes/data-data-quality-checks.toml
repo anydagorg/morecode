@@ -1,0 +1,57 @@
+title = "Data quality checks"
+topic = "Quality and operations"
+
+[[questions]]
+question = "The shop has 6 orders. The warehouse has 6 rows for them, and yet one order is missing. How can that be, and what finds it?"
+choices = [
+  { text = "Another order is there twice, so count different order ids", right = true },
+  { text = "One total is wrong, so add up the totals of the 6 rows" },
+  { text = "The missing order is older, so look at the newest order's time" },
+  { text = "One row has an unknown warehouse, so check the list of warehouses" },
+]
+why = "Six rows with one repeated are only five orders. The two faults cancel out in a count of rows, and not in a count of different ids."
+part = "data-quality-checks#what-to-check"
+
+[[questions]]
+question = "At 02:25 a check finds every one of Tuesday's orders twice in the staging table. The table that reports read still ends on Monday. What should the readers see at 07:00?"
+choices = [
+  { text = "Monday's figures again, under Tuesday's date" },
+  { text = "An empty report, so that nobody uses a wrong figure" },
+  { text = "Tuesday as it was loaded, with a note about the fault" },
+  { text = "The report up to Monday, with that date on it", right = true },
+]
+why = "Nothing was published, so the last good day is still there and still right. It is a day old, and the date says so."
+part = "data-quality-checks#check-before-you-publish"
+
+[[questions]]
+question = "A check counts orders without a country. More than 0 is a warning, more than 400 an error. Tonight 120 of 43,000 have none. What happens?"
+choices = [
+  { text = "The load stops until the 120 have a country" },
+  { text = "The day is published, and someone gets a note to look at it", right = true },
+  { text = "The day is published without a word, as 120 is under the limit" },
+  { text = "The 120 are deleted and the others are published" },
+]
+why = "120 is more than 0 and not more than 400: a warning. The load goes on, and the warning is there so that someone finds the cause."
+part = "data-quality-checks#does-the-load-stop"
+
+[[questions]]
+question = "25 of 40,000 orders came in with their total in cents. The other orders are right, and people need the report. What fits best?"
+choices = [
+  { text = "Publish all 40,000, as 25 rows hardly change the day" },
+  { text = "Delete the 25 and publish the rest" },
+  { text = "Publish 39,975, keep the 25 aside, and say so in the report", right = true },
+  { text = "Correct the 25 by hand in the published table" },
+]
+why = "A total in cents is a hundred times too high, so even 25 rows add tens of thousands of euros. Set aside, they do no harm, are not lost, and can be repaired and loaded through the same check."
+part = "data-quality-checks#set-bad-rows-aside"
+
+[[questions]]
+question = "Mondays usually have 40,000 orders and Sundays 32,000. A check uses the usual number of the weekday, and 10% either side. Which load does it flag?"
+choices = [
+  { text = "A Monday with 37,000 orders" },
+  { text = "A Sunday with 36,500 orders", right = true },
+  { text = "A Sunday with 29,500 orders" },
+  { text = "A Monday with 43,500 orders" },
+]
+why = "Sundays may have 28,800 to 35,200, so 36,500 is too many. Mondays may have 36,000 to 44,000. The same 36,500 would pass on a Monday."
+part = "data-quality-checks#a-count-outside-its-range"
