@@ -56,6 +56,14 @@ A cache is a hash map that many servers share.
 
 ![k-means finding three clusters](visuals/k-means.json)
 
+## Grids of numbers
+
+![A filter sliding over an image](visuals/slide-filter.json)
+
+![How much each word looks at the others, with and without a mask](visuals/attention.json)
+
+![A one-hot row times a table picks a row](visuals/look-up.json)
+
 > **More detail.**
 >
 > - The same words are a plain quote to a reader that cannot fold them.

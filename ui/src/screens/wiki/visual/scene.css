@@ -722,3 +722,127 @@ svg.mc-scene text {
     transition: none;
   }
 }
+
+/* ---------------------------------------------------------------- matrix */
+
+/* A cell is shaded from paper to ink by its `--share`, from 0 to 1. A number written in it has the
+   other tone round it, so that it reads on every shade in every theme. A hidden cell is hatched. */
+
+.mc-matrix {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+.mc-matrix-drawing {
+  width: 100%;
+  height: auto;
+  margin-inline: auto;
+}
+
+.mc-matrix-ground {
+  fill: var(--mc-color-card);
+}
+
+.mc-matrix-hatch {
+  stroke: color-mix(in srgb, var(--mc-color-ink) 30%, transparent);
+  stroke-width: 1;
+}
+
+.mc-matrix-paper {
+  stop-color: var(--mc-color-card);
+}
+
+.mc-matrix-ink {
+  stop-color: var(--mc-color-ink);
+}
+
+.mc-matrix-drawing .mc-matrix-fill {
+  fill: color-mix(in srgb, var(--mc-color-ink) calc(var(--share, 0) * 100%), var(--mc-color-card));
+  stroke: var(--mc-color-outline);
+  stroke-width: 1;
+  transition: fill 0.35s;
+}
+
+.mc-matrix-cell[data-hidden] .mc-matrix-fill {
+  stroke-dasharray: 3 3;
+}
+
+.mc-matrix-drawing .mc-matrix-number {
+  font-family: var(--mc-font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-ligatures: none;
+  paint-order: stroke;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.mc-matrix-drawing .mc-matrix-number[data-tone="ink"] {
+  fill: var(--mc-color-ink);
+  stroke: var(--mc-color-card);
+}
+
+.mc-matrix-drawing .mc-matrix-number[data-tone="paper"] {
+  fill: var(--mc-color-card);
+  stroke: var(--mc-color-ink);
+}
+
+.mc-matrix-drawing .mc-matrix-title {
+  fill: var(--mc-color-ink);
+  font-family: var(--mc-font-sans);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mc-matrix-drawing .mc-matrix-name {
+  fill: var(--mc-color-slate);
+  font-family: var(--mc-font-sans);
+  font-size: 12px;
+}
+
+.mc-matrix-drawing .mc-matrix-sign {
+  fill: var(--mc-color-slate);
+  font-family: var(--mc-font-sans);
+  font-size: 22px;
+  font-weight: 500;
+}
+
+.mc-matrix-frame {
+  fill: none;
+  stroke: var(--mark);
+  stroke-width: 2.5;
+}
+
+.mc-matrix-cell[data-mark="open"] .mc-matrix-frame {
+  stroke-dasharray: 4 3;
+}
+
+.mc-matrix-window {
+  fill: color-mix(in srgb, var(--mark) 12%, transparent);
+  stroke: var(--mark);
+  stroke-width: 3;
+  pointer-events: none;
+  transition:
+    transform 0.35s ease-in-out,
+    width 0.35s ease-in-out,
+    height 0.35s ease-in-out;
+}
+
+.mc-matrix-bar {
+  stroke: var(--mc-color-outline);
+}
+
+.mc-matrix-drawing .mc-matrix-end {
+  fill: var(--mc-color-slate);
+  font-family: var(--mc-font-mono);
+  font-size: 11px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mc-matrix-window,
+  .mc-matrix-drawing .mc-matrix-fill {
+    transition: none;
+  }
+}

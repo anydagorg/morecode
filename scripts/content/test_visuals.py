@@ -449,6 +449,74 @@ class Systems(unittest.TestCase):
         self.assertEqual(set(groups[0]), {None, "A", "B", "C"})
         self.assertNotIn(None, groups[1])
 
+    def test_a_grid_is_shaded_by_where_its_number_is_between_the_ends_of_its_scale(self):
+        # Weights between 0 and 1 are shaded as they are, and written with a real minus sign.
+        weights = visuals.grid([[0.25, 1], [0, 0.5]], key=True)
+        self.assertEqual(
+            weights["cells"],
+            [
+                [{"shade": 0.25, "text": "0.25"}, {"shade": 1, "text": "1"}],
+                [{"shade": 0, "text": "0"}, {"shade": 0.5, "text": "0.5"}],
+            ],
+        )
+        self.assertEqual(weights["key"], {"low": "0", "high": "1"})
+        # A negative number is in the paler half: the scale is minus the largest to plus it.
+        filter_ = visuals.grid([[1, 0, -1]], key=True)
+        self.assertEqual([c["shade"] for c in filter_["cells"][0]], [1, 0.5, 0])
+        self.assertEqual([c["text"] for c in filter_["cells"][0]], ["1", "0", "−1"])
+        self.assertEqual(filter_["key"], {"low": "−1", "high": "1"})
+        # Otherwise 0 to the largest, or the scale that is given.
+        self.assertEqual([c["shade"] for c in visuals.grid([[0, 3, 9]])["cells"][0]], [0, 0.333, 1])
+        given = visuals.grid([[9]], scale=(0, 18), numbers=False)
+        self.assertEqual(given["cells"], [[{"shade": 0.5}]])
+
+    def test_a_grid_hides_cells_names_its_rows_and_marks_a_window(self):
+        picture = visuals.grid(
+            [[1, 2], [3, None]],
+            "t",
+            rows=["a", "b"],
+            cols=["c", "d"],
+            hide=lambda i, j: (i, j) == (0, 1),
+            window=(0, 0, 2, 1),
+            broken=True,
+            now=(1, 0),
+            done=[(0, 0)],
+            digits=0,
+        )
+        self.assertEqual(picture["cells"][0][1], None)
+        self.assertEqual(picture["cells"][1][1], None)
+        self.assertEqual(picture["window"], {"row": 0, "col": 0, "rows": 2, "cols": 1, "broken": True})
+        self.assertEqual(picture["marks"], {"0,0": "done", "1,0": "now"})
+        self.assertEqual((picture["title"], picture["rows"], picture["cols"]), ("t", ["a", "b"], ["c", "d"]))
+        plain = visuals.grid([[1]])
+        self.assertEqual(set(plain), {"cells"})
+        with self.assertRaisesRegex(visuals.VisualError, "all as long"):
+            visuals.grid([[1, 2], [3]])
+        with self.assertRaisesRegex(visuals.VisualError, "not a number"):
+            visuals.grid([[float("nan")]])
+
+    def test_a_matrix_has_a_sign_between_each_two_grids(self):
+        one = visuals.grid([[1]])
+        self.assertEqual(visuals.matrix(one), {"kind": "matrix", "grids": [one]})
+        picture = visuals.matrix(one, one, one, signs="x=")
+        self.assertEqual(picture["signs"], ["×", "="])
+        self.assertEqual(visuals.matrix(one, one, signs="->")["signs"], ["→"])
+        with self.assertRaisesRegex(visuals.VisualError, "2 grids need 1 signs, not 0"):
+            visuals.matrix(one, one)
+        with self.assertRaisesRegex(visuals.VisualError, "none of"):
+            visuals.matrix(one, one, signs="÷")
+
+    def test_the_matrices_of_the_example_are_their_algorithms(self):
+        source = (common.RECIPES / "example/wiki/slide-filter.py").read_text(encoding="utf-8")
+        steps = visuals.record(source, "slide-filter.py")["steps"]
+        self.assertEqual(len(steps), 18)
+        # The filter writes what the code adds up, and the output starts hidden.
+        out = lambda step: step["picture"]["grids"][2]["cells"]
+        self.assertTrue(all(cell is None for row in out(steps[0]) for cell in row))
+        self.assertEqual(out(steps[-1])[0], [{"shade": 0, "text": "−27"}] * 2 + [{"shade": 1, "text": "27"}] * 2)
+        # Every step has the same scale, so a shade means one number throughout.
+        self.assertEqual(out(steps[1])[0][0]["shade"], 0)
+
 
 class Building(unittest.TestCase):
     def test_check_finds_what_is_stale_what_is_wrong_and_what_has_no_source(self):

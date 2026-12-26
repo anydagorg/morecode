@@ -4011,6 +4011,182 @@
           "bad"
         ]
       },
+      "MatrixCell": {
+        "type": "object",
+        "required": [
+          "shade"
+        ],
+        "properties": {
+          "shade": {
+            "type": "number",
+            "format": "double",
+            "description": "From 0, the paper, to 1, the ink."
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The number, written in the cell."
+          }
+        }
+      },
+      "MatrixGrid": {
+        "type": "object",
+        "required": [
+          "rows",
+          "cols",
+          "cells",
+          "marks"
+        ],
+        "properties": {
+          "cells": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/MatrixCell"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "description": "Row by row; `null` is a hidden cell, as a mask hides it."
+          },
+          "cols": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "A name over each column, or none at all."
+          },
+          "key": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MatrixKey",
+                "description": "A bar from the lightest shade to the darkest, with what each end is."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "marks": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Mark"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "A name beside each row, or none at all."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Written over it."
+          },
+          "window": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MatrixWindow",
+                "description": "A frame over some cells, which slides to its place of the next step."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "MatrixKey": {
+        "type": "object",
+        "required": [
+          "low",
+          "high"
+        ],
+        "properties": {
+          "high": {
+            "type": "string"
+          },
+          "low": {
+            "type": "string",
+            "description": "The number of the lightest shade, and of the darkest."
+          }
+        }
+      },
+      "MatrixPicture": {
+        "type": "object",
+        "description": "Up to three grids of numbers, shaded by them, with a sign between each two. A cell's key in a\ngrid's `marks` is `row,column`, from 0. Every step of an animation has the same grids, with the\nsame titles, names, sizes and keys.",
+        "required": [
+          "grids",
+          "signs"
+        ],
+        "properties": {
+          "grids": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MatrixGrid"
+            }
+          },
+          "signs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "One fewer than the grids: `×`, `=`, `→` or `+`."
+          }
+        }
+      },
+      "MatrixWindow": {
+        "type": "object",
+        "description": "The cells from `row` and `col`, `rows` down and `cols` across.",
+        "required": [
+          "row",
+          "col",
+          "rows",
+          "cols",
+          "broken"
+        ],
+        "properties": {
+          "broken": {
+            "type": "boolean",
+            "description": "Whether it breaks the rule now."
+          },
+          "col": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "cols": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "row": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "rows": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "Method": {
         "type": "object",
         "description": "One method of a design problem.",
@@ -4832,6 +5008,27 @@
                     "type": "string",
                     "enum": [
                       "plot"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MatrixPicture"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "matrix"
                     ]
                   }
                 }

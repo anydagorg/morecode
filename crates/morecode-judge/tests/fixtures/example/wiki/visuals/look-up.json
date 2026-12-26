@@ -1,0 +1,6 @@
+{
+  "caption": "A word as a row with a single 1, times the table, is that word's own row of the table. Negative numbers are the paler half of the key.",
+  "columns": [
+    {"pictures": [{"kind": "matrix", "grids": [{"title": "word", "cols": ["cat", "dog", "mat"], "cells": [[{"shade": 0, "text": "0"}, {"shade": 1, "text": "1"}, {"shade": 0, "text": "0"}]]}, {"title": "table", "rows": ["cat", "dog", "mat"], "cols": ["a", "b", "c"], "cells": [[{"shade": 0.9, "text": "0.8"}, {"shade": 0.3, "text": "−0.4"}, {"shade": 0.55, "text": "0.1"}], [{"shade": 0.85, "text": "0.7"}, {"shade": 0.35, "text": "−0.3"}, {"shade": 0.4, "text": "−0.2"}], [{"shade": 0.25, "text": "−0.5"}, {"shade": 0.95, "text": "0.9"}, {"shade": 0.65, "text": "0.3"}]], "key": {"low": "−1", "high": "1"}}, {"title": "row", "cols": ["a", "b", "c"], "cells": [[{"shade": 0.85, "text": "0.7"}, {"shade": 0.35, "text": "−0.3"}, {"shade": 0.4, "text": "−0.2"}]]}], "signs": ["×", "="]}], "note": "dog is the second word, so the product is the second row."}
+  ]
+}

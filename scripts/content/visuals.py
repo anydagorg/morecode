@@ -91,7 +91,7 @@ def _picture(kind: str, **fields) -> dict:
         *("window", "pointers", "marks", "arrows", "labels", "calls", "directed"),
         *("narrow", "wires", "filled", "badges", "values", "back", "hidden", "moves", "notes"),
         *("keys", "arcs", "gone", "title", "note"),
-        *("equal", "groups", "points", "lines", "areas"),
+        *("equal", "groups", "points", "lines", "areas", "signs"),
     )
     kept = {
         k: v for k, v in fields.items() if k not in optional or (v or (k == "calls" and v == []))
@@ -1020,6 +1020,131 @@ def _clipped(spots, across, up) -> list[list]:
     if piece:
         pieces.append(piece)
     return [piece for piece in pieces if len(piece) >= 2]
+
+
+# A matrix: grids of numbers shaded by them. `matrix` puts what `grid` gives side by side.
+
+_SIGNS = {"×": "×", "x": "×", "*": "×", "=": "=", "→": "→", "->": "→", "+": "+"}
+
+
+def _written(value, digits) -> str:
+    """A number as a cell writes it: whole where it is, to `digits` decimals otherwise, with a real
+    minus sign."""
+    if not math.isfinite(value):
+        raise VisualError(f"grid: {value} is not a number a cell can show")
+    rounded = round(value, digits)
+    if rounded == int(rounded):
+        written = str(int(rounded))
+    else:
+        written = f"{rounded:.{digits}f}".rstrip("0").rstrip(".")
+    return written.replace("-", "−")
+
+
+def _scale_of(values) -> tuple:
+    """Paper to ink: 0 to 1 for numbers that are all between them, such as weights; from minus
+    their largest to plus it where one is negative, so that 0 is the middle shade; 0 to the largest
+    otherwise."""
+    if not values:
+        return 0, 1
+    low, high = min(values), max(values)
+    if low >= 0 and high <= 1:
+        return 0, 1
+    if low < 0:
+        most = max(-low, high)
+        return -most, most
+    return 0, high
+
+
+def grid(
+    values,
+    title=None,
+    rows=None,
+    cols=None,
+    scale=None,
+    numbers=True,
+    digits=2,
+    hide=None,
+    window=None,
+    broken=False,
+    key=False,
+    now=None,
+    open=None,
+    done=None,
+    bad=None,
+):
+    """One grid of a matrix: `values` is a list of rows of numbers, and a None is a hidden cell.
+
+    Each cell is shaded by where its number is on `scale`, a (least, most) that gives paper for the
+    least and ink for the most: 0 to 1 when all the numbers are, minus their largest to plus it
+    when one is negative, so that 0 is the middle shade, and 0 to the largest otherwise. Give the
+    same `scale` to a grid in every step, so that a shade means the same number throughout.
+
+    `numbers` writes each number in its cell, to `digits` decimals: False writes none, and a
+    function of the number writes what it gives. `hide` is a function of (row, column) or a
+    collection of them for the cells a mask hides. `window` is (row, column, rows, columns) of the
+    frame over some cells, `broken` draws it in red, and `now`, `open`, `done` and `bad` each take a
+    (row, column) or a list of them. `key` draws a bar under the grid from the least to the most.
+    `rows` and `cols` name the rows and columns, or are left out for none."""
+    values = [list(line) for line in values]
+    if not values or not values[0] or any(len(line) != len(values[0]) for line in values):
+        raise VisualError("grid: the values are not rows that are all as long, and not empty")
+    if callable(hide):
+        gone = {(i, j) for i, line in enumerate(values) for j, _ in enumerate(line) if hide(i, j)}
+    else:
+        gone = {tuple(spot) for spot in hide or ()}
+    shown = [
+        value for i, line in enumerate(values) for j, value in enumerate(line)
+        if value is not None and (i, j) not in gone
+    ]
+    low, high = scale if scale is not None else _scale_of(shown)
+    if not low < high:
+        low, high = (low, low + 1)
+
+    def shade(value):
+        share = min(max((value - low) / (high - low), 0.0), 1.0)
+        rounded = round(share, 3)
+        return int(rounded) if rounded in (0, 1) else rounded
+
+    def write(value):
+        if numbers is True:
+            return _written(value, digits)
+        return text(numbers(value)) if callable(numbers) else None
+
+    def cell(i, j, value):
+        if value is None or (i, j) in gone:
+            return None
+        return {"shade": shade(value)} | _full(text=write(value))
+
+    cells = [[cell(i, j, value) for j, value in enumerate(line)] for i, line in enumerate(values)]
+    frame = None
+    if window is not None:
+        row, col, tall, wide = window
+        frame = {"row": row, "col": col, "rows": tall, "cols": wide}
+        frame |= {"broken": True} if broken else {}
+    ends = {"low": _written(low, digits), "high": _written(high, digits)} if key else None
+    named = {
+        "title": None if title is None else text(title),
+        "rows": [text(name) for name in rows or ()],
+        "cols": [text(name) for name in cols or ()],
+    }
+    kept = {name: one for name, one in named.items() if one}
+    marks = _marks(_key, now, open, done, bad)
+    return kept | {"cells": cells} | _full(window=frame, key=ends) | ({"marks": marks} if marks else {})
+
+
+def matrix(*grids, signs=()) -> dict:
+    """One to three `grid(…)` side by side, with a sign between each two: `signs` is "×=" or
+    ("×", "="), from `×`, `=`, `→` and `+` (`x` and `*` are `×`, `->` is `→`). The grids stay the
+    same size from step to step, as do their titles and names; a window slides from one step to the
+    next."""
+    found = []
+    for sign in [signs] if isinstance(signs, str) and signs in _SIGNS else signs:
+        if sign not in _SIGNS:
+            raise VisualError(f"matrix: the sign {sign!r} is none of × = → +")
+        found.append(_SIGNS[sign])
+    if len(found) != len(grids) - 1:
+        raise VisualError(f"matrix: {len(grids)} grids need {len(grids) - 1} signs, not {len(found)}")
+    return _picture("matrix", grids=list(grids), signs=found)
 
 
 class Ring:

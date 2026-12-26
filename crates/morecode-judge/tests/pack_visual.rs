@@ -56,6 +56,7 @@ fn kind(picture: &Picture) -> &'static str {
         Picture::Ring(_) => "ring",
         Picture::Curves(_) => "curves",
         Picture::Plot(_) => "plot",
+        Picture::Matrix(_) => "matrix",
     }
 }
 
@@ -95,12 +96,15 @@ fn the_example_pack_shows_one_of_each_kind() {
             "graph with calls",
             "scene",
             "ring",
-            "plot"
+            "plot",
+            "matrix"
         ])
     );
     assert_eq!(
         still,
-        BTreeSet::from(["array", "graph", "bars", "records", "curves", "plot"])
+        BTreeSet::from([
+            "array", "graph", "bars", "records", "curves", "plot", "matrix"
+        ])
     );
     // No fixture is left out of the pages.
     assert_eq!(shown.len(), fixtures().len());
@@ -503,6 +507,159 @@ fn a_plot_with_equal_steps_is_not_too_long_one_way() {
     );
 }
 
+/// What is wrong with the first picture of the `attention` still after `change`.
+fn matrix(change: fn(&mut Json)) -> Vec<String> {
+    reasons("attention", |v| change(&mut v["columns"][0]["pictures"][0]))
+}
+
+#[test]
+fn what_is_wrong_with_a_matrix_is_said() {
+    let at = "column 1, picture 1: ";
+    assert_eq!(matrix(|_| ()), [""; 0]);
+    assert_eq!(
+        matrix(|m| m["signs"] = json!(["="])),
+        [format!(
+            "{at}has 1 signs for 1 grids; there is one between each two"
+        )]
+    );
+    assert_eq!(
+        matrix(|m| {
+            let one = m["grids"][0].clone();
+            m["grids"].as_array_mut().unwrap().push(one);
+            m["signs"] = json!(["÷"]);
+        }),
+        [format!("{at}the sign `÷` is none of `×`, `=`, `→`, `+`")]
+    );
+    assert_eq!(
+        matrix(|m| m["grids"] = json!([])),
+        [format!("{at}grids: 0 grids, expected 1 to 3")]
+    );
+    assert_eq!(
+        matrix(|m| m["grids"][0]["rows"] = json!(["a", "b"])),
+        [format!(
+            "{at}grid 1: 2 names in `rows` for 6; give one for each, or none"
+        )]
+    );
+    assert_eq!(
+        matrix(|m| m["grids"][0]["cells"][1][1]["shade"] = json!(1.5)),
+        [format!(
+            "{at}grid 1: a shade is 1.5; it goes from 0, the paper, to 1, the ink"
+        )]
+    );
+    assert_eq!(
+        matrix(|m| m["grids"][0]["cells"][1] = json!([null])),
+        [format!(
+            "{at}grid 1: the rows of `cells` are not all as long"
+        )]
+    );
+    assert_eq!(
+        matrix(|m| m["grids"][0]["window"] = json!({"row": 4, "col": 0, "rows": 3, "cols": 2})),
+        [format!(
+            "{at}grid 1: the window of 3 × 2 at 4,0 is not inside its 6 × 6 cells"
+        )]
+    );
+    assert_eq!(
+        matrix(|m| m["grids"][0]["marks"] = json!({"0,1": "now", "9,9": "done"})),
+        [format!(
+            "{at}marks names `9,9`, which is not in the picture"
+        )]
+    );
+    assert_eq!(
+        matrix(|m| m["grids"][0]["cells"][0][1] = json!(null)),
+        [""; 0]
+    );
+    assert_eq!(
+        matrix(|m| {
+            m["grids"][0]["cells"][0][1] = json!(null);
+            m["grids"][0]["marks"] = json!({"0,1": "now"});
+        }),
+        [format!(
+            "{at}grid 1: the cell 0,1 is hidden, and has a mark"
+        )]
+    );
+    // What is written must fit a cell of a page 320 px wide, which is as wide as it needs to be.
+    let written = |text: &str| {
+        reasons("attention", |v| {
+            v["columns"][0]["pictures"][0]["grids"][0]["cells"][0][0]["text"] = json!(text);
+        })
+    };
+    assert_eq!(written("−0.12"), [""; 0]);
+    assert_eq!(
+        written("−0.1255"),
+        [format!("{at}a number, `−0.1255`, is over 6 characters")]
+    );
+    // Six columns of 6 characters are 48 px each and the page leaves 312 minus the row names: here
+    // with names of 8 characters the grid does not fit.
+    let crowded = matrix(|m| {
+        let long = json!(vec!["abcdefgh"; 6]);
+        m["grids"][0]["rows"] = long.clone();
+        m["grids"][0]["cols"] = long;
+    });
+    assert_eq!(crowded.len(), 1);
+    assert!(
+        crowded[0].starts_with(&format!(
+            "{at}grid 1: its 6 columns are 41 px wide on a page 320 px wide, and what is written in and over them needs 60 px;"
+        )),
+        "{crowded:?}"
+    );
+    // A key's two ends are written under its bar, which is as wide as the grid.
+    let keyed = matrix(|m| {
+        m["grids"][0]["cols"] = json!([]);
+        m["grids"][0]["rows"] = json!([]);
+        m["grids"][0]["cells"] = json!([[{"shade": 0}]]);
+        m["grids"][0]["key"] = json!({"low": "−1.234", "high": "1.2345"});
+    });
+    assert_eq!(keyed.len(), 1, "{keyed:?}");
+    assert!(
+        keyed[0].starts_with(&format!("{at}grid 1: its key is 40 px wide")),
+        "{keyed:?}"
+    );
+}
+
+#[test]
+fn a_cell_is_as_wide_as_the_longest_text_needs_where_the_page_has_room() {
+    // Four columns and rows named with 8 characters, and numbers of 6: 61 px each, 60 needed.
+    let names = json!(["longname", "abcdefgh", "12345678", "wwwwwwww"]);
+    let cells = json!(vec![vec![json!({"shade": 0.5, "text": "−0.125"}); 4]; 4]);
+    let grid = json!({"rows": names, "cols": names, "cells": cells,
+        "key": {"low": "−1", "high": "1"}});
+    let picture = json!({"kind": "matrix", "grids": [grid]});
+    let still = |picture: &Json| {
+        json!({"caption": "Big.", "columns": [{"pictures": [picture]}]}).to_string()
+    };
+    assert_eq!(
+        Visual::parse(&still(&picture)).err().unwrap_or_default(),
+        [""; 0]
+    );
+    // A fifth column is one too many for 8-character names: 49 px, 60 needed.
+    let mut wide = picture;
+    for row in wide["grids"][0]["cells"].as_array_mut().unwrap() {
+        row.as_array_mut().unwrap().push(json!({"shade": 0}));
+    }
+    wide["grids"][0]["cols"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!("abcdefgh"));
+    let reasons = Visual::parse(&still(&wide)).err().unwrap_or_default();
+    assert!(
+        reasons[0].contains("its 5 columns are 49 px wide"),
+        "{reasons:?}"
+    );
+}
+
+#[test]
+fn a_matrix_keeps_its_grids_from_step_to_step() {
+    let mut json = fixture("slide-filter");
+    json["steps"][3]["picture"]["grids"][1]["title"] = json!("kernel");
+    assert!(Visual::parse(&json.to_string()).unwrap_err().contains(
+        &"step 4: its picture has not the same kind, `signs`, and the titles, names, sizes and \
+          keys of the grids as step 1's, so the drawing would jump"
+            .to_owned()
+    ));
+    // Their numbers, window and marks may change: the fixture's steps do.
+    assert!(Visual::parse(&fixture("slide-filter").to_string()).is_ok());
+}
+
 /// What is wrong with the scene of the example pack after `change` of its layout `name` in every
 /// step, so that the steps keep one shape.
 fn scene(name: &str, change: impl Fn(&mut Json)) -> Vec<String> {
@@ -714,13 +871,14 @@ fn any_json() -> impl Strategy<Value = Json> {
         any::<bool>().prop_map(Json::from),
         (-2i64..20).prop_map(Json::from),
         Just(json!(1e300)),
-        "(now|done|0|1|0,1|a|a-b|array|row|table|graph|scene|bars|records|ring|curves|plot|passed|app|ask|cache|`|\\*\\*|é\n)".prop_map(Json::from),
+        "(now|done|0|1|0,1|a|a-b|array|row|table|graph|scene|bars|records|ring|curves|plot|matrix|×|passed|app|ask|cache|`|\\*\\*|é\n)".prop_map(Json::from),
     ];
     let key = "(steps|columns|code|say|lines|facts|picture|pictures|kind|cells|window|first|last|\
                 pointers|marks|nodes|edges|id|text|x|y|from|to|rows|cols|names|0|a|\
                 parts|wires|wide|narrow|places|routes|points|moves|along|bars|focus|notes|\
                 size|at|keys|arcs|gone|hidden|title|note|\
-                across|up|lines|most|plot|groups|group|areas|label|big|dashed|closed|arrow|equal)";
+                across|up|lines|most|plot|groups|group|areas|label|big|dashed|closed|arrow|equal|\
+                matrix|grids|signs|shade|window|row|col|key|low|high|broken)";
     leaf.prop_recursive(5, 40, 5, move |inner| {
         prop_oneof![
             prop::collection::vec(inner.clone(), 0..5).prop_map(Json::from),

@@ -92,6 +92,7 @@ enum Picture {
     Ring(RingPicture),
     Curves(CurvesPicture),
     Plot(Box<PlotPicture>),
+    Matrix(MatrixPicture),
 }
 
 /// `now` is worked on now, `open` is begun, `done` is finished or the answer, `bad` breaks the
@@ -444,6 +445,59 @@ struct PlotArea {
     group: Option<String>,
 }
 
+/// Up to three grids of numbers, shaded by them, with a sign between each two. A cell's key in a
+/// grid's `marks` is `row,column`, from 0. Every step of an animation has the same grids, with the
+/// same titles, names, sizes and keys.
+#[derive(Serialize, ToSchema)]
+struct MatrixPicture {
+    grids: Vec<MatrixGrid>,
+    /// One fewer than the grids: `×`, `=`, `→` or `+`.
+    signs: Vec<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct MatrixGrid {
+    /// Written over it.
+    title: Option<String>,
+    /// A name beside each row, or none at all.
+    rows: Vec<String>,
+    /// A name over each column, or none at all.
+    cols: Vec<String>,
+    /// Row by row; `null` is a hidden cell, as a mask hides it.
+    cells: Vec<Vec<Option<MatrixCell>>>,
+    /// A frame over some cells, which slides to its place of the next step.
+    window: Option<MatrixWindow>,
+    marks: BTreeMap<String, Mark>,
+    /// A bar from the lightest shade to the darkest, with what each end is.
+    key: Option<MatrixKey>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct MatrixCell {
+    /// From 0, the paper, to 1, the ink.
+    shade: f64,
+    /// The number, written in the cell.
+    text: Option<String>,
+}
+
+/// The cells from `row` and `col`, `rows` down and `cols` across.
+#[derive(Serialize, ToSchema)]
+struct MatrixWindow {
+    row: u32,
+    col: u32,
+    rows: u32,
+    cols: u32,
+    /// Whether it breaks the rule now.
+    broken: bool,
+}
+
+#[derive(Serialize, ToSchema)]
+struct MatrixKey {
+    /// The number of the lightest shade, and of the darkest.
+    low: String,
+    high: String,
+}
+
 /// Servers at their places on a hash ring, from 0 at the top to `size`, clockwise.
 #[derive(Serialize, ToSchema)]
 struct RingPicture {
@@ -619,6 +673,7 @@ impl From<pack::Picture> for Picture {
                 lines: all(curves.lines),
             }),
             pack::Picture::Plot(plot) => Self::Plot(Box::new((*plot).into())),
+            pack::Picture::Matrix(matrix) => Self::Matrix(matrix.into()),
             pack::Picture::Ring(ring) => Self::Ring(RingPicture {
                 size: ring.size,
                 nodes: all(ring.nodes),
@@ -649,6 +704,63 @@ impl From<pack::Curve> for Curve {
             name: of.name,
             points: all(of.points),
             mark: of.mark.map(Into::into),
+        }
+    }
+}
+
+impl From<pack::MatrixPicture> for MatrixPicture {
+    fn from(of: pack::MatrixPicture) -> Self {
+        Self {
+            grids: all(of.grids),
+            signs: of.signs,
+        }
+    }
+}
+
+impl From<pack::MatrixGrid> for MatrixGrid {
+    fn from(of: pack::MatrixGrid) -> Self {
+        Self {
+            title: of.title,
+            rows: of.rows,
+            cols: of.cols,
+            cells: of
+                .cells
+                .into_iter()
+                .map(|row| row.into_iter().map(|cell| cell.map(Into::into)).collect())
+                .collect(),
+            window: of.window.map(Into::into),
+            marks: by_key(of.marks),
+            key: of.key.map(Into::into),
+        }
+    }
+}
+
+impl From<pack::MatrixCell> for MatrixCell {
+    fn from(of: pack::MatrixCell) -> Self {
+        Self {
+            shade: of.shade,
+            text: of.text,
+        }
+    }
+}
+
+impl From<pack::MatrixWindow> for MatrixWindow {
+    fn from(of: pack::MatrixWindow) -> Self {
+        Self {
+            row: of.row,
+            col: of.col,
+            rows: of.rows,
+            cols: of.cols,
+            broken: of.broken,
+        }
+    }
+}
+
+impl From<pack::MatrixKey> for MatrixKey {
+    fn from(of: pack::MatrixKey) -> Self {
+        Self {
+            low: of.low,
+            high: of.high,
         }
     }
 }
