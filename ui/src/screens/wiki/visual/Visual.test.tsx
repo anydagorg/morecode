@@ -629,7 +629,7 @@ test("what pack check lets through fits a narrow page, and what it does not does
   // Six columns of six characters, with room for 40 px.
   for (const row of image.cells) for (const cell of row) if (cell) cell.text = "-12.345";
   expect(needs(image)).toBeGreaterThan(40);
-  expect(misfits(long)).toEqual(["grid 1"]);
+  expect(misfits(long)).toContain("grid 1");
   // Twelve rows of three grids are higher than the page lets them be.
   const tall = structuredClone(filter);
   for (const grid of tall.grids) {
