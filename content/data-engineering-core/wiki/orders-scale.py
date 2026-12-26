@@ -8,7 +8,8 @@ loads = 24 * 60 // 5
 assert (changes, loads, round(changes / loads), round(changes / 86_400, 1)) == (120_000, 288, 417, 1.4)
 EVENT, ROW, DAYS = 1_000, 250, 1_000  # bytes: an event with its envelope is an assumption
 assert changes * EVENT == 120e6
-assert (ORDERS + changes * DAYS, (ORDERS + changes * DAYS) * ROW) == (160_000_000, 40e9)
+KEPT = ORDERS + changes * DAYS
+assert (KEPT, KEPT * EVENT, KEPT * ROW) == (160_000_000, 160e9, 40e9)
 SPEED = 10_000  # rows copied in a second, an assumption
 assert (ORDERS / SPEED, round(ORDERS / SPEED / 60)) == (4_000, 67)
 assert round(2 * ORDERS / SPEED / 3_600, 1) == 2.2  # GB of log written meanwhile, at 2 GB an hour

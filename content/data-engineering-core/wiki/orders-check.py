@@ -19,7 +19,7 @@ still(
         title="Each night: count both sides",
     ),
     column(
-        records(["watched", "now", "alert at"], [["reader behind", "2 s", "2 min"], ["newest change", "4 min", "10 min"], ["log kept", "0.1 GB", f"{LIMIT} GB"]], done=[0, 1, 2]),
+        records(["watched", "now", "alert at"], [["reader behind", "2 s", "2 min"], ["newest change", "4 min", "8 min"], ["log kept", "0.1 GB", f"{LIMIT} GB"]], done=[0, 1, 2]),
         title="All day: how far behind",
     ),
 )

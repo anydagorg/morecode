@@ -437,8 +437,8 @@ stay as they are above: its orders, its €1 million a day and its two warehouse
 | Pads in Lisbon, Monday to Sunday | 31, 20, 12, 0, 0, 48, 43; 60 leave Berlin on Wednesday and arrive on Saturday (transfer T-212) |
 | Inks in Lisbon, Wednesday and Thursday evening | blue 23 and 14, red 26 and 22, green 0 and 0, gold 6 and 6 |
 | The orders pipeline, on the web shop's `orders` | first copy on Sunday 22 November 2026, 22:00 to 23:07: 40 million rows at 10,000 a second, at log position 900; then 120,000 changes a day, 417 in a load every 5 minutes; 10 minutes behind at most |
-| Its tables | `order_changes`, `orders_now`, `order_versions`; 160 million rows of history and 40 GB after 1,000 days |
-| Its events | about 1 KB each, 120 MB a day, in the topic `shop.public.orders`; alerts at 2 minutes (reader), 10 minutes (newest change) and 10 GB of log (5 hours) |
+| Its tables | `order_changes`, `orders_now`, `order_versions`; 160 million changes after 1,000 days, 160 GB as events and 40 GB as versions |
+| Its events | about 1 KB each, 120 MB a day, in the topic `shop.public.orders`; alerts at 2 minutes (reader), 8 minutes (newest change) and 10 GB of log (5 hours) |
 | Orders 9001–9012 | log positions 900 to 950. 9004: placed on Monday 23 November at 10:02 for €40, €25 from 10:09, shipped at 15:10, delivered on Wednesday at 11:30; 9006 and 9011 are deleted; 9008 is the first with the new column `speed` |
 
 **The bank of `design-bank-balances` is Lowmere Bank**, made up as well, with no link to Quillby. Its

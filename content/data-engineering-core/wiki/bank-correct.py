@@ -1,4 +1,4 @@
-"""Friday's correction to Tuesday: a new entry, and new versions of the balances beside the old ones."""
+"""Friday's correction to Tuesday: new entries, and new versions of the balances beside the old ones. Account 3308's side."""
 
 from visuals import records, step
 
@@ -26,6 +26,6 @@ def table(n, **marks):
 
 step("Friday 18 September. Tuesday to Thursday are **closed**, and their totals have been reported.", table(3))
 step("Tuesday's fee of €25 was a mistake. **Write over the €175**, and the old report can't be explained.", table(3, now=0))
-step("So the bank books a **new entry** of €25. It is booked on Friday, and **counts for Tuesday**.", table(4, now=3))
+step("So on Friday the bank books +€25 here and −€25 on fees, **counting for Tuesday**.", table(4, now=3))
 step("That night, the evenings from Tuesday on get a **second version**, €25 higher, known on Friday.", table(7, now=[4, 5, 6]))
 step("The first versions **stay**. What was said on Tuesday, and what is right, can both be read.", table(7, now=[0, 4]))

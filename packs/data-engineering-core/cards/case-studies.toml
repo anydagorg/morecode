@@ -70,7 +70,7 @@ answer = "Load one table of changes: a row for each change of an order, with its
 id = "data-orders-position"
 part = "design-orders-pipeline"
 question = "After a crash, a loader reads an old change of an order again. How do you keep it from writing over a newer state?"
-answer = "Keep the log position of the last change in each row of the current table. A change may write only if its position is higher than the one in the row. An old one is lower, so the merge skips it, however often it comes."
+answer = "Keep the log position of the last change in each row of the current table. A change may write only if its position is higher than the one in the row. An old one is lower, so the merge skips it, however often it comes. A copied row counts as older than any change read after its copy."
 
 [[cards]]
 id = "data-orders-delete"
@@ -82,7 +82,7 @@ answer = "A removed row has no position left to compare with. If the order's old
 id = "data-orders-lost-log"
 part = "design-orders-pipeline"
 question = "The reader was away so long that the log it needs is gone. What does a second copy of the table repair, and what not?"
-answer = "It repairs every order the shop still has. It says nothing of deleted ones: mark each row whose position is still below that of the copy. The steps in between are lost for good, so the history has a hole there."
+answer = "It repairs every order the shop still has. It says nothing of deleted ones: for each row still below the copy's position, add a delete at that position to the table of changes. The steps in between are lost for good, so the history has a hole there."
 
 [[cards]]
 id = "data-orders-column"
@@ -112,10 +112,10 @@ answer = "For the total, leave the table of holders out, as a join to it repeats
 id = "data-bank-correction"
 part = "design-bank-balances"
 question = "On Friday a bank finds a mistake in Tuesday's entries, and Tuesday has been reported. How do you correct it?"
-answer = "Add a new entry, booked on Friday and counting for Tuesday. Give every evening from Tuesday on a second version, known on Friday, and keep the first. Then you can show what was said on Tuesday and what is right, and the entries between the two explain the difference."
+answer = "Add new entries that add up to zero, booked on Friday and counting for Tuesday. Give every evening from Tuesday on a second version, known on Friday, and keep the first. Then you can show what was said on Tuesday and what is right, and the entries between the two explain the difference."
 
 [[cards]]
 id = "data-bank-kinds"
 part = "design-bank-balances"
 question = "Current accounts, savings and loans have a balance in common and little else. How do you store them?"
-answer = "One table for what all of them share: day, account, balance. One more for each kind, with the same day and account and that kind's own columns. A question about all accounts reads one table, and one about loans joins one more, row to row. No row has columns that can't apply to it."
+answer = "One table for what all of them share: day, account, balance. One more for each kind, with the same day and account and that kind's own columns. A question about all accounts reads one table, and one about loans takes one version of each balance and joins one more, on day and account. No row has columns that can't apply to it."

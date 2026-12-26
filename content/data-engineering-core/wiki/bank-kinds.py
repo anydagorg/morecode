@@ -3,11 +3,11 @@
 from visuals import at, column, scene, still
 
 ROWS = {"current": 500_000, "savings": 240_000, "loans": 60_000}
-OWN = {"current": ["overdraft limit", "card payments", "days below zero"], "savings": ["rate", "interest so far", "notice days"], "loans": ["borrowed", "rate", "next payment", "days late"]}
+OWN = {"current": ["overdraft limit", "card payments", "days below zero"], "savings": ["rate", "interest so far"], "loans": ["borrowed", "rate", "next payment", "days late"]}
 columns = sum(len(names) for names in OWN.values())
 filled = sum(ROWS[kind] * len(names) for kind, names in OWN.items())
 cells = sum(ROWS.values()) * columns
-assert (columns, sum(ROWS.values())) == (10, 800_000)
+assert (columns, sum(ROWS.values())) == (9, 800_000)
 assert round(100 * filled / cells) == 31
 
 s = scene(wide=(680, 250), narrow=(340, 420))
@@ -19,6 +19,6 @@ for i, (kind, (name, _)) in enumerate(SAYS.items()):
     top = 340 + (i - 1) * 80
     s.wire(f"w{i}", "all", kind, points=[(top, 81), (top, 112), (x, 112), (x, 144)] if i != 1 else [(340, 81), (340, 144)], narrow={"points": [(292, 60 - i * 14), (308 + i * 10, 60 - i * 14), (308 + i * 10, 158 + i * 96), (298, 158 + i * 96)]})
 still(
-    "The kinds have 10 columns of their own. In one wide table, 69 of 100 of those cells would be empty.",
+    "The kinds have 9 columns of their own. In one wide table, 69 of 100 of those cells would be empty.",
     column(s.draw(filled={"all": 1}, values={"all": "800,000 a day"} | {k: says for k, (_, says) in SAYS.items()}, badges={k: f"{n:,}" for k, n in ROWS.items()})),
 )

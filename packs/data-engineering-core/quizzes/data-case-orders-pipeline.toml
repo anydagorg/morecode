@@ -9,7 +9,7 @@ choices = [
   { text = "One state: made, at €50" },
   { text = "Nothing, as a cancelled booking isn't copied" },
 ]
-why = "A copy shows each row as it is at that moment, and by night the row says cancelled and €35. The €50 and the five hours before the cancellation were never seen."
+why = "A copy shows each row as it is at that moment, and by night the row says cancelled and €35. The €50, and the seven hours before the cancellation, were never seen."
 part = "design-orders-pipeline#requirements"
 
 [[questions]]
@@ -24,7 +24,7 @@ why = "The reader has already passed Thursday, so waiting brings nothing. Two ro
 part = "design-orders-pipeline#quality-and-operations"
 
 [[questions]]
-question = "A reader lost its place in the log. A new copy, made at position 2,000, is merged into the current table. Which rows do you now mark as deleted?"
+question = "A reader lost its place in the log. A new copy, made at position 2,000, is merged into the current table. For which rows do you now write a delete?"
 choices = [
   { text = "Those with a position still below 2,000", right = true },
   { text = "Those with position 2,000" },

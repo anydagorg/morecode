@@ -65,7 +65,7 @@ The night begins when the core system closes the day. Each evening is built from
 
 - **Wait for the close**, and not for a time on the clock.
 - **Compare first, publish second.** A late report is better than a wrong total.
-- **Run again**: Tuesday's entries and Tuesday's evening are [replaced, not added to](wiki:idempotency-and-backfills).
+- **Run again**: until it is published, the night's work is [replaced, not added to](wiki:idempotency-and-backfills).
 
 > **More detail.**
 >
@@ -104,8 +104,8 @@ A bank doesn't stop while you read it. Two reads, one after the other, show two 
 > **More detail.**
 >
 > - `BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY;` then both queries, then `COMMIT;`. The moment is that of the first query.
-> - Another way is to read the entries only up to a number, and to have the core system give the balance as of that entry.
-> - Read from a [replica](wiki:transactions-vs-analytics) if you can. It may be a little behind, and that does no harm when both reads see the same moment.
+> - Another way: the core system gives each balance with the number of that account's last entry in it. One number for all accounts isn't safe, as [a lower one can be committed later](wiki:incremental-extraction#the-row-that-commits-late).
+> - Read from a [replica](wiki:transactions-vs-analytics) if you can. It may be a little behind, and that does no harm once it has the close and both reads see the same moment.
 
 ### Joint accounts, counted once
 
@@ -117,7 +117,7 @@ One account can have several holders, so the holders are in a table between the 
 
 "What does Ida hold?" has two right answers. Her share adds up over people. What she can use doesn't. Put the word in the report, or somebody will add up the wrong one.
 
-- **Customers of one branch?** Take each account once if any holder fits: `WHERE EXISTS`, and not a join.
+- **The money of one branch's customers?** Take each account once if any holder fits: `WHERE EXISTS`, and not a join.
 - **Holders change**: keep from and to, and take those of the evening you ask about.
 
 > **More detail.**
@@ -128,9 +128,9 @@ One account can have several holders, so the holders are in a table between the 
 
 ### A correction to a closed day
 
-![Friday's correction adds one entry for Tuesday and a second version of three evenings, beside the first ones](visuals/bank-correct.json)
+![Friday's correction adds an entry for Tuesday to the account, and a second version of three evenings, beside the first ones](visuals/bank-correct.json)
 
-A correction is a new entry with two days: booked on Friday, counting for Tuesday. Every evening from Tuesday on gets a second version. Nothing is written over.
+A correction is a new pair of entries with two days: booked on Friday, counting for Tuesday. Every evening from Tuesday on gets a second version. Nothing is written over.
 
 ![Tuesday's balance is €175 as known until Thursday, and €200 as known on Friday](visuals/bank-asof.json)
 
@@ -146,8 +146,10 @@ LIMIT 1;
 
 > **More detail.**
 >
+> - `known_on` is the last booking day that a version takes in. Tuesday's first version says Tuesday, though it is built after midnight.
 > - Leave the line with `known_on` out for the balance as we know it now.
-> - Keeping both days is called **bitemporal**: when something was true, and when you learned it. [Inventory](wiki:design-inventory-snapshots#who-is-right-when-they-disagree) takes a simpler way, and books late movements in the open month.
+> - Friday's evening is Thursday's new version, plus Friday's entries that count for Friday. The +€25 is in Thursday's already.
+> - Keeping both days is called **bitemporal**: when something was true, and when you learned it. [Inventory](wiki:design-inventory-snapshots#who-is-right-when-they-disagree) takes a simpler way: it builds the old day again, and uses the open month only once finance has closed that one.
 > - A total "as known on Tuesday" takes, for each account, its last version of that day or earlier. A total over all versions would count some accounts twice.
 > - Few accounts are corrected in a night, so second versions add little. Each needs a row for every evening since the day it counts for.
 
@@ -158,12 +160,12 @@ LIMIT 1;
 A loan has a next payment, a savings account a rate, and neither has an overdraft limit. Keep what all of them share in one table, and give each kind a second one with the same account and day.
 
 - **All accounts**: one question, one table.
-- **One kind**: join its table, one row to one row.
+- **One kind**: take one version of each balance, then join its table.
 - **Mind the sign**: savings of €1,200 million and loans of €1,800 million owed are two totals, and not one.
 
 > **More detail.**
 >
-> - The three kinds have 3, 3 and 4 columns of their own, so 10 in one wide table. A current account would fill 3 of them.
+> - The three kinds have 3, 2 and 4 columns of their own, so 9 in one wide table. A current account would fill 3 of them.
 > - In a [column store](wiki:row-vs-column-storage) empty cells take little space. The trouble is their meaning: is an empty rate missing, or does the account have none?
 > - What stays the same for months, such as a notice period, belongs with the account and not in a row for every day.
 > - A new kind of account is a new table. The old ones, and the reports on them, stay as they are.

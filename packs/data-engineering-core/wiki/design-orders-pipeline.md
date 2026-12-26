@@ -37,7 +37,7 @@ There is one source, the shop's PostgreSQL database, and a reader of its log, as
 > **More detail.**
 >
 > - 40,000 orders are placed, 40,000 shipped and 40,000 delivered on a normal day. Edits, cancellations and deletes are few beside these.
-> - After 1,000 days the history has 40 million + 120 million rows. At 250 bytes that is 40 GB before compression.
+> - After 1,000 days there are 40 million + 120 million changes. As whole events of 1 KB they are 160 GB before compression, and as rows of 250 bytes in `order_versions` 40 GB.
 > - The database keeps its log for the reader during the first copy. At [2 GB an hour](wiki:change-data-capture#when-the-reader-stops) that is 2.2 GB, of 60 GB free.
 
 ## Data model
@@ -61,7 +61,7 @@ Keep the changes themselves, and make from them what people read. A mistake in a
 
 ![Order 9004 ships at 15:10, reaches the topic after 2 seconds, and is in both tables at 15:16](visuals/orders-way.json)
 
-The reader works all the time, and the loader every 5 minutes. A change waits 5 minutes at most, and a load takes about one, so the 10 minutes hold with room to spare.
+The reader works all the time, and the loader every 5 minutes. A change waits 5 minutes at most. A load is assumed to take one, so the 10 minutes hold with room to spare.
 
 - **The key is the order's number**, so all changes of one order are [in one partition](wiki:logs-and-kafka#a-topic-is-cut-into-partitions), in order.
 - **A change it already has** is skipped, so [a second time does no harm](wiki:delivery-guarantees#a-second-time-without-harm): same order, same position.
@@ -72,7 +72,7 @@ The reader works all the time, and the loader every 5 minutes. A change waits 5 
 > - Debezium names the topic after the database's prefix, schema and table, such as `shop.public.orders`, and takes the primary key as the key.
 > - Don't turn on [compaction](wiki:logs-and-kafka#how-long-to-keep-the-clicks) for this topic. It may drop every change of an order but the last. Seven days, the default, is time enough to repair a loader.
 > - Loading each change by itself would be fresher and cost far more. A warehouse [likes batches](wiki:loading-data#load-in-bulk).
-> - A merge has to find its rows. Store `orders_now` by the day an order was placed, and look only at the days in the batch.
+> - A merge has to find its rows. Store `orders_now` by ranges of order numbers, which every event has, a delete's too, and look only at the ranges in the batch.
 
 ## Quality and operations
 
@@ -80,7 +80,7 @@ The reader works all the time, and the loader every 5 minutes. A change waits 5 
 
 A lost change makes no error. So count the orders of each day on both sides, once a night. During the day, watch how far behind each part is. The limits are assumptions.
 
-- **A gap**: compare the ids of that day, and mark or fetch the few that differ.
+- **A gap**: compare the ids of that day, and add what differs to `order_changes`.
 - **The log kept for the reader** is the shop's disk. Alert long before it is full.
 - **A quiet night** looks like a stopped reader. A regular test change, a **heartbeat**, tells them apart.
 
@@ -88,7 +88,7 @@ A lost change makes no error. So count the orders of each day on both sides, onc
 >
 > - Compare the status as well as the count, for orders that nobody touched in the last hour. Newer ones may still be on their way.
 > - 10 GB of log are 5 hours without a reader, and the disk has room for 30.
-> - PostgreSQL keeps the log for a [replication slot](wiki:change-data-capture#when-the-reader-stops) without a limit, unless you set `max_slot_wal_keep_size`. Debezium's heartbeats are off until you set `heartbeat.interval.ms`.
+> - By default PostgreSQL keeps the log for a [replication slot](wiki:change-data-capture#when-the-reader-stops) without a limit, and `max_slot_wal_keep_size` sets one. Debezium's heartbeats are off until you set `heartbeat.interval.ms`, and they change a row in the shop only with `heartbeat.action.query` too.
 > - To find where a change is stuck, look at the newest one in the shop, in the topic and in the warehouse. The fault is before the first that is old.
 
 ## Deep dives
@@ -99,9 +99,9 @@ A lost change makes no error. So count the orders of each day on both sides, onc
 
 The copy and the log [meet at one position](wiki:change-data-capture#first-a-copy-then-the-log). For the history that position is its beginning: a copied order has one row, however long its life was before.
 
-![After a second copy, order 9011 still says placed although the shop deleted it, until rows below 950 are marked](visuals/orders-gap.json)
+![After a second copy, order 9011 still says placed although the shop deleted it, until a delete is written for rows below 950](visuals/orders-gap.json)
 
-If the reader loses its place in the log, a second copy is needed. It repairs what is there and says nothing of what is gone, so look for that yourself.
+If the reader loses its place in the log, a second copy is needed. It repairs what is there and says nothing of what is gone. Find those orders yourself, and write a delete for each into `order_changes`.
 
 > **More detail.**
 >
@@ -121,11 +121,12 @@ USING last_changes AS s ON t.order_id = s.order_id
 WHEN MATCHED AND s.position > t.position AND s.op = 'delete'
   THEN UPDATE SET is_deleted = TRUE, position = s.position
 WHEN MATCHED AND s.position > t.position
-  THEN UPDATE SET status = s.status, is_deleted = FALSE,
-                  position = s.position
+  THEN UPDATE SET status = s.status, total = s.total,
+                  is_deleted = FALSE, position = s.position
 WHEN NOT MATCHED THEN
-  INSERT (order_id, status, is_deleted, position)
-  VALUES (s.order_id, s.status, s.op = 'delete', s.position);
+  INSERT (order_id, status, total, is_deleted, position)
+  VALUES (s.order_id, s.status, s.total,
+          s.op = 'delete', s.position);
 ```
 
 ![With the row of order 9006 removed, its insert brings it back, while a row marked as deleted stays deleted](visuals/orders-deleted.json)
@@ -134,8 +135,9 @@ A delete only marks the row, as a row that is gone has no position to compare wi
 
 > **More detail.**
 >
-> - `last_changes` has [the last change of each order](wiki:loading-data#updates-and-deletes-keep-the-last) in the batch. With two for one order, BigQuery stops with an error, and so does Snowflake unless you change `ERROR_ON_NONDETERMINISTIC_MERGE`.
+> - `last_changes` has [the last change of each order](wiki:loading-data#updates-and-deletes-keep-the-last) in the batch. With two for an order that has a row, BigQuery stops with an error, and so does Snowflake unless you change `ERROR_ON_NONDETERMINISTIC_MERGE`. With two for a new order, both are inserted.
 > - By default a delete event brings only the key. That is why the other columns are left alone.
+> - The picture leaves out one case. A change that was being made when the first copy began can carry a lower position than the copied rows, and be skipped. So keep a copy's number before the position, count 0 as the position of a copied row, and compare the two together.
 > - After a delete, Debezium sends a second event with the same key and no value, a tombstone. The loader skips it.
 > - If a person asks to be forgotten, marking isn't enough: their values have to go from all three tables.
 
@@ -146,7 +148,7 @@ A delete only marks the row, as a row that is gone has no position to compare wi
 The history has no merge at all. Each change holds from its own time until the next change of the same order, and that is a query over `order_changes`.
 
 ```sql
-SELECT order_id, status, total, changed_at AS valid_from,
+SELECT order_id, op, status, total, changed_at AS valid_from,
        LEAD(changed_at) OVER (
          PARTITION BY order_id ORDER BY position) AS valid_to
 FROM order_changes;
@@ -159,8 +161,10 @@ FROM order_changes;
 > **More detail.**
 >
 > - An order as it was at noon: `valid_from <= noon AND (valid_to > noon OR valid_to IS NULL)`.
+> - `changed_at` is the event's `source.ts_ms`: when the database made the change, or when the row was copied.
 > - Order by position and not by time, since two changes can have the same time.
 > - A delete ends the last version and begins one that says "deleted". Leave that out when you count orders.
+> - A later copy has a row for every order, changed or not. Leave out a copied row that says the same as the one before it.
 > - For "how long to ship?", one row with [a date for each step](wiki:fact-tables#a-row-that-is-filled-in) is easier to read. It can be made from the history.
 
 ### A new column at the source
@@ -176,7 +180,8 @@ The log passes on rows, and not the change to the table. New orders bring the ne
 > **More detail.**
 >
 > - PostgreSQL doesn't rewrite the old rows for a plain default. It notes the value once and shows it when a row is read, so there is nothing for the log.
-> - If old orders were given different values, one incremental snapshot of the table brings them.
+> - The connector puts the new field into its events by itself. The tables and the merge don't change: add the column there, and fill it from `order_changes`.
+> - A value filled in by hand is lost when a table is made again. Put the default into the query that makes it, or let one incremental snapshot of the table bring the values. If old orders were given different ones, only the snapshot does.
 > - Some loads drop a column they don't know, without an error. In [Delta Lake](wiki:warehouse-lake-lakehouse#data-files-and-a-log) a merge ignores it unless schema evolution is on.
 > - A renamed or dropped column [is worse](wiki:file-formats#safe-and-breaking-changes), as the old name stops coming.
 
