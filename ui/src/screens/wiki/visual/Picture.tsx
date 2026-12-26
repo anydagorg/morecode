@@ -1,7 +1,7 @@
 /*
  * One moment of a visual, drawn for the width there is: an array with its window, a table of one
- * row or of two sides, a tree or a graph, points on a plane (Plot.tsx), and the pictures of a system
- * (SceneView.tsx, Figures.tsx).
+ * row or of two sides, a tree or a graph, points on a plane (Plot.tsx), grids of numbers shaded by
+ * them (Matrix.tsx), and the pictures of a system (SceneView.tsx, Figures.tsx).
  * A mark (`now`, `open`, `done`, `bad`) has one colour in all of them, in visual.css, and what is
  * `done` a tick too: the primary colour, which `now` has, may be the same green.
  */
@@ -23,9 +23,11 @@ import {
   type Point,
   towards,
 } from "./geometry";
+import { MatrixView } from "./Matrix";
 import { PlotView } from "./Plot";
 import { RingView } from "./Ring";
 import { type Motion, SceneView } from "./SceneView";
+import { Tick } from "./Tick";
 
 export type Picture = Schemas["Picture"];
 type Kind<K extends Picture["kind"]> = Extract<Picture, { kind: K }>;
@@ -110,6 +112,8 @@ function draw(
       return <RingView picture={picture} width={width} motion={motion} />;
     case "plot":
       return <PlotView picture={picture} width={width} />;
+    case "matrix":
+      return <MatrixView picture={picture} width={width} />;
   }
 }
 
@@ -180,16 +184,6 @@ function ArrayView({ picture, all, width }: ViewProps<"array">) {
         );
       })}
     </div>
-  );
-}
-
-/** The sign of what is finished, in a corner of it. Its middle is at `x`, `y`, and `r` its half. */
-function Tick({ x, y, r }: { x: number; y: number; r: number }) {
-  return (
-    <g className="mc-pic-tick" transform={`translate(${x} ${y}) scale(${r / 7})`}>
-      <circle r={7} />
-      <path d="M-3.2 0.2L-1 2.6L3.4 -2.4" />
-    </g>
   );
 }
 

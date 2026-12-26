@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 
 use super::curves::CurvesPicture;
 use super::image::{plain_path, read_bounded, regular_file};
+use super::matrix::MatrixPicture;
 use super::plot::PlotPicture;
 use super::ring::RingPicture;
 use super::scene::{BarsPicture, RecordsPicture, ScenePicture};
@@ -129,6 +130,7 @@ pub enum Picture {
     Ring(RingPicture),
     Curves(CurvesPicture),
     Plot(Box<PlotPicture>),
+    Matrix(MatrixPicture),
 }
 
 /// What a cell, a node, an edge or an arrow is at this moment. Each has one colour everywhere.
@@ -386,6 +388,7 @@ impl Picture {
             Self::Ring(ring) => ring.check(found),
             Self::Curves(curves) => curves.check(found),
             Self::Plot(plot) => plot.check(found),
+            Self::Matrix(matrix) => matrix.check(found),
         }
     }
 
@@ -402,6 +405,7 @@ impl Picture {
             Self::Ring(_) => "kind, `size` and `nodes`",
             Self::Curves(_) => "kind, axes and names",
             Self::Plot(_) => "kind, axes, `equal` and `groups`",
+            Self::Matrix(_) => "kind, `signs`, and the titles, names, sizes and keys of the grids",
         }
     }
 
@@ -426,6 +430,7 @@ impl Picture {
             (Self::Ring(a), Self::Ring(b)) => a.same_shape(b),
             (Self::Curves(a), Self::Curves(b)) => a.same_shape(b),
             (Self::Plot(a), Self::Plot(b)) => a.same_shape(b),
+            (Self::Matrix(a), Self::Matrix(b)) => a.same_shape(b),
             _ => false,
         }
     }
@@ -664,6 +669,11 @@ pub(super) struct Found {
 }
 
 impl Found {
+    /// How many reasons there are so far.
+    pub(super) fn errors(&self) -> usize {
+        self.errors.len()
+    }
+
     pub(super) fn say(&mut self, reason: String) {
         self.errors.push(format!("{}{reason}", self.at));
     }
