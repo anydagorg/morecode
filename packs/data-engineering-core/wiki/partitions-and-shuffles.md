@@ -14,7 +14,7 @@ A table on a cluster is cut into **partitions**, spread over the machines. Some 
 
 > **More detail.**
 >
-> - A hash of the key picks the partition: `hash(product)`, and what is left after dividing by the number of partitions. All pens get the same number on every machine.
+> - A hash of the key picks the partition: `hash(product)`, and what is left after dividing by the number of partitions. Every machine gets the same number for `pen`.
 > - The picture sends click by click. For a count, Spark sends less than that: see [partial counts](#count-first-then-send).
 > - [Sharding](wiki:sharding) cuts up a database in the same way, for years. A partition in Spark is there for one step of one job.
 
@@ -81,6 +81,7 @@ After a shuffle you choose the number. Divide the data by a size that fits well 
 
 > **More detail.**
 >
+> - We take the shuffle to be as large as the files. In practice it differs: the rows have another format there, and are compressed.
 > - The 2 GB: an executor of 54 GB on a machine of 64. Spark uses about 60% of it for this kind of work, some 32 GB, and 16 tasks share that.
 > - That merging is part of **adaptive query execution**, on by default since Spark 3.2. It looks at the real sizes after a shuffle and puts small neighbours together. In a group-by or a sort for each customer it doesn't cut up large ones.
 > - The other side of 800,000: each of the 12,000 tasks before the shuffle cuts its output into 800,000 pieces. That makes 9.6 billion.
@@ -99,9 +100,9 @@ With 200 partitions, each task gets 8 GB to sort and has 2 GB of memory. It does
 
 > **More detail.**
 >
-> - If all 16 tasks of a machine do this at once, they write 96 GB and read them again. At 1 GB a second, that is more than 3 minutes on top.
+> - If all 16 tasks of a machine do this at once, they write 96 GB and read them again, before compression. At 1 GB a second, that is more than 3 minutes on top.
 > - Sorts, group-bys and the shuffle itself can spill. Not everything can: a list of all the clicks of one customer (`collect_list`) has to fit into memory, or the task fails.
-> - A little spill does no harm. Look at it when it is as large as the data itself.
+> - A little spill does no harm. Act when a stage is slow and writes much of its data to disk.
 
 ## See the shuffle in the plan
 
@@ -127,6 +128,6 @@ AdaptiveSparkPlan isFinalPlan=false
 >
 > - This is the plan of Spark 4.3, a little shortened. Real plans have a number behind each column, as in `product#8`.
 > - `AdaptiveSparkPlan` says that Spark may still change the plan while it runs. After the run, `isFinalPlan` is `true`, and `AQEShuffleRead coalesced` shows that partitions were merged.
-> - `Exchange SinglePartition` sends all rows to one partition. That is fine for one total, and slow for a sort of everything.
+> - `Exchange SinglePartition` sends all rows to one partition. That is fine for one total, and slow for a window over the whole table. A sort of everything shows `Exchange rangepartitioning`.
 > - `BroadcastExchange` is something else. It sends a whole small table to every machine.
 > - The same plan is in the SQL tab of Spark's web page, with the rows and bytes of every step.
