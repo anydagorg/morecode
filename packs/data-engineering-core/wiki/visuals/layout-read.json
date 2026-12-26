@@ -1,5 +1,5 @@
 {
-  "caption": "One query: the clicks on each product on Thursday 12 November. How the files lie decides how much is read.",
+  "caption": "One query: clicks by product on Thursday 12 November. Parquet is assumed a quarter of the JSON.",
   "columns": [
     {"pictures": [{"kind": "bars", "bars": [{"name": "JSON files, no folders", "value": 1576.8, "text": "1.6 TB", "icon": "file", "mark": "bad"}, {"name": "Parquet, no folders", "value": 78.84, "text": "79 GB", "icon": "table"}, {"name": "Parquet, a folder a day", "value": 0.216, "text": "216 MB", "icon": "table", "mark": "done"}]}]}
   ]

@@ -1,6 +1,6 @@
 {
   "caption": "Sent across the network by 10 machines. The clicks of this year and of last are 1.6 TB each.",
   "columns": [
-    {"pictures": [{"kind": "bars", "bars": [{"name": "products: copy it", "value": 0.01, "text": "10 MB", "icon": "table", "mark": "done"}, {"name": "products: shuffle both", "value": 1419.1209, "text": "1.4 TB", "icon": "queue", "mark": "bad"}, {"name": "last year: copy it", "value": 15768.0, "text": "16 TB", "icon": "table", "mark": "bad"}, {"name": "last year: shuffle both", "value": 2838.24, "text": "2.8 TB", "icon": "queue", "mark": "done"}]}], "note": "By default Spark refuses to copy 8 GB or more, so the third bar is only the sum."}
+    {"pictures": [{"kind": "bars", "bars": [{"name": "products: copy it", "value": 0.01, "text": "10 MB", "icon": "table", "mark": "done"}, {"name": "products: shuffle both", "value": 1419.1209, "text": "1.4 TB", "icon": "queue", "mark": "bad"}, {"name": "last year: copy it", "value": 15768.0, "text": "16 TB", "icon": "table", "mark": "bad"}, {"name": "last year: shuffle both", "value": 2838.24, "text": "2.8 TB", "icon": "queue", "mark": "done"}]}], "note": "By default Spark refuses to copy 8 GB or more, so the third bar is only on paper."}
   ]
 }
