@@ -37,10 +37,10 @@ def show(say, values, on=(), badges={"table": "empty"}, **drawn):
     step(say, s.draw(values=values, filled={} if values["m0"] == "ready" else {m: 1 for m in values}, now=list(on), badges=badges, hidden=sorted(WIRES - set(on)), **drawn))
 
 
-show("How often was each product opened in a year? One machine reads **27 minutes** for that.", ["ready"] * 3)
+show("How often was each product opened in a year? One machine needs **27 minutes** just to read it.", ["ready"] * 3)
 show(
     "**Ten machines** read a tenth each, at the same time. That takes under 3 minutes.",
     ["160 GB", "160 GB", "8 × 160 GB"], READ, moves=[go(wire, ms=1600) for wire in READ],
 )
-show("Each has clicks on every product. So they **swap rows**, and each ends up with some products.", ["about 500"] * 2 + ["8 × about 500"], SWAP, moves=[go(wire, ms=1600) for wire in SWAP])
+show("Each has clicks on every product. They **swap rows**, and each ends up with about 500 products.", ["about 500"] * 2 + ["8 × about 500"], SWAP, moves=[go(wire, ms=1600) for wire in SWAP])
 show("The answer is small: a row for each of the **5,000 products**, for a report to show.", ["done"] * 3, [*PUT, "show"], badges={"table": ("5,000 rows", "done")}, moves=[go(wire) for wire in PUT])

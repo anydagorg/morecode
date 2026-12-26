@@ -22,7 +22,7 @@ People ask these questions to plan: buyers, shop managers, finance. A customer a
 >
 > - "Any past day" is worth a question: every moment of it, or its end? This page answers with the end of each day, in the place's own time.
 > - A table that is an hour old would sell the same last pen twice. The checkout needs a [lock or a reservation](wiki:design-ticket-booking) in the shop's own database.
-> - Finance also asks what the stock is worth. Keep what a piece cost on that evening in the row, and multiply.
+> - Finance also asks what the stock is worth. Keep what a piece cost, for each product and day, in a table of its own, and multiply.
 
 ## Sources and scale
 
@@ -36,7 +36,7 @@ The stock system has a table of movements, and one of what is there now. All num
 
 > **More detail.**
 >
-> - The movements of a day: 300,000 lines sold in shops, 100,000 sold on the web, and 25,000 products in transfers, at four movements each. Deliveries from makers and returns are few beside these.
+> - The movements of a day: 300,000 lines sold in shops, 100,000 sold on the web, and 25,000 transfer lines (one product on one transfer), at four movements each. Deliveries from makers and returns are few beside these.
 > - A row of the snapshot has 4 columns, for the evening, the product, the place and the pieces: 2.0 billion × 4 × 8 bytes = 64 GB before compression.
 > - In the lessons, stock was two warehouses and [10,000 rows an evening](wiki:fact-tables#events-leave-gaps-snapshots-dont). The shops make it 200 times as much.
 
@@ -66,7 +66,7 @@ A transfer takes days. If it left Berlin and simply appeared in Lisbon later, Qu
 
 > **More detail.**
 >
-> - "What is on its way to Lisbon?" is a sum over the movements onto the road by transfer, leaving out those that have arrived.
+> - "What is on its way to Lisbon?" is the sum of the movements on and off the road, for the transfers to Lisbon. One that arrived in full adds up to zero.
 > - If 58 of the 60 arrive, 2 stay on the road. A transfer that is still there after two weeks is a loss that somebody should look into.
 
 ## Pipeline design
@@ -116,8 +116,8 @@ Both, as each is bad at what the other does well. Movements explain a change but
 > **More detail.**
 >
 > - For one product in one place it is about 250 movements, and either way is quick. The snapshot pays off for questions about many products at once.
-> - If you may keep only one, keep the movements. Snapshots can be made from them, and not the other way round.
-> - A third kind of table follows one delivery through its stages. It fits [orders](wiki:fact-tables#a-row-that-is-filled-in) better than pads, as nobody knows which of the pads on a shelf came with which delivery.
+> - If you may keep only one, keep the movements, with the first count. Snapshots can be made from them, and not the other way round.
+> - A third kind of table has one row that is [filled in](wiki:fact-tables#a-row-that-is-filled-in) stage by stage. It fits an order or a transfer better than a shelf: a transfer has a number, a pad has none.
 
 ### Stock can't be added up over days
 
@@ -132,8 +132,7 @@ Adding up places is fine, and adding up days is not. Ask what the reader wants t
 >
 > - 154 / 5 = 30.8 is what you get when the two empty evenings have no row.
 > - A plain `AVG` divides by the rows. Over three places it gives the average of one place, and not of the three together.
-> - People will write `SUM` anyway. A shared definition can prevent it: dbt's semantic layer lets you name the dimension over which a number must not be added up (`non_additive_dimension`).
-> - "For how many days will it last?" is a useful number too: what is left, divided by what sells in a day. Work it out when asked, and don't store it.
+> - People will write `SUM` anyway. A shared definition can help: dbt's semantic layer lets you name the dimension over which a number must not be added up (`non_additive_dimension`).
 
 ### Billions of rows that hardly change
 
@@ -143,7 +142,7 @@ Write a row only when the number changes, with the first and the last evening on
 
 ![2.0 billion rows for every evening, 0.4 billion with ranges for old ones, 0.2 billion with ranges only](visuals/stock-sizes.json)
 
-Ranges are smaller, and harder to repair: a late movement has to cut one in two. So keep the last 100 days as evenings, which are easy to build again, and fold older ones into ranges.
+Ranges are smaller, and harder to repair: a late movement can cut one in two, and changes every range after it. So keep the last 100 days as evenings, which are easy to build again, and fold older ones into ranges.
 
 > **More detail.**
 >
@@ -155,7 +154,7 @@ Ranges are smaller, and harder to repair: a late movement has to cut one in two.
 
 ![A late movement is added and its day built again, and three lost bottles become a movement of their own](visuals/stock-differ.json)
 
-The movements win over the snapshot, because it was made from them. The shelf wins over both. But write the difference down as a movement, or the next night brings the old number back.
+The movements win over the snapshot, because it was made from them. The shelf wins over both. So book the difference as a movement, in the stock system: change only your own tables, and the two never agree.
 
 - **A late movement** belongs to the day on which it happened.
 - **A count** belongs to the day of the counting, as nobody knows when the bottles went.

@@ -13,7 +13,7 @@ still(
     "Joined line by line, each sale counts two or three times. Add up each table first, then join.",
     column(
         records(["sold in", "€"], [["shops", v] for v in SHOPS] + [["web", v] for v in WEB]),
-        title="A few rows", note="Pads on 12 November: 3 rows in shop_sales, 2 in sales.",
+        title="A few rows", note="A few pad sales: 3 rows of shop_sales, 2 of sales.",
     ),
     column(
         records(["product", "shops", "web"], [["pads", a, b] for a, b in joined] + [["sum", wrong[0], wrong[1]]], bad=6),
