@@ -27,7 +27,7 @@ def show(say, time, left, auto, **drawn):
     step(say, s.draw(values={"clock": time, "left": f"€{left}", "auto": f"€{auto}"}, **drawn))
 
 
-show("**Friday 17:00**. An analyst starts two clusters of 10 machines, to compare them.", "Fri 17:00", 0, 0, now=["left", "auto"])
+show("**Friday 17:00**. Two analysts each start a cluster of 10 machines. One is set to stop when idle.", "Fri 17:00", 0, 0, now=["left", "auto"])
 show("**17:30**: the query is done. Both clusters now sit idle, and both are still billed.", "Fri 17:30", "1.50", "1.50")
 show("**18:00**: one has been idle for 30 minutes, as long as it was told to wait, and **stops**.", "Fri 18:00", 3, 3, done="auto", badges={"auto": ("stopped", "done")})
 show("**Saturday 17:00**. Nobody is there, and the other one is still on.", "Sat 17:00", 72, 3, done="auto", bad="left", badges={"auto": ("stopped", "done"), "left": ("on", "bad")})

@@ -2,7 +2,7 @@ title = "Privacy and access"
 topic = "Quality and operations"
 
 [[questions]]
-question = "The table `shop.orders` has no name and no email: only an order id, a customer id, a total and a time. Is it personal data?"
+question = "A copy of `shop.orders` has no names, emails or notes: only an order id, a customer id, a total and a time. Is it personal data?"
 choices = [
   { text = "Only once someone joins it to the table of customers" },
   { text = "No, as none of its columns names a person" },

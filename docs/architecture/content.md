@@ -437,6 +437,13 @@ first reader. `quality-and-operations.md` introduces them. These numbers are ass
 | The bad deploy | Monday 8 March 2027: each discount taken off twice; found on the 15th; `sales` rebuilt in a copy from its version of the 8th; a new check by the 29th |
 | A backup day | backup at 02:00, failure at 14:00, back at 17:00; RPO 24 hours, RTO 4 hours |
 | The wrong delete | November removed from `sales`, found after 21 days; old versions reach 7 days back, backups are kept 35 |
+| Personal data | `shop.customers` and `shop.orders`, tagged `personal`; emails at `example.com`; Ben in France, Cleo in Italy, Dan in Spain for the access rules |
+| “Delete my data” | Mia asks on Monday 5 April 2027 (ticket T-601): old versions gone on 12 April, the last backup with her on 10 May |
+| A month's bill | €2,060: a warehouse awake for a wall screen €1,260, the analysts €540, 6 TB stored €120, 1 TB sent out €80, the nightly runs €60 |
+| Its prices | €3 an hour for a warehouse of 10 machines, €5 a TB read, €20 (hot), €12 (cool) and €1 (archive) a TB a month, €80 a TB sent out |
+| The wall screen | asks every minute from 18:00 to 08:00, 840 queries of 2 seconds: €42 a night, €0.50 with the refresh stopped |
+| The forgotten cluster | 10 machines from Friday 9 April 2027, 17:00, to Monday 09:00: €192, against €3 with a stop after 30 idle minutes |
+| Unread tables | on 9 April: `scratch.customers` 219 days, `year_totals` 95 (read each January), `clicks_test` 120 |
 
 **Case studies go on with Quillby**, which gets 400 shops beside its web shop. The web shop's numbers
 stay as they are above: its orders, its €1 million a day and its two warehouses.

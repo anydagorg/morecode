@@ -11,7 +11,7 @@ assert SHARED == 200 and TEAMS == {"sales": 1260, "analytics": 540, "data": 60}
 still(
     "With a team tag on each line, €1,860 of €2,060 has an owner. The other €200 needs a rule.",
     column(
-        records(["line", "€", "team"], [[line, f"{euros:,}", tag] for line, euros, tag in LINES], focus="team", bad=[3, 4]),
+        records(["line", "€", "team"], [[line, f"{euros:,}", tag] for line, euros, tag in LINES], focus="team", now=[3, 4]),
         title="The month's lines",
         note="Shared, or never tagged.",
     ),

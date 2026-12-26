@@ -6,7 +6,7 @@ order = 6
 
 ![An assumed month's bill of €2,060: a warehouse kept awake for a wall screen is €1,260 of it](visuals/cost-month.json)
 
-A data platform bills you for keeping data, for computing on it and for moving it. Look for the largest line first. Quillby's month below is made up, and so are all its prices.
+A data platform bills you for keeping data, for computing on it and for moving it. Look for the largest line first. Quillby's month here is made up, and so are all its prices.
 
 - **Storage**: by size and time, old versions too.
 - **Compute**: by the time machines are on, or by the bytes a query reads.
@@ -15,13 +15,14 @@ A data platform bills you for keeping data, for computing on it and for moving i
 > **More detail.**
 >
 > - Prices and billing differ from product to product, and change. Read the price page of the one you use, for your region.
+> - Many warehouses bill [storage and compute apart](wiki:warehouse-lake-lakehouse), so each can be cut by itself.
 > - Amazon S3, for example, bills what goes out to the internet, beyond a free amount, and what goes to another region. What comes in from the internet is free, and so is a copy between buckets in one region.
 
 ## A dashboard nobody looks at
 
 ![A wall screen asks every minute all night, so the warehouse never suspends and costs €42, until the refresh is stopped](visuals/cost-dashboard.json)
 
-Where compute is billed by time, a warehouse costs money while it is on, busy or not. One short query a minute keeps it on. So ask who looks at each refresh, and stop the ones nobody sees.
+Where compute is billed by time, as in Snowflake, a warehouse costs money while it is on, busy or not. One short query a minute keeps it on. So ask who looks at each refresh, and stop the ones nobody sees.
 
 - **Billed by time**: the rhythm of the queries matters, more than their number.
 - **Billed by bytes read**: every refresh pays again, unless a cache answers.
@@ -38,16 +39,16 @@ Where compute is billed by time, a warehouse costs money while it is on, busy or
 
 ![Reading all of a year of clicks costs €1.97, two columns €0.39, and two columns of one day €0.001](visuals/cost-scan.json)
 
-Where you pay for bytes read, the cheapest byte is the one that is skipped. Ask for the [columns you need](wiki:row-vs-column-storage) and filter on the column that names the folder.
+Where you pay for bytes read, as in Amazon Athena, the cheapest byte is a skipped one. Ask for the [columns you need](wiki:row-vs-column-storage) and filter on the column that names the folder.
 
 - **No `SELECT *`** on a wide table.
 - **Filter on the [partition](wiki:file-layout-and-tuning)**, so that other folders are not read.
-- **`LIMIT` is no filter**: BigQuery on demand still bills unclustered columns.
+- **`LIMIT` is no filter**: in BigQuery on demand it saves nothing without clustering.
 
 > **More detail.**
 >
-> - The picture's model is Amazon Athena's: bytes read from the files, after compression, with at least 10 MB a query. BigQuery on demand counts the size of the data in the columns you select of its tables, whatever the files.
-> - A report that runs every hour reads 720 times a month: €1,418 with `SELECT *` over the year, and under €1 with one day of two columns.
+> - Athena counts the bytes read from the files, after compression, with at least 10 MB a query. BigQuery on demand counts the size of the values in the columns you select, uncompressed.
+> - A report that runs every hour runs 720 times a month: €1,418 with `SELECT *` over the year, and under €1 with one day of two columns.
 > - A filter saves only if it matches how the table is laid out: folders, partitions or a sort order.
 
 ## A cluster that stops by itself
@@ -62,7 +63,7 @@ A cluster is billed until it stops, whether it works or waits. People forget. Se
 
 > **More detail.**
 >
-> - Check the default, as it differs. Databricks SQL warehouses stop after 10 idle minutes (serverless) or 45 (pro and classic). A Databricks cluster made through the API with no `autotermination_minutes` never stops by itself.
+> - Check the default, as it differs. Databricks SQL warehouses stop by default after 10 idle minutes (serverless) or 45 (pro and classic). A Databricks cluster made through the API with no `autotermination_minutes` never stops by itself.
 > - Stopping and starting every few seconds saves little where each start has a minimum charge.
 > - An alert on spend catches what a rule missed. Send it to whoever can stop the thing.
 
@@ -72,8 +73,8 @@ A cluster is billed until it stops, whether it works or waits. People forget. Se
 
 Data that is rarely read can sit in a cheaper class. It costs less to keep and more to read, and some classes charge for a shortest time or make you wait hours.
 
-- **Hot**: read often. Read at once, the highest price to keep.
-- **Cool**: read now and then. A fee for each read, at least 30 days paid.
+- **Hot**: read often. Dearest to keep, and nothing to wait for.
+- **Cool**: read now and then. A fee for each read, 30 days paid at least.
 - **Archive**: kept in case. Restore it first, which can take hours.
 
 > **More detail.**
@@ -89,10 +90,10 @@ Data that is rarely read can sit in a cheaper class. It costs less to keep and m
 
 Not read lately is a question, not an answer: a yearly report reads its table once a year. Find out who needs it before it goes, and keep a way back for a while.
 
-- **Look further back** than 90 days, past a yearly report.
+- **Look further back** than 90 days: over a year, if you can.
 - **Ask the owner**, and check what is [built on it](wiki:catalog-and-lineage#before-a-change-go-downstream).
-- **Weigh the saving**: 200 MB saves under 1 cent a month.
-- **Old personal data** is reason enough to delete, whatever it costs.
+- **Weigh the saving**: a 200 MB table costs under 1 cent a month.
+- **Personal data** that nobody needs should go, whatever it costs to keep.
 
 > **More detail.**
 >

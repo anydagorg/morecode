@@ -1,7 +1,7 @@
 {
   "caption": "Three tables unread for over 90 days: one is an old export, one has no owner, and one is read once a year.",
   "columns": [
-    {"title": "Days not read", "pictures": [{"kind": "records", "cols": ["table", "days", "needed by"], "rows": [["scratch.customers", "219", "nobody"], ["year_totals", "95", "finance"], ["clicks_test", "120", "no owner"]], "marks": {"0": "bad", "1": "done", "2": "now"}}], "note": "`year_totals` is read each January."},
-    {"title": "Before you delete", "pictures": [{"kind": "records", "cols": ["ask", "it tells you"], "rows": [["query history", "who read it, lately"], ["lineage", "what is built on it"], ["the owner", "what it is for"]]}], "note": "Then hide it for a while first."}
+    {"title": "Days not read", "pictures": [{"kind": "records", "cols": ["table", "days", "needed by"], "rows": [["scratch.customers", "219", "nobody"], ["year_totals", "95", "finance"], ["clicks_test", "120", "no owner"]], "marks": {"1": "now"}}], "note": "`year_totals` is read each January."},
+    {"title": "Before you delete", "pictures": [{"kind": "records", "cols": ["ask", "it tells you"], "rows": [["query history", "who read it, lately"], ["lineage", "what is built on it"], ["the owner", "what it is for"]]}], "note": "Then hide it for a while."}
   ]
 }

@@ -8,9 +8,9 @@ s.part("analyst", "person", at(82, 66, value=(0, 74)), at(84, 56, value=(0, 74))
 s.part("support", "person", at(598, 66, value=(0, 74)), at(256, 56, value=(0, 74)), name="Support, FR")
 s.part("mia", "person", at(340, 196, beside=True), at(92, 368, beside=True), name="Mia")
 s.part("ask", "none", at(470, 208), at(230, 374), name="“Delete my data”")
-s.wire("a", "table", "analyst", points=[(232, 66), (132, 66)], narrow={"points": [(84, 188), (84, 146)]})
-s.wire("s", "table", "support", points=[(448, 66), (548, 66)], narrow={"points": [(256, 188), (256, 146)]})
-s.wire("m", "mia", "table", points=[(340, 162), (340, 132)], narrow={"points": [(92, 333), (92, 296)]})
+s.wire("a", "table", "analyst", points=[(232, 66), (114, 66)], narrow={"points": [(84, 188), (84, 146)]})
+s.wire("s", "table", "support", points=[(448, 66), (566, 66)], narrow={"points": [(256, 188), (256, 146)]})
+s.wire("m", "mia", "table", points=[(340, 164), (340, 106)], narrow={"points": [(92, 334), (92, 268)]})
 
 still(
     "One table of personal data: each reader gets what their work needs, and Mia may ask to be taken out.",

@@ -14,9 +14,7 @@ still(
         records(
             ["table", "days", "needed by"],
             [["scratch.customers", f"{OLD}", "nobody"], ["year_totals", f"{YEARLY}", "finance"], ["clicks_test", "120", "no owner"]],
-            done=1,
-            bad=0,
-            now=2,
+            now=1,
         ),
         title="Days not read",
         note="`year_totals` is read each January.",
@@ -24,6 +22,6 @@ still(
     column(
         records(["ask", "it tells you"], [["query history", "who read it, lately"], ["lineage", "what is built on it"], ["the owner", "what it is for"]]),
         title="Before you delete",
-        note="Then hide it for a while first.",
+        note="Then hide it for a while.",
     ),
 )

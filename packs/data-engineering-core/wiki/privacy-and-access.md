@@ -6,7 +6,7 @@ order = 5
 
 ![One table of personal data, read by an analyst and by support, and Mia asking to be taken out of it](visuals/privacy-map.json)
 
-A data platform holds facts about people, and many readers. Decide what each one sees, and how a person's data is removed again. This isn't legal advice: someone with that job decides what must be kept or deleted.
+A data platform holds facts about people, and many people and jobs read it. Decide what each one sees, and how a person's data is removed again. This isn't legal advice: someone with that job decides what must be kept or deleted.
 
 - **Know** which columns hold personal data.
 - **Show** each reader no more than their work needs.
@@ -58,8 +58,8 @@ All four keep an email from a reader. Ask of each whether the value can be got b
 The same email always gives the same hash. So whoever has a list of emails can hash the list and compare, and needs nothing else. What you add to the hash decides who can do that.
 
 - **Plain hash**: anyone who has a list of likely emails.
-- **Salt** stored beside each row: still anyone who reads it, one row at a time.
-- **Secret key** (HMAC): only who has the key. Keep it away from readers.
+- **Salt** stored beside each row: the same, but one row at a time.
+- **Secret key** (HMAC): only whoever has the key. Keep it from readers.
 - **Still personal data** under the GDPR, with a secret key too.
 
 > **More detail.**
@@ -76,7 +76,7 @@ The same email always gives the same hash. So whoever has a list of emails can h
 Everyone queries the same table, and the database applies rules to the role that asks. They decide which rows come back and what each column shows. The stored values stay as they are.
 
 - **Row rule**: which rows a role gets, such as one country's.
-- **Column rule**: what a role sees in a column, or a mask in its place.
+- **Column rule**: whether a role sees a column's values or a mask.
 - **A copy holds values**: made with full rights, it needs rules of its own.
 - **A small group** gives people away: an average over one order is that order.
 
@@ -91,20 +91,21 @@ Everyone queries the same table, and the database applies rules to the role that
 
 ![Mia's data is deleted from the shop, the warehouse, the copies and the raw files, stays in old versions until 12 April and in backups until 10 May](visuals/privacy-delete.json)
 
-In a table format a delete writes new files, or a note that the row is gone. The old files stay until a clean-up, and backups stay longer. So a deletion has a last date, weeks away.
+In a table format a delete writes new files, or a note that the row is gone. The old files stay until a clean-up, and backups often longer. So a deletion has a last date, weeks away.
 
-- **Find every copy** with [lineage](wiki:catalog-and-lineage), tags and a look around.
+- **Find every copy** with [lineage](wiki:catalog-and-lineage), tags and by asking.
 - **Delete at the source first**, then everything made from it.
-- **Clean up old versions**: `VACUUM`, or expiring snapshots.
+- **Clean up [old versions](wiki:failure-and-recovery#a-copy-is-not-a-backup)**: `VACUUM`, or expiring snapshots.
 - **Backups**: keep them short, note each request, delete again after a restore.
 
 > **More detail.**
 >
 > - With deletion vectors, a `DELETE` in Delta Lake only marks the row. `REORG TABLE … APPLY (PURGE)` rewrites the files, and `VACUUM` then removes the old ones, after 7 days by default. Iceberg keeps old files until their snapshots are expired.
-> - BigQuery and Snowflake's permanent tables keep deleted data 7 more days in a **fail-safe**, after [time travel](wiki:warehouse-lake-lakehouse#time-travel). You can't query it or shorten it.
+> - BigQuery, and Snowflake for its permanent tables, keep deleted data 7 more days in a **fail-safe**, after [time travel](wiki:warehouse-lake-lakehouse#time-travel). You can't query it or shorten it.
+> - A dimension that keeps history has [a row per version](wiki:slowly-changing-dimensions) of a person, and each of them has to go. Whether the sales that point at those rows may stay is for whoever answers for the data.
 > - In [a log](wiki:logs-and-kafka), old events leave when their retention is over. A compacted topic needs a tombstone for the key, and removes the old values some time later.
-> - Another way is to encrypt each person's values with a key of their own, and to throw the key away. Every copy then holds bytes that nobody can read. It has to be planned before the first row is stored.
-> - What must be kept for a legal reason, such as an invoice for tax, is not deleted because someone asks. Under the GDPR an answer is due within a month (Article 12(3)). How backups fit in is less settled: the European Data Protection Board's 2026 report on erasure asks for more guidance.
+> - Another way is to encrypt each person's values with a key of their own, and to throw the key away. Every copy of those values then holds bytes that nobody can read. It has to be planned before the first row is stored.
+> - What must be kept for a legal reason, such as an invoice for tax, is not deleted because someone asks. Under the GDPR an answer is due within a month, which can be extended (Article 12(3)). How backups fit in is less settled: the European Data Protection Board's 2026 report on erasure asks for more guidance.
 > - In the designs: the [orders pipeline](wiki:design-orders-pipeline) keeps every change, so a person's values have to go from all three of its tables. For the [bank](wiki:design-bank-balances), ask first which rules say what stays.
 
 ## Least privilege

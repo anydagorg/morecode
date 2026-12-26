@@ -29,6 +29,6 @@ still(
             ("Archive: Deep Archive", CLICKS * ARCHIVE, "€1.60", "database", "done"),
         ),
         title="1.6 TB for a month",
-        note="Assumed prices: €20, €12 and €1 a TB.",
+        note="Assumed: €20, €12, €1 a TB.",
     ),
 )

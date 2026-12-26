@@ -20,12 +20,12 @@ BEN, CLEO, MIA = "ben@example.com", "cleo@example.com", "mia@example.com"
 STORED = plain(MIA)
 assert STORED == "99857fe1…" and STORED not in (plain(BEN), plain(CLEO)) and keyed(MIA) != STORED
 
-s = scene(wide=(680, 190), narrow=(340, 420))
-s.part("list", "block", at(112, 80, size=(180, 60), value=(0, 48)), at(170, 46, size=(220, 58), value=(0, 46)), name="A guess")
-s.part("fn", "block", at(340, 80, size=(150, 60), value=(0, 48)), at(170, 184, size=(220, 58), value=(0, 46)), name="SHA-256")
-s.part("stored", "block", at(568, 80, size=(180, 60), value=(0, 48), badge=(0, -46)), at(170, 328, size=(220, 58), value=(0, 46), badge=(62, -42)), name="Stored code")
-s.wire("in", "list", "fn", points=[(206, 80), (261, 80)], narrow={"points": [(170, 109), (170, 151)]})
-s.wire("cmp", "fn", "stored", points=[(419, 80), (474, 80)], narrow={"points": [(170, 247), (170, 295)]})
+s = scene(wide=(680, 148), narrow=(340, 390))
+s.part("list", "block", at(112, 66, size=(180, 60), value=(0, 48)), at(170, 46, size=(220, 58), value=(0, 46)), name="A guess")
+s.part("fn", "block", at(340, 66, size=(150, 60), value=(0, 48)), at(170, 172, size=(220, 58), value=(0, 46)), name="SHA-256")
+s.part("stored", "block", at(568, 66, size=(180, 60), value=(0, 48), badge=(0, -46)), at(170, 298, size=(220, 58), value=(0, 46), badge=(62, -42)), name="Stored code")
+s.wire("in", "list", "fn", points=[(206, 66), (261, 66)], narrow={"points": [(170, 109), (170, 139)]})
+s.wire("cmp", "fn", "stored", points=[(419, 66), (474, 66)], narrow={"points": [(170, 235), (170, 265)]})
 
 
 def show(say, guess, made, stored=STORED, **drawn):

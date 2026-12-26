@@ -119,3 +119,63 @@ id = "data-recover-copy"
 part = "failure-and-recovery"
 question = "A database has a replica. Why does it still need a backup?"
 answer = "A replica copies every change, so a wrong delete reaches it within seconds. It guards against a dead machine. A backup is a copy from a certain moment that later changes can't touch, kept apart and for as long as you choose."
+
+[[cards]]
+id = "data-privacy-hides"
+part = "privacy-and-access"
+question = "What is the difference between masking, hashing, tokenisation and encryption?"
+answer = "**Masking** changes what a reader is shown, and the table keeps the value. A **hash** can't be calculated back, but a guess can be tested against it. A **token** is a stand-in that a protected table, the vault, maps back. **Encryption** can be undone by whoever has the key."
+
+[[cards]]
+id = "data-privacy-hashed-email"
+part = "privacy-and-access"
+question = "A table holds hashes of emails in place of the emails. Why is that not anonymous, and what does a secret key change?"
+answer = "The same email always gives the same hash, so anyone with a list of emails can hash the list and compare. A salt stored beside each row only makes that slower. With a secret key (HMAC), only whoever has the key can do it. The codes are still personal data under the GDPR."
+
+[[cards]]
+id = "data-privacy-rules"
+part = "privacy-and-access"
+question = "What do row rules and column rules do, and what about a copy of the table?"
+answer = "A **row rule** decides which rows a role gets, and a **column rule** what it sees in a column, such as a mask. They apply when the table is read, and the stored values don't change. A copy made by a role that sees everything holds the real values, so it needs rules of its own, or rules that follow a tag."
+
+[[cards]]
+id = "data-privacy-delete"
+part = "privacy-and-access"
+question = "A customer asks for their data to be deleted from a data platform. What has to happen?"
+answer = "Find every copy. Delete at the source first, then in the tables, the copies and the raw files. Clean up old file versions, or time travel still shows the data. Backups go when they expire: keep a list of requests, and delete again after a restore. Someone who answers for it decides what must be kept."
+
+[[cards]]
+id = "data-privacy-least"
+part = "privacy-and-access"
+question = "What does least privilege mean for the jobs of a data platform?"
+answer = "Each job has an account of its own, which may read and write only what that job needs. It doesn't borrow a person's account or share a key with other jobs, and takes short-lived credentials where it can. Then a stolen credential or a bad script can harm only that much."
+
+[[cards]]
+id = "data-cost-billing"
+part = "data-platform-cost"
+question = "What are the three kinds of cost of a data platform, and in which two ways is compute often billed?"
+answer = "**Storage**, by size and time. **Compute**, by the time machines are on (a cluster, a Snowflake warehouse) or by the bytes a query reads (BigQuery on demand, Amazon Athena). **Moving data** out of a cloud or between its regions."
+
+[[cards]]
+id = "data-cost-refresh"
+part = "data-platform-cost"
+question = "A dashboard sends a short query every minute all night to a warehouse billed by time, which suspends after 10 idle minutes. What does that cost, and what helps?"
+answer = "The warehouse is never idle for 10 minutes, so it stays on and is billed for the whole night, although the queries take only a little of it. Stop the refresh when nobody looks, or refresh only as often as the data changes."
+
+[[cards]]
+id = "data-cost-scan"
+part = "data-platform-cost"
+question = "Queries are billed by the bytes they read. How do you make one on a large table cheaper?"
+answer = "Ask only for the columns you need, not `SELECT *`, and filter on the column that the table is partitioned or sorted by, so that the rest is skipped. A `LIMIT` alone is no help: on an unclustered table, BigQuery on demand still bills the whole of each column you select."
+
+[[cards]]
+id = "data-cost-cold"
+part = "data-platform-cost"
+question = "What do you trade when you move old data to an archive class such as S3 Glacier Deep Archive?"
+answer = "It costs much less to keep. Reading it costs a fee and first needs a restore, which can take hours, and you pay for at least 180 days even if you delete it sooner. So move only what is rarely read, in few large files."
+
+[[cards]]
+id = "data-cost-unused"
+part = "data-platform-cost"
+question = "Nobody has read a table for 90 days. What do you check before you delete it?"
+answer = "Look further back in the query history, as a yearly report reads once a year. Check lineage for what is built on it, and ask its owner. Take away the right to read it for a while before deleting. For a tiny table the storage saved may not be worth the work."

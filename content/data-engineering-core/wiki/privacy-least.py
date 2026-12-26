@@ -10,7 +10,7 @@ still(
     column(
         records(["role", "may see"], PEOPLE),
         title="People, by role",
-        note="Changing teams means changing roles.",
+        note="A new team, a new role.",
     ),
     column(
         records(["job", "may only"], JOBS),

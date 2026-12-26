@@ -3,31 +3,31 @@
 from visuals import column, records, still
 
 CUSTOMERS = [
-    ["name", "by itself"],
-    ["email", "by itself"],
-    ["customer_id", "with our data"],
-    ["birth_date", "with others"],
-    ["city", "with others"],
+    ["name", "who, alone"],
+    ["email", "who, alone"],
+    ["customer_id", "who, with our data"],
+    ["birth_date", "who, with others"],
+    ["city", "who, with others"],
 ]
 ORDERS = [
-    ["note", "a phone number"],
-    ["customer_id", "with our data"],
-    ["order_id", "with our data"],
+    ["note", "their phone"],
+    ["customer_id", "who, with our data"],
+    ["order_id", "who, with our data"],
     ["total", "what they spent"],
     ["placed_at", "when they bought"],
 ]
 assert len(CUSTOMERS) == len(ORDERS) == 5
 
 still(
-    "Every column here is tagged `personal`: some tell who by themselves, the rest together with other data.",
+    "Every column here is tagged `personal`: it says who a row is about, or something about that person.",
     column(
         records(["column", "tells"], CUSTOMERS, now=[0, 1]),
         title="shop.customers",
-        note="A name or an email is enough on its own.",
+        note="Name or email: enough alone.",
     ),
     column(
         records(["column", "tells"], ORDERS, now=0),
         title="shop.orders",
-        note="No name here, and still personal data.",
+        note="No name, still personal.",
     ),
 )
