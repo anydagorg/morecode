@@ -2,7 +2,7 @@
   "caption": "Order 1042 on its way: one order in the shop on Monday, three rows in the warehouse, a part of a bar on a chart.",
   "columns": [
     {"title": "Monday: the shop's database", "pictures": [{"kind": "records", "cols": ["order", "customer"], "rows": [["1042", "Ana"]], "marks": {"0": "now"}}], "note": "On 2 November Ana buys 2 pens, 1 ink and 4 pads."},
-    {"title": "Tuesday 02:00: the warehouse", "pictures": [{"kind": "records", "cols": ["order", "item", "€"], "rows": [["1042", "pen", "30"], ["1042", "ink", "8"], ["1042", "pad", "12"]], "marks": {"0": "now", "1": "now", "2": "now"}}], "note": "A pipeline copies it over and keeps one row for each product: €50."},
+    {"title": "Tuesday night: the warehouse", "pictures": [{"kind": "records", "cols": ["order", "item", "€"], "rows": [["1042", "pen", "30"], ["1042", "ink", "8"], ["1042", "pad", "12"]], "marks": {"0": "now", "1": "now", "2": "now"}}], "note": "A pipeline copies it over and keeps one row for each product: €50."},
     {"title": "Tuesday 08:00: a chart", "pictures": [{"kind": "bars", "bars": [{"name": "Sat 31 Oct", "value": 0.9, "text": "€0.9M"}, {"name": "Sun 1 Nov", "value": 0.8, "text": "€0.8M"}, {"name": "Mon 2 Nov", "value": 1.0, "text": "€1.0M", "mark": "now"}]}], "note": "The manager sees Monday's sales. Ana's €50 are in them."}
   ]
 }
