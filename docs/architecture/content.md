@@ -192,10 +192,9 @@ What is its own:
 ## The Data engineering pack
 
 `packs/data-engineering-core/` is the shipped Data engineering pack (`subject = "data-engineering"`,
-no `problems/`). It is written one issue at a time (#629), so a page of the tables below may not be
-there yet: its slug, title and `order` are kept for it. Its learning path,
-`roadmaps/data-engineering.toml`, has the topics that have a lesson, in this order. Each is its own
-group and comes after Foundations, and Case studies stays last.
+no `problems/`): 43 lessons and 7 overviews, 215 cards and 43 quizzes. Its learning path,
+`roadmaps/data-engineering.toml`, has the seven topics below in this order, each its own group.
+Case studies comes `after` all the others, and those between come `after` Foundations only.
 
 **Foundations**, with the overview `data-foundations`:
 
@@ -285,9 +284,9 @@ read `row-vs-column-storage` first, in the app and as files. It brings, all at o
   study);
 - its line in the topic's overview, `- [Title](wiki:<page>): what it is about.`, in the table's order.
 
-A topic's first lesson also brings the topic in `roadmaps/data-engineering.toml`, its overview and its
-deck. A case study follows [Writing a case study](#writing-a-case-study) with six headings of its own,
-in this order, which the pack's test holds (its `STEPS`):
+A new lesson also goes into the table above and into the test's `PLAN` and counts. A case study
+follows [Writing a case study](#writing-a-case-study) with six headings of its own, in this order,
+which the pack's test holds (its `STEPS`):
 
 | Heading | What it answers |
 |---|---|
@@ -508,9 +507,13 @@ page introduces it. These numbers are assumptions too:
 | Other accounts | 5120, held by Ida, Jonas and Noor (€900); 6043, Jonas (€325, pays €60 at 00:40:10); 4417, where a card payment of €20 is missing |
 
 `crates/morecode-judge/tests/data_engineering_pack.rs` holds all of this and has the tables above as
-its `PLAN`. It shares its checks with `system_design_pack.rs` (`tests/lesson_pack_common/`), and
-nothing in it changes for a new lesson: a page that is there has to be in its place, and one that is
-not is no error.
+its `PLAN`. It shares its checks with `system_design_pack.rs` (`tests/lesson_pack_common/`).
+
+**The two subjects link to each other** by a page's slug, as inside a pack: Data engineering links to
+System design for what that one teaches (sharding, indexing, replication, CAP), and System design links
+back where a page leads on. Both packs are shipped together. In a home with only one of them such a
+link stays in the text, opens a page that says there is no such page, and is a
+[diagnostic](catalog.md#the-wiki) of the catalog.
 
 ## The sample pack
 
