@@ -1,0 +1,57 @@
+title = "Delivery guarantees"
+topic = "Streaming"
+
+[[questions]]
+question = "A reader books a courier for each order it reads. It saves the new offset and then books. It crashes between the two. What happens to that order after the restart?"
+choices = [
+  { text = "The courier is booked twice" },
+  { text = "No courier is booked for it", right = true },
+  { text = "It is read again, as the booking was not done" },
+  { text = "It is booked once, as the offset was saved" },
+]
+why = "The saved offset is already past the order, so the new reader goes on with the next one. Nothing records that no booking was made. That is at most once."
+part = "delivery-guarantees#offset-first-at-most-once"
+
+[[questions]]
+question = "A reader adds each order to the day's total in a database, then commits its offset in Kafka. It crashes after adding a €20 order and before the commit. What does the total show after the restart?"
+choices = [
+  { text = "€20 too much", right = true },
+  { text = "€20 too little" },
+  { text = "The right amount, as Kafka undoes the database write" },
+  { text = "The right amount, as the database refuses a second add" },
+]
+why = "The offset was not committed, so the order is read and added again. Kafka can't undo a write in another system, and adding is not idempotent. Saving the total and the offset in one transaction would avoid it."
+part = "delivery-guarantees#save-the-result-and-the-offset-together"
+
+[[questions]]
+question = "Each order earns points. A reader writes them at least once, so an order can come twice. Which write keeps the points right?"
+choices = [
+  { text = "Add the order's points to the customer's total" },
+  { text = "Insert the points in a new row with a random id" },
+  { text = "Insert a row keyed by order number, unless it is there", right = true },
+  { text = "Add the points, then commit the offset straight away" },
+]
+why = "A second insert under the same order number finds the row and changes nothing. Adding to a total, or a new random id, counts the order again. A quick commit only makes the gap for a crash smaller."
+part = "delivery-guarantees#a-second-time-without-harm"
+
+[[questions]]
+question = "A job reads `orders`, writes `parcels` and its offsets in one Kafka transaction, and emails each customer. `parcels` is read with `read_committed`. The job crashes after an email and before the commit. What can happen?"
+choices = [
+  { text = "The email and the parcel each happen exactly once" },
+  { text = "The customer gets the email again, the parcel is listed once", right = true },
+  { text = "The parcel is listed twice, the customer gets one email" },
+  { text = "Kafka takes the email back when it aborts the transaction" },
+]
+why = "The transaction is aborted, so `read_committed` readers of `parcels` never see the first try, and the second one is committed once. The email has left Kafka and can't be undone, so it goes out again."
+part = "delivery-guarantees#what-exactly-once-covers"
+
+[[questions]]
+question = "The shop's program sends order 6002. It arrives, but the program stops before noting that, and sends 6002 again on restart. The producer's idempotence is on. How often is 6002 in the log?"
+choices = [
+  { text = "Once, as the broker drops a repeated order number" },
+  { text = "Once, as long as the producer waits for `acks=all`" },
+  { text = "Not at all, as the broker refuses the second send" },
+  { text = "Twice, as the check covers the producer's own resends", right = true },
+]
+why = "The broker compares the producer's message numbers, not order numbers. Here the program itself sends the order again after a restart, which is a new message. Readers need their own protection against it."
+part = "delivery-guarantees#writing-it-once-into-the-log"

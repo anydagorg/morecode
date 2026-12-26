@@ -313,6 +313,11 @@ cards in `cards/case-studies.toml` and its line in `data-case-studies.md`.
 | `sales` | 20 columns of 8 bytes on average: 16 GB raw, 800 MB a column |
 | Countries, customers, products | 10, 2 million, 5,000 |
 | A disk | reads 1 GB a second |
+| A sale in a file | the pen line of order 1042, 6 values: 28 bytes as CSV, 91 as JSON, 14 as an Avro row |
+| The Parquet file | 40 days of sales, 1 October to 9 November 2026, sorted by day: 4 row groups of 1 million rows, 160 MB each before compression |
+| Orders in the examples | 4301: 2 bottles of `ink, blue` for €16; 4410: Mia's, with gift wrap; 4502: 2 pads for €6, quantity written `two` |
+| The lake folder | Sunday 1 November €800,000, corrected to €780,000; Monday €1,000,000 in 4 files of €250,000 |
+| Versions of `sales` | 1 Sunday, 2 adds Monday, 3 corrects Sunday, 4 a load in cents (Monday reads €100,000,000), 5 restores 3 |
 
 **Data modeling goes on with Quillby**, as its grain, one product in one order, is the first thing the
 section teaches. `dimensional-modeling.md` introduces what is new:
@@ -371,7 +376,7 @@ section teaches. `dimensional-modeling.md` introduces what is new:
 | A pair of products | 16 bytes: 51 GB for all clicks, 154 GB as three copies in HDFS |
 
 **Streaming goes on with Quillby**, and with the clicks on its site and in its app. `streaming.md`
-introduces them. These numbers are assumptions too:
+introduces them; the later lessons add its orders. These numbers are assumptions too:
 
 | What | How much |
 |---|---|
@@ -383,6 +388,15 @@ introduces them. These numbers are assumptions too:
 | Ben's late click | the pen's page, at 12:03 in a tunnel; it arrives at 12:11. Cleo's, on ink, is of 12:06 |
 | Clicks on the pen, 12:00 to 12:05 | 12:01, 12:02 and 12:04 in time, and Ben's too late: 3, corrected to 4 |
 | Windows | 5 minutes, with a watermark 3 minutes behind the newest click |
+| Delivery | orders 6001 to 6003 at offsets 20 to 22 of the topic `orders`: €30, €12 and €45 of goods, €87 together |
+| State | 2 million customers, an assumed 100 bytes a count (200 MB) and 200 bytes a row of a copy (400 MB) |
+| Checkpoint | partition 1, offsets 40 to 44: Ben, Mia, Ben, Mia, Ben, saved after three |
+| Joins | Ben views the pen at 14:02 and adds it at 14:07, Cleo views the ink at 14:04 and adds it at 14:20; a limit of 10 minutes, 60,000 clicks, or 78,000 with the watermark 3 minutes behind |
+| Customers | Ana in Germany; Mia moves from France to Spain between orders 6101 and 6102 |
+| Price | a pen €15 until 18:00, then €17; Ben adds 2 at 17:59 and the event arrives at 18:01 |
+| The pen put in a basket | 40 an hour, 960 a day, 7,680 from Sunday 1 to Sunday 8 November |
+| A replay | 7 days of clicks, 60.48 million, read at 2,100 a second while 100 come in: 8.4 hours |
+| Machine hours a day | a nightly job 10 × 1 h = 10, one that always runs 2 × 24 h = 48 |
 
 **Quality and operations goes on with Quillby**, and with the hours between its nightly run and the
 first reader. `quality-and-operations.md` introduces them. These numbers are assumptions too:

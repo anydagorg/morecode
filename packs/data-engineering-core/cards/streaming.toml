@@ -59,3 +59,93 @@ id = "data-window-wait"
 part = "event-time-and-windows"
 question = "What do you gain and lose when a window waits longer for late events?"
 answer = "The result is more complete, but you see it later, and the program keeps more open windows in memory. Measure how late your events are (arrival time minus event time), and ask who needs the number: an alarm can't wait, a bill can."
+
+[[cards]]
+id = "data-deliver-guarantees"
+part = "delivery-guarantees"
+question = "What do at most once, at least once and exactly once promise about an event?"
+answer = "**At most once**: it can be lost, and is not handled twice. **At least once**: it is not lost, and can be handled twice. **Exactly once**: it changes the result once, even if it has to be handled again. A reader that saves its offset before the work gets the first, after the work the second."
+
+[[cards]]
+id = "data-deliver-commit"
+part = "delivery-guarantees"
+question = "A Kafka consumer group has committed offset 22 for a partition. What happens with it after a crash?"
+answer = "22 is the offset of the next event to read, so the events before it count as done and the new reader starts at 22. Work done on 22 or later before the crash is done again. An event before 22 whose work was not finished is skipped."
+
+[[cards]]
+id = "data-deliver-producer"
+part = "delivery-guarantees"
+question = "What does Kafka's idempotent producer protect against, and what not?"
+answer = "It numbers its messages, so one that it sends again after a lost reply is not written twice. It is on by default and needs `acks=all`. It doesn't cover a program that sends the same order again itself, or a producer that was restarted."
+
+[[cards]]
+id = "data-deliver-idempotent"
+part = "delivery-guarantees"
+question = "A reader gets each event at least once. How do you keep a repeat from changing the result?"
+answer = "Make the write idempotent: set a value or add a row under a key that the event brings, such as the order number, only if it isn't there. Adding to a total is not idempotent. For that, save the total and the offset in one database transaction."
+
+[[cards]]
+id = "data-deliver-exactly"
+part = "delivery-guarantees"
+question = "How far does Kafka's exactly once reach?"
+answer = "From topics to topics: a transaction holds the output and the offsets, and readers must be set to `read_committed`. A database has to take part, with the offset next to the result or a write that can repeat. An email or a call to another service can happen twice unless that service checks a key."
+
+[[cards]]
+id = "data-state-count"
+part = "state-and-stream-joins"
+question = "What is state in a stream job, and what makes a count per customer grow?"
+answer = "State is what a job keeps between events: counts, open windows, events that wait for a partner, a copy of a table. A count per customer grows with each new customer, not with each event: more views by a known customer only change its number."
+
+[[cards]]
+id = "data-state-checkpoint"
+part = "state-and-stream-joins"
+question = "What does a checkpoint save, and what happens after a crash?"
+answer = "The job's state together with the offsets that go with it, on storage that survives the job. After a crash the job loads both and reads the log again from those offsets, so each event is in the state once. The log must still hold those events, and output sent since the checkpoint can be sent again."
+
+[[cards]]
+id = "data-state-window"
+part = "state-and-stream-joins"
+question = "How does a job join two streams, such as product views and basket additions?"
+answer = "It keeps events of both streams, and matches two with the same key when their times fit a condition, such as an addition within 10 minutes after the view. The condition also says when an event can be dropped. Without one the job has to keep both streams for ever. That there was no match is known only when the time is up."
+
+[[cards]]
+id = "data-state-table"
+part = "state-and-stream-joins"
+question = "An event needs a value from a table that changes, such as a price. How does a stream job get the right one?"
+answer = "It keeps its own copy of the table, fed by change data capture, and keeps old versions with their times. A temporal join takes the version that held at the event's time, not at the time the job runs. So the answer is the same when the events are read again."
+
+[[cards]]
+id = "data-state-ttl"
+part = "state-and-stream-joins"
+question = "What does a time to live on state do, and what doesn't it promise?"
+answer = "An entry expires when nothing has written it for that long. It does not promise that the space is freed at that moment. A key that comes back after that starts from nothing, and a join can miss a match if the time to live is shorter than the wait it needs."
+
+[[cards]]
+id = "data-lambda-layers"
+part = "lambda-vs-kappa"
+question = "What are the batch layer, the speed layer and the query in a Lambda architecture?"
+answer = "Every event goes two ways. The batch layer keeps all events and works the answer out from scratch, say each night: exact and hours old. The speed layer counts what has happened since: fresh. A query adds the two, with one border in time between them so that nothing counts twice."
+
+[[cards]]
+id = "data-lambda-handover"
+part = "lambda-vs-kappa"
+question = "In a Lambda architecture, when can the speed layer's results for a day be thrown away?"
+answer = "Once a batch run that covers that day has finished and the query takes the day from the batch result. Throwing them away earlier leaves a gap: a run that starts after midnight may need hours to finish."
+
+[[cards]]
+id = "data-lambda-cost"
+part = "lambda-vs-kappa"
+question = "What is the main price of a Lambda architecture?"
+answer = "The same logic is written twice, for the batch path and for the speed path, and both systems have to be run. When a rule changes in only one of them, the numbers disagree, for instance when the batch result replaces the speed result."
+
+[[cards]]
+id = "data-lambda-kappa"
+part = "lambda-vs-kappa"
+question = "How does a Kappa architecture change its logic?"
+answer = "It has one stream path. Start a second job with the new code at the oldest event, let it fill a table of its own, and switch readers over when it has caught up. Then stop the old job. The log, or a stored copy, must hold all the history you want to redo."
+
+[[cards]]
+id = "data-lambda-fresh"
+part = "lambda-vs-kappa"
+question = "How do you choose between batch, micro-batch and streaming?"
+answer = "Ask who reads the result and how old it may be. A day allows a batch job. Minutes or seconds call for a stream job, often in micro-batches, and under a second often means one event at a time. The longer the wait, the more work is done together. Take the simplest way that is fresh enough."
