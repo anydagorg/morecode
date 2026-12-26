@@ -149,3 +149,63 @@ id = "data-backfill-swap"
 part = "idempotency-and-backfills"
 question = "Why write a large backfill into a new table, and what do you do before and after the swap?"
 answer = "Readers never see old and new figures mixed. Before the swap, check that no day is missing and only the intended days changed, and bring over the days written meanwhile. After it, keep the old table for a way back, and rebuild what was made from the old figures."
+
+[[cards]]
+id = "data-dag-order"
+part = "orchestration"
+question = "What does a DAG give you that cron jobs at fixed times don't?"
+answer = "The order itself: by default a task starts when the tasks it depends on have succeeded. Cron starts each script at its time, so when one step runs long, the next one starts on unfinished data."
+
+[[cards]]
+id = "data-dag-retries"
+part = "orchestration"
+question = "A task in a DAG fails. What happens to the other tasks, and what do you need before you let it retry?"
+answer = "By default the tasks that depend on it wait, and after its last try they don't run. Tasks that don't depend on it go on. To retry it, the task has to be safe to run twice, and it helps to wait a while between tries. Airflow retries nothing unless you set it."
+
+[[cards]]
+id = "data-dag-sensor"
+part = "orchestration"
+question = "You have to wait for a file from outside. What is a sensor, what can it cost, and what is the other way?"
+answer = "A task that looks again and again until the file is there. While it waits it can hold a worker slot, so use one that frees the slot, and set a timeout. The other way is an event: the arrival of the file tells the orchestrator to start the work."
+
+[[cards]]
+id = "data-dag-interval"
+part = "orchestration"
+question = "In Airflow, when does the daily run for 3 November start, and what did version 3 change?"
+answer = "On 4 November, when the day is over. With a data interval that run is dated 3 November, as Airflow 2 did for a cron string. By default in Airflow 3 it is dated 4 November, the time it is due, with an empty interval, so it has to work out that it loads the 3rd."
+
+[[cards]]
+id = "data-dag-catchup"
+part = "orchestration"
+question = "A daily schedule was off for three days. What does catchup decide, and what is Airflow 3's default?"
+answer = "Whether each missed run is made, or only the latest one. It is off by default in Airflow 3. A job that loads one day a run needs all of them, or a backfill. A job that reads everything since its mark needs one."
+
+[[cards]]
+id = "data-contract-kinds"
+part = "schema-changes-and-contracts"
+question = "Which changes to a source table can break a pipeline, and which is the hardest to notice?"
+answer = "A column removed or renamed, a new type, and a new meaning under the same name. Added columns are usually harmless. A new meaning is the hardest: names and types still fit, every task succeeds and the figures are wrong."
+
+[[cards]]
+id = "data-contract-says"
+part = "schema-changes-and-contracts"
+question = "What does a data contract say?"
+answer = "The schema (names, types, what may be empty), what the values mean, how fresh the data is, who owns it, and how it may change, with how much notice. It is an agreement between the producer and the consumers, best kept as a file beside the producer's code."
+
+[[cards]]
+id = "data-contract-check"
+part = "schema-changes-and-contracts"
+question = "Where should a schema check run, and what can't it catch?"
+answer = "On each proposed change in the producer's code, so that it fails before anything ships and the person making the change hears first. It can compare names and types with the contract. It can't tell that a value now means something else."
+
+[[cards]]
+id = "data-contract-expand"
+part = "schema-changes-and-contracts"
+question = "How do you rename a column that others read?"
+answer = "Expand, migrate, contract. Add the new column beside the old one, write both and fill in the old rows. Move each reader to the new one. When none reads the old one, stop writing it and drop it."
+
+[[cards]]
+id = "data-contract-layer"
+part = "schema-changes-and-contracts"
+question = "How does a view between the raw table and the models limit what a source change breaks?"
+answer = "Only the view reads the raw table and names its columns for the models. After a rename you change the view, not every model. It can't hide a new meaning: the new values pass through."
