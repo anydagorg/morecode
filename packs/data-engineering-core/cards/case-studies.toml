@@ -9,8 +9,8 @@ answer = "One line of one receipt. A row for each receipt loses the product and 
 [[cards]]
 id = "data-retail-unsold"
 part = "design-retail-sales"
-question = "How do you find the products that were on promotion and didn't sell?"
-answer = "Keep a second table of what was on offer: product, shop, promotion, first and last day. Take away the products that have a sale in the sales table. The sales table alone can't tell, as a product that sold nothing has no row there."
+question = "How do you find the offers of a chain of shops that sold nothing?"
+answer = "Keep a second table of what was on offer: product, shop, promotion, first and last day. Take away each product and shop that has a sale in those days. The sales table alone can't tell, as a product that sold nothing has no row there."
 
 [[cards]]
 id = "data-retail-late-till"
@@ -40,7 +40,7 @@ answer = "Movements say why the stock changed, but must be added up from the sta
 id = "data-stock-days"
 part = "design-inventory-snapshots"
 question = "How do you get the average stock of a week for several warehouses together?"
-answer = "Add up the warehouses for each evening, then divide the sum of the evenings by the number of evenings. A plain `AVG` over the rows gives the average of one warehouse. Evenings with zero stock need a row, or the average comes out too high."
+answer = "Add up the warehouses for each evening, then divide by all the evenings of the week, also those with no row. A plain `AVG` over the rows gives the average of one warehouse on one evening, and leaves out evenings with no row."
 
 [[cards]]
 id = "data-stock-road"
@@ -52,10 +52,10 @@ answer = "Make \"on the road\" a place of its own. Leaving is two movements, −
 id = "data-stock-ranges"
 part = "design-inventory-snapshots"
 question = "A daily stock snapshot has billions of rows, and few change from day to day. How do you store it smaller, and what does that cost?"
-answer = "Write a row only when the number changes, with the first and last day on which it was true. Any past day can still be answered. The cost is harder repairs: a late movement can split a range. So keep recent days as full snapshots and only older ones as ranges."
+answer = "Write a row only when the number changes, with the first and last day on which it was true. Any past day can still be answered. The cost is harder repairs: a late movement can split a range, and changes the ones after it. So keep recent days as full snapshots and only older ones as ranges."
 
 [[cards]]
 id = "data-stock-count"
 part = "design-inventory-snapshots"
 question = "People count 457 bottles on the shelf, and your tables say 460. No movement is late. What do you do?"
-answer = "Add a movement of −3 on the day of the count, marked as a count. The next snapshot then says 457, and the change has a reason. If you edit the snapshot instead, it no longer agrees with the movements, and building it again brings 460 back."
+answer = "Book a movement of −3 in the stock system, on the day of the count, marked as a count. It reaches your tables like any movement, the next snapshot says 457, and both agree. If you edit the snapshot instead, building it again brings 460 back."
