@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"say": "Order 1042 has three products, so it has **three rows**. They add up to €50.", "picture": {"kind": "records", "cols": ["order", "product", "revenue"], "rows": [["1042", "pen", "€30"], ["1042", "ink", "€8"], ["1042", "pad", "€12"], ["—", "—", "—"], ["", "SUM", "€50"]], "marks": {"0": "now", "1": "now", "2": "now"}, "notes": {"3": "no row yet"}, "focus": 2}},
+    {"say": "Someone adds a fourth row with the **total of the order**, to have it at hand.", "picture": {"kind": "records", "cols": ["order", "product", "revenue"], "rows": [["1042", "pen", "€30"], ["1042", "ink", "€8"], ["1042", "pad", "€12"], ["1042", "(all)", "€50"], ["", "SUM", "?"]], "marks": {"3": "now"}, "notes": {"3": "another grain"}, "focus": 2}},
+    {"say": "A report adds up `revenue`. Every euro is in there **twice**: €100 for an order of €50.", "picture": {"kind": "records", "cols": ["order", "product", "revenue"], "rows": [["1042", "pen", "€30"], ["1042", "ink", "€8"], ["1042", "pad", "€12"], ["1042", "(all)", "€50"], ["", "SUM", "€100"]], "marks": {"3": "bad"}, "notes": {"3": "counted again", "4": "should be €50"}, "focus": 2}},
+    {"say": "Give the table **one grain** and take the total out. Now the sum is right.", "picture": {"kind": "records", "cols": ["order", "product", "revenue"], "rows": [["1042", "pen", "€30"], ["1042", "ink", "€8"], ["1042", "pad", "€12"], ["—", "—", "—"], ["", "SUM", "€50"]], "marks": {"4": "done"}, "notes": {"3": "row removed"}, "focus": 2}}
+  ]
+}

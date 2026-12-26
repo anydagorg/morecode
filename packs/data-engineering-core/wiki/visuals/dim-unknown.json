@@ -1,0 +1,7 @@
+{
+  "caption": "Someone buys a pad for €3 without an account. The report joins `sales` with `customer`.",
+  "columns": [
+    {"title": "No key", "pictures": [{"kind": "records", "cols": ["key", "customer", "revenue"], "rows": [["8", "Ana", "€15"], ["7", "Ben", "€8"], ["empty", "—", "€3"], ["", "SUM", "€23"]], "marks": {"2": "bad", "3": "bad"}, "notes": {"2": "lost", "3": "€3 short"}}], "note": "The join finds no customer and drops the sale."},
+    {"title": "A key for \"unknown\"", "pictures": [{"kind": "records", "cols": ["key", "customer", "revenue"], "rows": [["8", "Ana", "€15"], ["7", "Ben", "€8"], ["-1", "Unknown", "€3"], ["", "SUM", "€26"]], "marks": {"2": "now", "3": "done"}}], "note": "The dimension has a row for it, so every sale stays."}
+  ]
+}

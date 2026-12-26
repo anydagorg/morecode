@@ -1,0 +1,6 @@
+{
+  "caption": "Four days of the `date` table. Quillby's fiscal year begins in February, so January is still in Q4.",
+  "columns": [
+    {"pictures": [{"kind": "records", "cols": ["date", "weekday", "holiday", "fiscal"], "rows": [["24 Dec", "Thu", "none", "Q4"], ["25 Dec", "Fri", "Christmas", "Q4"], ["31 Jan", "Sun", "none", "Q4"], ["1 Feb", "Mon", "none", "Q1"]], "marks": {"1": "now", "3": "now"}}]}
+  ]
+}

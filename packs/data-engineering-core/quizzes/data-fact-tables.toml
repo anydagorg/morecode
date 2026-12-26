@@ -1,0 +1,57 @@
+title = "Fact tables"
+topic = "Data modeling"
+
+[[questions]]
+question = "A bank wants the balance of every account at the end of each month, for accounts that stay open for decades. Which fact table fits?"
+choices = [
+  { text = "An accumulating snapshot, with a row for each account" },
+  { text = "A periodic snapshot, with a row for each account and month", right = true },
+  { text = "A factless fact table, with a row for each open account" },
+  { text = "A transaction table, with a row for each month" },
+]
+why = "The bank wants a level at regular points in time, which is what a periodic snapshot keeps. An accumulating snapshot is for work with known stages and an end, such as a loan application."
+part = "fact-tables"
+
+[[questions]]
+question = "On Wednesday, 100 of a shop's 5,000 products were sold. It has one warehouse. How many rows does Wednesday add to its stock snapshot, with one row for each product and evening?"
+choices = [
+  { text = "5,000", right = true },
+  { text = "100" },
+  { text = "4,900" },
+  { text = "1" },
+]
+why = "A snapshot has a row for each product every evening, whether it moved or not. Only the sales table leaves out the products that did not sell."
+part = "fact-tables#events-leave-gaps-snapshots-dont"
+
+[[questions]]
+question = "An accumulating snapshot has one row for each order. An order placed on Monday is sent on Thursday. What does the load do on Thursday?"
+choices = [
+  { text = "It adds a second row for the order, with the stage \"sent\"" },
+  { text = "It deletes the row, as the order has left" },
+  { text = "It adds a row to the snapshot for every open order" },
+  { text = "It writes Thursday's date into the order's row", right = true },
+]
+why = "The table has one row for each order, with a date for each stage. When a stage is reached, that row is updated. A new row for each event would be a transaction table."
+part = "fact-tables#a-row-that-is-filled-in"
+
+[[questions]]
+question = "A warehouse holds 10 pens on Monday evening, 10 on Tuesday and 4 on Wednesday. Which sentence is right?"
+choices = [
+  { text = "It held 24 pens over the three days" },
+  { text = "It sold 24 pens over the three days" },
+  { text = "It held 8 pens on average", right = true },
+  { text = "It held 4 pens on average, as the last evening counts" },
+]
+why = "Stock doesn't add up over time, as the same pens are counted every evening. The average of the evenings is (10 + 10 + 4) / 3 = 8. The last evening, 4, is what is left now."
+part = "fact-tables#what-may-be-added-up"
+
+[[questions]]
+question = "An ad had 10 clicks from 100 views on Monday, and 10 clicks from 900 views on Tuesday. What was its click rate over both days?"
+choices = [
+  { text = "2%", right = true },
+  { text = "About 5.6%, the average of 10% and 1.1%" },
+  { text = "About 11.1%, the sum of 10% and 1.1%" },
+  { text = "10%, the better of the two" },
+]
+why = "Add up the parts first: 20 clicks from 1,000 views are 2%. The average of the two rates gives Monday's 100 views as much weight as Tuesday's 900. That is why the table keeps clicks and views, not the rate."
+part = "fact-tables#store-the-parts-of-a-ratio"

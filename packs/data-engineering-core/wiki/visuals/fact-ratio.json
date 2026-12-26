@@ -1,0 +1,7 @@
+{
+  "caption": "Quillby keeps €15 of the €100 it took. Only the table with both parts can say so.",
+  "columns": [
+    {"title": "Store the ratio", "pictures": [{"kind": "records", "cols": ["sale", "margin"], "rows": [["nib", "60%"], ["gold pen", "10%"], ["average", "35%"]], "marks": {"2": "bad"}, "notes": {"2": "wrong"}}], "note": "The small sale counts as much as the large one."},
+    {"title": "Store its parts", "pictures": [{"kind": "records", "cols": ["sale", "revenue", "cost"], "rows": [["nib", "€10", "€4"], ["gold pen", "€90", "€81"], ["sum", "€100", "€85"]], "marks": {"2": "done"}, "notes": {"2": "margin 15%"}}], "note": "First add up, then divide: 15 of 100."}
+  ]
+}

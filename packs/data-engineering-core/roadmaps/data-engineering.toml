@@ -6,3 +6,8 @@ description = "The data engineering lessons, in the order to learn them."
 [[topics]]
 name = "Foundations"
 group = "Foundations"
+
+[[topics]]
+name = "Data modeling"
+after = ["Foundations"]
+group = "Data modeling"

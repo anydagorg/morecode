@@ -301,6 +301,20 @@ Requirements, Sources and scale, Data model, Pipeline design, Quality and operat
 | Countries, customers, products | 10, 2 million, 5,000 |
 | A disk | reads 1 GB a second |
 
+**Data modeling goes on with Quillby**, as its grain, one product in one order, is the first thing the
+section teaches. `dimensional-modeling.md` introduces what is new:
+
+| What | How much |
+|---|---|
+| Order 1042 | Ana, in Germany, on Monday 2 November 2026: 2 pens for €30, 1 ink for €8, 4 pads for €12 |
+| Its way | placed on the 2nd, packed on the 3rd, sent from Berlin on the 4th, delivered on the 6th |
+| A sale | €10 on average, so €1 million a day |
+| `sales`, the fact table | 10 columns, 8 GB raw: keys to date, product, customer, promotion and flags, then order number, quantity, revenue, cost, discount |
+| Product categories | 20, of 250 products each |
+| Warehouses | 2, Berlin and Lyon: 10,000 rows of stock an evening, 10 million in 1,000 days |
+| `date` | 2024 to 2033, 3,653 rows; the fiscal year begins on 1 February |
+| Lune | a small shop Quillby buys; both use product code 1007 (keys 71 and 5001) |
+
 `crates/morecode-judge/tests/data_engineering_pack.rs` holds all of this and has the tables above as
 its `PLAN`. It shares its checks with `system_design_pack.rs` (`tests/lesson_pack_common/`), and
 nothing in it changes for a new lesson: a page that is there has to be in its place, and one that is

@@ -1,0 +1,7 @@
+{
+  "caption": "Order 1042 is three sales, €50 in all. Quillby keeps 100 million sales like these.",
+  "columns": [
+    {"title": "Order 1042", "pictures": [{"kind": "records", "cols": ["product", "sold", "price", "revenue"], "rows": [["pen", "2", "€15", "€30"], ["ink", "1", "€8", "€8"], ["pad", "4", "€3", "€12"]]}], "note": "Ana, in Germany, on Monday 2 November 2026."},
+    {"title": "Quillby's tables", "pictures": [{"kind": "records", "cols": ["table", "rows"], "rows": [["sales", "100M"], ["customer", "2M"], ["product", "5,000"], ["date", "3,653"]], "marks": {"0": "now"}}], "note": "Assumptions, as in Foundations. The dates go to 2033."}
+  ]
+}
