@@ -59,3 +59,63 @@ id = "data-fresh-alert"
 part = "monitoring-and-freshness"
 question = "One missing file makes seven jobs and reports fail or grow old. What should the alert look like?"
 answer = "One message, not seven. It names the first cause (the missing file), says who waits for it and until when, gives the first step, and goes to the team that owns it. The jobs and reports that only wait for the file are listed inside it."
+
+[[cards]]
+id = "data-lineage-catalog"
+part = "catalog-and-lineage"
+question = "What is the difference between a data catalog and data lineage?"
+answer = "A **catalog** is the list of the tables with what is known about each, so that you can find one and judge it. **Lineage** is the record of which data was made from which, so that you can trace a value back to its source and find who uses it. Many catalog tools show both."
+
+[[cards]]
+id = "data-lineage-entry"
+part = "catalog-and-lineage"
+question = "What should the catalog entry of a table tell a new colleague? Name the three kinds of facts."
+answer = "**Technical** facts: columns, types, keys. **Operational** facts: when it was loaded, how many rows, who queries it. **Business** facts: what a row is, what a column means, who owns it, what not to use it for. Machines can collect the first two. People have to write the last."
+
+[[cards]]
+id = "data-lineage-upstream"
+part = "catalog-and-lineage"
+question = "A report's figure is a little too high. How does lineage help you find the cause?"
+answer = "It says what the report is built from. Go **upstream** one table at a time and compare each with a figure you trust. Where a wrong table has an input that is right, look at its other inputs and at the step that builds it. Lineage says where to look, not what is wrong."
+
+[[cards]]
+id = "data-lineage-downstream"
+part = "catalog-and-lineage"
+question = "You are about to change the values in a column. Which readers can dbt's column lineage miss?"
+answer = "Those that only filter or join on the column, because it follows what a query selects. And those outside the project, such as a query typed by hand, a script or a spreadsheet. Table lineage and the warehouse's query history help to find them."
+
+[[cards]]
+id = "data-lineage-sources"
+part = "catalog-and-lineage"
+question = "Lineage shows nobody reading a table. Why is that not proof?"
+answer = "Each source of lineage sees only a part. A project's code misses a table name typed into the SQL, task reports miss a task that says nothing, and query history can't follow a file that was downloaded. Look in more than one place, and ask the owner."
+
+[[cards]]
+id = "data-recover-backoff"
+part = "failure-and-recovery"
+question = "Why should a retry wait longer each time, with a random extra, and stop after a few tries?"
+answer = "Longer waits give a server in trouble room to recover. The random extra spreads callers that failed together, so that they don't all come back at once. A limit means that a fault which doesn't pass ends in a failure that someone hears of. Retry only what is safe to repeat."
+
+[[cards]]
+id = "data-recover-step"
+part = "failure-and-recovery"
+question = "Step 4 of a six-step nightly run fails. What has to be true to run it again from step 4?"
+answer = "Steps 1 to 3 left their results in something that lasts, and their inputs haven't been corrected since. The cause of the failure is fixed. Steps 4 to 6 can run twice without doubling anything."
+
+[[cards]]
+id = "data-recover-deploy"
+part = "failure-and-recovery"
+question = "A new version of a job has written wrong rows for a week. How do you repair the table?"
+answer = "Stop the job and say which figures are wrong. Restore a copy of the table from before the first bad run. Backfill the copy with the fixed job from raw data, and check it against the source. Swap it in, rebuild what is made from it, and redo what was fixed by hand."
+
+[[cards]]
+id = "data-recover-rpo"
+part = "failure-and-recovery"
+question = "What do RPO and RTO measure?"
+answer = "**RPO** is how much recent data you may lose: counted back from the failure to the newest copy you can restore. **RTO** is how long you may be down: counted from the failure until the service is back. Both are targets to agree on beforehand, and only a restore that you have tried shows whether you meet them."
+
+[[cards]]
+id = "data-recover-copy"
+part = "failure-and-recovery"
+question = "A database has a replica. Why does it still need a backup?"
+answer = "A replica copies every change, so a wrong delete reaches it within seconds. It guards against a dead machine. A backup is a copy from a certain moment that later changes can't touch, kept apart and for as long as you choose."
