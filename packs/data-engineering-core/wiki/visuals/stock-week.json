@@ -2,6 +2,6 @@
   "caption": "Pads in Lisbon from 9 to 15 November. Four questions have an answer in this column, and the sum is not one of them.",
   "columns": [
     {"title": "Seven evenings", "pictures": [{"kind": "records", "cols": ["evening", "left"], "rows": [["Mon 9", "31"], ["Tue 10", "20"], ["Wed 11", "12"], ["Thu 12", "0"], ["Fri 13", "0"], ["Sat 14", "48"], ["Sun 15", "43"]], "marks": {"3": "now", "4": "now"}}]},
-    {"title": "Five questions", "pictures": [{"kind": "records", "cols": ["question", "take", "pads"], "rows": [["left on Sunday?", "last", "43"], ["on average?", "154 / 7", "22"], ["at worst?", "lowest", "0"], ["evenings without?", "count", "2"], ["all week?", "sum", "154"]], "marks": {"0": "done", "1": "done", "2": "done", "3": "done", "4": "bad"}}], "note": "154 pads were never there. The same ones are counted every evening."}
+    {"title": "Five questions", "pictures": [{"kind": "records", "cols": ["question", "take", "pads"], "rows": [["left on Sunday?", "last", "43"], ["on average?", "154 / 7", "22"], ["at worst?", "lowest", "0"], ["evenings without?", "count", "2"], ["all week?", "sum", "154"]], "marks": {"0": "done", "1": "done", "2": "done", "3": "done", "4": "bad"}}], "note": "154 pads were never there. A pad that stays on the shelf is counted again every evening."}
   ]
 }

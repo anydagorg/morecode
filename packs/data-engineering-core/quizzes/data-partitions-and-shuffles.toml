@@ -50,9 +50,9 @@ question = """
 What does the line with `Exchange` say in this plan, here a little shortened?
 
 ```text
-HashAggregate(sum(quantity))
-+- Exchange hashpartitioning(country, 200)
-   +- HashAggregate(partial_sum(quantity))
+HashAggregate(sum(qty))
++- Exchange hashpartitioning(country,200)
+   +- HashAggregate(partial_sum(qty))
       +- FileScan parquet
 ```
 """
@@ -62,5 +62,5 @@ choices = [
   { text = "The partial sums are shuffled by country, into 200 partitions", right = true },
   { text = "All sales are shuffled by country, and added up only afterwards" },
 ]
-why = "The plan is read from the bottom up. Below the `Exchange` each task has already made partial sums, so these are what moves, and not the single sales. `hashpartitioning(country, 200)` names the key and the number of partitions."
+why = "The plan is read from the bottom up. Below the `Exchange` each task has already made partial sums, so these are what moves, and not the single sales. `hashpartitioning(country,200)` names the key and the number of partitions."
 part = "partitions-and-shuffles#see-the-shuffle-in-the-plan"

@@ -10,13 +10,13 @@ answer = "**Map**: each machine notes a 1 for every word of its own reviews. **S
 id = "data-spark-memory"
 part = "mapreduce-to-spark"
 question = "A question needs two shuffles. What does Spark do between them that MapReduce doesn't, and does Spark use no disk at all?"
-answer = "MapReduce needs two jobs, and the first writes its result to HDFS for the second to read. Spark runs one job and hands the rows on in memory. It still uses disks: each shuffle writes files to the local disks, and a task that runs out of memory spills."
+answer = "MapReduce needs two jobs, and the first writes its result to HDFS for the second to read. Spark runs one job and puts nothing in HDFS between the two shuffles. It still uses disks: each shuffle writes files to the local disks, and a task that runs out of memory spills."
 
 [[cards]]
 id = "data-spark-lazy"
 part = "mapreduce-to-spark"
 question = "What does it mean that Spark is lazy, and what is gained by it?"
-answer = "Transformations such as `where` or `groupBy` only add a step to a plan. Work starts at an action, such as `collect()` or writing a table. As Spark knows all the steps by then, it can filter early and read only the columns it needs."
+answer = "Transformations such as `where` or `groupBy` only add a step to a plan. Work starts at an action, such as `collect()` or writing a table. As Spark knows all the steps by then, it can filter early and, from a format such as Parquet, read only the columns it needs."
 
 [[cards]]
 id = "data-spark-parts"
@@ -58,4 +58,4 @@ answer = "A task's data doesn't fit into its memory, so it writes sorted pieces 
 id = "data-shuffle-plan"
 part = "partitions-and-shuffles"
 question = "How do you find the shuffles of a Spark query before you run it?"
-answer = "Print its plan with `EXPLAIN` or `.explain()`, and read it from the bottom up. Each `Exchange hashpartitioning(key, n)` is a shuffle by that key into n partitions. In a count or a sum there is a `HashAggregate` below it, for the partial results, and one above it, for the totals."
+answer = "Print its plan with `EXPLAIN` or `.explain()`, and read it from the bottom up. Each `Exchange`, other than a `BroadcastExchange`, is a shuffle: `hashpartitioning(key, n)` by a key, `rangepartitioning` for a sort, `SinglePartition` into one. A count or a sum has a `HashAggregate` on each side of it."

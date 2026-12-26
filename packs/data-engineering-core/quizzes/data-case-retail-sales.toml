@@ -21,7 +21,7 @@ choices = [
   { text = "That no sale of it has been loaded", right = true },
 ]
 why = "A sale that didn't happen has no row, and neither has one that is still to come. The tills' files say whether the day is complete, and the stock says whether there was red ink to buy."
-part = "design-retail-sales#what-was-on-offer-and-didnt-sell"
+part = "design-retail-sales#which-offers-sold-nothing"
 
 [[questions]]
 question = "A till's file for Monday is loaded on Wednesday. By mistake the same file is sent again on Thursday, under the same name. Which way of loading keeps Monday right?"
