@@ -106,7 +106,7 @@ answer = "The job's state together with the offsets that go with it, on storage 
 id = "data-state-window"
 part = "state-and-stream-joins"
 question = "How does a job join two streams, such as product views and basket additions?"
-answer = "It keeps each event and waits for its partner with the same key, up to a time limit, such as 10 minutes. It matches when the other side arrives in time. Without a limit on both sides the state grows for ever. That there was no match is known only when the time is up."
+answer = "It keeps events of both streams, and matches two with the same key when their times fit a condition, such as an addition within 10 minutes after the view. The condition also says when an event can be dropped. Without one the job has to keep both streams for ever. That there was no match is known only when the time is up."
 
 [[cards]]
 id = "data-state-table"
@@ -118,7 +118,7 @@ answer = "It keeps its own copy of the table, fed by change data capture, and ke
 id = "data-state-ttl"
 part = "state-and-stream-joins"
 question = "What does a time to live on state do, and what doesn't it promise?"
-answer = "An entry expires when nothing has written it for that long. It does not promise that the space is freed at that moment. A returning key starts from nothing, and a join can miss a match if the time to live is shorter than the wait it needs."
+answer = "An entry expires when nothing has written it for that long. It does not promise that the space is freed at that moment. A key that comes back after that starts from nothing, and a join can miss a match if the time to live is shorter than the wait it needs."
 
 [[cards]]
 id = "data-lambda-layers"
@@ -148,4 +148,4 @@ answer = "It has one stream path. Start a second job with the new code at the ol
 id = "data-lambda-fresh"
 part = "lambda-vs-kappa"
 question = "How do you choose between batch, micro-batch and streaming?"
-answer = "Ask who reads the result and how old it may be. A day allows a batch job, minutes micro-batches, and seconds or less a stream job. The longer the wait, the more work is done together. Take the simplest way that is fresh enough."
+answer = "Ask who reads the result and how old it may be. A day allows a batch job. Minutes or seconds call for a stream job, often in micro-batches, and under a second often means one event at a time. The longer the wait, the more work is done together. Take the simplest way that is fresh enough."

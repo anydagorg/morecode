@@ -15,7 +15,7 @@ A reader of a log does two things with each event: the work, and noting how far 
 
 > **More detail.**
 >
-> - Each new order of [Quillby](wiki:streaming#the-clicks-in-these-lessons) goes into the topic `orders`, read from the shop database's log, as in [Change data capture](wiki:change-data-capture). The pictures follow one partition.
+> - Each new order of [Quillby](wiki:streaming#the-clicks-in-these-lessons) goes into the topic `orders`, sent by a producer. The pictures follow one partition.
 > - By default Kafka's consumer commits on its own, every 5 seconds (`enable.auto.commit`). That is at least once only if the reader finishes all it has fetched before it asks for more. If it hands events to another thread, the saved offset can run ahead of the work, and events are lost.
 > - Keeping an event safe in the log is another matter: it needs copies on several brokers.
 
@@ -31,7 +31,7 @@ A producer that hears nothing back can't know whether its event arrived, so it s
 > **More detail.**
 >
 > - The broker gives each producer an ID, and checks the numbers for each partition.
-> - A producer that restarts gets a new ID. What it sends again after that is written twice, unless you use transactions and your program knows what is already done.
+> - Without a transactional id, a producer that restarts gets a new ID. What it sends again after that is written twice, unless you use transactions and your program knows what is already done.
 > - So a reader can meet the same order twice even with this check on.
 
 ## Offset first: at most once
@@ -45,8 +45,8 @@ Save the new offset, then do the work. A crash between the two leaves a saved of
 
 > **More detail.**
 >
-> - For at most once on the whole way, the producer must not send again either: turn its retries off.
-> - A crash is one way to get there. A reader whose partition moves to another reader, after it has committed and before it has done the work, leaves the same gap.
+> - With idempotence on, the producer's own resends add no copy. For at most once on the whole way, the program must not send the order again itself.
+> - A crash is one way to get there. A reader that hands over its partition after it has committed, and drops the work it had not done, leaves the same gap.
 
 ## Work first: at least once
 
@@ -104,7 +104,7 @@ A program that reads one topic and writes another can put its output and its off
 >
 > - A consumer is set to `read_uncommitted` by default (`isolation.level`), so it also reads what an aborted transaction wrote.
 > - Kafka Streams does this with `processing.guarantee=exactly_once_v2`. Its default is `at_least_once`.
-> - Flink's Kafka sink promises nothing by default. Set to exactly once, it commits its transactions at each checkpoint, and `read_committed` readers see the output only then.
+> - Flink's Kafka sink promises nothing by default in the DataStream API, and is at least once in SQL, with checkpoints on. Set to exactly once, it commits its transactions at each checkpoint, and `read_committed` readers see the output only then.
 > - Spark Structured Streaming reaches it with a source that can be read again and a sink that can take a write twice. Its `foreachBatch` is at least once on its own.
 > - It doesn't mean that the code runs once. An event can be worked on twice and still count once.
 > - A service can take an [idempotency key](wiki:api-design#methods-and-idempotency) and act once for each key.

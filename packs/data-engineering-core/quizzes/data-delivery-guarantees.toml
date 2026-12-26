@@ -9,7 +9,7 @@ choices = [
   { text = "It is read again, as the booking was not done" },
   { text = "It is booked once, as the offset was saved" },
 ]
-why = "The saved offset is already past the order, so the new reader goes on with the next one. Nothing says that the booking was never made. That is at most once."
+why = "The saved offset is already past the order, so the new reader goes on with the next one. Nothing records that no booking was made. That is at most once."
 part = "delivery-guarantees#offset-first-at-most-once"
 
 [[questions]]
@@ -35,7 +35,7 @@ why = "A second insert under the same order number finds the row and changes not
 part = "delivery-guarantees#a-second-time-without-harm"
 
 [[questions]]
-question = "A job reads `orders`, writes `parcels` and its offsets in one Kafka transaction, and emails each customer. It crashes after an email and before the commit. What can happen?"
+question = "A job reads `orders`, writes `parcels` and its offsets in one Kafka transaction, and emails each customer. `parcels` is read with `read_committed`. The job crashes after an email and before the commit. What can happen?"
 choices = [
   { text = "The email and the parcel each happen exactly once" },
   { text = "The customer gets the email again, the parcel is listed once", right = true },

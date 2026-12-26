@@ -29,8 +29,7 @@ def show(say, saved, lines, on=(), bad=(), **drawn):
     step(say, s.draw(values=values, filled=filled, now=list(on), hidden=sorted(WIRES - set(on) - set(bad)), bad=list(bad), **drawn))
 
 
-lines = ["6001"]
-show("A reader takes new orders from a topic, one at a time, and puts them on the packing list.", 21, lines, ["read1", "write"], moves=[go("read1", tag="6002", ms=1100), go("write", tag="6002", ms=1600)])
 lines = ["6001", "6002"]
+show("A reader takes new orders from a topic, one at a time, and puts them on the packing list.", 21, lines, ["read1", "write"], moves=[go("read1", tag="6002", ms=1100), go("write", tag="6002", ms=1600)])
 show("It also has to save how far it got: the **offset** of the next order to read.", 22, lines, ["save"], moves=[go("save", tag="22", ms=1600)])
 show("Those are **two writes**, and a crash can fall between them. Which of them was made first?", 22, lines, badges={"reader": ("crash?", "bad")}, bad=["reader"])

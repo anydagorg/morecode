@@ -8,6 +8,8 @@ ADD = {"Ben": 7, "Cleo": 20}
 A_SECOND = 100
 assert ADD["Ben"] - VIEW["Ben"] == 5 <= WINDOW and ADD["Cleo"] - VIEW["Cleo"] == 16 > WINDOW
 assert A_SECOND * WINDOW * 60 == 60_000
+BEHIND = 3  # minutes, the watermark of the lesson before
+assert A_SECOND * (WINDOW + BEHIND) * 60 == 78_000
 ITEM = {"Ben": "pen", "Cleo": "ink"}
 
 s = scene(wide=(680, 280), narrow=(340, 456))
@@ -40,5 +42,5 @@ show("A view at 14:02: did Ben add the pen within **10 minutes**? The job keeps 
 show("Cleo views the ink at 14:04. That view waits too.", "14:04", {0: "viewed 14:02", 1: "viewed 14:04"}, {}, ["view1"], moves=[go("view1", tag="Cleo 14:04", ms=1400)])
 both = {0: "viewed 14:02", 1: "viewed 14:04"}
 show("At 14:07 Ben adds the pen: same customer, same product, 5 minutes later. **A match.**", "14:07", both, {0: "added"}, ["add0", "out0"], moves=[go("add0", "out0", tag="Ben 14:07", ms=2000)])
-show("Time in the events passes 14:14. Neither view can match any more, so **both are dropped**.", "14:15", {}, {0: "added", 1: "not added"}, ["out1"], moves=[go("out1", tag="no basket", ms=1400)])
+show("The watermark, the job's event time, passes 14:14. Neither view can match now: **both are dropped**.", "14:15", {}, {0: "added", 1: "not added"}, ["out1"], moves=[go("out1", tag="no basket", ms=1400)])
 show("Cleo adds the ink at 14:20, 16 minutes after the view. Too late: the answer stays **no**.", "14:20", {}, {0: "added", 1: "not added"}, ["add1"], moves=[go("add1", tag="Cleo 14:20", ms=1400)])

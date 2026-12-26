@@ -18,7 +18,7 @@ def show(say, held, on=(), bad=(), **drawn):
     step(say, s.draw(values=values, filled=filled, now=list(on), bad=list(bad), hidden=sorted({"send", "reply"} - set(on) - set(bad)), **drawn))
 
 
-show("The shop's **producer** sends order 6002. It numbers its messages, and this one is its 1.", 1, ["send"], moves=[go("send", tag="6002, no. 1", ms=1500)])
+show("The shop's **producer** sends order 6002. It numbers its messages, and this one is number 1.", 1, ["send"], moves=[go("send", tag="6002, no. 1", ms=1500)])
 show("The broker writes it at offset 21. Its reply is **lost** on the way back.", 2, bad=["reply"], moves=[go("reply", tag="got it", ms=1100)])
 show("The producer can't tell whether 6002 arrived, so it **sends it again**, still as number 1.", 2, ["send"], moves=[go("send", tag="6002, no. 1", ms=1500)], badges={"shop": "no reply"})
 show("The broker already has number 1 from this producer. It writes **nothing** and replies.", 2, ["reply"], moves=[go("reply", tag="got it", ms=1500)])

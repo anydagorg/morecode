@@ -31,4 +31,4 @@ show("Each order needs the customer's country. The job holds **its own copy** of
 show("Order 6101 is Mia's. The job reads France from its copy, with no call to the database.", "France", "France", None, on=["in", "w1"], moves=[go("in", tag="6101", ms=1100), go("w1", tag="France", ms=1500)])
 show("Mia moves to Spain. CDC sends the change from the database, and the job **updates its copy**.", "Spain", "France", None, on=["cdc"], moves=[go("cdc", tag="Mia: Spain", ms=1400)])
 show("Mia's next order, 6102, gets **Spain**.", "Spain", "France", "Spain", on=["in", "w2"], moves=[go("in", tag="6102", ms=1100), go("w2", tag="Spain", ms=1500)])
-show("6101 stays at France: a later change does not rewrite a result that is already out.", "Spain", "France", "Spain", badges={"out1": ("unchanged", "done")})
+show("6101 stays at France: this job does not go back to a result it has sent.", "Spain", "France", "Spain", badges={"out1": ("unchanged", "done")})

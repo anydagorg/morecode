@@ -6,12 +6,12 @@ still(
     "Ask what a lost event and a repeated one would cost. Then choose.",
     column(
         records(
-            ["job", "if twice", "choose"],
+            ["job", "if twice", "needs"],
             [
-                ["live views", "too high", "either"],
-                ["packing list", "2 parcels", "key"],
-                ["day's total", "too high", "together"],
-                ["order email", "2 emails", "record"],
+                ["live views", "too high", "nothing"],
+                ["packing list", "2 parcels", "order key"],
+                ["day's total", "too high", "offset"],
+                ["order email", "2 emails", "a record"],
             ],
         )
     ),

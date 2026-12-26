@@ -2,7 +2,7 @@
 
 from visuals import at, go, scene, step
 
-HOUR, DAY = 40, 960  # views of the pen's page: assumed, and even all day
+HOUR, DAY = 40, 960  # the pen put in a basket: assumed, and even all day
 assert HOUR * 24 == DAY
 BEFORE = 8 * DAY  # Sunday 1 to Sunday 8 November
 MONDAY = 23 * HOUR  # up to Monday 23:00
@@ -33,7 +33,7 @@ def show(say, batch=None, speed=None, total=None, on=(), **drawn):
 
 
 B, S = f"to Sun: {BEFORE:,}", f"Mon: {MONDAY:,}"
-show("How often was the pen's page viewed since 1 November? Each click goes **both ways**.", on=["keep", "fast"], moves=[go("keep", tag="click", ms=1300), go("fast", tag="click", ms=1300)])
+show("How often was the pen put in a basket since 1 November? Each click goes **both ways**.", on=["keep", "fast"], moves=[go("keep", tag="click", ms=1300), go("fast", tag="click", ms=1300)])
 show("The **batch layer** recomputes from all stored clicks each night: 7,680 up to Sunday.", B, on=["run", "b"], moves=[go("run", tag="all clicks", ms=1500)])
 show("The **speed layer** counts what the batch hasn't reached: 920 on Monday up to 23:00.", B, S, on=["fast", "f"], moves=[go("fast", tag="+1", ms=1200)])
 show("A **query** adds the two: 7,680 + 920 = **8,600**.", B, S, f"{BEFORE + MONDAY:,}", on=["qb", "qs"], moves=[go("qb", tag="7,680", ms=1500), go("qs", tag="920", ms=1500)])

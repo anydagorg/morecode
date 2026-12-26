@@ -1,12 +1,12 @@
-"""A new rule, to leave out the staff's own views, went into the batch code only."""
+"""A new rule, to leave out the staff's own clicks, went into the batch code only."""
 
 from visuals import column, records, still
 
-STREAM, BATCH = 960, 910  # Monday's views of the pen, with and without the staff's 50
+STREAM, BATCH = 960, 910  # how often the pen went into a basket on Monday, with and without the staff's 50
 assert STREAM - BATCH == 50
 
 still(
-    "Staff views were cut from one code only. At 03:00 Monday's number **falls by 50**.",
+    "Staff were left out in one code only. At 03:00 Monday's number **falls by 50**.",
     column(
         records(
             ["layer", "Monday", "staff"],

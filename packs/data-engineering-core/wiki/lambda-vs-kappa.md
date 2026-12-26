@@ -29,8 +29,8 @@ Every event goes both ways. The **batch layer** keeps all of them and works out 
 
 > **More detail.**
 >
-> - At an assumed 40 views of the pen's page an hour, a day is 960 views, and 1 to 8 November are 7,680.
-> - A [batch job](wiki:batch-processing#what-these-lessons-cover) can read all its input again, so a bug in it is fixed by running it again.
+> - At an assumed 40 an hour, the pen goes into 960 baskets a day, and into 7,680 from 1 to 8 November.
+> - A [batch job](wiki:batch-processing#what-these-lessons-cover) can read all its input again, so after a bug is fixed, running it again repairs the result.
 > - The speed layer may use quicker, rougher methods, as the batch result replaces it.
 
 ## The batch result takes over
@@ -46,15 +46,16 @@ When a batch run is done, its result covers more of the past. The query moves it
 > **More detail.**
 >
 > - A run that takes longer than planned makes the speed layer hold more. It must not drop entries by a fixed age.
+> - The tables that the batch job writes and queries read are often called the **serving layer**.
 > - The two views can be kept in one store, or in two that the query reads.
 
 ## The price: the logic twice
 
-![A rule that leaves out the staff's views went into the batch code only, so Monday's 960 falls to 910 at night](visuals/lambda-twice.json)
+![A rule that leaves out the staff's clicks went into the batch code only, so Monday's 960 falls to 910 at night](visuals/lambda-twice.json)
 
 The rule for what counts is written twice, in two tools. A change has to reach both, or the numbers disagree. Here the rule "leave out staff" reached only the batch code, so the dashboard drops when the batch result arrives.
 
-- **Two codes** to write, test and keep alike.
+- **Two sets of code** to write, test and keep alike.
 - **Two systems** to run and watch.
 - **A merge** in the query that can be wrong.
 
@@ -77,6 +78,7 @@ There is one job and no batch layer. To change its logic, start a second job wit
 >
 > - By default Kafka keeps events for [7 days](wiki:logs-and-kafka#how-long-to-keep-the-clicks). To redo a year, keep them longer, for instance with tiered storage, or keep a copy in files that the job can read.
 > - 7 days are 60.48 million clicks. At 2,100 read and 100 new a second, catching up takes 30,240 seconds.
+> - A long history is slow to replay: at these speeds a year of clicks takes about 18 days. Give the new job more machines, or keep a batch path for it.
 > - Compaction keeps the last value of each key, so it does not keep the history that a replay of clicks needs.
 
 ## Batch, micro-batch or one at a time
@@ -101,8 +103,8 @@ A stream job can handle events one at a time, or gather what came in a short whi
 "Real time" says little. Ask who reads the number and what they do with it, and how old it may be. Then pick the simplest way that meets it, which is often a batch job.
 
 - **A day**: a batch job.
-- **Minutes**: micro-batches.
-- **Seconds or less**: a stream job.
+- **Seconds or minutes**: a stream job, often in micro-batches.
+- **Under a second**: often one event at a time.
 
 > **More detail.**
 >

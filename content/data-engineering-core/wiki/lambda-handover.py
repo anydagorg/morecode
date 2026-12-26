@@ -33,7 +33,7 @@ def show(say, time, to_monday, monday, tuesday, on=(), drop=False, **drawn):
 
 
 assert show("Monday, 23:00. The batch view ends at Sunday, and the speed layer has Monday so far.", "Mon 23:00", False, views(23), 0) == 8_600
-assert show("Tuesday, 02:00. The nightly run **starts**. It takes an hour, so Monday stays where it is.", "Tue 02:00", False, DAY, views(2), badges={"job": "running"}) == 8_720
+assert show("Tuesday, 02:00. The nightly run **starts**. Until it is done, in an hour, Monday stays in the speed layer.", "Tue 02:00", False, DAY, views(2), badges={"job": "running"}) == 8_720
 before = BEFORE + DAY + views(3)
 after = show("03:00. The batch view now ends at **Monday**. The query takes only Tuesday from the speed layer.", "Tue 03:00", True, DAY, views(3), ["publish"], moves=[go("publish", tag="8,640", ms=1500)], badges={"job": ("done", "done")})
 assert before == after == 8_760

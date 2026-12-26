@@ -33,7 +33,7 @@ lines = ["6001", "6002"]
 show("The same crash: 6002 is on the list, and the saved offset still says 21.", 21, lines, badges={"reader": ("crashed", "bad")}, bad=["reader"])
 show("This list has **one line for each order number**. A new start reads 6002 again.", 21, lines, ["read1"], moves=[go("read1", tag="6002", ms=1100)])
 assert lines.count("6002") == 1
-show("It asks for a line only if 6002 has none. It has one, so **nothing changes**.", 22, lines, ["write", "save"], moves=[go("write", tag="6002?", ms=1600), go("save", tag="22", ms=1600)], badges={"list": ("6002 is there", "done")})
+show("It writes a line only if 6002 has none. It has one, so **nothing changes**.", 22, lines, ["write", "save"], moves=[go("write", tag="6002?", ms=1600), go("save", tag="22", ms=1600)], badges={"list": ("6002 is there", "done")})
 lines = lines + ["6003"]
 assert lines == ORDERS
 show("Then 6003. Three orders, three lines: 6002 was read twice and **listed once**.", 23, lines, ["read2", "write", "save"], moves=[go("read2", tag="6003", ms=1100), go("write", tag="6003", ms=1600)])

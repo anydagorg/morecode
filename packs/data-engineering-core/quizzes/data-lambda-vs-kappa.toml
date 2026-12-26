@@ -2,7 +2,7 @@ title = "Lambda vs Kappa"
 topic = "Streaming"
 
 [[questions]]
-question = "A Lambda dashboard shows orders since 1 March. The batch view has 9,000 up to the end of 9 March, and the speed view has 700 from 10 March and 800 from 9 March that it has not dropped yet. What should the query answer?"
+question = "A Lambda dashboard shows returns since 1 March. The batch view has 9,000 up to the end of 9 March, and the speed view has 700 from 10 March and 800 from 9 March that it has not dropped yet. What should the query answer?"
 choices = [
   { text = "10,500" },
   { text = "9,800" },
@@ -15,7 +15,7 @@ part = "lambda-vs-kappa#the-batch-result-takes-over"
 [[questions]]
 question = "A nightly batch run that should end at 03:00 is still going at 06:00. The dashboard adds the batch view and the speed view. What should happen to the speed layer's counts for yesterday?"
 choices = [
-  { text = "Keep them until the new batch view is in use", right = true },
+  { text = "Keep them until the new view is in use", right = true },
   { text = "Drop them at 03:00, as planned" },
   { text = "Add them into the old batch view" },
   { text = "Drop them when they are 24 hours old" },
@@ -24,12 +24,12 @@ why = "Until the run finishes, nothing else holds yesterday. Dropping by the clo
 part = "lambda-vs-kappa#the-batch-result-takes-over"
 
 [[questions]]
-question = "In a Lambda pipeline, the team changes which clicks count as views, in the stream job only. What will the dashboard show?"
+question = "In a Lambda pipeline, the team changes which clicks count, in the stream job only. What will the dashboard show?"
 choices = [
   { text = "The new rule at once, and for all past days after the next run" },
   { text = "The new rule everywhere, as the query merges the two" },
   { text = "No change until the batch job is changed too" },
-  { text = "Today's number by the new rule, which changes back after the nightly run", right = true },
+  { text = "The new rule for today, undone by tonight's batch run", right = true },
 ]
 why = "The speed layer counts by the new rule, so today changes. The nightly run computes by the old rule and replaces the speed result, so the number moves back."
 part = "lambda-vs-kappa#the-price-the-logic-twice"

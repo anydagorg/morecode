@@ -1,5 +1,5 @@
 {
-  "caption": "Staff views were cut from one code only. At 03:00 Monday's number **falls by 50**.",
+  "caption": "Staff were left out in one code only. At 03:00 Monday's number **falls by 50**.",
   "columns": [
     {"pictures": [{"kind": "records", "cols": ["layer", "Monday", "staff"], "rows": [["speed", "960", "counted"], ["batch", "910", "left out"]], "marks": {"0": "now"}}]}
   ]

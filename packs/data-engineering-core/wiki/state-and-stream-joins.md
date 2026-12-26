@@ -31,7 +31,7 @@ A filter looks at one event and forgets it. To count, or to match one event with
 >
 > - Flink keeps state on the Java heap by default (`HashMapStateBackend`). With RocksDB it lives on the local disk (`EmbeddedRocksDBStateBackend`).
 > - Flink's snapshots of state can be incremental with RocksDB, which saves only what changed.
-> - A count "today" has to stop at midnight. A window of one day does that, or a [time to live](wiki:state-and-stream-joins#state-needs-an-end).
+> - A count "today" has to stop at midnight. A window of one day does that. A [time to live](wiki:state-and-stream-joins#state-needs-an-end) doesn't, as it runs from the last write.
 
 ## A checkpoint lets it carry on
 
@@ -54,18 +54,19 @@ State in memory is gone when the job dies. So it saves a **checkpoint** now and 
 
 ![A view waits for a basket event of the same customer and product: Ben's comes in 5 minutes and matches, Cleo's comes after 16](visuals/state-window.json)
 
-A match needs both events, and they come at different times. The job keeps each one and waits for the other. A **time limit** says how long, here 10 minutes, and after it the event can go.
+A match needs both events, and they come at different times. So the job keeps events of both streams for a while. A **time condition** says which pairs count, here an add within 10 minutes after the view, and so when each can be dropped.
 
 - **Same key**: customer and product.
-- **A limit on both sides**, or the state grows for ever.
+- **A limit in time**, or the state grows for ever.
 - **No match** is known only when the time is up.
 
 > **More detail.**
 >
 > - This is an **interval join** in Flink SQL. Spark's stream-stream join also needs a time limit and watermarks to clean its state.
-> - The job's time comes from the [watermark](wiki:event-time-and-windows#when-is-a-window-finished), so a late event can't match once the watermark has passed.
-> - At 100 clicks a second, 10 minutes of views is up to 60,000 events to hold.
-> - Both topics need the customer as their key, with the same number of partitions, or the job has to send one of them across the network first.
+> - The job's time comes from the [watermark](wiki:event-time-and-windows#when-is-a-window-finished), so an event that comes too late can find its partner already dropped.
+> - The "not added" line needs a left outer join. An inner join writes nothing for Cleo.
+> - At 100 clicks a second, 10 minutes of views is up to 60,000 events. A watermark 3 minutes behind holds them for 13, so up to 78,000.
+> - Flink and Spark move both streams over the network by the join key. Kafka Streams joins on the record key, so there both topics need that key and the same number of partitions.
 
 ## A stream meets a table
 
@@ -81,7 +82,7 @@ An order says who bought, and not where they live. Asking the database for each 
 >
 > - At an assumed 200 bytes a customer, the copy is 400 MB.
 > - The [first copy and the log](wiki:change-data-capture#first-a-copy-then-the-log) must meet without a gap.
-> - An order and the change can arrive in either order. A join by event time, below, makes it repeatable.
+> - An order and a change of its customer can arrive either way round. A join by event time, below, makes it repeatable.
 
 ## Which price did the order get?
 
@@ -103,7 +104,7 @@ A value that changes has a history. Join with the value of **now** and the answe
 
 ![With a time to live of 24 hours, Ana's and Mia's counts have expired by Tuesday noon, and Ben's is kept](visuals/state-ttl.json)
 
-A job that never forgets grows until it fails. A **time to live** (TTL) lets an entry expire when nothing has written it for that long. It suits a count that starts again, and it can cost a match in a join.
+A job that never forgets, and keeps getting new keys, grows until it fails. A **time to live** (TTL) lets an entry expire when nothing has written it for that long. It suits a count that starts again, and it can cost a match in a join.
 
 - **Counted from the last write**, not from the first.
 - **Gone for the job**: an expired count starts again at 1.
@@ -112,5 +113,5 @@ A job that never forgets grows until it fails. A **time to live** (TTL) lets an 
 > **More detail.**
 >
 > - In Flink the TTL counts in processing time. By default an expired value is not returned, and it is removed when the cleanup comes to it.
-> - In Flink SQL, `table.exec.state.ttl` sets it. It is 0 by default, which means that state is never cleared.
+> - In Flink SQL, `table.exec.state.ttl` sets it. It is 0 by default: no state is cleared just for being idle.
 > - A TTL shorter than the job needs gives wrong results with no error.
