@@ -31,7 +31,7 @@ A **data warehouse** is a database for analytics, which keeps tables. A **data l
 
 > **More detail.**
 >
-> - A loader can often be told to set bad rows aside and go on. Check what yours does by default.
+> - A load can also [set bad rows aside](wiki:data-quality-checks#set-bad-rows-aside) and go on. Check what yours does by default.
 > - A type check doesn't catch everything. A quantity of 2,000 pads typed by mistake is a fine whole number.
 > - Schema on read is handy when nobody knows yet what the data will be used for.
 
