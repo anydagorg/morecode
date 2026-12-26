@@ -1,0 +1,6 @@
+{
+  "caption": "Assumed: a year is kept, and 60,000 of the 120,000 baskets a day are opened by a customer who is signed in.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "Offline: one per customer and day", "value": 730000000, "text": "730 million", "icon": "table"}, {"name": "Examples to learn from: baskets", "value": 21900000, "text": "21.9 million", "icon": "file"}, {"name": "Online: one per customer", "value": 2000000, "text": "2 million", "icon": "cache", "mark": "now"}]}]}
+  ]
+}

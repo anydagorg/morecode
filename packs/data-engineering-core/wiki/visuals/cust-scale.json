@@ -1,0 +1,6 @@
+{
+  "caption": "Assumed numbers. 4.0 million records are 2.9 million customers, as 1.1 million belong to one we have already.",
+  "columns": [
+    {"pictures": [{"kind": "bars", "bars": [{"name": "Web shop accounts", "value": 2000000, "text": "2,000,000", "icon": "browser"}, {"name": "Newsletter addresses", "value": 900000, "text": "900,000", "icon": "file"}, {"name": "Club cards of the shops", "value": 800000, "text": "800,000", "icon": "key"}, {"name": "Help desk contacts", "value": 300000, "text": "300,000", "icon": "phone"}, {"name": "Different customers", "value": 2900000, "text": "2,900,000", "icon": "person", "mark": "now"}]}]}
+  ]
+}
