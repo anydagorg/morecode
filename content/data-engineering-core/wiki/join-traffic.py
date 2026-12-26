@@ -25,7 +25,7 @@ assert round(big_copy / 1e12) == 16 and round(big_both / 1e12, 1) == 2.8
 assert small_both // small_copy == 141_912
 
 still(
-    "Bytes that cross the network, with 10 machines. A year of clicks is 1.6 TB, `products` 1 MB, and last year's clicks 1.6 TB more.",
+    "Sent across the network by 10 machines. The clicks of this year and of last are 1.6 TB each.",
     column(
         bars(
             ("products: copy it", small_copy / 1e9, "10 MB", "table", "done"),

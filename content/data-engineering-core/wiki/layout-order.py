@@ -46,7 +46,7 @@ def side(layout, title, note):
 
 
 still(
-    "The same 16 clicks in 4 files, a row for each file. A query reads a file only if the value it wants lies between the file's lowest and highest.",
+    "16 clicks in 4 files, each with its lowest and highest values. A file that can't match is skipped.",
     side(ARRIVED, "As they arrived", "Cleo: 4 files of 4. Pen: 4 of 4."),
     side(BY_CUSTOMER, "Sorted by customer", "Cleo: 1 file of 4. Pen: 4 of 4."),
     side(Z_ORDER, "Z-order by both", "Cleo: 2 files of 4. Pen: 2 of 4."),

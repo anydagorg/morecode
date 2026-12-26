@@ -33,8 +33,8 @@ s.part("prof", "block", at(96, 240, size=(170, 66)), at(256, 40, size=(150, 66))
 Y, SLIM = [40, 104, 168, 232], [150, 232, 314, 396]
 for i, name in enumerate(["salt 0", "salt 1", "salt 2", "salts 3 to 9"]):
     s.part(f"t{i}", "block", at(510, Y[i], size=(270, 56)), at(170, SLIM[i], size=(240, 68)), name=name)
-    s.wire(f"a{i}", "key", f"t{i}", points=[(189, 28 + i * 8), (262 - i * 12, 28 + i * 8), (262 - i * 12, Y[i] - 10), (367, Y[i] - 10)], narrow={"points": [(12 + i * 10, 77), (12 + i * 10, SLIM[i] - 14), (46, SLIM[i] - 14)]})
-    s.wire(f"b{i}", "prof", f"t{i}", points=[(189, 250 - i * 8), (306 + i * 12, 250 - i * 8), (306 + i * 12, Y[i] + 10), (367, Y[i] + 10)], narrow={"points": [(328 - i * 10, 77), (328 - i * 10, SLIM[i] + 14), (294, SLIM[i] + 14)]})
+    s.wire(f"a{i}", "key", f"t{i}", points=[(189, 28 + i * 8), (262 - i * 12, 28 + i * 8), (262 - i * 12, Y[i] - 10), (367, Y[i] - 10)], narrow={"points": [(34 - i * 8, 77), (34 - i * 8, SLIM[i] - 14), (46, SLIM[i] - 14)]})
+    s.wire(f"b{i}", "prof", f"t{i}", points=[(189, 250 - i * 8), (306 + i * 12, 250 - i * 8), (306 + i * 12, Y[i] + 10), (367, Y[i] + 10)], narrow={"points": [(306 + i * 8, 77), (306 + i * 8, SLIM[i] + 14), (294, SLIM[i] + 14)]})
 A, B = [f"a{i}" for i in range(4)], [f"b{i}" for i in range(4)]
 
 

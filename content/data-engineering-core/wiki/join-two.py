@@ -32,7 +32,7 @@ move = b.draw(
 )
 
 still(
-    "A join needs the two matching rows on one machine. Bring the small table to the clicks, or move the rows of both tables by their key.",
+    "Matching rows have to be on one machine: copy the small table there, or move both by key.",
     column(copy, title="Copy the small table", note="Clicks with products: each machine gets all 5,000 products. No click moves."),
     column(move, title="Move both by key", note="Clicks with customers: rows of both tables cross the network to the task for their customer."),
 )

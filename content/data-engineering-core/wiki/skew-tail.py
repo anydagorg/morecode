@@ -21,7 +21,7 @@ NAMES = ["task 1", "task 2", "task 3", "task 4", "196 more"]
 Y = [30, 86, 142, 198]
 for i, name in enumerate(["task 1", "task 2", "196 more"]):
     s.part(f"t{i}", "block", at(174, 34 + i * 72, size=(300, 58)), at(170, 34 + i * 70, size=(280, 58)), name=name)
-s.part("big", "block", at(508, 106, size=(300, 130), badge=(104, -66)), at(170, 274, size=(280, 108), badge=(80, -54)), name="the reseller's task")
+s.part("big", "block", at(508, 106, size=(300, 80), badge=(90, -52)), at(170, 270, size=(280, 80), badge=(80, -50)), name="the reseller's task")
 
 
 def show(say, usual, big, **drawn):
@@ -29,7 +29,7 @@ def show(say, usual, big, **drawn):
     step(say, s.draw(values=values, **drawn))
 
 
-show("The clicks join each customer's profile, on 200 tasks. Spark's own cure for this is **switched off** here.", "6 GB, running", "353 GB, running")
+show("The clicks join each customer's profile, on 200 tasks. Spark's own cure is **off** here.", "6 GB, running", "353 GB, running")
 show("After 2 minutes, **199 tasks are done**. 159 cores have nothing left to do.", "6 GB, done", "353 GB, running", filled={"t0": 1, "t1": 1, "t2": 1})
 show("One task has all 694 million clicks of **one customer**, a reseller: 353 GB, not 6.", "6 GB, done", "353 GB, running", filled={"t0": 1, "t1": 1, "t2": 1}, badges={"big": ("still running", "bad")})
 show("It runs for **59 minutes**, and the next stage waits for it.", "1 minute each", "59 minutes", filled={"t0": 1, "t1": 1, "t2": 1}, badges={"big": ("still running", "bad")})
