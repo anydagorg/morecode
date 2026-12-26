@@ -36,3 +36,6 @@ These lessons go on with **Quillby**, the [made-up shop of Foundations](wiki:dat
 
 - [Full vs incremental extraction](wiki:incremental-extraction): copy the whole table or only what changed, and the rows that the second way misses.
 - [Change data capture](wiki:change-data-capture): read every change from the database's own log, deletes too.
+- [Loading: append, replace, merge](wiki:loading-data): write rows into the warehouse so that a second load doesn't count them twice.
+- [Transforming and deduplicating](wiki:transforming-data): clean the rows, keep one for each order, and build the figures that people read.
+- [Idempotency and backfills](wiki:idempotency-and-backfills): make a job safe to run again, then run past days again.
