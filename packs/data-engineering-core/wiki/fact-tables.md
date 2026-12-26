@@ -22,7 +22,7 @@ A fact table keeps what a process measured. There are three kinds, and they diff
 
 ![Gold ink over five days has two rows in the sales table and five in the stock table](visuals/fact-dense.json)
 
-No sale means no row in `sales`. A snapshot has a row for each product in stock even when nothing moved, so a missing row there is a mistake and not a quiet day.
+No sale means no row in `sales`. A snapshot has a row every evening for each product it tracks, even with none left, so a missing row there is a mistake and not a quiet day.
 
 - **"How many were sold?"** Add up the events.
 - **"How many did we have on Wednesday?"** Read one row of the snapshot.
@@ -32,8 +32,8 @@ No sale means no row in `sales`. A snapshot has a row for each product in stock 
 >
 > - 5,000 products × 2 warehouses = 10,000 rows an evening, or 10 million in 1,000 days.
 > - You could work the stock out from every delivery and sale since the first day. It is slow, and one missing event makes every later number wrong.
-> - Old snapshots are often thinned out: every evening for the last months, then one a week.
-> - A bank balance and the number of subscribers each month are other snapshots.
+> - To save space, some teams keep only the last evening of each month for old years.
+> - A snapshot can also add up a period, such as each product's sales in a month.
 
 ## A row that is filled in
 
@@ -50,7 +50,7 @@ An accumulating snapshot suits work with a beginning, an end and known stages. A
 > - Average the days between two dates to see which stage is slow. Count the orders with "packed" and without "sent" to see what is waiting now.
 > - Each date is a key to the [date dimension](wiki:dimension-tables#one-table-in-several-roles), and "not yet" is a row of its own there.
 > - The row shows where an order is now, and not how it got there. An order packed twice still has one packing date. If that matters, keep the events too.
-> - Something with no end, like a bank account, is better kept as a periodic snapshot.
+> - Some things have no last stage, such as what Quillby owes a supplier. Keep those in a periodic snapshot.
 
 ## What may be added up
 
@@ -64,7 +64,7 @@ Before you write `SUM`, ask in which direction. Stock adds up across warehouses 
 
 > **More detail.**
 >
-> - Be careful with `AVG` too. Over the six rows of the picture, one for each evening and warehouse, it gives 39: the average of one warehouse. For all the stock, first add up each evening, then average the evenings: 78.
+> - Be careful with `AVG` too. Kept as six rows, one for each evening and warehouse, the stock in the picture averages 39: that is one warehouse on one evening. For all the stock, first add up each evening, then average the evenings: 78.
 > - Revenue is additive in one currency only. Convert it when you load it, or keep the currency beside it and never add across.
 > - Counts of different people don't add up either. A customer who buys on Monday and on Tuesday is one customer, not two.
 
@@ -81,18 +81,18 @@ A percentage in a fact table can't be added up or averaged fairly. Store the two
 > **More detail.**
 >
 > - The nib brought in €10 and cost €4, a margin of 60%. The gold pen brought in €90 and cost €81, a margin of 10%.
-> - The rule in short: the ratio of the sums, not the average of the ratios.
-> - A difference is safe to store. Profit, which is revenue minus cost, adds up in every direction.
+> - In short: add first, divide last.
+> - A difference of two additive numbers is safe to store. Profit, which is revenue minus cost, adds up in every direction.
 
 ## A fact with no number
 
-![A table of visits to a class, and a table of what was on offer, neither with a number to add up](visuals/fact-none.json)
+![A table of visits to a class, and a table of what was for sale, neither with a number to add up](visuals/fact-none.json)
 
 Sometimes the row itself is the fact. A **factless fact table** has only keys, and you count its rows.
 
 - **Something happened**: a customer came to one of Quillby's free drawing classes.
-- **Something was possible**: a product was on offer that day.
-- **What did not sell**: take all that was on offer, and leave out what is in `sales`.
+- **Something was possible**: a product could be bought that day.
+- **What did not sell**: take all that was for sale that day, and leave out what is in `sales` for it.
 
 > **More detail.**
 >

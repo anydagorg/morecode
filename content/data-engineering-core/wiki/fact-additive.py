@@ -6,7 +6,7 @@ NIGHTS = ["Mon", "Tue", "Wed"]
 BERLIN, LYON = [50, 50, 48], [30, 30, 26]
 both = [a + b for a, b in zip(BERLIN, LYON)]
 assert both == [80, 80, 74] and sum(both) == 234 and sum(both) / len(NIGHTS) == 78
-assert sum(BERLIN + LYON) / 6 == 39  # what a plain AVG over the six rows gives
+assert sum(BERLIN + LYON) / 6 == 39  # what a plain AVG over six rows, one for each evening and warehouse, gives
 
 COLS = ["evening", "Berlin", "Lyon", "both"]
 
@@ -26,6 +26,6 @@ step(
     shown(both, ["Mon to Wed", "…", "…", 234], focus="both", bad=3, notes={3: "same pens again"}),
 )
 step(
-    "Over time, take the **average** of the evenings, 78, or the last one, 74.",
+    "Over time, take the **average** of the evenings, 234 / 3 = 78, or the last one, 74.",
     shown(both, ["Mon to Wed", "…", "…", 78], focus="both", done=3, notes={3: "234 / 3"}),
 )

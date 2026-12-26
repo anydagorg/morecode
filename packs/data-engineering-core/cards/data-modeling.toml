@@ -58,7 +58,7 @@ answer = "Store its parts, revenue and cost. For any group of rows, add up both 
 id = "data-fact-none"
 part = "fact-tables"
 question = "What is a factless fact table? Name two uses."
-answer = "A fact table with keys and no number: the row itself is the fact, and you count rows. It can record events, such as who came to a class. It can also record what was possible, such as which products were on offer. Leaving out those in the sales table gives what did not sell."
+answer = "A fact table with keys and no number: the row itself is the fact, and you count rows. It can record events, such as who came to a class. It can also record what was possible, such as which products were for sale on a day. Leaving out those with a sale that day gives what did not sell."
 
 [[cards]]
 id = "data-dim-keys"

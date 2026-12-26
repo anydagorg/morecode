@@ -2,14 +2,14 @@ title = "Fact tables"
 topic = "Data modeling"
 
 [[questions]]
-question = "A bank wants the balance of every account at the end of each month, for accounts that stay open for decades. Which fact table fits?"
+question = "A library wants to know, at the end of each month, how many books each member still has at home. Members stay for years. Which fact table fits?"
 choices = [
-  { text = "An accumulating snapshot, with a row for each account" },
-  { text = "A periodic snapshot, with a row for each account and month", right = true },
-  { text = "A factless fact table, with a row for each open account" },
+  { text = "An accumulating snapshot, with a row for each member" },
+  { text = "A periodic snapshot, with a row for each member and month", right = true },
+  { text = "A factless fact table, with a row for each member" },
   { text = "A transaction table, with a row for each month" },
 ]
-why = "The bank wants a level at regular points in time, which is what a periodic snapshot keeps. An accumulating snapshot is for work with known stages and an end, such as a loan application."
+why = "The library wants a level at regular points in time, which is what a periodic snapshot keeps. An accumulating snapshot is for work with known stages and an end, such as the loan of one book."
 part = "fact-tables"
 
 [[questions]]

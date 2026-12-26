@@ -14,13 +14,13 @@ Data modeling decides which tables a warehouse has, and what one row of each sta
 
 > **More detail.**
 >
-> - This way of designing tables is called **dimensional modeling**. Ralph Kimball's books made it widely known.
+> - This way of designing tables is called **dimensional modeling**.
 > - An interview often gives you a business and asks for its tables: "model the sales of a shop", "model the rides of a taxi app".
 > - [Data modeling](wiki:data-modeling) in System design is about the database behind an app. This section is about tables made for questions.
 
 ## The shop in these lessons
 
-![Order 1042 is three sales for €50, one of 100 million sales in Quillby's tables](visuals/modeling-quillby.json)
+![Order 1042 is three sales for €50, three of the 100 million in Quillby's tables](visuals/modeling-quillby.json)
 
 The lessons go on with [Quillby](wiki:data-foundations#the-shop-in-these-lessons), the made-up shop for pens, ink and paper. One order runs through them all: number 1042, with two pens, one ink and four pads.
 

@@ -15,7 +15,7 @@ A dimension table describes one kind of thing, such as products. It has two sort
 > **More detail.**
 >
 > - Write words and not codes: "Pens" and not "CAT-04". The label then reads the same in every report.
-> - A number can be an attribute. The width of a nib, 0.7 mm, describes the pen, and nobody adds it up. If you filter by it, it belongs in the dimension. If you add it up, it is a fact.
+> - A number can be an attribute. The width of a nib, 0.7 mm, describes the pen, and nobody adds it up. It belongs in the dimension, even if you filter by it. A number measured at each sale, such as revenue, is a fact.
 > - The category is repeated in 250 products. That is fine in a [star](wiki:grain-and-star-schema#star-snowflake-or-one-wide-table).
 
 ## A key of the warehouse's own
@@ -48,7 +48,7 @@ A date dimension has one row for each day, written years ahead. It holds what a 
 >
 > - Quillby's fiscal year begins on 1 February. That is an assumption, but many shops do keep January with the Christmas season.
 > - Holidays differ from country to country. Quillby sells in 10, so it needs a column for each, or a table of holidays by country.
-> - The time of day goes in a column of the fact table, or in a small dimension of its own. A row for each minute of ten years would be over 5 million rows.
+> - The time of day goes in a column of the fact table, or in a small dimension of its own. With a row for each minute, the date table would be 1,440 times as long.
 
 ## One table in several roles
 
@@ -89,7 +89,7 @@ A sale has a few flags that fit no other dimension: the channel, the way to pay,
 >
 > - Three columns of 8 bytes for 100 million sales are 2.4 GB before compression, and one is 0.8 GB. In a column store such flags compress very well, so the tidy table matters more than the bytes.
 > - You can write all 12 rows ahead. When there could be very many mixes, add a row only when a mix first turns up.
-> - Five columns of 100 values each could make 10 billion mixes. Those want dimensions of their own.
+> - A coupon code with 100,000 values as a fourth column could make 1.2 million mixes. It wants a dimension of its own.
 
 ## A number with no table
 

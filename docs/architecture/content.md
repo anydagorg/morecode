@@ -306,7 +306,7 @@ section teaches. `dimensional-modeling.md` introduces what is new:
 
 | What | How much |
 |---|---|
-| Order 1042 | Ana, in Germany, on Monday 2 November 2026: 2 pens for €30, 1 ink for €8, 4 pads for €12 |
+| Order 1042 | Ana, in Germany, on Monday 2 November 2026: 2 pens for €30 (cost €18), 1 ink for €8, 4 pads for €12, and €6 for delivery |
 | Its way | placed on the 2nd, packed on the 3rd, sent from Berlin on the 4th, delivered on the 6th |
 | A sale | €10 on average, so €1 million a day |
 | `sales`, the fact table | 10 columns, 8 GB raw: keys to date, product, customer, promotion and flags, then order number, quantity, revenue, cost, discount |

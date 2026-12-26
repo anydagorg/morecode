@@ -34,7 +34,7 @@ def ask(say, filters, lit=None, answer="?", **drawn):
     )
 
 
-ask("**How much ink did Germany buy in November?** We begin with all the sales.", 0)
+ask("**How much ink did Germany buy in November 2026?** We begin with all the sales.", 0)
 ask("`date` finds the **30 days** of November. Only their sales stay: 3 million.", 1, "w0", moves=[go("w0", tag="30 days")])
 ask("`product` finds the **250 products** in Ink. One sale in 20 stays.", 2, "w1", moves=[go("w1", tag="250 keys")])
 ask("`customer` finds the **200,000 people** in Germany. One sale in 10 stays.", 3, "w2", moves=[go("w2", tag="200,000 keys")])

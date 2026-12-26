@@ -17,7 +17,8 @@ s.wire("in2", "lune", "ink", points=[(94, 176), (187, 176)], narrow={"points": [
 s.wire("j1", "sale", "pen", points=[(500, 106), (440, 106), (440, 58), (393, 58)], narrow={"points": [(140, 296), (140, 254), (84, 254), (84, 214)]})
 s.wire("j2", "sale", "ink", points=[(500, 126), (440, 126), (440, 176), (393, 176)], narrow={"points": [(200, 296), (200, 254), (256, 254), (256, 214)]})
 code = f"code {CODE}"
-key = {"pen": f"key {KEYS['Quillby', CODE]}", "ink": f"key {KEYS['Lune', CODE]}"}
+given = f"key {KEYS['Lune', CODE]}"
+key = {"pen": f"{CODE}, key {KEYS['Quillby', CODE]}", "ink": f"{CODE}, {given}"}
 codes = {"pen": code, "ink": code}
 
 step(
@@ -34,9 +35,9 @@ step(
 )
 step(
     f"Loading the sale, the pipeline looks up **Lune and {CODE}**, and writes key {KEYS['Lune', CODE]}.",
-    s.draw(now="j2", back="j2", hidden=["j1", "in1", "in2"], values=key | {"sale": key["ink"]}, moves=[go("-j2", tag=str(KEYS["Lune", CODE]))]),
+    s.draw(now="j2", back="j2", hidden=["j1", "in1", "in2"], values=key | {"sale": given}, moves=[go("-j2", tag=str(KEYS["Lune", CODE]))]),
 )
 step(
     "Now the sale joins **one product**, the ink. Neither shop had to change its codes.",
-    s.draw(done="j2", hidden=["j1", "in1", "in2"], values=key | {"sale": key["ink"]}, badges={"ink": ("sold", "done")}),
+    s.draw(done="j2", hidden=["j1", "in1", "in2"], values=key | {"sale": given}, badges={"ink": ("sold", "done")}),
 )

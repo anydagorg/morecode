@@ -1,4 +1,4 @@
-"""Two tables with keys and no number: who came to a class, and what was on offer."""
+"""Two tables with keys and no number: who came to a class, and what was for sale."""
 
 from visuals import column, records, still
 
@@ -15,9 +15,9 @@ still(
     ),
     column(
         records(
-            ["day", "on offer"], [["5 Nov", name] for name in OFFERS],
+            ["day", "for sale"], [["5 Nov", name] for name in OFFERS],
             bad=[OFFERS.index(name) for name in missing], notes={i: "sold" if name in SOLD else "no sale" for i, name in enumerate(OFFERS)},
         ),
-        title="What was on offer", note="That day has no sale of ink. Only this table shows it was on offer.",
+        title="What was for sale", note="That day has no sale of ink. Only this table shows it could be bought.",
     ),
 )

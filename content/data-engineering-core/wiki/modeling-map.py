@@ -31,7 +31,7 @@ def ask(say, lit, travels=(), **drawn):
 
 ask("Someone at Quillby asks: **how much ink did Germany buy in November?**", [])
 ask('"How much" is a number to add up. It is in the **fact table**, `sales`.', [0], [0])
-ask("The other words say **which** sales. Each is a column of a **dimension**.", [0, 1, 2, 3], [1, 2, 3])
+ask("The other words say **which** sales. Each is a value in a **dimension**.", [0, 1, 2, 3], [1, 2, 3])
 step(
     "One large table of numbers, and small tables of words: that is a **star schema**.",
     s.draw(now=["t0"], values=WORDS, badges={f"t{i}": rows for i, (*_, rows) in enumerate(ASKS)}),

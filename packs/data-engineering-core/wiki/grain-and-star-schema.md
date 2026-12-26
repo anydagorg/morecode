@@ -59,14 +59,14 @@ Keep the smallest thing the process records. You can always add small rows up, a
 Every row of a fact table has to mean the same thing. If one row is a product and the next a whole order, a plain `SUM` counts the same money twice.
 
 - **Totals** go in a table of their own, or are worked out when asked.
-- **A cost of the whole order**, like its delivery fee, doesn't belong on each of its lines.
+- **A charge for the whole order**, like its delivery fee, doesn't belong on each of its lines.
 - **Share it out** over the lines, or keep it in a table with one row for each order.
 
 > **More detail.**
 >
 > - Order 1042 pays €6 for delivery. Written on each of its three rows, it adds up to €18.
 > - Shared out by revenue, the pens at €30 of €50 get €3.60, the ink €0.96 and the pads €1.44. That makes €6 again, and delivery can be asked by product.
-> - How to share a cost is for the business to decide. Finance often has a rule already.
+> - How to share a charge is for the business to decide.
 > - The same thing happens in a query: join orders to their lines, and the order's own numbers repeat on every line.
 
 ## A question is filters and a sum
@@ -91,7 +91,7 @@ WHERE d.month = '2026-11' AND p.category = 'Ink' AND c.country = 'Germany';
 > **More detail.**
 >
 > - 30 days × 100,000 sales = 3 million. One category of 20 leaves 150,000, and one country of 10 leaves 15,000.
-> - The database chooses its own order of work. A common way is to read the small dimensions first, and use the keys they find to skip most of the fact table.
+> - The database chooses its own order of work. A common way is to read the small dimensions first, and use the keys they find to drop rows of the fact table early, or to skip parts of it.
 
 ## Star, snowflake or one wide table
 
@@ -105,7 +105,7 @@ Start with a star. A **snowflake** splits its dimensions into more tables, and *
 
 > **More detail.**
 >
-> - The sizes are before compression, with 8 bytes for each value. The star is 10 columns × 100 million sales = 8 GB, and 10 columns × 2 million customers = 0.16 GB. The wide table has 20 columns.
+> - The sizes are before compression, with 8 bytes for each value. The star is 10 columns × 100 million sales = 8 GB, and 10 columns × 2 million customers = 0.16 GB. The wide table is `sales` as Foundations had it: 20 columns, with only those words that questions use most.
 > - In a [column store](wiki:row-vs-column-storage#equal-values-shrink) the wide table shrinks a lot, as its words repeat, and a query reads only the columns it names. Size is then a weak reason against it. Changes and mixed grains are better ones.
 > - A common mix is a star as the base, and a wide table built from it for one team or one dashboard.
 > - A snowflake makes sense when one part is large, or when several dimensions share it.
@@ -119,7 +119,7 @@ The shop's database is **normalized**: it stores each thing once, so a change is
 
 - **For writing**: one address, one row, no copies to keep in step.
 - **For reading**: the country is already in the customer's row.
-- **The pipeline** does the joins once, when it loads, and not in every question.
+- **The pipeline** follows the chain to the country and the category once, when it loads, and not in every question.
 
 > **More detail.**
 >
