@@ -7579,11 +7579,12 @@
       },
       "Subject": {
         "type": "string",
-        "description": "What a pack teaches (`pack.toml`'s `subject`): `algorithms`, the problems and their lessons,\n`system-design` or `data-engineering`. A route that takes it answers for `algorithms` when it is\nleft out.",
+        "description": "What a pack teaches (`pack.toml`'s `subject`): `algorithms`, the problems and their lessons,\n`system-design`, `data-engineering` or `machine-learning`. A route that takes it answers for `algorithms` when it is\nleft out.",
         "enum": [
           "algorithms",
           "system-design",
-          "data-engineering"
+          "data-engineering",
+          "machine-learning"
         ]
       },
       "SubjectSummary": {
@@ -7607,7 +7608,7 @@
           },
           "name": {
             "type": "string",
-            "description": "Its name as the app shows it: \"Algorithms\", \"System design\", \"Data engineering\"."
+            "description": "Its name as the app shows it: \"Algorithms\", \"System design\", \"Data engineering\", \"Machine learning\"."
           },
           "packs": {
             "type": "array",

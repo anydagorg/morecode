@@ -22,9 +22,13 @@ const SHAPE = 4 / 3;
 const DOT = 4.5;
 const BIG = 8;
 const END = 3;
+/** How far the ring of a marked point reaches past it. */
+const RING = 6;
 const LETTER = 7;
 const LINE = 14;
 const GAP = 2;
+/** From the end of a line to the middle of a name that is over or under it. */
+const CLEAR = 13;
 
 const span = (axis: Axis) => axis.to - axis.from;
 
@@ -49,7 +53,8 @@ export function frame(picture: Plot, size: { width: number; highest: number }) {
 }
 
 /** Where a text beside what is at `x`, `y` begins, and on which side: on the right, or on the left
- * where the right has no room in a drawing `width` wide. */
+ * where the right has no room in a drawing `width` wide. `anchor` goes into `style`, as scene.css
+ * aligns every text of a scene and wins over an attribute. */
 export function besideAt(text: string, x: number, half: number, width: number) {
   const long = [...text].length * LETTER;
   const away = half + 4;
@@ -58,22 +63,36 @@ export function besideAt(text: string, x: number, half: number, width: number) {
     : { left: x - away - long, anchor: "end" as const, at: -away };
 }
 
+/** How far under the end of a line at `y` its name is written, which came from `before`: beside it on
+ * the right, and on the left clear of the line, over one that rises and under one that falls, unless
+ * the axis at `bottom` is there. */
+export function besideLine(anchor: "start" | "end", before: number, y: number, bottom: number) {
+  if (anchor === "start") return 0;
+  return before < y && y + CLEAR + LINE / 2 <= bottom ? CLEAR : -CLEAR;
+}
+
+/** The half of a point as it is drawn, with the ring of a marked one. */
+const halfOf = (point: Schemas["PlotPoint"]) => (point.big ? BIG : DOT) + (point.mark ? RING : 0);
+
 /** The texts of a plot that are written over each other: none, in what `pack check` lets through. */
 export function overlapping(picture: Plot): string[][] {
   const at = frame(picture, NARROW);
+  const bottom = at.top + at.high;
   const texts = [
     ...picture.points.flatMap((point) =>
       point.label
-        ? [{ text: point.label, x: point.x, y: point.y, half: point.big ? BIG : DOT }]
+        ? [{ text: point.label, x: point.x, y: point.y, half: halfOf(point), before: null }]
         : [],
     ),
     ...picture.lines.flatMap((line) => {
       const end = line.points.at(-1);
-      return line.name && end ? [{ text: line.name, x: end.x, y: end.y, half: END }] : [];
+      const before = (line.points.at(-2) ?? end)?.y ?? 0;
+      return line.name && end ? [{ text: line.name, x: end.x, y: end.y, half: END, before }] : [];
     }),
-  ].map(({ text, x, y, half }) => {
-    const { left } = besideAt(text, at.x(x), half, NARROW.width);
-    return { text, left, right: left + [...text].length * LETTER, y: at.y(y) };
+  ].map(({ text, x, y, half, before }) => {
+    const { left, anchor } = besideAt(text, at.x(x), half, NARROW.width);
+    const down = before === null ? 0 : besideLine(anchor, at.y(before), at.y(y), bottom);
+    return { text, left, right: left + [...text].length * LETTER, y: at.y(y) + down };
   });
   return texts.flatMap((a, i) =>
     texts
@@ -196,6 +215,7 @@ export function PlotView({ picture, width }: { picture: Plot; width: number }) {
           const [ex, ey] = [at.x(end.x), at.y(end.y)];
           const turn = (Math.atan2(ey - at.y(before.y), ex - at.x(before.x)) * 180) / Math.PI;
           const name = line.name ? besideAt(line.name, ex, END, at.width) : null;
+          const down = name ? besideLine(name.anchor, at.y(before.y), ey, bottom) : 0;
           return (
             <g
               // biome-ignore lint/suspicious/noArrayIndexKey: a line is its place, from step to step.
@@ -203,6 +223,7 @@ export function PlotView({ picture, width }: { picture: Plot; width: number }) {
               className="mc-plot-line"
               data-mark={line.mark ?? undefined}
               data-dashed={line.dashed || undefined}
+              data-closed={line.closed || undefined}
             >
               <path className="mc-plot-stroke" d={path(line.points, line.closed)} />
               {line.arrow && (
@@ -214,7 +235,12 @@ export function PlotView({ picture, width }: { picture: Plot; width: number }) {
               )}
               {name && line.name && (
                 <g className="mc-plot-moves" style={translate(ex, ey)}>
-                  <text className="mc-plot-label" x={name.at} y={4.5} textAnchor={name.anchor}>
+                  <text
+                    className="mc-plot-label"
+                    x={name.at}
+                    y={4.5 + down}
+                    style={{ textAnchor: name.anchor }}
+                  >
                     {line.name}
                   </text>
                 </g>
@@ -226,7 +252,7 @@ export function PlotView({ picture, width }: { picture: Plot; width: number }) {
           const group = groupOf(picture, point.group);
           const r = point.big ? BIG : DOT;
           const [x, y] = [at.x(point.x), at.y(point.y)];
-          const label = point.label ? besideAt(point.label, x, r, at.width) : null;
+          const label = point.label ? besideAt(point.label, x, halfOf(point), at.width) : null;
           return (
             <g
               // biome-ignore lint/suspicious/noArrayIndexKey: a point is its place, from step to step.
@@ -240,7 +266,12 @@ export function PlotView({ picture, width }: { picture: Plot; width: number }) {
               {point.mark && <circle r={r + 4.5} className="mc-plot-halo" />}
               <Shape group={group} r={r} />
               {label && (
-                <text className="mc-plot-label" x={label.at} y={4.5} textAnchor={label.anchor}>
+                <text
+                  className="mc-plot-label"
+                  x={label.at}
+                  y={4.5}
+                  style={{ textAnchor: label.anchor }}
+                >
                   {point.label}
                 </text>
               )}

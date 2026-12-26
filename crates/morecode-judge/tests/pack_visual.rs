@@ -460,6 +460,25 @@ fn what_is_wrong_with_a_plot_is_said() {
             "{at}`far right` and `near` are written over each other on a page 320 px wide"
         )]
     );
+    // Two lines end together on the right: the name of one that rises is over it, and the name of one
+    // that falls under it, so they meet only when both rise.
+    let named = |second: f64| {
+        let mut json = fixture("two-sides");
+        let p = &mut json["columns"][0]["pictures"][0];
+        p["points"] = json!([]);
+        p["lines"] = json!([
+            {"points": [{"x": 0, "y": 2}, {"x": 6, "y": 5}], "name": "validation"},
+            {"points": [{"x": 0, "y": second}, {"x": 6, "y": 5}], "name": "training"},
+        ]);
+        Visual::parse(&json.to_string()).err().unwrap_or_default()
+    };
+    assert_eq!(named(9.0), [""; 0]);
+    assert_eq!(
+        named(1.0),
+        [format!(
+            "{at}`validation` and `training` are written over each other on a page 320 px wide"
+        )]
+    );
 }
 
 #[test]

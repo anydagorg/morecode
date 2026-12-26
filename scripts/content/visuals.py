@@ -37,6 +37,7 @@ in a still:
 
 import ast
 import copy
+import heapq
 import inspect
 import linecache
 import math
@@ -776,9 +777,8 @@ def level(f, height, center, name=None, dashed=False, mark=None) -> _Line:
     cx, cy = center
     if f(cx, cy) >= height:
         raise VisualError(f"level: f is {f(cx, cy)} at the center, not under {height}")
-    spots = []
-    for i in range(_RING):
-        angle = 2 * math.pi * i / _RING
+
+    def reached(angle):
         dx, dy = math.cos(angle), math.sin(angle)
         far = 1.0
         while f(cx + far * dx, cy + far * dy) < height:
@@ -790,7 +790,26 @@ def level(f, height, center, name=None, dashed=False, mark=None) -> _Line:
             middle = (near + far) / 2
             below = f(cx + middle * dx, cy + middle * dy) < height
             near, far = (middle, far) if below else (near, middle)
-        spots.append((cx + near * dx, cy + near * dy))
+        return cx + near * dx, cy + near * dy
+
+    # A long narrow ring has its ends in a few degrees, so the longest side is split until the ring
+    # has all its points, as long across as it is high.
+    found = [(2 * math.pi * i / 60, reached(2 * math.pi * i / 60)) for i in range(60)]
+    wide, high = (max(s[1][k] for s in found) - min(s[1][k] for s in found) for k in (0, 1))
+    found.append((2 * math.pi, found[0][1]))
+
+    def side_of(a, b):
+        return -math.hypot((b[1][0] - a[1][0]) / wide, (b[1][1] - a[1][1]) / high), a, b
+
+    sides = [side_of(a, b) for a, b in zip(found, found[1:])]
+    heapq.heapify(sides)
+    while len(sides) < _RING:
+        _, a, b = heapq.heappop(sides)
+        middle = (a[0] + b[0]) / 2
+        halfway = (middle, reached(middle))
+        heapq.heappush(sides, side_of(a, halfway))
+        heapq.heappush(sides, side_of(halfway, b))
+    spots = [spot for _, spot in sorted(a for _, a, _ in sides)]
     return _Line(spots, closed=True, name=name, dashed=dashed, mark=mark)
 
 

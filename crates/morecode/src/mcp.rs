@@ -186,6 +186,7 @@ enum Subject {
     Algorithms,
     SystemDesign,
     DataEngineering,
+    MachineLearning,
 }
 
 /// An enum above as the query writes it.
@@ -1102,7 +1103,7 @@ impl Server {
 
     #[tool(
         description = "See what to work on today, for each area (one per subject: Algorithms, then \
-                       System design and Data engineering when a pack teaches them), with \
+                       System design, Data engineering and Machine learning when a pack teaches them), with \
                        `cards` and `cards_known` (its \
                        flashcards, and how many are known), as a list of steps in the order to do \
                        them, each left out when there is none: `review`, the problems due today \
@@ -1177,7 +1178,7 @@ impl Server {
 
     #[tool(
         description = "List the subjects the installed packs teach: `algorithms` (problems and \
-                       their lessons), and `system-design` and `data-engineering` when a pack \
+                       their lessons), and `system-design`, `data-engineering` and `machine-learning` when a pack \
                        teaches them. Two subjects may have a topic of the same name: each is a \
                        topic of its own. Each has its \
                        `id` (the `subject` of `get_path` and `list_wiki_pages`), `name`, `packs`, \

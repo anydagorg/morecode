@@ -1,0 +1,13 @@
+# One of three small packs whose paths have topics of the same names (docs/architecture/content.md,
+# "The packs of the same topics"). Only tests load them.
+title = "Machine learning"
+description = "A small path, for the tests of three subjects with topics of the same name."
+
+[[topics]]
+name = "Foundations"
+group = "Foundations"
+
+[[topics]]
+name = "Case studies"
+after = ["Foundations"]
+group = "Case studies"

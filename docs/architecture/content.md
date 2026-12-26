@@ -551,12 +551,12 @@ and the tests load it, beside the shipped pack: a pack with `subject = "system-d
 
 ### The packs of the same topics
 
-`testdata/same-topics/` holds two very small packs, `system-design-small` and
-`data-engineering-small`. Both paths have the topics Foundations and Case studies, each with an
-overview and a deck, and Foundations with a second part and a quiz of one question. The tests of every
-layer use them to hold that [two topics of the same name](catalog.md#subjects) stay apart. Nothing
+`testdata/same-topics/` holds three very small packs, `system-design-small`,
+`data-engineering-small` and `machine-learning-small`. Their paths all have the topics Foundations and Case studies, each with
+an overview and a deck, and Foundations with a second part and a quiz of one question. The tests of every
+layer use them to hold that [topics of the same name](catalog.md#subjects) stay apart. Nothing
 but the tests loads them, not even a debug build, and no package ships them. Their slugs and card ids
-start with `sd-` and `de-`, since those are unique across packs.
+start with `sd-`, `de-` and `ml-`, since those are unique across packs.
 
 ## Building packs
 
@@ -880,7 +880,7 @@ format = 1                     # the pack format; this build reads 1
 name = "example"               # a slug, equal to the directory name
 version = "0.1.0"              # MAJOR.MINOR.PATCH
 licence = "AGPL-3.0-only"      # SPDX, for the pack's own content
-subject = "algorithms"         # optional: `algorithms`, `system-design` or `data-engineering`
+subject = "algorithms"         # optional: `algorithms`, `system-design`, `data-engineering` or `machine-learning`
 problems = ["two-sum"]         # optional: the display order, by slug
 
 [[sources]]                    # optional, one per upstream source; feeds NOTICE
@@ -891,7 +891,7 @@ provides = "tests"             # optional: what the pack took from it
 ```
 
 `subject` is what the pack teaches (`pack::Subject`): `algorithms`, problems and the lessons on
-their patterns, `system-design` or `data-engineering`. A pack that names none is `algorithms`, as every pack made
+their patterns, `system-design`, `data-engineering` or `machine-learning`. A pack that names none is `algorithms`, as every pack made
 before 0.7.0 is; any other value is an error. Packs of a subject are listed together, each subject
 with its own learning path ([catalog](catalog.md#subjects)), whose topics may be named as another
 subject's are; a subject shows only when an installed
@@ -1484,7 +1484,7 @@ two groups, centers that move, a path down a loss.
 | `equal` | one step across is as long as one step up, as a circle, a right angle or a projection needs |
 | `groups` | up to 3 names. The first are filled circles in the primary colour, the second open squares, the third filled triangles in ink, so that they differ in grey too. A legend under the plot shows each shape, on its area's fill |
 | `points` | up to 60 `{x, y, group, label, big, mark}`. Without a `group` a point is a plain grey dot; `label` is written beside it, on the right unless the right has no room; `big` draws the center of a cluster; a marked one has a ring around it |
-| `lines` | up to 30 `{points, name, dashed, closed, arrow, mark}`: points joined in order, any way and anywhere inside the axes. `name` is written at the last point, `closed` joins it to the first (a ring of a bowl), `arrow` puts a head there. A dashed line is thin and grey: the gap between a point and a line |
+| `lines` | up to 30 `{points, name, dashed, closed, arrow, mark}`: points joined in order, any way and anywhere inside the axes. `name` is written at the last point, on its right, or where there is no room over a line that rises and under one that falls; `closed` joins it to the first, thin and grey (a ring of a bowl), `arrow` puts a head there. A dashed line is thin and grey: the gap between a point and a line |
 | `areas` | up to 6 `{points, group}`: corners, drawn behind everything else in order. The first group's area is soft, the second's hatched, the third's dotted, and one without a group is light grey (a margin) |
 
 **A point, a line and an area are matched to those of the step before by their place in their

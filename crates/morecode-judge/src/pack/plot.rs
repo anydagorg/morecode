@@ -41,9 +41,13 @@ const SHAPE: f64 = 4.0 / 3.0;
 const DOT: f64 = 4.5;
 const BIG: f64 = 8.0;
 const END: f64 = 3.0;
+/// How far the ring of a marked point reaches past it.
+const RING: f64 = 6.0;
 const LETTER: f64 = 7.0;
 const LINE_HEIGHT: f64 = 14.0;
 const GAP: f64 = 2.0;
+/// From the end of a line to the middle of a name that is over or under it.
+const CLEAR: f64 = 13.0;
 
 /// Up to three groups of points, each with a shape and a fill of its own, lines and areas, on a pair
 /// of axes that may begin below 0. Points, lines and areas are matched from one step to the next by
@@ -102,7 +106,8 @@ pub struct PlotPoint {
 #[serde(deny_unknown_fields)]
 pub struct PlotLine {
     pub points: Vec<Spot>,
-    /// Written at its last point.
+    /// Written at its last point: beside it on the right, or where the right has no room over a line
+    /// that rises to it and under one that falls.
     #[serde(default)]
     pub name: Option<String>,
     #[serde(default)]
@@ -297,18 +302,22 @@ impl PlotPicture {
     /// The labels of points and the names of lines, none over another on a narrow page.
     fn check_texts(&self, found: &mut Found) {
         let labels = self.points.iter().filter_map(|point| {
-            let half = if point.big { BIG } else { DOT };
-            Some((point.label.as_deref()?, point.x, point.y, half))
+            let half =
+                if point.big { BIG } else { DOT } + if point.mark.is_some() { RING } else { 0.0 };
+            Some((point.label.as_deref()?, point.x, point.y, half, None))
         });
         let names = self.lines.iter().filter_map(|line| {
-            let end = line.points.last()?;
-            Some((line.name.as_deref()?, end.x, end.y, END))
+            let (end, rest) = line.points.split_last()?;
+            let before = rest.last().unwrap_or(end);
+            Some((line.name.as_deref()?, end.x, end.y, END, Some(before.y)))
         });
         let texts: Vec<Written> = labels
             .chain(names)
-            .map(|(text, x, y, half)| {
+            .map(|(text, x, y, half, before)| {
+                let (_, bottom) = self.place(x, self.up.from);
+                let before = before.map(|before| self.place(x, before).1);
                 let (x, y) = self.place(x, y);
-                written(text, x, y, half)
+                written(text, x, y, half, before, bottom)
             })
             .collect();
         if texts.len() > TEXTS {
@@ -336,14 +345,19 @@ impl PlotPicture {
 }
 
 /// A text beside what is at `x`, `y`, whose half is `half`: on its right, or on its left where the
-/// right has no room.
-fn written(text: &str, x: f64, y: f64, half: f64) -> Written<'_> {
+/// right has no room. The name of a line that came from the height `before` is on the left clear of
+/// it: over one that rises and under one that falls, unless the axis at `bottom` is there.
+fn written(text: &str, x: f64, y: f64, half: f64, before: Option<f64>, bottom: f64) -> Written<'_> {
     let long = text.chars().count() as f64 * LETTER;
     let away = half + 4.0;
-    let left = if x + away + long <= WIDTH - GAP {
-        x + away
-    } else {
-        x - away - long
+    let on_right = x + away + long <= WIDTH - GAP;
+    let left = if on_right { x + away } else { x - away - long };
+    let y = match before {
+        Some(before) if !on_right => {
+            let under = before < y && y + CLEAR + LINE_HEIGHT / 2.0 <= bottom;
+            if under { y + CLEAR } else { y - CLEAR }
+        }
+        _ => y,
     };
     Written {
         text,

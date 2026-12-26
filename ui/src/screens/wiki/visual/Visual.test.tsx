@@ -8,7 +8,7 @@ import { Markdown } from "../../workspace/Markdown";
 import { graphPlayer, plainPlayer, player, still } from "./arbitrary";
 import { namesAt } from "./Curves";
 import { PictureView } from "./Picture";
-import { besideAt, overlapping } from "./Plot";
+import { besideAt, besideLine, overlapping } from "./Plot";
 import { readMs, STEP_MS } from "./player";
 import { wayOf } from "./Ring";
 import { Visual } from "./Visual";
@@ -440,6 +440,23 @@ test("from one step to the next a point slides, and is not drawn again", () => {
 test("a label is written on the left where the right has no room", () => {
   expect(besideAt("king", 100, 4.5, 320)).toEqual({ left: 108.5, anchor: "start", at: 8.5 });
   expect(besideAt("queen", 300, 4.5, 320)).toEqual({ left: 256.5, anchor: "end", at: -8.5 });
+});
+
+test("the name of a line that ends on the right is clear of it", () => {
+  // Beside its end where there is room; else over a line that rises or is flat, under one that falls.
+  expect(besideLine("start", 200, 100, 280)).toBe(0);
+  expect(besideLine("end", 200, 100, 280)).toBe(-13);
+  expect(besideLine("end", 100, 100, 280)).toBe(-13);
+  expect(besideLine("end", 50, 100, 280)).toBe(13);
+  // The axis is under it.
+  expect(besideLine("end", 50, 275, 280)).toBe(-13);
+});
+
+test("a name on the left ends at its line, whatever scene.css says of the texts of a scene", () => {
+  show(fixture("fit-gaps"));
+  const name = [...document.querySelectorAll<SVGTextElement>(".mc-plot-line .mc-plot-label")][0];
+  expect(name?.textContent).toBe("ŷ");
+  expect(name?.style.textAnchor).toBe("end");
 });
 
 test("no text of a plot of the fixtures is over another, as pack check says", () => {

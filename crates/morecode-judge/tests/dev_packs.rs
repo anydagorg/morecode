@@ -84,7 +84,7 @@ fn the_sample_pack_has_a_quiz_of_ten_questions() {
     }
 }
 
-/// The packs of the same topics: two subjects whose paths name their topics alike, each with a deck
+/// The packs of the same topics: three subjects whose paths name their topics alike, each with a deck
 /// per topic and a quiz, for the tests that keep the subjects apart.
 #[test]
 fn the_packs_of_the_same_topics_are_valid_and_name_their_topics_alike() {
@@ -96,7 +96,14 @@ fn the_packs_of_the_same_topics_are_valid_and_name_their_topics_alike() {
         })
         .collect();
     let subjects: Vec<_> = packs.iter().map(|pack| pack.manifest.subject).collect();
-    assert_eq!(subjects, [Subject::DataEngineering, Subject::SystemDesign]);
+    assert_eq!(
+        subjects,
+        [
+            Subject::DataEngineering,
+            Subject::MachineLearning,
+            Subject::SystemDesign
+        ]
+    );
     for pack in &packs {
         let topics: Vec<&str> = pack.roadmaps[0]
             .roadmap
