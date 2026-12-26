@@ -1,0 +1,57 @@
+title = "Cost"
+topic = "Quality and operations"
+
+[[questions]]
+question = "A warehouse billed by the second suspends after 10 idle minutes. A dashboard sends it a 2-second query every 5 minutes, all night. What is billed?"
+choices = [
+  { text = "The 2 seconds of each query, added up" },
+  { text = "Nearly all of the night", right = true },
+  { text = "One minute for each query, the minimum" },
+  { text = "10 minutes, once, before it suspends" },
+]
+why = "A query comes every 5 minutes, so it is never idle for 10. It never suspends, and a warehouse that is on is billed whether it works or waits."
+part = "data-platform-cost#a-dashboard-nobody-looks-at"
+
+[[questions]]
+question = "In BigQuery on demand, what are you billed for when you run `SELECT * FROM clicks LIMIT 10` on a large table that is not clustered?"
+choices = [
+  { text = "The ten rows that the query returns" },
+  { text = "Ten rows' share of each column" },
+  { text = "Only the newest partition of the table" },
+  { text = "All the columns of the whole table", right = true },
+]
+why = "Without clustering, `LIMIT` shortens the answer and not the reading. To pay less, name the columns you need and filter on the partition."
+part = "data-platform-cost#read-less-of-the-table"
+
+[[questions]]
+question = "You move raw files to an archive class with a minimum of 180 days, then delete them after 30. What do you pay for keeping them?"
+choices = [
+  { text = "180 days at the archive price", right = true },
+  { text = "30 days at the archive price, as they are gone after that" },
+  { text = "30 days at the hot price, as they left the archive early" },
+  { text = "Nothing, as an archive bills only when a file is read" },
+]
+why = "The minimum is charged even if the files are deleted or moved sooner. Put in a cold class only what will stay at least that long."
+part = "data-platform-cost#hot-cool-and-archived-data"
+
+[[questions]]
+question = "A large table has not been read for 120 days. Its name suggests totals for a year. What do you do first?"
+choices = [
+  { text = "Delete it, as 120 days without a read is enough" },
+  { text = "Move it to an archive class and tell nobody" },
+  { text = "Ask its owner and check what is built on it", right = true },
+  { text = "Keep it for good, as any table may be needed" },
+]
+why = "A yearly report reads once a year, so 120 quiet days prove little. The owner and the lineage tell you who needs it, and what it would break."
+part = "data-platform-cost#a-table-nobody-reads"
+
+[[questions]]
+question = "Three teams share one warehouse, which is most of the bill. How do you show each team what it uses?"
+choices = [
+  { text = "Tag the warehouse with the team that uses it most" },
+  { text = "Tag each query with its team, and add up", right = true },
+  { text = "Split its bill by the number of people in each team" },
+  { text = "Give the whole bill to the team that runs the platform" },
+]
+why = "One warehouse can carry one team's tag, which would be wrong for two of them. A tag on each query or job follows the work itself."
+part = "data-platform-cost#give-every-cost-an-owner"

@@ -1,0 +1,57 @@
+title = "Privacy and access"
+topic = "Quality and operations"
+
+[[questions]]
+question = "The table `shop.orders` has no name and no email: only an order id, a customer id, a total and a time. Is it personal data?"
+choices = [
+  { text = "Only once someone joins it to the table of customers" },
+  { text = "No, as none of its columns names a person" },
+  { text = "Yes, as each row can be linked to a customer", right = true },
+  { text = "Only the rows of customers who have an account" },
+]
+why = "A person who can be identified indirectly is enough. The customer id leads to one, so what and when they bought is about them, whether or not anyone has joined the tables yet."
+part = "privacy-and-access#what-counts-as-personal-data"
+
+[[questions]]
+question = "A partner gets your orders, with each email replaced by its SHA-256 hash. No salt, no key. What can the partner do, with a list of emails of its own?"
+choices = [
+  { text = "Find the orders of the people on its list", right = true },
+  { text = "Nothing about people, as a hash can't be turned back" },
+  { text = "Turn every code back into its email, as SHA-256 is public" },
+  { text = "Count orders for each code, without learning whose it is" },
+]
+why = "Hashing each email of the list gives the same codes as yours, so those rows get a name again. Emails that are on no list stay unknown."
+part = "privacy-and-access#a-hashed-email-is-not-anonymous"
+
+[[questions]]
+question = "A column rule masks emails for analysts. A job that sees real emails copies the table with `CREATE TABLE … AS SELECT` into a new table that no rule covers. What do analysts see there?"
+choices = [
+  { text = "Masked emails, as the analysts' role is still the same" },
+  { text = "Masked emails, as the rule travels with the data" },
+  { text = "No emails at all, as a new table hides such columns" },
+  { text = "The real emails", right = true },
+]
+why = "The rule is on the old table and works when it is read. The job read real values and wrote them into a table with no rule, so whoever may read it sees them."
+part = "privacy-and-access#row-and-column-rules"
+
+[[questions]]
+question = "On 5 April a customer's rows are deleted from a table that is backed up each night and keeps old versions for 7 days. Where is their data on 6 April?"
+choices = [
+  { text = "Nowhere, as a delete rewrites the files at once" },
+  { text = "In old files of the table, and in backups", right = true },
+  { text = "Only in backups, as the table no longer shows it" },
+  { text = "Only in the log of the statements that ran" },
+]
+why = "A delete leaves the old files in place, so that older versions can still be read. They go after the clean-up, and backups only when they expire."
+part = "privacy-and-access#delete-my-data"
+
+[[questions]]
+question = "A nightly job reads the shop's orders and writes them to a staging table. Which account should it use?"
+choices = [
+  { text = "The account of the engineer who wrote it, so that each run has a name" },
+  { text = "One administrator account for all jobs, so that no run lacks a right" },
+  { text = "Its own, which may read those orders and write that table", right = true },
+  { text = "Its own, with every right, so that later changes don't break it" },
+]
+why = "Its own account says which job did what, and limited rights mean that a stolen key or a bug can do little. A person's account stops working when they leave."
+part = "privacy-and-access#least-privilege"

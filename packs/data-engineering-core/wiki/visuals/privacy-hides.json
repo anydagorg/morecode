@@ -1,0 +1,6 @@
+{
+  "caption": "`mia@example.com` as a reader without rights sees it, and what each way needs to get the email back.",
+  "columns": [
+    {"title": "Mia's email", "pictures": [{"kind": "records", "cols": ["way", "seen", "back by"], "rows": [["mask", "m**@example.com", "the table"], ["hash", "99857fe1…", "guessing"], ["token", "tok-58213", "the vault"], ["encrypt", "rH440/+q…", "the key"]]}], "note": "Of these, only masking keeps the email stored."}
+  ]
+}
