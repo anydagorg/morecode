@@ -32,7 +32,7 @@ Changes differ in how much they break, and how loudly. An added column is usuall
 >
 > - An added column can still break a load that matches columns by their position, as a CSV load may.
 > - Other changes to think of: a column that may now be empty, or a new value such as a status `returned`.
-> - How file formats let old and new programs read each other's data is a subject of its own.
+> - Files can let old and new programs read each other's data: see [safe and breaking changes](wiki:file-formats#safe-and-breaking-changes).
 
 ## A data contract
 
