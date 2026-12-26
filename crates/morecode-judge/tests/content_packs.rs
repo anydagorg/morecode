@@ -602,7 +602,11 @@ fn topics_without_one_overview(packs: &[pack::Pack]) -> Vec<String> {
 fn a_topic_s_overview_is_counted_within_its_subject() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/same-topics");
     let load = |name: &str| pack::load(&root.join(name)).unwrap();
-    let mut packs = [load("system-design-small"), load("data-engineering-small")];
+    let mut packs = [
+        load("system-design-small"),
+        load("data-engineering-small"),
+        load("machine-learning-small"),
+    ];
     assert_eq!(topics_without_one_overview(&packs), [""; 0]);
 
     // The overview of the other subject's Foundations does not stand in for a missing one.
@@ -610,6 +614,15 @@ fn a_topic_s_overview_is_counted_within_its_subject() {
     assert_eq!(
         topics_without_one_overview(&packs),
         ["data-engineering/Foundations: []"]
+    );
+    // The same for the third subject: the other Foundations do not stand in for its own.
+    packs[2].wiki.retain(|page| page.slug != "ml-foundations");
+    assert_eq!(
+        topics_without_one_overview(&packs),
+        [
+            "data-engineering/Foundations: []",
+            "machine-learning/Foundations: []"
+        ]
     );
     // And a second one in the same subject is still too many.
     let again = packs[0].wiki[0].clone();

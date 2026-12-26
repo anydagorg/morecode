@@ -15,6 +15,7 @@ export const SUBJECT_NAMES: Readonly<Record<Subject, string>> = {
   algorithms: "Algorithms",
   "system-design": "System design",
   "data-engineering": "Data engineering",
+  "machine-learning": "Machine learning",
 };
 
 export interface MockPackPage {

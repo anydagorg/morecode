@@ -27,8 +27,8 @@ fn with_dev(world: &World) -> Catalog {
     Catalog::load(dirs, &world.store).unwrap()
 }
 
-/// Two packs, of System design and Data engineering, whose paths both have the topics Foundations
-/// and Case studies.
+/// Three packs, of System design, Data engineering and Machine learning, whose paths all have the
+/// topics Foundations and Case studies.
 fn same_topics(pack: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../testdata/same-topics")
@@ -247,12 +247,21 @@ fn a_topics_state_and_the_current_topic_are_counted_in_its_subject() {
     assert_eq!(algorithms.current, Some(1));
 }
 
-/// The two subjects whose topics have the same names, each with the prefix of its slugs and how many
+/// The subjects whose topics have the same names, each with the prefix of its slugs and how many
 /// cards its Foundations has.
-const TWINS: [(Subject, &str, usize); 2] = [
+const TWINS: [(Subject, &str, usize); 3] = [
     (Subject::SystemDesign, "sd", 2),
     (Subject::DataEngineering, "de", 3),
+    (Subject::MachineLearning, "ml", 4),
 ];
+
+/// [`seen`] of each of `subjects`.
+fn seen_all(world: &World, catalog: &Catalog, subjects: &[Subject]) -> Vec<String> {
+    subjects
+        .iter()
+        .map(|subject| seen(world, catalog, *subject))
+        .collect()
+}
 
 /// Everything there is to see of `subject`, but what is not its alone.
 fn seen(world: &World, catalog: &Catalog, subject: Subject) -> String {
@@ -283,7 +292,11 @@ fn seen(world: &World, catalog: &Catalog, subject: Subject) -> String {
 /// Reads, studies, gets wrong and is quizzed on the whole of `subject`'s Foundations.
 fn work_on_foundations(world: &World, catalog: &Catalog, subject: Subject, prefix: &str) {
     let store = &world.store;
-    let part = ["estimates", "columns"][usize::from(prefix == "de")];
+    let part = match prefix {
+        "sd" => "estimates",
+        "de" => "columns",
+        _ => "features",
+    };
     for page in ["foundations", part] {
         store.mark_lesson_read(&format!("{prefix}-{page}")).unwrap();
     }
@@ -350,13 +363,22 @@ fn two_topics_of_the_same_name_hold_only_what_is_their_subjects() {
             (Subject::SystemDesign, "case-studies"),
             (Subject::DataEngineering, "foundations"),
             (Subject::DataEngineering, "case-studies"),
+            (Subject::MachineLearning, "foundations"),
+            (Subject::MachineLearning, "case-studies"),
         ]
     );
     let quizzes = catalog
         .quizzes(&world.store, None, Some("Foundations"))
         .unwrap();
     let listed: Vec<_> = quizzes.iter().map(|quiz| quiz.subject).collect();
-    assert_eq!(listed, [Subject::SystemDesign, Subject::DataEngineering]);
+    assert_eq!(
+        listed,
+        [
+            Subject::SystemDesign,
+            Subject::DataEngineering,
+            Subject::MachineLearning
+        ]
+    );
 }
 
 #[test]
@@ -366,11 +388,16 @@ fn work_on_a_topic_never_counts_for_the_one_of_the_same_name() {
         let world = World::with_clock(clock.clone());
         starter(&world);
         let catalog = with_same_topics(&world);
-        let (other, ..) = TWINS[1 - at];
-        let before = seen(&world, &catalog, other);
+        let others: Vec<Subject> = TWINS
+            .iter()
+            .enumerate()
+            .filter(|(of, _)| *of != at)
+            .map(|(_, (other, ..))| *other)
+            .collect();
+        let before = seen_all(&world, &catalog, &others);
 
         work_on_foundations(&world, &catalog, subject, prefix);
-        assert_eq!(seen(&world, &catalog, other), before);
+        assert_eq!(seen_all(&world, &catalog, &others), before);
         let path = catalog.path(&world.store, subject).unwrap();
         assert_eq!(
             (path.topics[0].cards, path.topics[0].known),
@@ -387,7 +414,7 @@ fn work_on_a_topic_never_counts_for_the_one_of_the_same_name() {
         assert_eq!(due, [(subject, "foundations", count)]);
         let queue = reviews::queue(&world.store, &catalog).unwrap();
         assert_eq!(queue.decks.len(), 1);
-        assert_eq!(seen(&world, &catalog, other), before);
+        assert_eq!(seen_all(&world, &catalog, &others), before);
         let areas = today::today(&world.store, &catalog).unwrap().areas;
         for area in &areas {
             let mine = area.id == subject.as_str();
@@ -403,15 +430,17 @@ fn work_on_a_topic_never_counts_for_the_one_of_the_same_name() {
         let session = cards::start_due(&world.store, &catalog, subject).unwrap();
         assert_eq!(session.left.len(), count);
         assert!(session.left.iter().all(|card| card.starts_with(prefix)));
-        assert!(cards::start_due(&world.store, &catalog, other).is_err());
-        assert_eq!(seen(&world, &catalog, other), before);
+        for other in &others {
+            assert!(cards::start_due(&world.store, &catalog, *other).is_err());
+        }
+        assert_eq!(seen_all(&world, &catalog, &others), before);
     }
 }
 
-/// An installed Data engineering pack changes nothing of what the user did in System design, even
-/// when it comes with a build that lays the index out anew.
+/// Installed packs of two more subjects change nothing of what the user did in System design, even
+/// when they come with a build that lays the index out anew.
 #[test]
-fn progress_in_system_design_survives_a_data_engineering_pack() {
+fn progress_in_system_design_survives_packs_of_other_subjects() {
     let clock = Arc::new(ManualClock::new(1_800_000_000_000));
     let world = World::with_clock(clock.clone());
     starter(&world);
@@ -427,10 +456,9 @@ fn progress_in_system_design_survives_a_data_engineering_pack() {
     let algorithms = alone.path(&world.store, Subject::Algorithms).unwrap();
 
     // As a database of before the third subject: its index has another layout.
-    copy(
-        &same_topics("data-engineering-small"),
-        &world.user().join("data-engineering-small"),
-    );
+    for other in ["data-engineering-small", "machine-learning-small"] {
+        copy(&same_topics(other), &world.user().join(other));
+    }
     let world = world.reopen(clock, |db| {
         let conn = rusqlite::Connection::open(db).unwrap();
         conn.execute_batch(
@@ -447,12 +475,14 @@ fn progress_in_system_design_survives_a_data_engineering_pack() {
         both.path(&world.store, Subject::Algorithms).unwrap(),
         algorithms
     );
-    let data = both.path(&world.store, Subject::DataEngineering).unwrap();
-    assert!(
-        data.topics
-            .iter()
-            .all(|t| t.state == TopicState::NotStarted && t.known == 0)
-    );
+    for other in [Subject::DataEngineering, Subject::MachineLearning] {
+        let path = both.path(&world.store, other).unwrap();
+        assert!(
+            path.topics
+                .iter()
+                .all(|t| t.state == TopicState::NotStarted && t.known == 0)
+        );
+    }
 }
 
 /// Problems of two subjects whose main topics have the same name: the stats count each topic alone,

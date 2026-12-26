@@ -95,7 +95,7 @@ their answers into text. `--help` on any command lists its arguments.
   `show` prints; `problems --topic` finds it under any. `--json` has the route's answer. `problems --sort
   path` lists the problems in the path's order.
 - `subjects` prints one line a [subject](catalog.md#subjects): its name, its id (what `--subject`
-  takes: `algorithms`, `system-design`, `data-engineering`), its topics done, pages read and, when it has problems,
+  takes: `algorithms`, `system-design`, `data-engineering`, `machine-learning`), its topics done, pages read and, when it has problems,
   problems solved, and its packs. `path --subject` and `wiki --subject` (and `get_path` and
   `list_wiki_pages` with `subject`) give that subject's; left out, they are Algorithms', and a
   subject no installed pack teaches is refused with `unknown_subject`. `path` names a subject other

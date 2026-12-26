@@ -382,6 +382,7 @@ pub enum Subject {
     Algorithms,
     SystemDesign,
     DataEngineering,
+    MachineLearning,
 }
 
 impl Subject {
@@ -390,6 +391,7 @@ impl Subject {
             Self::Algorithms => "algorithms",
             Self::SystemDesign => "system-design",
             Self::DataEngineering => "data-engineering",
+            Self::MachineLearning => "machine-learning",
         }
     }
 }

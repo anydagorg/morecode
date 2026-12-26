@@ -59,20 +59,21 @@ In both, hidden entries and plain files are ignored.
 ### Subjects
 
 Each pack teaches a subject, `pack.toml`'s [`subject`](content.md#packtoml): `algorithms` unless it
-says `system-design` or `data-engineering`. `Catalog::subjects(&store)` (`src/catalog/subjects.rs`) lists those some
+says `system-design`, `data-engineering` or `machine-learning`. `Catalog::subjects(&store)` (`src/catalog/subjects.rs`) lists those some
 loaded pack teaches, in `Subject::ALL`'s order (Algorithms first), each with its packs in load order
 and its counts: the topics on its [learning path](#the-learning-path) and how many are done, its
 wiki pages and how many are read, its problems and how many are solved. A subject no loaded pack
 teaches is not listed, so with the starter pack alone there is Algorithms alone (S2); the shipped
-`system-design-core` pack adds System design, `data-engineering-core` adds Data engineering, and a debug build
+`system-design-core` pack adds System design, `data-engineering-core` adds Data engineering, a pack that
+says `machine-learning` adds Machine learning (the four subjects are `Subject::ALL`), and a debug build
 also loads the sample pack.
 `Catalog::has_subject` says whether one is loaded.
 
 - **A wiki page and a path file are of their pack's subject**, and a [problem](#reading-a-problem)
   too. A topic is a topic of one subject: Caching of System design and a Caching of Algorithms are
   two topics, each with its own overview, lesson, problems and state.
-- **Two subjects may name a topic alike**, as System design and Data engineering both have
-  Foundations and Case studies. So nothing keys, groups or counts by a topic's name or slug alone:
+- **Two subjects may name a topic alike**, as System design, Data engineering and Machine learning
+  all have Foundations and Case studies. So nothing keys, groups or counts by a topic's name or slug alone:
   it takes the subject too, in the code, in the store (`card_sessions.subject`, the `open_decks` and
   `open_topics` settings' `<subject>/<topic slug>`) and in what a door answers. What is keyed by an
   id, a slug that is unique across packs (a card, a quiz, a wiki page, a problem), needs none. The
