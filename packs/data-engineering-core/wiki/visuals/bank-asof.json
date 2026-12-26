@@ -1,0 +1,7 @@
+{
+  "caption": "Add up what counts for Tuesday or earlier, and was booked by the day you ask about.",
+  "columns": [
+    {"title": "entries of account 3308", "pictures": [{"kind": "records", "cols": ["booked on", "counts for", "amount"], "rows": [["to Mon 14", "to Mon 14", "+€500"], ["Tue 15", "Tue 15", "−€300"], ["Tue 15", "Tue 15", "−€25"], ["Fri 18", "Tue 15", "+€25"]], "marks": {"3": "now"}}]},
+    {"title": "As known on…", "pictures": [{"kind": "records", "cols": ["known on", "Tuesday's balance"], "rows": [["Tue 15", "€175"], ["Wed 16", "€175"], ["Thu 17", "€175"], ["Fri 18", "€200"]], "marks": {"3": "now"}}]}
+  ]
+}

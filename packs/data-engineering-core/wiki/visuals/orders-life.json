@@ -1,0 +1,7 @@
+{
+  "caption": "Order 9004. A notebook for €15 is taken out after 7 minutes. Only the history still knows about the €40.",
+  "columns": [
+    {"title": "As it is now", "pictures": [{"kind": "records", "cols": ["order", "status", "total"], "rows": [["9004", "delivered", "€25"]], "marks": {"0": "done"}}], "note": "One row for each order."},
+    {"title": "Its history", "pictures": [{"kind": "records", "cols": ["from", "status", "total"], "rows": [["Mon 10:02", "placed", "€40"], ["Mon 10:09", "placed", "€25"], ["Mon 15:10", "shipped", "€25"], ["Wed 11:30", "delivered", "€25"]], "marks": {"0": "now"}}], "note": "One row for each state it was in."}
+  ]
+}
