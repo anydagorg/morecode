@@ -64,7 +64,7 @@ Loads that run often leave thousands of small files. Each has to be listed, open
 > - Delta Lake: `OPTIMIZE clicks` aims at 1 GB by default, and auto compaction, once on, at 128 MB.
 > - Iceberg writes files of 512 MB by default, and rewrites small ones with the `rewrite_data_files` procedure.
 > - The old files stay until a clean-up (`VACUUM` in Delta Lake, expiring snapshots in Iceberg), so they take room for a while.
-> - A table format shows a reader the old files or the new ones. In a plain folder a reader may see both, and count rows twice.
+> - A [table format](wiki:warehouse-lake-lakehouse#data-files-and-a-log) shows a reader the old files or the new ones. In a [plain folder](wiki:warehouse-lake-lakehouse#a-folder-is-not-a-table) a reader may see both, and count rows twice.
 > - 10 ms to open a file is assumed: 2,880 × 10 ms ÷ 160 cores = 0.18 s. Reading 1.08 GB at 10 GB a second takes 0.11 s.
 
 ## Order inside the files
@@ -82,7 +82,8 @@ A query skips a file when the file's lowest and highest value rule it out. Rows 
 > - Delta Lake: `OPTIMIZE clicks ZORDER BY (customer, product)`. Each column you add weakens the effect.
 > - Liquid clustering is set on the table, `CLUSTER BY (customer, product)`, with up to 4 columns, and applied by `OPTIMIZE`, which you run again as data arrives. It takes the place of partition folders and Z-order.
 > - Iceberg can sort in compaction: `strategy => 'sort'`, with `sort_order => 'zorder(customer, product)'`.
-> - Parquet notes lowest and highest values for each row group as well, so a sorted file skips parts of itself.
+> - A [table format](wiki:warehouse-lake-lakehouse#data-files-and-a-log) notes these values for each file, Delta Lake for the first 32 columns by default.
+> - Parquet notes them for each [row group](wiki:file-formats#skipping-row-groups) as well, so a sorted file skips parts of itself.
 
 ## One fix at a time
 

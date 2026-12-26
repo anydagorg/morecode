@@ -21,7 +21,7 @@ NAMES = ["task 1", "task 2", "task 3", "task 4", "196 more"]
 Y = [30, 86, 142, 198]
 for i, name in enumerate(["task 1", "task 2", "196 more"]):
     s.part(f"t{i}", "block", at(174, 34 + i * 72, size=(300, 58)), at(170, 34 + i * 70, size=(280, 58)), name=name)
-s.part("big", "block", at(508, 106, size=(300, 130), badge=(104, -66)), at(170, 266, size=(280, 108), badge=(80, -38)), name="the reseller's task")
+s.part("big", "block", at(508, 106, size=(300, 130), badge=(104, -66)), at(170, 274, size=(280, 108), badge=(80, -54)), name="the reseller's task")
 
 
 def show(say, usual, big, **drawn):

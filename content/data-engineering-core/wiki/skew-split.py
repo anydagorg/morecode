@@ -20,7 +20,7 @@ total = TASKS - 1 + pieces
 assert total == 257 and ceil(total / CORES) == 2 and round(2 * median / SPEED / 60) == 2
 
 s = scene(wide=(680, 270), narrow=(340, 460))
-s.part("big", "block", at(96, 110, size=(160, 80), badge=(46, -42)), at(170, 40, size=(230, 66), badge=(66, -24)), name="the reseller's")
+s.part("big", "block", at(96, 110, size=(160, 80), badge=(46, -42)), at(170, 40, size=(230, 66), badge=(100, -24)), name="the reseller's")
 s.part("prof", "block", at(96, 222, size=(160, 66)), at(170, 118, size=(230, 66)), name="profiles part")
 Y, SLIM = [38, 104, 170, 236], [204, 276, 348, 420]
 NAMES = ["piece 1", "piece 2", "piece 3", "55 more"]

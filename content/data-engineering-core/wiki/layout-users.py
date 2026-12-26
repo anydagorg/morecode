@@ -12,7 +12,7 @@ s = scene(wide=(680, 270), narrow=(340, 470))
 s.part("load", "block", at(108, 74, size=(196, 76)), at(170, 36, size=(260, 56)), name="one load")
 s.part("q", "block", at(108, 196, size=(196, 76)), at(170, 106, size=(260, 56)), name="a query")
 NAMES = ["customer=1", "customer=2", "customer=3", "the rest"]
-Y, SLIM = [34, 98, 162, 226], [168, 248, 328, 408]
+Y, SLIM = [34, 98, 162, 226], [184, 260, 336, 412]
 for i, name in enumerate(NAMES):
     s.part(f"d{i}", "block", at(510, Y[i], size=(270, 56)), at(200, SLIM[i], size=(260, 62)), name=name)
     s.wire(
