@@ -360,6 +360,13 @@ section teaches. `dimensional-modeling.md` introduces what is new:
 | A day, in a report | cut at midnight in `Europe/Berlin` |
 | The backfill | vouchers counted as revenue from 5 August to 2 November 2026: 90 days of 4 minutes, 3 at a time, beside tonight's run |
 | Orders in the examples | 5101–5105 for loading, 5201–5207 for transforming |
+| A part of the night's DAG | copies of products (done 02:01), orders (02:05) and payments, then `sales` (02:10), `daily_revenue` (02:12) and unpaid orders; the payments API fails at 02:02, is tried again after 5 minutes and takes 7, so unpaid orders is done at 02:16 |
+| Cron against a DAG | Tuesday 1 December 2026: the extract takes 25 minutes in place of 5, and cron starts the load at 02:15 |
+| The courier's file, waited for | arrives at 02:06, loaded by 02:10 |
+| A run's day | the run for Tuesday 3 November 2026 starts on Wednesday at 02:00 |
+| A schedule switched off | Friday 27 November 2026 at 12:00 to Monday at 10:00: three runs due |
+| The rename | `total` becomes `goods_total` on Wednesday 9 December 2026 at 15:00; the report is read on Thursday at 07:00; with delivery in it, €25 would be €31 |
+| The contract for `orders` | new orders within 1 minute, and changes told 2 weeks ahead |
 
 **Batch processing goes on with Quillby**, and with a year of the clicks on its products.
 `batch-processing.md` introduces them and the cluster. These numbers are assumptions too:
