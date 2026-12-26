@@ -59,3 +59,93 @@ id = "data-shuffle-plan"
 part = "partitions-and-shuffles"
 question = "How do you find the shuffles of a Spark query before you run it?"
 answer = "Print its plan with `EXPLAIN` or `.explain()`, and read it from the bottom up. Each `Exchange`, other than a `BroadcastExchange`, is a shuffle: `hashpartitioning(key, n)` by a key, `rangepartitioning` for a sort, `SinglePartition` into one. A count or a sum has a `HashAggregate` on each side of it."
+
+[[cards]]
+id = "data-join-broadcast"
+part = "joins-at-scale"
+question = "What is a broadcast join, when does Spark use one by itself, and what does it cost?"
+answer = "Spark gathers the small table at the driver and copies it to every executor, so the large table isn't shuffled. It does so by itself when it expects a side to be under 10 MB and the join type allows that side to be copied. The whole copy sits in memory, on the driver and on each executor."
+
+[[cards]]
+id = "data-join-merge"
+part = "joins-at-scale"
+question = "How does a sort-merge join of two large tables work?"
+answer = "Both tables are shuffled by the join key, so equal keys meet in one task. Each task sorts its two sides and walks down both together, pairing rows with equal keys. It works for large tables, as a sort can spill to disk, and costs two shuffles and two sorts."
+
+[[cards]]
+id = "data-join-limits"
+part = "joins-at-scale"
+question = "A job with a `BROADCAST` hint ran well for a year and now fails. What has likely happened, and what do you do?"
+answer = "The hinted table has grown. Spark copies it whatever size it expects, so the driver, then each executor, must hold all of it. Remove the hint: Spark then chooses by size again. By default it refuses a table of 8 GB or more, hint or not."
+
+[[cards]]
+id = "data-join-bucket"
+part = "joins-at-scale"
+question = "Two large tables are joined by customer every hour. How can the join do without a shuffle?"
+answer = "Write both in buckets by customer, with the same number of buckets. A task then reads the buckets of one number from both sides, and the plan has no `Exchange`. Spark still sorts them. The shuffle is paid once, at the write."
+
+[[cards]]
+id = "data-join-outer"
+part = "joins-at-scale"
+question = "In a left, a right and a full outer join on equal keys, which side can Spark broadcast, and why?"
+answer = "Never a side whose unmatched rows must be kept. In a left join only the right table can be copied, in a right join only the left one, in a full outer join neither. A machine with a copy can't know whether a row without a match found one on another machine."
+
+[[cards]]
+id = "data-skew-sign"
+part = "data-skew"
+question = "199 of 200 tasks of a join are done after 2 minutes, and one runs for an hour. What is it, and do more partitions help?"
+answer = "Data skew: one key has far more rows than the rest, and all rows of one key go to one task. More partitions make the other tasks smaller but leave that key whole. Count the rows by key to find it."
+
+[[cards]]
+id = "data-skew-aqe"
+part = "data-skew"
+question = "What does adaptive query execution do with a skewed join on its own, and what does it leave alone?"
+answer = "In a sort-merge or shuffled hash join it cuts a partition over 5 times the median and over 256 MB into pieces, and reads the matching rows of the other side again for each. In a left join only the left side can be cut, in a full outer join neither. It doesn't cut group-bys or windows."
+
+[[cards]]
+id = "data-skew-salt"
+part = "data-skew"
+question = "How does salting a heavy join key work, and when does the result stay right?"
+answer = "Give each row of the heavy key a number from 0 to 9, copy the other side's rows for that key once for each number, and join on key and number. Each row finds the same matches as before. A copy that matches nothing must not be kept: use it in an inner join, or copy the right side of a left join."
+
+[[cards]]
+id = "data-skew-nulls"
+part = "data-skew"
+question = "Many join keys are NULL. What can you do with those rows in an inner join, and in a left join?"
+answer = "A NULL key matches nothing. In an inner join, drop them: the result is the same, and Spark does it itself. In a left join they must stay in the result: join the rows with a key, then add the NULL ones with `UNION ALL`."
+
+[[cards]]
+id = "data-skew-apart"
+part = "data-skew"
+question = "One known key is huge in the clicks and has one row in the other table. How do you join without a huge task and without salting?"
+answer = "Cut the clicks in two. Join that key's clicks to its one row with a broadcast, which shuffles no click, and join the rest as usual. Stack the two results with `UNION ALL`. Each click must be in exactly one half."
+
+[[cards]]
+id = "data-layout-prune"
+part = "file-layout-and-tuning"
+question = "What is partition pruning, and what does a query need to get it?"
+answer = "A table partitioned by a column has a folder for each value. A query that filters on that column reads only the folders it needs. A filter on another column alone skips none, so partition by what queries filter on, with few values, such as the day."
+
+[[cards]]
+id = "data-layout-column"
+part = "file-layout-and-tuning"
+question = "Why is partitioning 2 million customers' clicks by customer a bad idea?"
+answer = "Each folder holds very little, each load writes a tiny file into thousands of folders, and a query that doesn't filter on the customer has to go through all 2 million. Partition by day, and sort by customer inside it."
+
+[[cards]]
+id = "data-layout-small"
+part = "file-layout-and-tuning"
+question = "Why do many small files make a query slow, and what fixes it?"
+answer = "Each file has to be listed, opened and its footer read, whatever its size, and thousands of them can take longer than the reading. Compaction rewrites them as a few large files with the same rows, on a schedule or by Delta Lake's auto compaction."
+
+[[cards]]
+id = "data-layout-skip"
+part = "file-layout-and-tuning"
+question = "How can a query skip a file inside a folder, and what makes that work well?"
+answer = "A table format notes the lowest and highest value of columns for each file. A file whose range can't hold the wanted value is skipped. Sorting by the filtered column gives narrow ranges. For two columns, Z-order or clustering shares the gain between them."
+
+[[cards]]
+id = "data-layout-slow"
+part = "file-layout-and-tuning"
+question = "A Spark job is slow. Where do you look, and what do you look for?"
+answer = "In Spark's web page, find the stage that takes most of the time. Compare the data it read with what the query needs, its longest task with the median, the number of tasks with their size, and how much was shuffled and spilled. Then change one thing and measure."

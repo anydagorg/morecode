@@ -37,3 +37,6 @@ These lessons go on with **Quillby**, the [made-up shop of Foundations](wiki:dat
 
 - [From MapReduce to Spark](wiki:mapreduce-to-spark): how a job is shared out, what Spark does in another way, and what happens when a machine dies.
 - [Partitions and shuffles](wiki:partitions-and-shuffles): which operations move rows between machines, what that costs, and how to see it.
+- [Joins at scale](wiki:joins-at-scale): copy the small table or shuffle both, and how Spark chooses.
+- [Data skew](wiki:data-skew): why one task runs on while the others are done, and the fixes.
+- [File layout and query tuning](wiki:file-layout-and-tuning): folders, file sizes and order, and a slow query fixed step by step.
