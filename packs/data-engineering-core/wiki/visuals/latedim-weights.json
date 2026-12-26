@@ -1,0 +1,8 @@
+{
+  "caption": "Weights that add up to 1 share the €120: 4A took 30 of the 40 notebooks, and 4B 10.",
+  "columns": [
+    {"title": "The bridge", "pictures": [{"kind": "records", "cols": ["group", "class", "weight"], "rows": [["1", "4A", "0.75"], ["1", "4B", "0.25"]], "focus": 2}]},
+    {"title": "Shared out", "pictures": [{"kind": "records", "cols": ["class", "revenue"], "rows": [["4A", "€90"], ["4B", "€30"], ["sum", "€120"]]}], "note": "The amounts add up to the order."},
+    {"title": "Without weights", "pictures": [{"kind": "records", "cols": ["class", "took part"], "rows": [["4A", "€120"], ["4B", "€120"]]}], "note": "Each class had a part in €120. Don't add these."}
+  ]
+}

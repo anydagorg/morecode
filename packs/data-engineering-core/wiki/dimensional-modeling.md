@@ -38,3 +38,6 @@ The lessons go on with [Quillby](wiki:data-foundations#the-shop-in-these-lessons
 - [Grain and the star schema](wiki:grain-and-star-schema): what one row is, and how a table of numbers gets its words.
 - [Fact tables](wiki:fact-tables): events, snapshots, and which numbers you may add up.
 - [Dimension tables](wiki:dimension-tables): keys, dates, flags, and a row for what you don't know.
+- [Slowly changing dimensions](wiki:slowly-changing-dimensions): what happens to the old value when a row changes.
+- [Conformed dimensions](wiki:conformed-dimensions): one customer and one product for every fact table.
+- [Late-arriving data and bridge tables](wiki:late-arriving-data): rows that come late or early, and rows with two owners.
